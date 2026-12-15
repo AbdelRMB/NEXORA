@@ -3,7 +3,7 @@
 
 /**
  * AppService exposes general information about the application to the
- * frontend. It takes no input and performs no I/O.
+ * frontend and receives its error reports.
  * @module
  */
 
@@ -21,4 +21,13 @@ import * as dto$0 from "./dto/models.js";
  */
 export function Info(): $CancellablePromise<dto$0.AppInfo> {
     return $Call.ByID(3039511829);
+}
+
+/**
+ * LogFrontend writes an error or warning reported by the frontend (render
+ * error, unhandled rejection) to the application log. level is "error",
+ * "warn" or "info"; message is truncated and goes through secret redaction.
+ */
+export function LogFrontend(level: string, message: string): $CancellablePromise<void> {
+    return $Call.ByID(3027116689, level, message);
 }

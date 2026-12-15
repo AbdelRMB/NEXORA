@@ -1,7 +1,7 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -18,7 +18,7 @@ const (
 
 // newMainWindow creates the main window hidden, restores its saved size and
 // position once the screens are known, and saves them when it closes.
-func newMainWindow(a *application.App, statePath string) *application.WebviewWindow {
+func newMainWindow(a *application.App, statePath string, logger *slog.Logger) *application.WebviewWindow {
 	window := a.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            appName,
 		Width:            defaultWidth,
@@ -32,7 +32,7 @@ func newMainWindow(a *application.App, statePath string) *application.WebviewWin
 
 	saved, hasSaved, err := windowstate.Load(statePath)
 	if err != nil {
-		log.Printf("window state: %v", err)
+		logger.Warn("window state", slog.Any("error", err))
 	}
 
 	a.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
@@ -55,7 +55,7 @@ func newMainWindow(a *application.App, statePath string) *application.WebviewWin
 			return
 		}
 		if err := windowstate.Save(statePath, state); err != nil {
-			log.Printf("window state: %v", err)
+			logger.Warn("window state", slog.Any("error", err))
 		}
 	})
 

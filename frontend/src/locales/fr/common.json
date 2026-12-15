@@ -1,5 +1,35 @@
 {
+  "startup": {
+    "failed": "NEXORA n'a pas pu démarrer"
+  },
   "errors": {
-    "UNKNOWN": "Une erreur inattendue s'est produite."
+    "UNKNOWN": "Une erreur inattendue s'est produite.",
+    "INTERNAL": "Une erreur inattendue s'est produite. Les détails ont été écrits dans le fichier de log.",
+    "INVALID_ARGUMENT": "La demande contient une valeur non valide.",
+    "NOT_FOUND": "L'élément demandé n'existe plus.",
+    "CONFLICT": "L'opération entre en conflit avec l'état actuel. Actualisez et réessayez.",
+    "CANCELLED": "L'opération a été annulée.",
+    "TIMEOUT": "L'opération a pris trop de temps et a été arrêtée.",
+    "PERMISSION_DENIED": "Vous n'avez pas l'autorisation de faire cela.",
+    "UNSUPPORTED_PLATFORM": "Cette fonctionnalité n'est pas disponible sur ce système.",
+    "PATH_INVALID": "Ce chemin n'est pas valide.",
+    "PATH_OUTSIDE_ROOT": "Ce chemin est en dehors du dossier autorisé.",
+    "PATH_NOT_FOUND": "Ce fichier ou ce dossier n'existe pas.",
+    "PATH_ACCESS_DENIED": "L'accès à ce fichier ou à ce dossier a été refusé.",
+    "PATH_TOO_LONG": "Ce chemin est trop long.",
+    "DB_UNAVAILABLE": "La base de données ne peut pas être ouverte. Vérifiez que le disque est disponible et qu'il n'est pas plein.",
+    "DB_MIGRATION_FAILED": "La base de données n'a pas pu être mise à jour. Une sauvegarde a été conservée dans le dossier des sauvegardes.",
+    "DB_NEWER_THAN_APP": "La base de données a été créée par une version plus récente de NEXORA (schéma {version}, cette version prend en charge {supported}). Installez la dernière version. Vos données n'ont pas été modifiées.",
+    "DB_CORRUPTED": "La base de données est endommagée. Restaurez une sauvegarde depuis le dossier des sauvegardes.",
+    "DB_BUSY": "La base de données est occupée. Réessayez dans un instant.",
+    "DB_BACKUP_FAILED": "La sauvegarde de la base de données a échoué.",
+    "PROCESS_NOT_FOUND": "Le programme {program} est introuvable. Vérifiez qu'il est installé et présent dans le PATH.",
+    "PROCESS_FAILED": "Le programme {program} a échoué.",
+    "PROCESS_TIMEOUT": "Le programme {program} a pris trop de temps et a été arrêté.",
+    "PROCESS_OUTPUT_TOO_LARGE": "Le programme {program} a produit trop de sortie et a été arrêté.",
+    "SECRET_STORE_UNAVAILABLE": "Le coffre d'identifiants du système n'est pas disponible. Les secrets ne peuvent pas être enregistrés.",
+    "SECRET_NOT_FOUND": "L'identifiant est introuvable. Reconnectez-vous.",
+    "SECRET_TOO_LARGE": "Cette valeur est trop grande pour le coffre d'identifiants du système.",
+    "JOB_ALREADY_RUNNING": "Cette tâche est déjà en cours."
   }
 }

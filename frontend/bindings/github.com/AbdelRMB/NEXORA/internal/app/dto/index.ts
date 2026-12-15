@@ -3,5 +3,7 @@
 
 export type {
     AppInfo,
-    AppPaths
+    AppPaths,
+    Job,
+    SettingDefinition
 } from "./models.js";

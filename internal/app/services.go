@@ -1,14 +1,111 @@
 package app
 
-import "reflect"
+import (
+	"context"
+	"log/slog"
+	"reflect"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/AbdelRMB/NEXORA/internal/core"
+	"github.com/AbdelRMB/NEXORA/internal/db"
+	"github.com/AbdelRMB/NEXORA/internal/jobs"
+	"github.com/AbdelRMB/NEXORA/internal/platform"
+	"github.com/AbdelRMB/NEXORA/internal/process"
+	"github.com/AbdelRMB/NEXORA/internal/secrets"
+	"github.com/AbdelRMB/NEXORA/internal/settings"
+)
 
 // BoundServiceTypes lists the type of every service bound to the frontend.
 //
-// cmd/nexora must bind exactly these services. The list feeds the IPC
-// surface report in docs/SECURITY.md (go run ./scripts/ipcsurface), which is
-// reviewed in every pull request.
+// cmd/nexora must bind exactly the services of Runtime, in this order. The list feeds the
+// IPC surface report in docs/SECURITY.md (go run ./scripts/ipcsurface),
+// which is reviewed in every pull request.
 func BoundServiceTypes() []reflect.Type {
 	return []reflect.Type{
 		reflect.TypeFor[*AppService](),
+		reflect.TypeFor[*SettingsService](),
+		reflect.TypeFor[*JobsService](),
 	}
+}
+
+// Deps are the infrastructure components built by the composition root.
+type Deps struct {
+	Paths    platform.Paths
+	Logging  *Logging
+	Clock    core.Clock
+	DB       *db.DB
+	Bus      *core.Bus
+	Settings *settings.Registry
+	Secrets  secrets.Store
+	Runner   *process.Runner
+	Jobs     *jobs.Manager
+}
+
+// Runtime holds the bound services and the lifecycle of the application.
+type Runtime struct {
+	// Bound services.
+	App      *AppService
+	Settings *SettingsService
+	Jobs     *JobsService
+
+	deps     Deps
+	logger   *slog.Logger
+	bridge   *Bridge
+	shutdown sync.Once
+}
+
+// NewRuntime builds the bound services from deps and applies the settings
+// that the core itself consumes (log level).
+func NewRuntime(deps Deps) *Runtime {
+	logger := deps.Logging.Logger
+	r := &Runtime{deps: deps, logger: core.ModuleLogger(logger, "app")}
+	r.App = NewAppService(deps.Paths, logger)
+	r.Settings = NewSettingsService(deps.Settings, logger)
+	r.Jobs = NewJobsService(deps.Jobs, logger)
+	deps.Logging.SetLevel(settings.Get[string](deps.Settings, settings.KeyLogLevel))
+	deps.Settings.OnChange(func(keys []string) {
+		if slices.Contains(keys, settings.KeyLogLevel) {
+			deps.Logging.SetLevel(settings.Get[string](deps.Settings, settings.KeyLogLevel))
+		}
+	})
+	return r
+}
+
+// Services returns the bound services, in BoundServiceTypes order.
+func (r *Runtime) Services() []any { return []any{r.App, r.Settings, r.Jobs} }
+
+// Start forwards events to the frontend. It is called once Wails runs.
+func (r *Runtime) Start(emitter Emitter) {
+	r.bridge = StartBridge(r.deps.Bus, emitter, r.deps.Logging.Logger)
+}
+
+// Ready is called once the window is shown. Deferred work (scans, fetches)
+// is started from here so that it never delays the first display.
+func (r *Runtime) Ready(ctx context.Context) {
+	publishReady(ctx, r.deps.Bus)
+	r.logger.Info("application ready", slog.String("version", core.Version))
+}
+
+// shutdownTimeout bounds the wait for background jobs on exit.
+const shutdownTimeout = 5 * time.Second
+
+// Shutdown stops the background work. The caller then closes the database
+// and the log file. It runs once: later calls do nothing.
+func (r *Runtime) Shutdown() {
+	r.shutdown.Do(r.stop)
+}
+
+func (r *Runtime) stop() {
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := r.deps.Jobs.Shutdown(ctx); err != nil {
+		r.logger.Warn("background jobs did not stop in time", slog.Any("error", err))
+	}
+	if r.bridge != nil {
+		r.bridge.Stop()
+	}
+	r.deps.Bus.Close()
+	r.logger.Info("application stopped")
 }

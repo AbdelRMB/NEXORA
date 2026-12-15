@@ -1,5 +1,35 @@
 {
+  "startup": {
+    "failed": "NEXORA could not start"
+  },
   "errors": {
-    "UNKNOWN": "An unexpected error occurred."
+    "UNKNOWN": "An unexpected error occurred.",
+    "INTERNAL": "An unexpected error occurred. Details were written to the log file.",
+    "INVALID_ARGUMENT": "The request contains an invalid value.",
+    "NOT_FOUND": "The requested item no longer exists.",
+    "CONFLICT": "The operation conflicts with the current state. Refresh and try again.",
+    "CANCELLED": "The operation was cancelled.",
+    "TIMEOUT": "The operation took too long and was stopped.",
+    "PERMISSION_DENIED": "You do not have permission to do this.",
+    "UNSUPPORTED_PLATFORM": "This feature is not available on this system.",
+    "PATH_INVALID": "This path is not valid.",
+    "PATH_OUTSIDE_ROOT": "This path is outside the allowed folder.",
+    "PATH_NOT_FOUND": "This file or folder does not exist.",
+    "PATH_ACCESS_DENIED": "Access to this file or folder was denied.",
+    "PATH_TOO_LONG": "This path is too long.",
+    "DB_UNAVAILABLE": "The database cannot be opened. Check that the disk is available and not full.",
+    "DB_MIGRATION_FAILED": "The database could not be updated. A backup was kept in the backups folder.",
+    "DB_NEWER_THAN_APP": "The database was created by a newer version of NEXORA (schema {version}, this version supports {supported}). Install the latest version. Your data was not modified.",
+    "DB_CORRUPTED": "The database is damaged. Restore a backup from the backups folder.",
+    "DB_BUSY": "The database is busy. Try again in a moment.",
+    "DB_BACKUP_FAILED": "The database backup failed.",
+    "PROCESS_NOT_FOUND": "The program {program} was not found. Check that it is installed and in the PATH.",
+    "PROCESS_FAILED": "The program {program} failed.",
+    "PROCESS_TIMEOUT": "The program {program} took too long and was stopped.",
+    "PROCESS_OUTPUT_TOO_LARGE": "The program {program} produced too much output and was stopped.",
+    "SECRET_STORE_UNAVAILABLE": "The system credential store is not available. Secrets cannot be saved.",
+    "SECRET_NOT_FOUND": "The credential was not found. Sign in again.",
+    "SECRET_TOO_LARGE": "This value is too large for the system credential store.",
+    "JOB_ALREADY_RUNNING": "This task is already running."
   }
 }

@@ -2,7 +2,11 @@
 // - every language has exactly the keys of English (the source language);
 // - ICU messages parse and use the same arguments in every language;
 // - every key written in the code ("ns:key") exists, and every key is used.
-// Dynamic keys are allowed as a template prefix: `common:errors.${code}`.
+// Dynamic keys are allowed as a template prefix: `common:errors.${code}`. An
+// empty object in the English file reserves a prefix whose keys modules add
+// later ("kinds": {}).
+// The Go code (cmd/, internal/) is scanned too: it uses the same files for
+// native texts.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +22,15 @@ function flatten(tree, prefix = "") {
   return Object.entries(tree).flatMap(([key, value]) =>
     typeof value === "string" ? [[prefix + key, value]] : flatten(value, `${prefix}${key}.`),
   );
+}
+
+/** Paths of the empty objects of a tree, as key prefixes ("jobs.kinds."). */
+function emptyObjects(tree, prefix = "") {
+  return Object.entries(tree).flatMap(([key, value]) => {
+    if (typeof value === "string") return [];
+    const path = `${prefix}${key}.`;
+    return Object.keys(value).length === 0 ? [path] : emptyObjects(value, path);
+  });
 }
 
 function argumentsOf(message) {
@@ -51,6 +64,16 @@ const catalogs = Object.fromEntries(
       });
     return [language, new Map(entries)];
   }),
+);
+
+const reserved = new Set(
+  readdirSync(join(localesDir, SOURCE))
+    .filter((file) => file.endsWith(".json"))
+    .flatMap((file) => {
+      const namespace = file.replace(/\.json$/, "");
+      const tree = JSON.parse(readFileSync(join(localesDir, SOURCE, file), "utf8"));
+      return emptyObjects(tree).map((path) => `${namespace}:${path}`);
+    }),
 );
 
 const errors = [];
@@ -106,14 +129,31 @@ function sourceFiles(dir) {
 }
 
 const ns = [...namespaces].join("|");
-const literal = new RegExp(`["'\`]((?:${ns}):[A-Za-z0-9_.-]+)["'\`]`, "g");
+// A key never ends with a dot: "ns:prefix." is a dynamic prefix (Go).
+const literal = new RegExp(`["'\`]((?:${ns}):[A-Za-z0-9_.-]*[A-Za-z0-9_-])["'\`]`, "g");
 const dynamic = new RegExp(`\`((?:${ns}):[A-Za-z0-9_.-]*)\\$\\{`, "g");
+// Go: "common:errors." + code
+const goDynamic = new RegExp(`"((?:${ns}):[A-Za-z0-9_.-]*\\.)"\\s*\\+`, "g");
+function goFiles(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return goFiles(path);
+    return name.endsWith(".go") && !name.endsWith("_test.go") ? [path] : [];
+  });
+}
+
 const used = new Map();
 const prefixes = new Set();
 for (const file of sourceFiles(join(root, "src"))) {
   const text = readFileSync(file, "utf8");
   for (const match of text.matchAll(literal)) used.set(match[1], relative(root, file));
   for (const match of text.matchAll(dynamic)) prefixes.add(match[1]);
+}
+const repository = join(root, "..");
+for (const file of ["cmd", "internal"].flatMap((dir) => goFiles(join(repository, dir)))) {
+  const text = readFileSync(file, "utf8");
+  for (const match of text.matchAll(literal)) used.set(match[1], relative(repository, file));
+  for (const match of text.matchAll(goDynamic)) prefixes.add(match[1]);
 }
 
 if (listUsed) {
@@ -131,7 +171,7 @@ for (const key of source?.keys() ?? []) {
   }
 }
 for (const prefix of prefixes) {
-  if (![...(source?.keys() ?? [])].some((key) => key.startsWith(prefix))) {
+  if (!reserved.has(prefix) && ![...(source?.keys() ?? [])].some((key) => key.startsWith(prefix))) {
     errors.push(`dynamic key prefix ${prefix} matches no key`);
   }
 }

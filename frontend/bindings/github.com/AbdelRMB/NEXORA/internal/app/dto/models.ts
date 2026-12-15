@@ -21,3 +21,36 @@ export interface AppPaths {
     "logs": string;
     "cache": string;
 }
+
+/**
+ * Job is a background job shown in the status bar.
+ */
+export interface Job {
+    "id": string;
+    "kind": string;
+    "state": string;
+    "done": number;
+    "total": number;
+    "phase"?: string;
+    "message"?: string;
+
+    /**
+     * CreatedAt is in milliseconds since the epoch.
+     */
+    "createdAt": number;
+}
+
+/**
+ * SettingDefinition describes a setting for the settings screen.
+ */
+export interface SettingDefinition {
+    "key": string;
+    "kind": string;
+    "default": any;
+    "options"?: string[] | null;
+    "min"?: number;
+    "max"?: number;
+    "category": string;
+    "hidden"?: boolean;
+    "requiresRestart"?: boolean;
+}

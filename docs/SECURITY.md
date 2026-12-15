@@ -6,9 +6,11 @@ Ce document décrit les protections **réellement en place**. La politique de si
 
 Wails n'a pas de système de permissions : toute méthode d'un service lié est appelable par le frontend. Règles :
 
-- seuls les services de `internal/app` sont liés, et `cmd/nexora` lie exactement ceux déclarés dans `app.BoundServiceTypes()` ;
+- seuls les services de `internal/app` sont liés, et `cmd/nexora` lie exactement ceux déclarés dans `app.BoundServiceTypes()` (vérifié par un test) ;
 - aucune méthode générique (lecture d'un fichier arbitraire, exécution d'une commande) ;
-- chaque méthode valide ses entrées côté Go.
+- chaque méthode valide ses entrées côté Go (identifiants, listes bornées, valeurs des paramètres) ;
+- une erreur renvoyée au frontend ne contient que son code, ses paramètres et `retryable` (`app.MarshalError`) : le message de la cause, qui peut contenir un chemin ou une sortie de commande, reste dans le log ;
+- `AppService.LogFrontend` accepte trois niveaux, tronque le message à 4 Ko et le fait passer par le masquage des secrets.
 
 La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsurface`) ; la CI échoue si elle n'est pas à jour. Toute ligne ajoutée doit être revue en Pull Request.
 
@@ -16,7 +18,42 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | Service | Méthode | Paramètres | Retour |
 |---|---|---|---|
 | `AppService` | `Info` | — | `dto.AppInfo` |
+| `AppService` | `LogFrontend` | `context.Context`, `string`, `string` | `error` |
+| `SettingsService` | `GetAll` | — | `map[string]interface {}` |
+| `SettingsService` | `Reset` | `context.Context`, `[]string` | `error` |
+| `SettingsService` | `Schema` | — | `[]dto.SettingDefinition` |
+| `SettingsService` | `Set` | `context.Context`, `map[string]interface {}` | `error` |
+| `JobsService` | `Cancel` | `context.Context`, `string` | `error` |
+| `JobsService` | `List` | — | `[]dto.Job` |
+| `JobsService` | `Pause` | `context.Context`, `string` | `error` |
+| `JobsService` | `Resume` | `context.Context`, `string` | `error` |
 <!-- ipc-surface:end -->
+
+## Exécution de programmes
+
+Tout programme externe est lancé par `internal/process` (`Runner.Run`) :
+
+- aucun shell : le programme est résolu en chemin absolu par `exec.LookPath` et les arguments sont passés séparément ; un programme trouvé seulement dans le dossier courant est refusé (`exec.ErrDot`) ; un nom contenant un séparateur doit être un chemin absolu ;
+- aucune fenêtre console (`CREATE_NO_WINDOW`) ;
+- sous Windows, le processus démarre suspendu, est placé dans un Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) puis relancé : aucun processus enfant ne peut échapper à l'annulation ; sous Unix, groupe de processus dédié ;
+- délai, taille de sortie et concurrence bornés ; environnement minimal possible (`CleanEnv`) ; le log contient le nom du programme et le nombre d'arguments, jamais leur valeur.
+
+Les appelants placent `--` avant tout chemin fourni par l'utilisateur et valident les références Git.
+
+## Chemins
+
+`internal/core/pathguard` valide tout chemin reçu de l'extérieur : chemin absolu obligatoire, refus des octets NUL, des espaces de noms de périphériques Windows (`\\.\`, `\\?\`), des noms réservés (`CON`, `NUL`, `COM1`…), des flux de données alternatifs NTFS et des noms finissant par un espace ou un point. `Guard.Resolve` résout les liens symboliques et les jonctions avant de vérifier que la cible reste dans une racine autorisée. Un test de fuzzing (`FuzzPathGuard`) vérifie qu'aucune entrée acceptée ne sort de la racine.
+
+## Secrets
+
+- Stockés uniquement dans le coffre du système (`internal/secrets`, Gestionnaire d'identifiants Windows) ; si le coffre est indisponible, l'opération échoue (`SECRET_STORE_UNAVAILABLE`) : jamais de repli en clair.
+- La base, les événements, les DTO et les logs ne contiennent jamais de secret. Le type `secrets.Secret` s'affiche `***` dans toutes les sorties (texte, `%#v`, JSON, `slog`).
+- Tous les logs passent par `secrets.RedactingHandler`, qui masque les tokens GitHub, les en-têtes `Authorization`, les jetons `Bearer`, les clés privées et les identifiants dans les URL, y compris dans les attributs imbriqués et les erreurs. Un test vérifie qu'aucun token d'un corpus d'exemples n'apparaît dans la sortie.
+
+## Base de données
+
+- Sauvegarde (`VACUUM INTO`) avant toute migration d'une base existante ; une base plus récente que l'application n'est jamais modifiée.
+- Connexions de lecture en `query_only`.
 
 ## Content Security Policy
 

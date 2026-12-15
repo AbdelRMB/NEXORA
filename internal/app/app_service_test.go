@@ -12,7 +12,7 @@ func TestAppServiceInfo(t *testing.T) {
 	t.Parallel()
 
 	paths := platform.Paths{Data: "d", Backups: "b", Logs: "l", Cache: "c"}
-	info := NewAppService(paths).Info()
+	info := NewAppService(paths, nil).Info()
 
 	if info.Version != core.Version || info.Commit != core.Commit {
 		t.Errorf("version = %q/%q, want %q/%q", info.Version, info.Commit, core.Version, core.Commit)
