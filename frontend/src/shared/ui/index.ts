@@ -17,3 +17,4 @@ export * from "@/shared/ui/toast-store";
 export * from "@/shared/ui/Toaster";
 export * from "@/shared/ui/Tooltip";
 export * from "@/shared/ui/TreeView";
+export * from "@/shared/ui/ViewHeader";

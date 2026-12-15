@@ -2,8 +2,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { Paintbrush, Settings, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { ViewHeader } from "@/app/views/ViewHeader";
-import { Icon } from "@/shared/ui";
+import { Icon, ViewHeader } from "@/shared/ui";
 
 const SECTIONS = [
   { to: "/settings/general", labelKey: "settings:sections.general", icon: SlidersHorizontal },

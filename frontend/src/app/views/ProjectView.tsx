@@ -2,7 +2,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { FolderGit2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { ViewHeader } from "@/app/views/ViewHeader";
+import { ViewHeader } from "@/shared/ui";
 
 const TABS = [
   { to: "/projects/$projectId", labelKey: "views:project.overview", exact: true },

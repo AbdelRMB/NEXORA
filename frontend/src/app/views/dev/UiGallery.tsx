@@ -2,7 +2,6 @@ import { Copy, File, Folder, Inbox, Palette, Pencil, Plus, Trash2 } from "lucide
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ViewHeader } from "@/app/views/ViewHeader";
 import { AppError } from "@/shared/lib/errors";
 import {
   Avatar,
@@ -43,6 +42,7 @@ import {
   Tooltip,
   type TreeNode,
   TreeView,
+  ViewHeader,
 } from "@/shared/ui";
 
 function Block({ title, children }: { title: string; children: ReactNode }) {

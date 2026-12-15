@@ -4,12 +4,11 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useShellDialog } from "@/app/layout/layout-store";
-import { ViewHeader } from "@/app/views/ViewHeader";
 import { usePalette } from "@/features/search";
 import { ipc } from "@/shared/lib/ipc";
 import { queryKeys } from "@/shared/lib/query-keys";
 import { useShortcutKeys } from "@/shared/shortcuts";
-import { Button, ErrorState, KbdSequence, Skeleton } from "@/shared/ui";
+import { Button, ErrorState, KbdSequence, Skeleton, ViewHeader } from "@/shared/ui";
 
 function Card({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (

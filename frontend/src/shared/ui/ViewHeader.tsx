@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { Icon, type LucideIcon } from "@/shared/ui";
+import { Icon, type LucideIcon } from "@/shared/ui/Icon";
 
 export function ViewHeader({
   icon,

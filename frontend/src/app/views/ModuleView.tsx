@@ -1,8 +1,7 @@
 import { Construction } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { ViewHeader } from "@/app/views/ViewHeader";
-import { EmptyState, type LucideIcon } from "@/shared/ui";
+import { EmptyState, type LucideIcon, ViewHeader } from "@/shared/ui";
 
 /** View of a module that is not built yet: says so instead of showing fake data. */
 export function ModuleView({ icon, titleKey }: { icon: LucideIcon; titleKey: string }) {
