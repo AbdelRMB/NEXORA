@@ -28,10 +28,17 @@ Les outils de développement (lint, tests, build) ne sont pas distribués avec l
 
 | Paquet | Version | Licence |
 |---|---|---|
+| `@dnd-kit/accessibility` | 3.1.1 | MIT |
+| `@dnd-kit/core` | 6.3.1 | MIT |
+| `@dnd-kit/modifiers` | 9.0.0 | MIT |
+| `@dnd-kit/sortable` | 10.0.0 | MIT |
+| `@dnd-kit/utilities` | 3.2.2 | MIT |
 | `@floating-ui/core` | 1.8.0 | MIT |
 | `@floating-ui/dom` | 1.8.0 | MIT |
 | `@floating-ui/react-dom` | 2.1.9 | MIT |
 | `@floating-ui/utils` | 0.2.12 | MIT |
+| `@fontsource-variable/inter` | 5.3.1 | OFL-1.1 |
+| `@fontsource-variable/jetbrains-mono` | 5.3.1 | OFL-1.1 |
 | `@formatjs/fast-memoize` | 3.1.8 | MIT |
 | `@formatjs/icu-messageformat-parser` | 3.5.23 | MIT |
 | `@formatjs/icu-skeleton-parser` | 2.1.13 | MIT |
@@ -97,11 +104,14 @@ Les outils de développement (lint, tests, build) ne sont pas distribués avec l
 | `@tanstack/react-query` | 5.108.7 | MIT |
 | `@tanstack/react-router` | 1.171.0 | MIT |
 | `@tanstack/react-store` | 0.11.4 | MIT |
+| `@tanstack/react-virtual` | 3.14.32 | MIT |
 | `@tanstack/router-core` | 1.172.0 | MIT |
 | `@tanstack/store` | 0.11.3 | MIT |
+| `@tanstack/virtual-core` | 3.19.17 | MIT |
 | `@types/react` | 19.3.3 | MIT |
 | `@types/react-dom` | 19.3.0 | MIT |
 | `@wailsio/runtime` | 3.1.0 | MIT |
+| `cmdk` | 1.1.1 | MIT |
 | `cookie-es` | 3.1.1 | MIT |
 | `csstype` | 3.2.4 | MIT |
 | `detect-node-es` | 1.1.0 | MIT |
@@ -118,6 +128,7 @@ Les outils de développement (lint, tests, build) ne sont pas distribués avec l
 | `react-i18next` | 18.0.3 | MIT |
 | `react-remove-scroll` | 2.7.2 | MIT |
 | `react-remove-scroll-bar` | 2.3.8 | MIT |
+| `react-resizable-panels` | 4.27.2 | MIT |
 | `react-style-singleton` | 2.2.3 | MIT |
 | `scheduler` | 0.28.0 | MIT |
 | `seroval` | 1.9.0 | MIT |
@@ -129,3 +140,16 @@ Les outils de développement (lint, tests, build) ne sont pas distribués avec l
 | `use-sync-external-store` | 1.7.0 | MIT |
 | `zod` | 4.6.7 | MIT |
 | `zustand` | 5.1.0 | MIT |
+
+## Polices embarquées
+
+Les polices de l'interface sont embarquées dans l'application (aucun chargement réseau) :
+
+| Police | Paquet | Licence |
+|---|---|---|
+| Inter | `@fontsource-variable/inter` | SIL Open Font License 1.1 |
+| JetBrains Mono | `@fontsource-variable/jetbrains-mono` | SIL Open Font License 1.1 |
+
+La SIL Open Font License autorise l'intégration et la redistribution des polices avec un logiciel, à condition de ne pas les vendre seules et de conserver leur licence (incluse dans les paquets).
+
+`isbot` (dépendance de TanStack Router) est sous Unlicense (domaine public).

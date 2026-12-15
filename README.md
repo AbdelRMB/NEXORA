@@ -5,7 +5,7 @@
 
 > [!WARNING]
 > **Statut du projet : début du développement (socle technique).**
-> Aucune fonctionnalité n'est disponible à ce jour : seul le socle existe, une application Wails qui démarre et affiche sa version. Tout ce qui est décrit ci-dessous est **prévu**, pas disponible. Ce qui existe réellement est décrit dans [Documentation.md](./Documentation.md).
+> Aucun module métier n'est disponible à ce jour : seuls le socle et le design system existent (shell de l'application, thèmes, palette de commandes, paramètres de langue et d'apparence). Sauf mention contraire dans la section 5, tout ce qui est décrit ci-dessous est **prévu**, pas disponible. Ce qui existe réellement est décrit dans [Documentation.md](./Documentation.md).
 
 | | |
 |---|---|
@@ -133,7 +133,14 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 ### Fonctionnalités implémentées
 
-> Aucune pour le moment. Le projet est en phase de conception.
+> Le socle de l'application est en place ; aucun module métier (projets, Git, GitHub, terminal…) n'est encore disponible.
+
+| Module | Fonctionnalité | Statut |
+|---|---|---|
+| Fondations | Application Wails (Go + React), base SQLite, migrations goose, CI | ✅ |
+| Design System | Thèmes sombre/clair, couleur d'accent, composants, shell d'application (barre latérale personnalisable, panneaux redimensionnables, barre de statut), raccourcis clavier | ✅ |
+| Langues | Interface en anglais, traduction française complète, changement à chaud, aucun texte en dur (vérifié en CI) | ✅ |
+| Recherche | Palette de commandes (Ctrl+K) : commandes de navigation, de disposition et d'apparence | 🚧 |
 
 ### Fonctionnalités expérimentales
 
@@ -148,9 +155,6 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 | Module | Fonctionnalité | Statut | Jalon | Priorité |
 |---|---|---|---|---|
-| Fondations | Application Wails (Go + React), base SQLite, migrations goose, CI | 📋 | Prototype | Essentielle |
-| Design System | Thèmes sombre/clair, composants, shell d'application | 📋 | Prototype | Essentielle |
-| Langues | Interface en anglais, traduction française complète, aucun texte en dur | 📋 | Prototype → MVP | Essentielle |
 | Découverte | **Scan de tous les disques locaux**, détection des dépôts Git et GitHub et des technologies | 📋 | Prototype → MVP | Essentielle |
 | Découverte | Scan incrémental, surveillance des dépôts connus, reprise après interruption | 📋 | MVP | Essentielle |
 | Projets | Inventaire, fiche projet, favoris, tags, filtres | 📋 | MVP | Essentielle |
@@ -165,7 +169,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Snippets | Bibliothèque, coloration, import/export | 📋 | Beta | Secondaire |
 | Environnements | Détection d'outils, versions, variables par projet | 📋 | Beta | Secondaire |
 | Fichiers | Arborescence, aperçu, état Git, favoris | 📋 | Beta | Importante |
-| Recherche | Palette globale (Ctrl+K), recherche multi-sources | 📋 | MVP → Beta | Importante |
+| Recherche | Recherche multi-sources dans la palette (projets, fichiers, notes…) | 📋 | MVP → Beta | Importante |
 | Workspaces | Espaces de travail, sauvegarde et restauration de disposition | 📋 | Beta | Importante |
 | Notifications | Toasts, centre de notifications, préférences | 📋 | MVP → Beta | Importante |
 | Extensions | Manifest, permissions, modules internes activables | 📋 | RC | Secondaire |

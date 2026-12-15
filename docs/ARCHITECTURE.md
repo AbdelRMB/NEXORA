@@ -44,10 +44,14 @@ En test et en mode `dev:web`, Vite remplace `shared/lib/bindings.ts` par `src/mo
 
 | Dossier | Rôle |
 |---|---|
-| `src/app` | Composant racine, styles globaux et thème |
-| `src/features/<nom>` | Une fonctionnalité ; seul son `index.ts` est importable depuis l'extérieur |
-| `src/shared` | Code partagé : i18n, client IPC, erreurs, client de requêtes |
-| `src/locales/<langue>` | Traductions |
+| `src/app` | Racine, routeur, commandes et shell (`layout/`), vues (`views/`), styles globaux |
+| `src/features/<nom>` | Une fonctionnalité ; seul son `index.ts` est importable depuis l'extérieur (`search` : palette de commandes) |
+| `src/shared/ui` | Composants du design system, importés par `@/shared/ui` |
+| `src/shared/styles` · `src/shared/theme` | Tokens de design ; thème, accent, contraste, couleurs du terminal |
+| `src/shared/shortcuts` · `src/shared/commands` | Registres des raccourcis clavier et des commandes de la palette |
+| `src/shared/state` | État partagé affiché par le shell (barre de statut) |
+| `src/shared` (autres) | i18n, client IPC, erreurs, client de requêtes |
+| `src/locales/<langue>` | Traductions, un fichier par espace de noms ([I18N.md](./I18N.md)) |
 | `src/mocks` | Backend simulé |
 | `src/test` | Utilitaires de test |
 
