@@ -133,8 +133,9 @@ func (s *DiscoveryService) Status() dto.DiscoveryStatus {
 func (s *DiscoveryService) options() discovery.Options {
 	r := s.settings
 	return discovery.Options{
-		Mode:               discovery.Mode(settings.Get[string](r, settings.KeyDiscoveryMode)),
-		DetectNonGit:       settings.Get[bool](r, settings.KeyDiscoveryNonGit),
+		Mode: discovery.Mode(settings.Get[string](r, settings.KeyDiscoveryMode)),
+		// NEXORA lists the GitHub repositories of the computer only.
+		GitHubOnly:         true,
 		NestedRepositories: settings.Get[bool](r, settings.KeyDiscoveryNested),
 		FollowSymlinks:     settings.Get[bool](r, settings.KeyDiscoveryFollowLinks),
 		IncludeBare:        settings.Get[bool](r, settings.KeyDiscoveryBare),
@@ -229,14 +230,39 @@ func (s *DiscoveryService) Projects(ctx context.Context) ([]dto.DiscoveredProjec
 			if r.Technologies != "" {
 				techs = strings.Split(r.Technologies, ",")
 			}
+			github := r.Provider == "github" && r.Host == "github.com" && r.Owner != "" && r.RepoName != ""
+			// Scans keep GitHub repositories only; folders added by the user
+			// are always listed.
+			if !github && r.Source != discovery.SourceManual {
+				continue
+			}
 			out = append(out, dto.DiscoveredProject{
-				ID: r.ID, Name: r.Name, Path: r.Path, Status: r.Status, Kind: kind, Branch: r.HeadBranch,
+				ID: r.ID, Name: r.Name, Path: r.Path, Status: r.Status, Source: r.Source, Kind: kind, Branch: r.HeadBranch,
 				Provider: r.Provider, Owner: r.Owner, Repo: r.RepoName,
-				GitHub: r.Provider == "github" && r.Host == "github.com" && r.Owner != "" && r.RepoName != "",
+				GitHub: github,
 				Clones: r.Clones, Technologies: techs, LastActivityAt: r.LastModifiedAt.Int64, FoundAt: r.CreatedAt,
 			})
 		}
 		return out, nil
+	})
+}
+
+// AddProject adds a folder chosen by the user (any folder, GitHub or not)
+// and returns its project ID.
+func (s *DiscoveryService) AddProject(ctx context.Context, path string) (string, error) {
+	return invoke(ctx, s.logger, "DiscoveryService.AddProject", func(ctx context.Context) (string, error) {
+		return s.svc.AddProject(ctx, path)
+	})
+}
+
+// DeleteFromDisk moves the folder of a repository to the recycle bin and
+// removes it from the catalogue. The frontend asks for confirmation first.
+func (s *DiscoveryService) DeleteFromDisk(ctx context.Context, id string) error {
+	return invokeErr(ctx, s.logger, "DiscoveryService.DeleteFromDisk", func(ctx context.Context) error {
+		if _, err := core.ParseID(id); err != nil {
+			return err
+		}
+		return s.svc.DeleteFromDisk(ctx, id)
 	})
 }
 

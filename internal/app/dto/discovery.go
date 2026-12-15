@@ -58,6 +58,7 @@ type DiscoveredProject struct {
 	Name   string `json:"name"`
 	Path   string `json:"path"`
 	Status string `json:"status"` // active, missing, volume_unavailable
+	Source string `json:"source"` // discovered (found by a scan) or manual (added by the user)
 	// Kind is repository, worktree, submodule, bare or project (no Git).
 	Kind     string `json:"kind"`
 	Branch   string `json:"branch"`

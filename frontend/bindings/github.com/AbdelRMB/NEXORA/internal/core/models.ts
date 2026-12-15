@@ -79,6 +79,17 @@ export enum ErrorCode {
      * CodeDiscoveryNoRoots: nothing to scan (no volume or folder selected).
      */
     CodeDiscoveryNoRoots = "DISCOVERY_NO_ROOTS",
+
+    /**
+     * CodeProjectDeleteRefused: the folder cannot be deleted from the disk
+     * (parameter "reason": volumeRoot, protectedFolder, notRepository, link).
+     */
+    CodeProjectDeleteRefused = "PROJECT_DELETE_REFUSED",
+
+    /**
+     * CodeTrashFailed: the system could not move the folder to the recycle bin.
+     */
+    CodeTrashFailed = "TRASH_FAILED",
 };
 
 /**

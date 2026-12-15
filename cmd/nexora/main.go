@@ -117,6 +117,8 @@ func run() error {
 		Runner:    runner,
 		Jobs:      jobs.NewManager(bus, logger, clock, jobConcurrency),
 		Discovery: scanner,
+		// Every launch looks for the GitHub repositories of the computer.
+		ScanOnStartup: true,
 	})
 
 	registerUIEvents()

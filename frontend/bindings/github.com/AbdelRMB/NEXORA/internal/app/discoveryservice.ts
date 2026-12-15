@@ -18,6 +18,14 @@ import * as dto$0 from "./dto/models.js";
 import * as discovery$0 from "../discovery/models.js";
 
 /**
+ * AddProject adds a folder chosen by the user (any folder, GitHub or not)
+ * and returns its project ID.
+ */
+export function AddProject(path: string): $CancellablePromise<string> {
+    return $Call.ByID(654062916, path);
+}
+
+/**
  * AddRoot adds an existing folder to the "selected folders" mode.
  */
 export function AddRoot(path: string): $CancellablePromise<void> {
@@ -29,6 +37,14 @@ export function AddRoot(path: string): $CancellablePromise<void> {
  */
 export function Cancel(): $CancellablePromise<void> {
     return $Call.ByID(3672046510);
+}
+
+/**
+ * DeleteFromDisk moves the folder of a repository to the recycle bin and
+ * removes it from the catalogue. The frontend asks for confirmation first.
+ */
+export function DeleteFromDisk(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2409717906, id);
 }
 
 /**

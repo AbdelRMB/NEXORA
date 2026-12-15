@@ -40,6 +40,11 @@ export interface DiscoveredProject {
     "status": string;
 
     /**
+     * discovered (found by a scan) or manual (added by the user)
+     */
+    "source": string;
+
+    /**
      * Kind is repository, worktree, submodule, bare or project (no Git).
      */
     "kind": string;

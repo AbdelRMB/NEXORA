@@ -27,8 +27,10 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `JobsService` | `List` | — | `[]dto.Job` |
 | `JobsService` | `Pause` | `context.Context`, `string` | `error` |
 | `JobsService` | `Resume` | `context.Context`, `string` | `error` |
+| `DiscoveryService` | `AddProject` | `context.Context`, `string` | `string`, `error` |
 | `DiscoveryService` | `AddRoot` | `context.Context`, `string` | `error` |
 | `DiscoveryService` | `Cancel` | `context.Context` | `error` |
+| `DiscoveryService` | `DeleteFromDisk` | `context.Context`, `string` | `error` |
 | `DiscoveryService` | `ExcludePath` | `context.Context`, `string` | `error` |
 | `DiscoveryService` | `Exclusions` | `context.Context` | `[]discovery.Rule`, `error` |
 | `DiscoveryService` | `IgnoreProject` | `context.Context`, `string` | `error` |
@@ -73,7 +75,8 @@ Les appelants placent `--` avant tout chemin fourni par l'utilisateur et validen
 - Les liens symboliques et les jonctions ne sont pas suivis par défaut ; s'ils le sont, les boucles sont détectées.
 - Accès refusé : compté et ignoré ; jamais d'élévation de privilèges.
 - Les remotes sont enregistrés sans identifiants (`https://user:token@…` devient `https://…`) ; aucun programme n'est lancé (`git` n'est pas utilisé).
-- Les chemins reçus du frontend (`AddRoot`, `ExcludePath`, `TestExclusion`) passent par `pathguard.Clean`.
+- Les chemins reçus du frontend (`AddRoot`, `AddProject`, `ExcludePath`, `TestExclusion`) passent par `pathguard.Clean`.
+- Suppression d'un projet (`DeleteFromDisk`) : identifiant d'un projet connu uniquement, jamais un chemin libre ; envoi à la Corbeille (Windows demande avant toute suppression définitive) ; refus des disques entiers, du dossier utilisateur et de ses parents, des dossiers de NEXORA, des liens et jonctions, et d'un dossier trouvé par le scan qui n'est pas un dépôt Git ; confirmation par saisie du nom du projet dans l'interface.
 
 ## Base de données
 

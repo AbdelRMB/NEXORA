@@ -44,6 +44,8 @@ type Deps struct {
 	Runner    *process.Runner
 	Jobs      *jobs.Manager
 	Discovery *discovery.Service
+	// ScanOnStartup starts a discovery scan once the window is shown.
+	ScanOnStartup bool
 }
 
 // Runtime holds the bound services and the lifecycle of the application.
@@ -93,6 +95,11 @@ func (r *Runtime) Ready(ctx context.Context) {
 	// killed) are recorded as cancelled.
 	if err := r.deps.Discovery.CloseInterrupted(ctx); err != nil {
 		r.logger.Warn("cannot close interrupted scans", slog.Any("error", err))
+	}
+	if r.deps.ScanOnStartup {
+		if _, err := r.Discovery.Start(ctx); err != nil {
+			r.logger.Warn("cannot start the startup scan", slog.Any("error", err))
+		}
 	}
 	publishReady(ctx, r.deps.Bus)
 	r.logger.Info("application ready", slog.String("version", core.Version))
