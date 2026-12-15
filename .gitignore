@@ -6,6 +6,34 @@ ROADMAP.md
 .env.*
 !.env.example
 
+# Build Go et Wails
+/bin/
+*.syso
+.task/
+.wails/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/bindings/
+*.tsbuildinfo
+
+# Tests et couverture
+coverage/
+*.out
+*.test
+
+# Bases et logs locaux
+*.db
+*.db-shm
+*.db-wal
+*.log
+
+# IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
 # Système
 .DS_Store
 Thumbs.db
