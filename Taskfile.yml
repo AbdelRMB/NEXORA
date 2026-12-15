@@ -1,0 +1,79 @@
+version: '3'
+
+vars:
+  APP_NAME: "devworkspace"
+  BIN_DIR: "bin"
+  MAIN_PKG: "./cmd/devworkspace"
+  PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "pnpm"}}'
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
+  GOOS: '{{.GOOS | default OS}}'
+
+includes:
+  common: ./build/Taskfile.yml
+  windows: ./build/windows/Taskfile.yml
+
+tasks:
+  default:
+    cmds:
+      - task --list
+
+  dev:
+    desc: Run the application in development mode (hot reload)
+    cmds:
+      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
+
+  build:
+    desc: Build the application for the current platform
+    cmds:
+      - task: "{{.GOOS}}:build"
+
+  package:
+    desc: Package a production build (installer)
+    cmds:
+      - task: "{{.GOOS}}:package"
+
+  run:
+    desc: Run the built application
+    cmds:
+      - task: "{{.GOOS}}:run"
+
+  generate:
+    desc: Generate the TypeScript bindings from the bound Go services
+    cmds:
+      - task: common:generate:bindings
+
+  test:
+    desc: Run Go and frontend tests
+    cmds:
+      - task: test:go
+      - task: test:web
+
+  test:go:
+    desc: Run Go tests
+    cmds:
+      - go test ./...
+
+  test:web:
+    desc: Run frontend tests
+    deps:
+      - task: common:install:frontend:deps
+    dir: frontend
+    cmds:
+      - pnpm test
+
+  lint:
+    desc: Run static checks (go vet, TypeScript)
+    deps:
+      - task: common:install:frontend:deps
+    cmds:
+      - go vet ./...
+      - pnpm --dir frontend typecheck
+
+  doctor:
+    desc: Check the development environment
+    cmds:
+      - go version
+      - node --version
+      - pnpm --version
+      - git --version
+      - wails3 doctor
