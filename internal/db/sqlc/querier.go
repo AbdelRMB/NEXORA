@@ -9,8 +9,11 @@ import (
 )
 
 type Querier interface {
+	DeleteSetting(ctx context.Context, key string) error
 	GetMeta(ctx context.Context, key string) (string, error)
+	ListSettings(ctx context.Context) ([]Setting, error)
 	SetMeta(ctx context.Context, arg SetMetaParams) error
+	UpsertSetting(ctx context.Context, arg UpsertSettingParams) error
 }
 
 var _ Querier = (*Queries)(nil)

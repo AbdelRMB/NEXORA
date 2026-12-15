@@ -4,8 +4,70 @@
 
 package sqlc
 
+import (
+	"database/sql"
+)
+
 type AppMetum struct {
 	Key       string
 	Value     string
 	UpdatedAt string
+}
+
+type Project struct {
+	ID              string
+	Name            string
+	DisplayName     sql.NullString
+	Path            string
+	PathKey         string
+	Description     sql.NullString
+	PrimaryLanguage sql.NullString
+	Source          string
+	Status          string
+	IsFavorite      int64
+	IsGit           int64
+	ParentProjectID sql.NullString
+	EditorOverride  sql.NullString
+	Color           sql.NullString
+	Icon            sql.NullString
+	LastOpenedAt    sql.NullInt64
+	LastModifiedAt  sql.NullInt64
+	LastSeenAt      sql.NullInt64
+	CreatedAt       int64
+	UpdatedAt       int64
+}
+
+type ProjectTag struct {
+	ProjectID string
+	TagID     string
+}
+
+type ProjectTechnology struct {
+	ProjectID  string
+	Technology string
+	SourceFile sql.NullString
+	Confidence float64
+}
+
+type RecentActivity struct {
+	ID           string
+	Kind         string
+	ProjectID    sql.NullString
+	EntityType   sql.NullString
+	EntityID     sql.NullString
+	Summary      string
+	MetadataJson sql.NullString
+	OccurredAt   int64
+}
+
+type Setting struct {
+	Key       string
+	ValueJson string
+	UpdatedAt int64
+}
+
+type Tag struct {
+	ID    string
+	Name  string
+	Color sql.NullString
 }
