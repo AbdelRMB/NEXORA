@@ -28,6 +28,7 @@ const MaxDepthLimit = 64
 type Options struct {
 	Mode               Mode
 	DetectNonGit       bool // projects without Git, found by marker files
+	GitHubOnly         bool // keep only repositories whose primary remote is on github.com
 	NestedRepositories bool // look for repositories inside repositories
 	FollowSymlinks     bool // follow links and junctions (with loop detection)
 	IncludeBare        bool // recognise bare repositories

@@ -76,6 +76,9 @@ FROM discovery_runs ORDER BY started_at DESC LIMIT ?;
 -- name: ListIgnoredPathKeys :many
 SELECT path_key FROM ignored_paths;
 
+-- name: DeleteIgnoredPath :exec
+DELETE FROM ignored_paths WHERE path_key = ?;
+
 -- name: InsertIgnoredPath :exec
 INSERT INTO ignored_paths (path_key, path, reason, created_at) VALUES (?, ?, ?, ?)
 ON CONFLICT (path_key) DO NOTHING;
@@ -86,12 +89,12 @@ ON CONFLICT (path_key) DO NOTHING;
 SELECT id, status FROM projects WHERE path_key = ?;
 
 -- name: GetProjectPath :one
-SELECT path, path_key FROM projects WHERE id = ?;
+SELECT path, path_key, source FROM projects WHERE id = ?;
 
 -- name: InsertDiscoveredProject :exec
 INSERT INTO projects (id, name, path, path_key, source, status, is_git, volume_id,
                       last_modified_at, last_seen_at, last_seen_run_id, created_at, updated_at)
-VALUES (?, ?, ?, ?, 'discovered', 'active', ?, ?, ?, ?, ?, ?, ?);
+VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateDiscoveredProject :exec
 UPDATE projects SET
@@ -128,7 +131,7 @@ WHERE volume_id = ? AND status = 'active';
 DELETE FROM projects WHERE id = ?;
 
 -- name: ListDiscoveredProjects :many
-SELECT p.id, p.name, p.path, p.status, p.is_git, p.last_modified_at, p.last_seen_at, p.created_at,
+SELECT p.id, p.name, p.path, p.source, p.status, p.is_git, p.last_modified_at, p.last_seen_at, p.created_at,
        CAST(COALESCE(r.kind, '') AS TEXT) AS repo_kind,
        CAST(COALESCE(r.head_branch, '') AS TEXT) AS head_branch,
        CAST(COALESCE(m.provider, '') AS TEXT) AS provider,

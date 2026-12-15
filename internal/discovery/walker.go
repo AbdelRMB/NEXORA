@@ -254,10 +254,13 @@ func (w *walker) detect(it workItem, byName map[string]fs.DirEntry, files []fs.D
 		if info.IsGitHub() {
 			w.stats.github.Add(1)
 		}
-		w.emit(c)
+		// A repository is never descended into, kept or not.
+		if !w.opts.GitHubOnly || info.IsGitHub() {
+			w.emit(c)
+		}
 		return true, false
 	}
-	if it.mode != modeAll || !w.opts.DetectNonGit || it.depth == 0 && isVolumeRoot(it.path) {
+	if it.mode != modeAll || !w.opts.DetectNonGit || w.opts.GitHubOnly || it.depth == 0 && isVolumeRoot(it.path) {
 		return false, false
 	}
 	c := w.candidate(it.path, KindProject, files)

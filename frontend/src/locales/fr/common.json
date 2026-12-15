@@ -32,6 +32,8 @@
     "SECRET_TOO_LARGE": "Cette valeur est trop grande pour le coffre d'identifiants du système.",
     "JOB_ALREADY_RUNNING": "Cette tâche est déjà en cours.",
     "DISCOVERY_ALREADY_RUNNING": "Une analyse est déjà en cours.",
-    "DISCOVERY_NO_ROOTS": "Rien à analyser : choisissez au moins un disque ou un dossier."
+    "DISCOVERY_NO_ROOTS": "Rien à analyser : choisissez au moins un disque ou un dossier.",
+    "PROJECT_DELETE_REFUSED": "Ce dossier ne peut pas être supprimé depuis NEXORA {reason, select, volumeRoot {: c'est un disque entier.} protectedFolder {: c'est votre dossier utilisateur ou un dossier de NEXORA.} notRepository {: ce n'est pas un dépôt Git.} link {: c'est un lien vers un autre dossier.} other {.}}",
+    "TRASH_FAILED": "Windows n'a pas pu envoyer le dossier dans la Corbeille. Un fichier est peut-être ouvert dans une autre application."
   }
 }

@@ -455,7 +455,7 @@ func (s *Service) newReconciler(ctx context.Context, runID string) (*reconciler,
 		ignored[k] = true
 	}
 	return &reconciler{
-		db: s.cfg.DB, bus: s.cfg.Bus, clock: s.cfg.Clock, logger: s.logger, runID: runID,
+		db: s.cfg.DB, bus: s.cfg.Bus, clock: s.cfg.Clock, logger: s.logger, runID: runID, source: SourceDiscovered,
 		ignored: ignored, seen: map[string]bool{},
 	}, nil
 }

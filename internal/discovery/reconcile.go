@@ -29,6 +29,7 @@ type reconciler struct {
 	clock   core.Clock
 	logger  *slog.Logger
 	runID   string
+	source  string          // source of the projects it creates (discovered, manual)
 	ignored map[string]bool // path keys removed by the user
 	seen    map[string]bool // path keys already merged in this run
 	added   int64
@@ -129,7 +130,7 @@ func (r *reconciler) upsert(ctx context.Context, q *sqlc.Queries, c Candidate, k
 	case errors.Is(err, sql.ErrNoRows):
 		id, isNew = string(core.NewID()), true
 		err = q.InsertDiscoveredProject(ctx, sqlc.InsertDiscoveredProjectParams{
-			ID: id, Name: c.Name, Path: c.Path, PathKey: key, IsGit: isGit, VolumeID: nullString(c.VolumeID),
+			ID: id, Name: c.Name, Path: c.Path, PathKey: key, Source: r.source, IsGit: isGit, VolumeID: nullString(c.VolumeID),
 			LastModifiedAt: nullTime(c.LastActivity), LastSeenAt: seen, LastSeenRunID: run, CreatedAt: now, UpdatedAt: now,
 		})
 	case err == nil:

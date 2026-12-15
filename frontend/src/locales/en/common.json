@@ -32,6 +32,8 @@
     "SECRET_TOO_LARGE": "This value is too large for the system credential store.",
     "JOB_ALREADY_RUNNING": "This task is already running.",
     "DISCOVERY_ALREADY_RUNNING": "A scan is already running.",
-    "DISCOVERY_NO_ROOTS": "Nothing to scan: choose at least one drive or folder."
+    "DISCOVERY_NO_ROOTS": "Nothing to scan: choose at least one drive or folder.",
+    "PROJECT_DELETE_REFUSED": "This folder cannot be deleted from NEXORA {reason, select, volumeRoot {: it is a whole drive.} protectedFolder {: it is your user folder or a folder of NEXORA.} notRepository {: it is not a Git repository.} link {: it is a link to another folder.} other {.}}",
+    "TRASH_FAILED": "Windows could not move the folder to the Recycle Bin. A file may be open in another application."
   }
 }

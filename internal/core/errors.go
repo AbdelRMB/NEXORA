@@ -70,6 +70,11 @@ const (
 	CodeDiscoveryAlreadyRunning ErrorCode = "DISCOVERY_ALREADY_RUNNING"
 	// CodeDiscoveryNoRoots: nothing to scan (no volume or folder selected).
 	CodeDiscoveryNoRoots ErrorCode = "DISCOVERY_NO_ROOTS"
+	// CodeProjectDeleteRefused: the folder cannot be deleted from the disk
+	// (parameter "reason": volumeRoot, protectedFolder, notRepository, link).
+	CodeProjectDeleteRefused ErrorCode = "PROJECT_DELETE_REFUSED"
+	// CodeTrashFailed: the system could not move the folder to the recycle bin.
+	CodeTrashFailed ErrorCode = "TRASH_FAILED"
 )
 
 // Codes lists every defined code. The frontend must translate each of them
@@ -83,7 +88,7 @@ var Codes = []ErrorCode{
 	CodeProcessNotFound, CodeProcessFailed, CodeProcessTimeout, CodeProcessOutputTooLarge,
 	CodeSecretStoreUnavailable, CodeSecretNotFound, CodeSecretTooLarge,
 	CodeJobAlreadyRunning,
-	CodeDiscoveryAlreadyRunning, CodeDiscoveryNoRoots,
+	CodeDiscoveryAlreadyRunning, CodeDiscoveryNoRoots, CodeProjectDeleteRefused, CodeTrashFailed,
 }
 
 var retryableCodes = []ErrorCode{CodeTimeout, CodeDBBusy, CodeProcessTimeout}

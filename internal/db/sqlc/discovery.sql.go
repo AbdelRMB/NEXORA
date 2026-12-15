@@ -50,6 +50,15 @@ func (q *Queries) DeleteGitRepository(ctx context.Context, projectID string) err
 	return err
 }
 
+const deleteIgnoredPath = `-- name: DeleteIgnoredPath :exec
+DELETE FROM ignored_paths WHERE path_key = ?
+`
+
+func (q *Queries) DeleteIgnoredPath(ctx context.Context, pathKey string) error {
+	_, err := q.db.ExecContext(ctx, deleteIgnoredPath, pathKey)
+	return err
+}
+
 const deleteProject = `-- name: DeleteProject :exec
 DELETE FROM projects WHERE id = ?
 `
@@ -135,25 +144,26 @@ func (q *Queries) GetProjectByPathKey(ctx context.Context, pathKey string) (GetP
 }
 
 const getProjectPath = `-- name: GetProjectPath :one
-SELECT path, path_key FROM projects WHERE id = ?
+SELECT path, path_key, source FROM projects WHERE id = ?
 `
 
 type GetProjectPathRow struct {
 	Path    string
 	PathKey string
+	Source  string
 }
 
 func (q *Queries) GetProjectPath(ctx context.Context, id string) (GetProjectPathRow, error) {
 	row := q.db.QueryRowContext(ctx, getProjectPath, id)
 	var i GetProjectPathRow
-	err := row.Scan(&i.Path, &i.PathKey)
+	err := row.Scan(&i.Path, &i.PathKey, &i.Source)
 	return i, err
 }
 
 const insertDiscoveredProject = `-- name: InsertDiscoveredProject :exec
 INSERT INTO projects (id, name, path, path_key, source, status, is_git, volume_id,
                       last_modified_at, last_seen_at, last_seen_run_id, created_at, updated_at)
-VALUES (?, ?, ?, ?, 'discovered', 'active', ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertDiscoveredProjectParams struct {
@@ -161,6 +171,7 @@ type InsertDiscoveredProjectParams struct {
 	Name           string
 	Path           string
 	PathKey        string
+	Source         string
 	IsGit          int64
 	VolumeID       sql.NullString
 	LastModifiedAt sql.NullInt64
@@ -176,6 +187,7 @@ func (q *Queries) InsertDiscoveredProject(ctx context.Context, arg InsertDiscove
 		arg.Name,
 		arg.Path,
 		arg.PathKey,
+		arg.Source,
 		arg.IsGit,
 		arg.VolumeID,
 		arg.LastModifiedAt,
@@ -333,7 +345,7 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) error {
 }
 
 const listDiscoveredProjects = `-- name: ListDiscoveredProjects :many
-SELECT p.id, p.name, p.path, p.status, p.is_git, p.last_modified_at, p.last_seen_at, p.created_at,
+SELECT p.id, p.name, p.path, p.source, p.status, p.is_git, p.last_modified_at, p.last_seen_at, p.created_at,
        CAST(COALESCE(r.kind, '') AS TEXT) AS repo_kind,
        CAST(COALESCE(r.head_branch, '') AS TEXT) AS head_branch,
        CAST(COALESCE(m.provider, '') AS TEXT) AS provider,
@@ -356,6 +368,7 @@ type ListDiscoveredProjectsRow struct {
 	ID             string
 	Name           string
 	Path           string
+	Source         string
 	Status         string
 	IsGit          int64
 	LastModifiedAt sql.NullInt64
@@ -384,6 +397,7 @@ func (q *Queries) ListDiscoveredProjects(ctx context.Context, limit int64) ([]Li
 			&i.ID,
 			&i.Name,
 			&i.Path,
+			&i.Source,
 			&i.Status,
 			&i.IsGit,
 			&i.LastModifiedAt,

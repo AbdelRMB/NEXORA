@@ -14,6 +14,7 @@ type Querier interface {
 	DeleteExclusion(ctx context.Context, id string) (int64, error)
 	DeleteGitRemotes(ctx context.Context, repositoryID string) error
 	DeleteGitRepository(ctx context.Context, projectID string) error
+	DeleteIgnoredPath(ctx context.Context, pathKey string) error
 	DeleteProject(ctx context.Context, id string) error
 	DeleteProjectTechnologies(ctx context.Context, projectID string) error
 	DeleteRoot(ctx context.Context, id string) (int64, error)
