@@ -1,0 +1,28 @@
+name: Tâche de la roadmap
+description: Suivre une tâche planifiée
+labels: [roadmap]
+body:
+  - type: input
+    id: id
+    attributes:
+      label: Identifiant
+      placeholder: GIT-012
+    validations:
+      required: true
+  - type: dropdown
+    id: milestone
+    attributes:
+      label: Jalon
+      options: [Prototype, MVP, Beta, RC, V1.0, Future]
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Périmètre et sous-tâches
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Critères d'acceptation
