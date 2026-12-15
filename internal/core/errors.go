@@ -1,0 +1,168 @@
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+)
+
+// ErrorCode is a stable, machine-readable error identifier. The frontend
+// translates it with the "common:errors.<CODE>" key: the backend never sends
+// user-facing text. Codes are listed in Documentation.md and never renamed.
+type ErrorCode string
+
+// General codes.
+const (
+	CodeInternal            ErrorCode = "INTERNAL"
+	CodeInvalidArgument     ErrorCode = "INVALID_ARGUMENT"
+	CodeNotFound            ErrorCode = "NOT_FOUND"
+	CodeConflict            ErrorCode = "CONFLICT"
+	CodeCancelled           ErrorCode = "CANCELLED"
+	CodeTimeout             ErrorCode = "TIMEOUT"
+	CodePermissionDenied    ErrorCode = "PERMISSION_DENIED"
+	CodeUnsupportedPlatform ErrorCode = "UNSUPPORTED_PLATFORM"
+)
+
+// Path codes.
+const (
+	CodePathInvalid      ErrorCode = "PATH_INVALID"
+	CodePathOutsideRoot  ErrorCode = "PATH_OUTSIDE_ROOT"
+	CodePathNotFound     ErrorCode = "PATH_NOT_FOUND"
+	CodePathAccessDenied ErrorCode = "PATH_ACCESS_DENIED"
+	CodePathTooLong      ErrorCode = "PATH_TOO_LONG"
+)
+
+// Database codes.
+const (
+	CodeDBUnavailable     ErrorCode = "DB_UNAVAILABLE"
+	CodeDBMigrationFailed ErrorCode = "DB_MIGRATION_FAILED"
+	CodeDBNewerThanApp    ErrorCode = "DB_NEWER_THAN_APP"
+	CodeDBCorrupted       ErrorCode = "DB_CORRUPTED"
+	CodeDBBusy            ErrorCode = "DB_BUSY"
+	CodeDBBackupFailed    ErrorCode = "DB_BACKUP_FAILED"
+)
+
+// Process codes.
+const (
+	CodeProcessNotFound       ErrorCode = "PROCESS_NOT_FOUND"
+	CodeProcessFailed         ErrorCode = "PROCESS_FAILED"
+	CodeProcessTimeout        ErrorCode = "PROCESS_TIMEOUT"
+	CodeProcessOutputTooLarge ErrorCode = "PROCESS_OUTPUT_TOO_LARGE"
+)
+
+// Secret store codes.
+const (
+	CodeSecretStoreUnavailable ErrorCode = "SECRET_STORE_UNAVAILABLE"
+	CodeSecretNotFound         ErrorCode = "SECRET_NOT_FOUND"
+	CodeSecretTooLarge         ErrorCode = "SECRET_TOO_LARGE"
+)
+
+// Background job codes.
+const (
+	CodeJobAlreadyRunning ErrorCode = "JOB_ALREADY_RUNNING"
+)
+
+// Codes lists every defined code. The frontend must translate each of them
+// (checked by a test).
+var Codes = []ErrorCode{
+	CodeInternal, CodeInvalidArgument, CodeNotFound, CodeConflict, CodeCancelled,
+	CodeTimeout, CodePermissionDenied, CodeUnsupportedPlatform,
+	CodePathInvalid, CodePathOutsideRoot, CodePathNotFound, CodePathAccessDenied, CodePathTooLong,
+	CodeDBUnavailable, CodeDBMigrationFailed, CodeDBNewerThanApp, CodeDBCorrupted, CodeDBBusy,
+	CodeDBBackupFailed,
+	CodeProcessNotFound, CodeProcessFailed, CodeProcessTimeout, CodeProcessOutputTooLarge,
+	CodeSecretStoreUnavailable, CodeSecretNotFound, CodeSecretTooLarge,
+	CodeJobAlreadyRunning,
+}
+
+var retryableCodes = []ErrorCode{CodeTimeout, CodeDBBusy, CodeProcessTimeout}
+
+// AppError is the error type every package returns across its boundary.
+//
+// Params carries the values the translated message may interpolate. They are
+// sent to the frontend: never put a secret or file content in them. The
+// wrapped cause is only logged.
+type AppError struct {
+	Code      ErrorCode
+	Params    map[string]string
+	Retryable bool
+	cause     error
+}
+
+// E builds an AppError. params is a flat list of key/value pairs.
+func E(code ErrorCode, cause error, params ...string) *AppError {
+	e := &AppError{
+		Code:      code,
+		Retryable: slices.Contains(retryableCodes, code),
+		cause:     cause,
+	}
+	if len(params) > 0 {
+		e.Params = make(map[string]string, len(params)/2)
+		for i := 0; i+1 < len(params); i += 2 {
+			e.Params[params[i]] = params[i+1]
+		}
+	}
+	return e
+}
+
+// Error describes the error for logs. It may include the cause, which can
+// contain technical details: it is never sent to the frontend.
+func (e *AppError) Error() string {
+	if e.cause != nil {
+		return fmt.Sprintf("%s: %v", e.Code, e.cause)
+	}
+	return string(e.Code)
+}
+
+// Unwrap returns the underlying cause.
+func (e *AppError) Unwrap() error { return e.cause }
+
+// MarshalJSON sends only the code, the params and the retry hint.
+func (e *AppError) MarshalJSON() ([]byte, error) {
+	params := e.Params
+	if params == nil {
+		params = map[string]string{}
+	}
+	return json.Marshal(struct {
+		Code      ErrorCode         `json:"code"`
+		Params    map[string]string `json:"params"`
+		Retryable bool              `json:"retryable"`
+	}{e.Code, params, e.Retryable})
+}
+
+// LogValue groups the error fields in structured logs.
+func (e *AppError) LogValue() slog.Value {
+	attrs := []slog.Attr{slog.String("code", string(e.Code))}
+	if e.cause != nil {
+		attrs = append(attrs, slog.String("cause", e.cause.Error()))
+	}
+	return slog.GroupValue(attrs...)
+}
+
+// CodeOf returns the code of err: the AppError code if there is one,
+// CANCELLED or TIMEOUT for context errors, INTERNAL otherwise.
+func CodeOf(err error) ErrorCode {
+	if err == nil {
+		return ""
+	}
+	return AsAppError(err).Code
+}
+
+// AsAppError returns err as an AppError. Untyped errors become INTERNAL so
+// that their raw message never reaches the frontend.
+func AsAppError(err error) *AppError {
+	if appErr, ok := errors.AsType[*AppError](err); ok {
+		return appErr
+	}
+	switch {
+	case errors.Is(err, context.Canceled):
+		return E(CodeCancelled, err)
+	case errors.Is(err, context.DeadlineExceeded):
+		return E(CodeTimeout, err)
+	default:
+		return E(CodeInternal, err)
+	}
+}
