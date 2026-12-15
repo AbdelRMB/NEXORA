@@ -11,3 +11,9 @@ import "embed"
 //
 //go:embed all:frontend/dist
 var FrontendAssets embed.FS
+
+// Locales holds the translation files shared by the frontend and the
+// backend (internal/i18n), one folder per language.
+//
+//go:embed frontend/src/locales
+var Locales embed.FS
