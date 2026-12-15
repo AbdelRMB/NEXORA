@@ -1,0 +1,12 @@
+# Fichiers locaux, jamais versionnés
+ROADMAP.md
+
+# Secrets et configuration locale
+.env
+.env.*
+!.env.example
+
+# Système
+.DS_Store
+Thumbs.db
+desktop.ini
