@@ -1,0 +1,10 @@
+{
+  "app": {
+    "name": "Dev Workspace",
+    "tagline": "Your developer control center.",
+    "loading": "Loading application information…",
+    "loadError": "Unable to load application information.",
+    "version": "Version {version}",
+    "platform": "{os} · {arch} · {goVersion}"
+  }
+}

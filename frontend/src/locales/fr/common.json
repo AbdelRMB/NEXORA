@@ -1,0 +1,10 @@
+{
+  "app": {
+    "name": "Dev Workspace",
+    "tagline": "Votre centre de contrôle de développeur.",
+    "loading": "Chargement des informations de l'application…",
+    "loadError": "Impossible de charger les informations de l'application.",
+    "version": "Version {version}",
+    "platform": "{os} · {arch} · {goVersion}"
+  }
+}
