@@ -14,6 +14,93 @@ type AppMetum struct {
 	UpdatedAt string
 }
 
+type DiscoveryCheckpoint struct {
+	RunID     string
+	PlanHash  string
+	StateBlob []byte
+	SavedAt   int64
+}
+
+type DiscoveryExclusion struct {
+	ID            string
+	Kind          string
+	Pattern       string
+	ScopeVolumeID sql.NullString
+	IsDefault     int64
+	Enabled       int64
+	CreatedAt     int64
+}
+
+type DiscoveryRoot struct {
+	ID        string
+	Path      string
+	PathKey   string
+	Enabled   int64
+	CreatedAt int64
+}
+
+type DiscoveryRun struct {
+	ID            string
+	Mode          string
+	Status        string
+	StartedAt     int64
+	FinishedAt    sql.NullInt64
+	DirsVisited   int64
+	DirsPruned    int64
+	AccessDenied  int64
+	ReposFound    int64
+	GithubFound   int64
+	ProjectsFound int64
+	ErrorCode     sql.NullString
+}
+
+type DiscoveryVolume struct {
+	ID            string
+	Serial        string
+	MountPath     string
+	Label         sql.NullString
+	Kind          string
+	Filesystem    sql.NullString
+	IsSsd         sql.NullInt64
+	Included      int64
+	LastSeenAt    int64
+	LastScannedAt sql.NullInt64
+}
+
+type GitRemote struct {
+	ID           string
+	RepositoryID string
+	Name         string
+	FetchUrl     string
+	PushUrl      sql.NullString
+	Provider     string
+	Host         sql.NullString
+	Owner        sql.NullString
+	RepoName     sql.NullString
+	RepoKey      sql.NullString
+	IsPrimary    int64
+}
+
+type GitRepository struct {
+	ID             string
+	ProjectID      string
+	Kind           string
+	GitDir         string
+	CommonDir      sql.NullString
+	HeadBranch     sql.NullString
+	HeadCommit     sql.NullString
+	IsDetached     int64
+	ConfigIncludes int64
+	LastActivityAt sql.NullInt64
+}
+
+type IgnoredPath struct {
+	PathKey   string
+	Path      string
+	Reason    string
+	CreatedAt int64
+}
+
 type Project struct {
 	ID              string
 	Name            string
@@ -35,6 +122,8 @@ type Project struct {
 	LastSeenAt      sql.NullInt64
 	CreatedAt       int64
 	UpdatedAt       int64
+	VolumeID        sql.NullString
+	LastSeenRunID   sql.NullString
 }
 
 type ProjectTag struct {

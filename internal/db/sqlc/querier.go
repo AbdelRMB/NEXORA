@@ -6,14 +6,54 @@ package sqlc
 
 import (
 	"context"
+	"database/sql"
 )
 
 type Querier interface {
+	CloseInterruptedRuns(ctx context.Context, finishedAt sql.NullInt64) error
+	DeleteExclusion(ctx context.Context, id string) (int64, error)
+	DeleteGitRemotes(ctx context.Context, repositoryID string) error
+	DeleteGitRepository(ctx context.Context, projectID string) error
+	DeleteProject(ctx context.Context, id string) error
+	DeleteProjectTechnologies(ctx context.Context, projectID string) error
+	DeleteRoot(ctx context.Context, id string) (int64, error)
 	DeleteSetting(ctx context.Context, key string) error
+	FinishRun(ctx context.Context, arg FinishRunParams) error
 	GetMeta(ctx context.Context, key string) (string, error)
+	// Projects -----------------------------------------------------------------
+	GetProjectByPathKey(ctx context.Context, pathKey string) (GetProjectByPathKeyRow, error)
+	GetProjectPath(ctx context.Context, id string) (GetProjectPathRow, error)
+	InsertDiscoveredProject(ctx context.Context, arg InsertDiscoveredProjectParams) error
+	InsertExclusion(ctx context.Context, arg InsertExclusionParams) error
+	InsertGitRemote(ctx context.Context, arg InsertGitRemoteParams) error
+	InsertIgnoredPath(ctx context.Context, arg InsertIgnoredPathParams) error
+	InsertProjectTechnology(ctx context.Context, arg InsertProjectTechnologyParams) error
+	InsertRoot(ctx context.Context, arg InsertRootParams) error
+	// Runs ---------------------------------------------------------------------
+	InsertRun(ctx context.Context, arg InsertRunParams) error
+	ListDiscoveredProjects(ctx context.Context, limit int64) ([]ListDiscoveredProjectsRow, error)
+	// Exclusions ---------------------------------------------------------------
+	ListExclusions(ctx context.Context) ([]DiscoveryExclusion, error)
+	// Ignored paths ------------------------------------------------------------
+	ListIgnoredPathKeys(ctx context.Context) ([]string, error)
+	// Chosen folders -----------------------------------------------------------
+	ListRoots(ctx context.Context) ([]DiscoveryRoot, error)
+	ListRuns(ctx context.Context, limit int64) ([]DiscoveryRun, error)
 	ListSettings(ctx context.Context) ([]Setting, error)
+	ListUnseenActiveProjects(ctx context.Context, lastSeenRunID sql.NullString) ([]ListUnseenActiveProjectsRow, error)
+	ListVolumes(ctx context.Context) ([]DiscoveryVolume, error)
+	MarkVolumeProjectsUnavailable(ctx context.Context, arg MarkVolumeProjectsUnavailableParams) (int64, error)
 	SetMeta(ctx context.Context, arg SetMetaParams) error
+	SetProjectStatus(ctx context.Context, arg SetProjectStatusParams) error
+	SetRunStatus(ctx context.Context, arg SetRunStatusParams) error
+	SetVolumeIncluded(ctx context.Context, arg SetVolumeIncludedParams) (int64, error)
+	SetVolumeScanned(ctx context.Context, arg SetVolumeScannedParams) error
+	UpdateDiscoveredProject(ctx context.Context, arg UpdateDiscoveredProjectParams) error
+	// Git identity -------------------------------------------------------------
+	UpsertGitRepository(ctx context.Context, arg UpsertGitRepositoryParams) (string, error)
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) error
+	// Volumes ------------------------------------------------------------------
+	UpsertVolume(ctx context.Context, arg UpsertVolumeParams) (UpsertVolumeRow, error)
 }
 
 var _ Querier = (*Queries)(nil)
