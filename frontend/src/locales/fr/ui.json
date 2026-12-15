@@ -1,0 +1,54 @@
+{
+  "keys": {
+    "ctrl": "Ctrl",
+    "alt": "Alt",
+    "shift": "Maj",
+    "escape": "Échap",
+    "enter": "Entrée",
+    "space": "Espace",
+    "delete": "Suppr",
+    "tab": "Tab"
+  },
+  "searchInput": {
+    "clear": "Effacer la recherche"
+  },
+  "numberInput": {
+    "increment": "Augmenter",
+    "decrement": "Diminuer"
+  },
+  "combobox": {
+    "search": "Rechercher…",
+    "empty": "Aucun résultat"
+  },
+  "multiSelect": {
+    "remove": "Retirer {label}"
+  },
+  "dialog": {
+    "close": "Fermer"
+  },
+  "confirm": {
+    "cancel": "Annuler",
+    "typeToConfirm": "Saisissez {text} pour confirmer"
+  },
+  "tabs": {
+    "close": "Fermer {label}"
+  },
+  "toast": {
+    "region": "Notifications",
+    "dismiss": "Fermer"
+  },
+  "errorState": {
+    "title": "Un problème est survenu",
+    "retry": "Réessayer",
+    "details": "Détails techniques"
+  },
+  "offline": {
+    "message": "Vous êtes hors ligne. GitHub et les mises à jour sont indisponibles."
+  },
+  "dataList": {
+    "empty": "Aucun élément"
+  },
+  "tree": {
+    "loadError": "Échec du chargement"
+  }
+}

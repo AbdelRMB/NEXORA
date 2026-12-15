@@ -1,1 +1,49 @@
 import "@testing-library/jest-dom/vitest";
+
+import { cleanup } from "@testing-library/react";
+import { afterEach, vi } from "vitest";
+
+// jsdom lacks a few browser APIs used by Radix, cmdk and the virtualised lists.
+const noop = vi.fn();
+
+if (!("ResizeObserver" in globalThis)) {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = noop;
+      unobserve = noop;
+      disconnect = noop;
+    },
+  );
+}
+
+for (const method of [
+  "scrollIntoView",
+  "hasPointerCapture",
+  "setPointerCapture",
+  "releasePointerCapture",
+] as const) {
+  if (!(method in Element.prototype)) {
+    Object.defineProperty(Element.prototype, method, { value: vi.fn(() => false), writable: true });
+  }
+}
+
+{
+  // jsdom has no matchMedia: the system theme is "dark" in tests.
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: noop,
+      removeEventListener: noop,
+      dispatchEvent: () => false,
+    }),
+  });
+}
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
