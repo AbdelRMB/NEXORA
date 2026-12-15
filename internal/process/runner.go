@@ -66,7 +66,8 @@ type Cmd struct {
 	MaxOutput int           // bytes per stream, 0 = DefaultMaxOutput
 	Encoding  Encoding
 	// OnLine, when set, receives each output line as soon as it is read
-	// (UTF-8 output only). The output is still captured in the Result.
+	// (UTF-8 output only), one call at a time. The output is still captured
+	// in the Result.
 	OnLine func(Stream, string)
 	// Category limits how many commands of the same kind run at once (see
 	// Runner.SetLimit). Empty means unlimited.
@@ -200,8 +201,16 @@ func (r *Runner) Run(ctx context.Context, c Cmd) (Result, error) {
 	stdout := &capture{max: maxOutput, onOverflow: func() { cancel(errTooLarge) }}
 	stderr := &capture{max: maxOutput, onOverflow: func() { cancel(errTooLarge) }}
 	if c.OnLine != nil && c.Encoding == UTF8 {
-		stdout.lines = &lineSplitter{fn: func(s string) { c.OnLine(Stdout, s) }}
-		stderr.lines = &lineSplitter{fn: func(s string) { c.OnLine(Stderr, s) }}
+		// stdout and stderr are copied by separate goroutines: serialise the
+		// callback so that callers never need their own locking.
+		var lineMu sync.Mutex
+		emit := func(stream Stream, s string) {
+			lineMu.Lock()
+			defer lineMu.Unlock()
+			c.OnLine(stream, s)
+		}
+		stdout.lines = &lineSplitter{fn: func(s string) { emit(Stdout, s) }}
+		stderr.lines = &lineSplitter{fn: func(s string) { emit(Stderr, s) }}
 	}
 
 	cmd := exec.CommandContext(runCtx, path, c.Args...) //nolint:gosec // resolved absolute path, no shell
