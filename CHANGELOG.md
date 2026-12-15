@@ -19,7 +19,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Sauvegarde automatique de la base avant chaque mise à jour de son schéma ; une base créée par une version plus récente n'est jamais modifiée et un message explique pourquoi l'application ne démarre pas.
 - Tâches de fond affichées dans la barre de statut, avec pause, reprise et annulation.
 - Une vue en erreur affiche un message et un bouton pour réessayer au lieu de vider la fenêtre.
-- Découverte des projets : NEXORA parcourt tout l'ordinateur (ou les dossiers choisis), en lecture seule et à priorité basse, et liste les dépôts Git (dont GitHub), les worktrees, les sous-modules et les projets sans Git, avec leur branche, leur remote et leurs technologies. Les dossiers système, les caches et les dépendances sont ignorés ; un fichier `.nexora-ignore` exclut un dossier. Le scan peut être mis en pause, repris ou annulé.
-- Assistant de premier lancement pour choisir quoi analyser, vue *Projects › Discovery* (projets trouvés, disques, historique des scans) et état du scan dans la barre de statut.
+- Projets GitHub trouvés automatiquement : à chaque lancement, NEXORA parcourt tout l'ordinateur en arrière-plan (lecture seule, priorité basse) et range les dépôts GitHub dans *Projects*, avec leur branche et leurs technologies. Les dossiers système, les caches et les dépendances sont ignorés ; un fichier `.nexora-ignore` exclut un dossier. Le bouton « Refresh » relance la recherche sans redémarrer.
+- Ajout à la main d'un dossier de projet, même s'il n'est pas sur GitHub ; suppression d'un projet de l'ordinateur (envoi à la Corbeille après avoir tapé son nom).
 - Les clones d'un même dépôt sont signalés ; un projet dont le dossier a disparu est marqué comme tel, jamais supprimé.
 - Outillage de développement : commandes Task, lint, tests, intégration continue.

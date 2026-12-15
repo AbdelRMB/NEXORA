@@ -1,6 +1,6 @@
 # Découverte des projets
 
-La découverte parcourt les disques de l'ordinateur (ou des dossiers choisis) pour trouver les dépôts Git et les projets. Elle ne fait **que lire** : aucun fichier n'est créé, modifié ou ouvert en écriture, et aucune donnée ne quitte l'ordinateur. Elle est lancée par l'utilisateur (assistant de premier lancement, vue *Projects › Discovery*, palette de commandes).
+La découverte recherche les **dépôts GitHub** de l'ordinateur. Elle se lance **toute seule à chaque ouverture de NEXORA**, en arrière-plan, et peut être relancée sans redémarrer (bouton « Refresh » de la vue *Projects*, ou commande « Refresh GitHub projects »). Le scan ne fait **que lire** : aucun fichier n'est créé ou modifié, et aucune donnée ne quitte l'ordinateur. Seuls les dépôts dont le remote principal est sur `github.com` sont gardés ; les autres dépôts et les dossiers sans Git ne sont pas importés. Un dossier peut être ajouté à la main, qu'il soit sur GitHub ou non.
 
 ## Modes
 
@@ -19,7 +19,7 @@ Les volumes sont parcourus en parallèle, les racines d'un même volume l'une ap
 | Par défaut, nom à tout niveau | `node_modules`, `bower_components`, `jspm_packages`, `.pnpm-store`, `.venv`, `venv`, `__pycache__`, `.tox`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `.gradle`, `.idea`, `.vs`, `.terraform`, `.rustup`, `.npm`, `.yarn-cache` |
 | Par défaut, dans un projet seulement | `target`, `dist`, `build`, `out`, `.next`, `.nuxt`, `.svelte-kit`, `.output`, `.angular`, `.turbo`, `Pods`, `DerivedData`, `obj`, `bin` |
 | Par défaut, fin de chemin | Caches et outils : `AppData\Local\Temp`, `AppData\Local\Packages`, `AppData\Local\Microsoft`, caches des navigateurs et des gestionnaires de paquets, `go\pkg\mod`, `.cargo\registry`, `.m2\repository`, `.cache`, `.vscode\extensions`… ; les dossiers de NEXORA |
-| Utilisateur | Dossiers exclus depuis la vue Découverte (action « Exclude this folder from scans ») |
+| Utilisateur | Dossiers exclus depuis la vue *Projects* (action « Exclude this folder from scans ») |
 | Fichier `.nexora-ignore` | Un dossier qui contient ce fichier n'est pas parcouru (sauf s'il est lui-même une racine) |
 
 La comparaison ignore la casse sous Windows et macOS. Les motifs avec jokers (globs) ne sont pas encore pris en charge.
@@ -41,7 +41,7 @@ La comparaison ignore la casse sous Windows et macOS. Les motifs avec jokers (gl
 | Worktree | Fichier `.git` (`gitdir: …`) dont le dossier Git contient `commondir` |
 | Sous-module | Fichier `.git` sans `commondir` |
 | Dépôt nu | Dossier contenant `HEAD`, `config`, `objects` et `refs`, dont la configuration indique `core.bare` (option `discovery.includeBare`) |
-| Projet sans Git | Au moins un marqueur fort (`package.json`, `go.mod`, `Cargo.toml`, `pyproject.toml`, `pom.xml`, `*.csproj`, `composer.json`…) (option `discovery.detectNonGit`) |
+| Projet sans Git | Jamais importé par le scan ; ajouté seulement à la main |
 
 Un dépôt n'est pas parcouru plus profondément, sauf avec `discovery.nestedRepositories`. Dans un projet, seuls les dépôts imbriqués sont recherchés.
 
@@ -61,10 +61,24 @@ Les résultats sont enregistrés par lots (200 projets ou 500 ms) :
 
 ## Interface
 
-- **Assistant de premier lancement** : affiché tant que `discovery.onboarded` vaut `false`. Il explique le scan, propose le mode, les disques ou les dossiers, les options, puis lance le scan. « Not now » le ferme définitivement.
-- **Vue *Projects › Discovery*** (`/projects/discovery`, ouverte par `/projects` en attendant le gestionnaire de projets) : progression par racine, projets trouvés (filtres GitHub, autre Git, sans Git, disparus ; clones ; technologies), disques à inclure, historique des scans. Actions : exclure un dossier, retirer un projet de NEXORA (confirmation).
-- **Barre de statut** : état du scan, nombre de projets et de dossiers ; clic vers la vue.
-- **Palette** : « Open project discovery », « Scan the computer for projects ».
+- **Vue *Projects*** (`/projects`) : dépôts GitHub trouvés et dossiers ajoutés à la main (badge « Added manually »), filtre « Missing », progression de la recherche. Boutons « Refresh » (relance la recherche) et « Add a folder » (sélecteur de dossier natif). Actions par projet : exclure le dossier des analyses, masquer dans NEXORA (confirmation), supprimer de l'ordinateur (voir plus bas).
+- Il n'y a pas d'assistant de premier lancement ni de vue de détail des analyses : le mode, les disques et les options gardent leurs valeurs par défaut (tout l'ordinateur, disques fixes).
+- **Barre de statut** : recherche en cours (projets GitHub trouvés) ou « Projects up to date » ; clic vers *Projects*.
+- **Palette** : « Refresh GitHub projects ».
+
+## Ajout à la main
+
+`DiscoveryService.AddProject(path)` ajoute n'importe quel dossier (chemin validé par `pathguard`, dossier existant, pas un disque entier). Ses informations Git sont lues s'il s'agit d'un dépôt. Un chemin masqué auparavant est de nouveau affiché. Un dossier ajouté à la main reste listé même s'il n'est pas sur GitHub.
+
+## Suppression de l'ordinateur
+
+« Delete from this computer… » envoie le dossier du projet dans la **Corbeille** de Windows (`SHFileOperationW` avec annulation possible), puis le retire de NEXORA :
+
+- confirmation obligatoire : il faut taper le nom du projet ; la fenêtre rappelle que les commits non poussés, les modifications non commitées et les fichiers ignorés de cette copie partent avec elle ;
+- si le dossier est trop volumineux pour la Corbeille, Windows demande avant de le supprimer définitivement ; refuser annule l'opération (`CANCELLED`) ;
+- refusé (`PROJECT_DELETE_REFUSED`) pour un disque entier, le dossier utilisateur ou l'un de ses parents, les dossiers de NEXORA, un lien ou une jonction, et un dossier trouvé par le scan qui n'est plus un dépôt Git ;
+- seul un projet connu peut être supprimé (identifiant, jamais un chemin libre) ;
+- disponible sous Windows uniquement (`UNSUPPORTED_PLATFORM` ailleurs).
 
 ## Développement
 

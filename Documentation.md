@@ -45,7 +45,7 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 | Base de données | SQLite : une connexion d'écriture et des connexions de lecture, migrations goose précédées d'une sauvegarde, refus d'une base plus récente ; schéma de base (paramètres, projets, étiquettes, activité récente) |
 | Cœur (Go) | Erreurs à codes stables, bus d'événements et pont vers le frontend, validation des chemins, exécution sécurisée de programmes, coffre de secrets, masquage des secrets dans les logs, tâches de fond, registre de paramètres |
 | Logs | Fichier JSON avec rotation quotidienne et rétention de 14 jours, niveau réglable à chaud ; erreurs du frontend incluses |
-| Découverte des projets | Scan de tout l'ordinateur ou de dossiers choisis, à priorité basse, avec pause, reprise et annulation ; exclusions système, par défaut et de l'utilisateur ; détection des dépôts, worktrees, sous-modules, dépôts nus et projets sans Git ; branche et remotes lus sans lancer `git` ; clones d'un même dépôt ; projets disparus ; assistant de premier lancement, vue *Projects › Discovery*, indicateur dans la barre de statut. Voir [docs/DISCOVERY.md](./docs/DISCOVERY.md) |
+| Découverte des projets | Recherche automatique des dépôts GitHub de tout l'ordinateur à chaque lancement (lecture seule, priorité basse, pause et annulation), relançable sans redémarrer ; exclusions système, par défaut et de l'utilisateur ; branche et remotes lus sans lancer `git` ; clones d'un même dépôt ; projets disparus ; ajout manuel d'un dossier ; suppression d'un projet de l'ordinateur (Corbeille, confirmation). Vue *Projects* et indicateur dans la barre de statut. Voir [docs/DISCOVERY.md](./docs/DISCOVERY.md) |
 | Paquets Go des domaines | `discovery`, `git/config`, `github/remoteurl` et la table des marqueurs de `projects` sont implémentés ; les autres sont vides, avec leurs règles de dépendances |
 | Qualité | golangci-lint (dont gosec), contrôle des couches, ESLint (dont textes en dur), Prettier, tests Go et Vitest |
 | CI | GitHub Actions : lint, tests, fichiers générés, build Windows, analyse de secrets ; audit hebdomadaire ; Dependabot |
@@ -70,7 +70,7 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 │       │   ├── layout/     # Shell : sidebar, barre du haut, barre de statut, panneaux
 │       │   └── views/      # Tableau de bord, paramètres, vues provisoires, galerie (dev)
 │       ├── features/
-│       │   ├── discovery/  # Assistant de premier lancement, vue Découverte, indicateur de statut
+│       │   ├── discovery/  # Vue Projects (projets GitHub, ajout, suppression), indicateur de statut
 │       │   └── search/     # Palette de commandes
 │       ├── locales/en|fr/  # Traductions, un fichier par espace de noms
 │       ├── mocks/          # Backend simulé (tests et mode dev:web)
@@ -169,7 +169,7 @@ Détails : [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md).
 
 - **Disposition** : barre du haut (espace de travail provisoire, fil d'Ariane, déclencheur de la palette, boutons des panneaux, état GitHub, notifications), barre latérale, zone centrale, panneau inférieur (terminaux, Phase 05) et panneau de détails à droite, barre de statut (projet actif et branche, terminaux, état de la découverte avec lien vers sa vue, tâches de fond, zone réservée aux extensions). Les panneaux sont redimensionnables et repliables ; la barre latérale se replie en icônes. Les valeurs affichées dans la barre de statut viennent de `shared/state/status.ts`, alimenté par les modules à venir.
 - **Barre latérale** : Dashboard, Projects, GitHub, Terminals, Tasks, Notes, Snippets, Environments, Search, Extensions, Settings. L'ordre et les entrées masquées se règlent dans « Personnaliser la barre latérale » (glisser-déposer ou clavier) ou par clic droit. Settings ne peut pas être masqué.
-- **Routage** (TanStack Router, historique par `#`) : `/dashboard`, `/projects` (redirige vers `/projects/discovery` en attendant le gestionnaire de projets), `/projects/discovery`, `/projects/$projectId` et ses sections (`git`, `github`, `terminals`, `tasks`, `notes`), `/github`, `/terminals`, `/tasks`, `/notes`, `/snippets`, `/environments`, `/search`, `/extensions`, `/settings/general`, `/settings/appearance`. La dernière route est rouverte au lancement. Fondu de 150 ms entre les vues.
+- **Routage** (TanStack Router, historique par `#`) : `/dashboard`, `/projects` (projets GitHub et dossiers ajoutés), `/projects/$projectId` et ses sections (`git`, `github`, `terminals`, `tasks`, `notes`), `/github`, `/terminals`, `/tasks`, `/notes`, `/snippets`, `/environments`, `/search`, `/extensions`, `/settings/general`, `/settings/appearance`. La dernière route est rouverte au lancement. Fondu de 150 ms entre les vues.
 - **Raccourcis** (`shared/shortcuts`) : registre central avec portées (`global`, `view`, `dialog`, `terminal`), combinaisons à accords (`Ctrl+K Ctrl+S`), détection des conflits, touches physiques (indépendantes de la disposition AZERTY ou QWERTY). Dans un terminal, seules la palette, l'aide et le panneau inférieur restent actifs. Les raccourcis s'affichent dans les menus et les info-bulles.
 
 | Raccourci | Action |
@@ -248,13 +248,11 @@ Stockés dans la table `settings` de la base (valeurs différentes du défaut un
 | `appearance.reduceMotion` | Booléen | | `false` |
 | `advanced.logLevel` | Liste | `debug`, `info`, `warn`, `error` | `info` (`debug` en développement) ; appliqué sans redémarrage |
 | `discovery.mode` | Liste | `full_computer`, `selected_roots` | `full_computer` |
-| `discovery.detectNonGit` | Booléen | Détecter les projets sans Git | `true` |
 | `discovery.nestedRepositories` | Booléen | Chercher des dépôts dans les dépôts | `false` |
 | `discovery.followSymlinks` | Booléen | Suivre les liens et jonctions | `false` |
 | `discovery.includeBare` | Booléen | Lister les dépôts nus | `false` |
 | `discovery.concurrency` | Entier | 0 à 16 (0 : selon le type de disque) | `0` |
 | `discovery.maxDepth` | Entier | 1 à 64 | `64` |
-| `discovery.onboarded` | Booléen (masqué) | Assistant de premier lancement terminé | `false` |
 
 ### Préférences locales de l'interface
 
@@ -321,12 +319,14 @@ Enregistrées par la WebView dans son stockage local (conservé entre les lancem
 | `DiscoveryService` | `Volumes()` | `dto.DiscoveryVolume[]` | Volumes connus (présents ou non), avec type, SSD, inclusion, dernier scan |
 | `DiscoveryService` | `SetVolumeIncluded(id, included)` | — | Inclut ou exclut un volume des scans complets |
 | `DiscoveryService` | `Roots()` · `AddRoot(path)` · `RemoveRoot(id)` | | Dossiers du mode `selected_roots` ; `AddRoot` valide le chemin (`pathguard`) et exige un dossier existant |
-| `DiscoveryService` | `Start()` | identifiant de tâche | Lance un scan (tâche `discovery.scan`, priorité basse) avec les paramètres actuels ; `DISCOVERY_ALREADY_RUNNING` si un scan tourne |
+| `DiscoveryService` | `Start()` | identifiant de tâche | Relance la recherche des dépôts GitHub (aussi lancée automatiquement à chaque démarrage, quand la fenêtre est prête) ; lance un scan (tâche `discovery.scan`, priorité basse) avec les paramètres actuels ; `DISCOVERY_ALREADY_RUNNING` si un scan tourne |
 | `DiscoveryService` | `Pause()` · `Resume()` · `Cancel()` | — | Contrôle du scan en cours |
 | `DiscoveryService` | `Status()` | `dto.DiscoveryStatus` | Scan en cours, état de sa tâche, dernière progression |
 | `DiscoveryService` | `Runs()` | `dto.DiscoveryRun[]` | 20 derniers scans |
-| `DiscoveryService` | `Projects()` | `dto.DiscoveredProject[]` | Projets découverts (2 000 au plus) |
-| `DiscoveryService` | `IgnoreProject(id)` | — | Retire le projet de NEXORA et l'ajoute aux chemins ignorés (aucun fichier touché) |
+| `DiscoveryService` | `Projects()` | `dto.DiscoveredProject[]` | Dépôts GitHub trouvés et dossiers ajoutés à la main (2 000 au plus), avec leur source |
+| `DiscoveryService` | `AddProject(path)` | identifiant | Ajoute un dossier choisi par l'utilisateur, sur GitHub ou non |
+| `DiscoveryService` | `DeleteFromDisk(id)` | — | Envoie le dossier du projet dans la Corbeille et le retire de NEXORA (voir [docs/DISCOVERY.md](./docs/DISCOVERY.md#suppression-de-lordinateur)) |
+| `DiscoveryService` | `IgnoreProject(id)` | — | Masque le projet dans NEXORA et l'ajoute aux chemins ignorés (aucun fichier touché) |
 | `DiscoveryService` | `ExcludePath(path)` · `TestExclusion(path)` · `Exclusions()` | | Ajoute une exclusion de l'utilisateur ; indique la règle qui exclurait un chemin ; liste des règles |
 
 `dto.AppInfo` : `version`, `commit`, `os`, `arch`, `goVersion`, `paths` (`data`, `logs`, `cache`).
@@ -365,13 +365,13 @@ Une méthode liée en échec renvoie `{"code": "...", "params": {...}, "retryabl
 | Processus | `PROCESS_NOT_FOUND`, `PROCESS_FAILED` (`exitCode`), `PROCESS_TIMEOUT` (relançable), `PROCESS_OUTPUT_TOO_LARGE` (paramètre `program`) |
 | Secrets | `SECRET_STORE_UNAVAILABLE`, `SECRET_NOT_FOUND`, `SECRET_TOO_LARGE` (paramètre `ref`) |
 | Tâches de fond | `JOB_ALREADY_RUNNING` (`kind`) |
-| Découverte | `DISCOVERY_ALREADY_RUNNING`, `DISCOVERY_NO_ROOTS` (rien à parcourir) |
+| Découverte | `DISCOVERY_ALREADY_RUNNING`, `DISCOVERY_NO_ROOTS` (rien à parcourir), `PROJECT_DELETE_REFUSED` (`reason` : `volumeRoot`, `protectedFolder`, `notRepository`, `link`), `TRASH_FAILED` |
 
 ## 8. Sécurité
 
 Résumé ; détail dans [docs/SECURITY.md](./docs/SECURITY.md).
 
-- Quatre services liés (application, paramètres, tâches de fond, découverte) ; aucun ne lance de programme ni ne renvoie le contenu d'un fichier. Chaque méthode valide ses entrées ; la liste des méthodes liées est vérifiée en CI.
+- Quatre services liés (application, paramètres, tâches de fond, découverte) ; aucun ne lance de programme ni ne renvoie le contenu d'un fichier. Une seule méthode supprime des fichiers (`DeleteFromDisk`) : elle n'accepte qu'un identifiant de projet connu, envoie le dossier à la Corbeille et refuse les disques, le dossier utilisateur, les dossiers de NEXORA et les liens ; le frontend exige de taper le nom du projet. Chaque méthode valide ses entrées ; la liste des méthodes liées est vérifiée en CI.
 - La découverte ne fait que lire : elle n'écrit dans aucun dossier parcouru, ne lit jamais un fichier à la demande (OneDrive), ne suit pas les liens par défaut et ne demande jamais d'élévation. Les URL de remotes sont enregistrées sans identifiants.
 - Programmes externes : uniquement par `process.Runner` (pas de shell, arguments séparés, programme résolu en chemin absolu, arbre de processus confiné et tué à l'annulation).
 - Chemins venant de l'extérieur : `pathguard` (syntaxe, liens résolus, confinement dans une racine).
@@ -388,7 +388,7 @@ Résumé ; détail dans [docs/SECURITY.md](./docs/SECURITY.md).
 |---|---|
 | `go test ./...` | Erreurs et identifiants ; bus (abonné lent, arrêt, accès concurrents) ; `pathguard` (traversées, liens, noms de périphériques, fuzzing `FuzzPathGuard`) ; plateforme (volumes, priorité basse, identifiant de fichier, attributs depuis une liste de dossier) ; configuration Git (syntaxe, remotes, `insteadOf`, `HEAD`, fuzzing `FuzzParse`) ; URL de remotes (45 formes, identifiants retirés, fuzzing) ; marqueurs de projets ; découverte sur des arborescences synthétiques (exclusions, `.nexora-ignore`, worktree, sous-module, dépôt nu, dépôts imbriqués, boucle de jonction, projets disparus, annulation, plan de scan) ; processus (sortie, code de sortie, délai, sortie trop grande, UTF-16, arbre tué à l'annulation, programme du dossier courant refusé) ; secrets (affichage masqué, coffre, coffre indisponible, corpus de tokens masqués) ; base (connexions, transactions, mise à niveau depuis chaque version précédente avec sauvegarde, base plus récente intacte) ; paramètres ; tâches de fond (priorités, déduplication, pause, annulation, panique, arrêt borné) ; services liés et pont d'événements ; traduction de chaque code d'erreur ; catalogue de traductions Go ; dossiers et `.env` ; état de la fenêtre ; contrôle des couches ; rapport de surface IPC |
 | `go test -bench . ./internal/db` | Insertion (~830 ns par ligne) et recherche FTS5 (~0,3 ms sur 10 000 documents) |
-| `pnpm --dir frontend test` | Shell (navigation, version, palette, raccourcis, dernière route, routes de projet, barre latérale) ; composants (clavier, focus, accessibilité axe-core) ; registre des raccourcis (portées, accords, conflits) ; persistance de la barre latérale ; événements du backend et cache de requêtes ; découverte (liste et filtres, retrait avec confirmation, progression et pause, disques, assistant de premier lancement, sélecteur de dossier, barre de statut) ; synchronisation des préférences ; tâches de fond dans la barre de statut ; erreur de route et remontée des erreurs ; contraste AA des tokens ; formats `Intl` ; parité des traductions et pseudo-localisation ; erreurs et relances |
+| `pnpm --dir frontend test` | Shell (navigation, version, palette, raccourcis, dernière route, routes de projet, barre latérale) ; composants (clavier, focus, accessibilité axe-core) ; registre des raccourcis (portées, accords, conflits) ; persistance de la barre latérale ; événements du backend et cache de requêtes ; projets (liste, filtres, suppression après saisie du nom, ajout d'un dossier, rafraîchissement, recherche en cours, barre de statut) ; synchronisation des préférences ; tâches de fond dans la barre de statut ; erreur de route et remontée des erreurs ; contraste AA des tokens ; formats `Intl` ; parité des traductions et pseudo-localisation ; erreurs et relances |
 | `task lint` | golangci-lint (gosec, depguard, revive…), `checklayers`, ESLint (`i18next/no-literal-string`, import des bindings, imports entre features), Prettier, TypeScript, `task i18n:check` |
 
 ## 10. Intégration continue
@@ -438,3 +438,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-15 | 0.0.0 | Phase 01 : design system (tokens, thèmes, accent, polices, composants), shell de l'application, routage, raccourcis, palette de commandes, paramètres de langue et d'apparence, `task i18n:check`, pseudo-localisation, catalogue de traductions Go, `docs/I18N.md` |
 | 2026-12-15 | 0.0.0 | Phase 02 : cœur de l'application (erreurs, bus et pont d'événements, `pathguard`, plateforme, processus, secrets et masquage, tâches de fond, paramètres, logs), schéma de base, sauvegarde avant migration, services `SettingsService` et `JobsService`, préférences enregistrées en base, socle frontend (clés de requêtes, événements, erreurs de route) |
 | 2026-12-15 | 0.0.0 | Phase 03 : découverte des projets (plan de scan, exclusions, parcours parallèle, détection des dépôts et projets, rapprochement, projets disparus), lecture de la configuration Git et des URL de remotes, migration `00003_discovery.sql`, `DiscoveryService` et événements `discovery.*`, assistant de premier lancement, vue Découverte, `docs/DISCOVERY.md`, ADR-0006 |
+| 2026-12-15 | 0.0.0 | Découverte limitée aux dépôts GitHub et lancée à chaque démarrage, bouton de rafraîchissement, ajout manuel d'un dossier, suppression d'un projet de l'ordinateur (Corbeille) ; assistant de premier lancement et vue Découverte retirés ; codes `PROJECT_DELETE_REFUSED` et `TRASH_FAILED` |
