@@ -1,8 +1,34 @@
-:root {
+@import "tailwindcss";
+
+/* Design tokens. Phase 01 replaces these provisional values. */
+:root,
+[data-theme="dark"] {
   color-scheme: dark;
-  font-family: system-ui, "Segoe UI", sans-serif;
-  background: #111113;
-  color: #ececef;
+  --nx-surface: #111113;
+  --nx-fg: #ececef;
+  --nx-muted: #a1a1aa;
+  --nx-subtle: #71717a;
+  --nx-danger: #f87171;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --nx-surface: #fafafa;
+  --nx-fg: #18181b;
+  --nx-muted: #52525b;
+  --nx-subtle: #71717a;
+  --nx-danger: #dc2626;
+}
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme inline {
+  --font-sans: system-ui, "Segoe UI", sans-serif;
+  --color-surface: var(--nx-surface);
+  --color-fg: var(--nx-fg);
+  --color-muted: var(--nx-muted);
+  --color-subtle: var(--nx-subtle);
+  --color-danger: var(--nx-danger);
 }
 
 html,
@@ -12,32 +38,7 @@ body,
   margin: 0;
 }
 
-.shell {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  height: 100%;
-  padding: 0 64px;
-}
-
-.shell h1 {
-  margin: 0;
-  font-size: 32px;
-  font-weight: 600;
-}
-
-.tagline {
-  margin: 8px 0 32px;
-  color: #a1a1aa;
-}
-
-.meta {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
-  color: #71717a;
-}
-
-.meta.error {
-  color: #f87171;
+body {
+  font-family: var(--font-sans);
+  background: var(--nx-surface);
 }

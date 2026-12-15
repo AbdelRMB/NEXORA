@@ -25,6 +25,8 @@
       "@/shared/*": ["./src/shared/*"],
       "@/features/*": ["./src/features/*"],
       "@/locales/*": ["./src/locales/*"],
+      "@/mocks/*": ["./src/mocks/*"],
+      "@/test/*": ["./src/test/*"],
       "@/bindings/*": ["./bindings/*"]
     }
   },

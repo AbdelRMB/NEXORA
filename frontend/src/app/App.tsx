@@ -1,53 +1,35 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import { ipc, type AppInfo } from "@/shared/lib/ipc";
-
-type InfoState =
-  | { status: "loading" }
-  | { status: "ready"; info: AppInfo }
-  | { status: "error" };
+import { ipc } from "@/shared/lib/ipc";
 
 export function App() {
   const { t } = useTranslation();
-  const [state, setState] = useState<InfoState>({ status: "loading" });
-
-  useEffect(() => {
-    let cancelled = false;
-    ipc.app
-      .info()
-      .then((info) => {
-        if (!cancelled) setState({ status: "ready", info });
-      })
-      .catch(() => {
-        if (!cancelled) setState({ status: "error" });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const info = useQuery({ queryKey: ["app", "info"], queryFn: ipc.app.info });
 
   return (
-    <main className="shell">
-      <h1>{t("app.name")}</h1>
-      <p className="tagline">{t("app.tagline")}</p>
-      {state.status === "loading" && <p className="meta">{t("app.loading")}</p>}
-      {state.status === "error" && (
-        <p className="meta error" role="alert">
-          {t("app.loadError")}
-        </p>
-      )}
-      {state.status === "ready" && (
-        <p className="meta">
-          {t("app.version", { version: state.info.version })}
-          <br />
-          {t("app.platform", {
-            os: state.info.os,
-            arch: state.info.arch,
-            goVersion: state.info.goVersion,
-          })}
-        </p>
-      )}
+    <main className="bg-surface text-fg flex h-full flex-col justify-center px-16">
+      <h1 className="text-3xl font-semibold">{t("app.name")}</h1>
+      <p className="text-muted mt-2 mb-8">{t("app.tagline")}</p>
+      <div className="text-subtle text-[13px] leading-relaxed">
+        {info.isPending && <p>{t("app.loading")}</p>}
+        {info.isError && (
+          <p className="text-danger" role="alert">
+            {t("app.loadError")}
+          </p>
+        )}
+        {info.isSuccess && (
+          <p>
+            {t("app.version", { version: info.data.version })}
+            <br />
+            {t("app.platform", {
+              os: info.data.os,
+              arch: info.data.arch,
+              goVersion: info.data.goVersion,
+            })}
+          </p>
+        )}
+      </div>
     </main>
   );
 }

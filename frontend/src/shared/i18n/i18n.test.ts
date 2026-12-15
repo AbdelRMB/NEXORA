@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { detectLanguage, resources } from "@/shared/i18n";
 
-type Tree = { [key: string]: string | Tree };
+interface Tree {
+  [key: string]: string | Tree;
+}
 
 function keys(tree: Tree, prefix = ""): string[] {
   return Object.entries(tree).flatMap(([key, value]) =>
