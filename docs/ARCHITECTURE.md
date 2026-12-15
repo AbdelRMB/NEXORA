@@ -9,10 +9,11 @@
 └───────────────────────────────┬──────────────────────────────────┘
                                 │ appels de méthodes (Wails v3)
 ┌───────────────────────────────▼──────────────────────────────────┐
-│ internal/app       services liés, DTO, conversion des erreurs    │
+│ internal/app       services liés, DTO, logs, pont d'événements   │
 │ internal/<domaine> logique métier                                 │
-│ internal/platform · db · process · secrets   infrastructure       │
-│ internal/core      noyau partagé                                  │
+│ internal/platform · db · process · secrets · jobs · settings      │
+│                    infrastructure                                 │
+│ internal/core      noyau partagé (erreurs, bus, chemins)          │
 └──────────────────────────────────────────────────────────────────┘
                  cmd/nexora : racine de composition
 ```
@@ -27,9 +28,19 @@ Décrites dans l'[ADR-0003](./adr/0003-paquets-et-couches.md). Chaque `internal/
 
 1. charge `.env` (build de développement uniquement) ;
 2. calcule et crée les dossiers (`platform.ResolvePaths`) ;
-3. ouvre SQLite et applique les migrations goose ;
-4. construit les services et les lie à Wails ;
-5. crée la fenêtre masquée, restaure sa taille et sa position quand les écrans sont connus, puis l'affiche.
+3. ouvre le fichier de log (`app.NewLogging`, masquage des secrets) ;
+4. ouvre SQLite, sauvegarde la base si une migration est en attente et applique les migrations goose ;
+5. crée le bus d'événements, charge les paramètres, construit le coffre de secrets, le `process.Runner` et le gestionnaire de tâches de fond ;
+6. construit les services (`app.NewRuntime`), déclare les événements transmis au frontend et lie les services à Wails ;
+7. crée la fenêtre masquée, restaure sa taille et sa position quand les écrans sont connus, puis l'affiche ; `Runtime.Ready` publie `app.ready` et lancera le travail différé.
+
+À la fermeture, `Runtime.Shutdown` annule les tâches de fond (5 s au plus), arrête le pont d'événements et ferme le bus ; la base et le log sont fermés ensuite. Une erreur de démarrage est affichée dans une boîte de dialogue native, traduite selon la langue du système.
+
+## Flux des événements
+
+1. Un paquet Go publie sur `core.Bus` (jamais bloquant).
+2. `app.Bridge` transmet au frontend les événements de sa liste blanche ; les événements fréquents sont regroupés (au plus un envoi par période et par clé, dernier état toujours envoyé). S'il a perdu des événements, il envoie `app.resync`.
+3. `frontend/src/shared/lib/events.ts` met à jour ou invalide les requêtes TanStack Query concernées.
 
 ## Flux IPC
 
@@ -50,9 +61,11 @@ En test et en mode `dev:web`, Vite remplace `shared/lib/bindings.ts` par `src/mo
 | `src/shared/styles` · `src/shared/theme` | Tokens de design ; thème, accent, contraste, couleurs du terminal |
 | `src/shared/shortcuts` · `src/shared/commands` | Registres des raccourcis clavier et des commandes de la palette |
 | `src/shared/state` | État partagé affiché par le shell (barre de statut) |
-| `src/shared` (autres) | i18n, client IPC, erreurs, client de requêtes |
+| `src/shared/lib` | Client IPC, événements du backend, clés de requêtes, erreurs, remontée des erreurs vers le log |
+| `src/shared/settings` | Préférences (langue, apparence) synchronisées avec les paramètres du backend |
+| `src/shared/i18n` | i18next, langue, pseudo-localisation, formats `Intl` |
 | `src/locales/<langue>` | Traductions, un fichier par espace de noms ([I18N.md](./I18N.md)) |
 | `src/mocks` | Backend simulé |
 | `src/test` | Utilitaires de test |
 
-ESLint interdit les textes en dur dans le JSX, l'import direct des bindings et les imports profonds dans une autre feature.
+ESLint interdit les textes en dur dans le JSX, l'import direct des bindings (sauf `shared/lib/ipc.ts` et `shared/lib/events.ts`) et les imports profonds dans une autre feature.

@@ -8,17 +8,22 @@ Les outils de développement (lint, tests, build) ne sont pas distribués avec l
 
 | Module | Licence |
 |---|---|
+| `github.com/danieljoos/wincred` | MIT |
 | `github.com/dustin/go-humanize` | MIT |
 | `github.com/go-ole/go-ole` | MIT |
+| `github.com/godbus/dbus/v5` | BSD-2-Clause (Linux uniquement) |
+| `github.com/google/uuid` | BSD-3-Clause |
 | `github.com/mattn/go-isatty` | MIT |
 | `github.com/mfridman/interpolate` | MIT |
 | `github.com/ncruces/go-strftime` | MIT |
 | `github.com/pressly/goose/v3` | MIT |
 | `github.com/remyoudompheng/bigfft` | BSD-3-Clause |
 | `github.com/wailsapp/wails/v3` | ISC |
+| `github.com/zalando/go-keyring` | MIT |
 | `go.uber.org/multierr` | MIT |
 | `golang.org/x/sync` | BSD-3-Clause |
 | `golang.org/x/sys` | BSD-3-Clause |
+| `gopkg.in/natefinch/lumberjack.v2` | MIT |
 | `modernc.org/libc` | BSD-3-Clause |
 | `modernc.org/mathutil` | BSD-3-Clause |
 | `modernc.org/memory` | BSD-3-Clause |

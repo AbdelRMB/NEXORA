@@ -1,6 +1,6 @@
 # Documentation — NEXORA
 
-> **Version documentée** : `0.0.0` (fondations et design system, phases 00 et 01)
+> **Version documentée** : `0.0.0` (fondations, design system et cœur de l'application, phases 00 à 02)
 > **Dernière mise à jour** : 2026-12-15
 
 Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à jour à chaque changement de comportement, d'architecture, de commande, de configuration, de schéma de base, d'API interne ou de procédure.
@@ -35,14 +35,16 @@ Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à j
 
 ## 1. État du projet
 
-Les fondations techniques et le design system sont en place. **Aucune fonctionnalité métier n'est implémentée** (projets, Git, GitHub, terminal…) : l'application affiche son shell (navigation, panneaux, palette de commandes, paramètres d'apparence et de langue) ; les vues des modules indiquent qu'ils ne sont pas encore disponibles.
+Les fondations techniques, le design system et le cœur de l'application (erreurs, événements, logs, base de données, processus, secrets, tâches de fond, paramètres) sont en place. **Aucune fonctionnalité métier n'est implémentée** (projets, Git, GitHub, terminal…) : l'application affiche son shell (navigation, panneaux, palette de commandes, paramètres d'apparence et de langue) ; les vues des modules indiquent qu'ils ne sont pas encore disponibles.
 
 | Élément | État |
 |---|---|
 | Application desktop (Go + Wails v3) | Fenêtre principale qui retient sa taille et sa position ; instance unique |
-| Frontend (React 19 + TypeScript strict) | Shell d'application, routage, palette de commandes, raccourcis clavier ; tableau de bord et paramètres (langue, apparence) |
+| Frontend (React 19 + TypeScript strict) | Shell d'application, routage, palette de commandes, raccourcis clavier ; tableau de bord et paramètres (langue, apparence) enregistrés par le backend ; tâches de fond dans la barre de statut ; erreur de vue contenue dans sa route |
 | Design system | Tokens, thèmes sombre et clair, couleur d'accent, polices embarquées, bibliothèque de composants accessibles (`shared/ui`), galerie en développement |
-| Base de données | SQLite créée au démarrage, migrations goose, requêtes sqlc ; une table technique (`app_meta`) |
+| Base de données | SQLite : une connexion d'écriture et des connexions de lecture, migrations goose précédées d'une sauvegarde, refus d'une base plus récente ; schéma de base (paramètres, projets, étiquettes, activité récente) |
+| Cœur (Go) | Erreurs à codes stables, bus d'événements et pont vers le frontend, validation des chemins, exécution sécurisée de programmes, coffre de secrets, masquage des secrets dans les logs, tâches de fond, registre de paramètres |
+| Logs | Fichier JSON avec rotation quotidienne et rétention de 14 jours, niveau réglable à chaud ; erreurs du frontend incluses |
 | Paquets Go des domaines | Créés vides, avec leurs règles de dépendances |
 | Qualité | golangci-lint (dont gosec), contrôle des couches, ESLint (dont textes en dur), Prettier, tests Go et Vitest |
 | CI | GitHub Actions : lint, tests, fichiers générés, build Windows, analyse de secrets ; audit hebdomadaire ; Dependabot |
@@ -72,7 +74,8 @@ Les fondations techniques et le design system sont en place. **Aucune fonctionna
 │       ├── mocks/          # Backend simulé (tests et mode dev:web)
 │       ├── shared/commands/   # Registre des commandes
 │       ├── shared/i18n/    # i18next, langue, pseudo-localisation, formats Intl
-│       ├── shared/lib/     # Client IPC, erreurs, client de requêtes
+│       ├── shared/lib/     # Client IPC, événements du backend, clés de requêtes, erreurs, remontée des erreurs
+│       ├── shared/settings/   # Préférences synchronisées avec le backend
 │       ├── shared/shortcuts/  # Registre des raccourcis clavier
 │       ├── shared/state/   # État affiché dans la barre de statut
 │       ├── shared/styles/  # Tokens de design (variables CSS)
@@ -80,11 +83,16 @@ Les fondations techniques et le design system sont en place. **Aucune fonctionna
 │       ├── shared/ui/      # Composants partagés
 │       └── test/           # Configuration et utilitaires de test
 ├── internal/
-│   ├── app/                # Services liés au frontend et DTO
-│   ├── core/               # Informations de build
-│   ├── db/                 # Connexion SQLite, migrations, requêtes, code sqlc
+│   ├── app/                # Services liés, DTO, logs, pont d'événements, cycle de vie
+│   ├── core/               # Identifiants, erreurs, bus d'événements, horloge, version
+│   │   └── pathguard/      # Validation et confinement des chemins
+│   ├── db/                 # Connexions SQLite, migrations, sauvegarde, requêtes, code sqlc
 │   ├── i18n/               # Catalogue de traductions pour les textes natifs
-│   ├── platform/           # Dossiers de l'application, .env de dev, état de la fenêtre
+│   ├── jobs/               # Tâches de fond (progression, annulation, pause, priorités)
+│   ├── platform/           # Dossiers, système, volumes, priorité basse, attributs de fichiers, .env, fenêtre
+│   ├── process/            # Exécution de programmes sans shell, arbre de processus confiné
+│   ├── secrets/            # Coffre de secrets du système, masquage dans les logs
+│   ├── settings/           # Registre des paramètres
 │   └── …                   # Paquets des domaines, vides (doc.go)
 ├── scripts/
 │   ├── checklayers/        # Vérifie les dépendances entre paquets
@@ -103,12 +111,38 @@ Les fondations techniques et le design system sont en place. **Aucune fonctionna
 ## 3. Architecture
 
 - **Couches** ([ADR-0003](./docs/adr/0003-paquets-et-couches.md)) : `core` → infrastructure (`platform`, `db`, `process`, `secrets`) → domaines → `app` (services liés). Chaque `doc.go` déclare les paquets internes qu'il peut importer.
-- **Racine de composition** : `cmd/nexora`. Démarrage : `.env` (build de dev uniquement) → dossiers → base et migrations → services → fenêtre.
+- **Racine de composition** : `cmd/nexora`. Démarrage : `.env` (build de dev uniquement) → dossiers → logs → base et migrations → paramètres → secrets, processus, tâches de fond → services → fenêtre. Le travail non nécessaire au premier affichage démarre quand la fenêtre est prête (`Runtime.Ready`). À la fermeture : annulation des tâches de fond (attente de 5 s au plus), arrêt du pont d'événements, fermeture de la base et du fichier de log. Si le démarrage échoue, une boîte d'erreur native affiche le message traduit du code d'erreur.
 - **Framework desktop** : Wails v3.1.0 ([ADR-0002](./docs/adr/0002-wails-v3.md)), barre de titre native ([ADR-0005](./docs/adr/0005-barre-de-titre.md)), WebView2.
 - **Fenêtre** : 1280 × 800 au premier lancement, minimum 1024 × 640. Taille, position et état maximisé sont enregistrés à la fermeture et restaurés au lancement ; si l'écran d'origine n'est plus branché, la fenêtre est recentrée sur l'écran principal.
 - **Instance unique** : lancer l'application une seconde fois met la première au premier plan.
 - **Frontend** : React 19, TypeScript 6 strict, Vite 8, Tailwind CSS 4, TanStack Query et Router, Zustand, Radix UI, Lucide, cmdk, dnd-kit, react-resizable-panels, TanStack Virtual, i18next (format ICU). zod est installé pour les phases suivantes.
 - **Flux IPC** : composant → `shared/lib/ipc.ts` → bindings générés → service Go. Les erreurs sont converties en `AppError` (code, paramètres, `retryable`) ; seules les erreurs `retryable` sont relancées (3 fois au plus).
+- **Flux des événements** : paquet Go → bus (`core.Bus`) → pont (`app.Bridge`, liste blanche) → Wails → `shared/lib/events.ts`, qui met à jour ou invalide les requêtes concernées.
+
+### Cœur (backend)
+
+| Composant | Paquet | Rôle |
+|---|---|---|
+| Identifiants | `core` | `core.ID` : UUIDv7 (ordonné dans le temps), stocké en `TEXT`, sérialisé en chaîne |
+| Erreurs | `core` | `core.AppError` : code stable, paramètres, `Retryable`, cause (jamais envoyée au frontend). `core.E(code, cause, "clé", "valeur"…)`, `core.CodeOf(err)` ; une erreur non typée devient `INTERNAL` |
+| Bus d'événements | `core` | `Publish` ne bloque jamais : si la file d'un abonné (256 par défaut) est pleine, ses événements les plus anciens sont abandonnés et il reçoit `core.busLagged` pour se resynchroniser |
+| Horloge | `core` | `core.Clock` injectée (`SystemClock`, `FakeClock` pour les tests) ; dates stockées en millisecondes UTC |
+| Chemins | `core/pathguard` | `Clean` refuse les chemins relatifs, les octets NUL, les espaces de noms de périphériques (`\\.\`, `\\?\`), les noms réservés (`CON`, `NUL`, `COM1`…), les flux NTFS (`fichier:flux`) et les noms finissant par un espace ou un point. `Guard` résout les liens puis vérifie que la cible reste dans une racine autorisée ; `Join` refuse les composants `..`. Clé de comparaison insensible à la casse sous Windows et macOS |
+| Plateforme | `platform` | Version du système (build Windows, ConPTY à partir de 17763), volumes (type, système de fichiers, étiquette, espace), exécution à priorité CPU et E/S basse sur un thread dédié, attributs de fichiers lus sans ouvrir le fichier (fichiers à la demande OneDrive), identifiant unique de fichier (volume et index), langue de l'utilisateur |
+| Processus | `process` | `Runner.Run` : programme résolu en chemin absolu (refus d'un programme trouvé seulement dans le dossier courant), arguments séparés sans shell, aucune fenêtre console, délai (2 min par défaut), sortie limitée (16 Mo par flux), lecture ligne par ligne, décodage UTF-8 ou UTF-16LE, environnement hérité ou minimal. Sous Windows, le programme démarre suspendu dans un Job Object : l'annulation et la fin du programme tuent tout son arbre. Limites de concurrence par catégorie (`git` : 4, `tools` : 2) |
+| Secrets | `secrets` | `secrets.Store` sur le coffre du système (Gestionnaire d'identifiants Windows), service `NEXORA`, références `github:<id>`, `env:<profil>:<variable>`, 2 560 octets au plus. Jamais de repli en clair. Type `secrets.Secret` affiché `***` partout (texte, JSON, logs) sauf `Reveal()` |
+| Masquage | `secrets` | `RedactingHandler` remplace dans les logs les tokens GitHub (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`), les en-têtes `Authorization`, les jetons `Bearer`, les clés privées et les identifiants dans les URL |
+| Tâches de fond | `jobs` | `Manager.Submit` : 4 tâches à la fois, priorités, une seule tâche par couple type et cible (`JOB_ALREADY_RUNNING`), progression publiée au plus toutes les 100 ms, pause et reprise aux points de contrôle (`Checkpoint`), annulation, panique convertie en échec `INTERNAL` avec la pile dans le log |
+| Paramètres | `settings` | Chaque module déclare ses paramètres (clé, type, défaut, contraintes, catégorie). Écriture validée et atomique, événement `settings.changed` ; seules les valeurs différentes du défaut sont stockées ; une valeur devenue invalide reprend le défaut |
+| Services liés | `app` | Chaque méthode passe par `invoke` : log du nom, de la durée et du code de résultat (jamais des arguments), panique convertie en `INTERNAL`. `MarshalError` n'envoie que le code, les paramètres et `retryable` |
+
+### Socle frontend
+
+- **Requêtes** : clés par domaine dans `shared/lib/query-keys.ts` (`queryKeys.app.info()`, `queryKeys.settings.all`, `queryKeys.jobs.all`).
+- **Événements** : `bindBackendEvents` (monté par `App`) : `settings.changed` invalide les paramètres, `jobs.progress` et `jobs.finished` mettent à jour la liste des tâches, `app.resync` invalide toutes les requêtes.
+- **Préférences** : lues au démarrage (`loadPreferences`, avant le premier rendu), enregistrées 300 ms après la dernière modification (`bindPreferences`), réappliquées quand elles changent ailleurs.
+- **Erreurs** : `useAppErrorHandler` (notification d'erreur traduite, sauf annulation), `ErrorState` pour les erreurs affichées dans une vue, composant d'erreur de route (`RouteError`) : une vue qui plante n'emporte pas la fenêtre et propose de réessayer. Les erreurs non gérées et les erreurs de rendu sont écrites dans le log de l'application (`AppService.LogFrontend`).
+- **Tâches de fond** : indicateur dans la barre de statut, visible quand une tâche existe ; sa fenêtre liste les tâches avec leur progression et permet de les mettre en pause, de les reprendre ou de les annuler.
 
 Détails : [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md).
 
@@ -175,8 +209,8 @@ Les dépendances npm publiées depuis moins de 7 jours sont refusées (`frontend
 | Contenu | Emplacement (Windows) |
 |---|---|
 | Base `nexora.db`, état de la fenêtre `window.json` | `%APPDATA%\NEXORA\data\` |
-| Sauvegardes (prévu) | `%APPDATA%\NEXORA\backups\` |
-| Logs (prévu) | `%LOCALAPPDATA%\NEXORA\logs\` |
+| Sauvegardes de la base (avant chaque migration) | `%APPDATA%\NEXORA\backups\` |
+| Logs `nexora.log` | `%LOCALAPPDATA%\NEXORA\logs\` |
 | Cache (prévu) | `%LOCALAPPDATA%\NEXORA\cache\` |
 
 Les dossiers sont créés au démarrage avec des droits réservés à l'utilisateur.
@@ -186,21 +220,40 @@ Les dossiers sont créés au démarrage avec des droits réservés à l'utilisat
 | Variable | Lue par | Effet |
 |---|---|---|
 | `NEXORA_DATA_DIR` | Toutes les versions | Place `data`, `backups`, `logs` et `cache` dans ce dossier |
+| `NEXORA_LOG_LEVEL` | Toutes les versions | Niveau de log (`debug`, `info`, `warn`, `error`) ; prioritaire sur le paramètre `advanced.logLevel` |
 | `NEXORA_GITHUB_CLIENT_ID` | Build (`task build`) | Injecté dans le binaire ; pas encore utilisé |
 
 En développement (`task dev`, tag `dev`), le fichier `.env` est chargé sans écraser les variables déjà définies (modèle : `.env.example`). Les builds de release ignorent `.env`. Les autres variables de `.env.example` sont réservées aux phases suivantes.
 
-### Préférences de l'interface
+### Paramètres
 
-Enregistrées par la WebView dans son stockage local (conservé entre les lancements), en attendant le module de paramètres (Phase 02) :
+Stockés dans la table `settings` de la base (valeurs différentes du défaut uniquement) et modifiés par `SettingsService` :
+
+| Clé | Type | Valeurs | Défaut |
+|---|---|---|---|
+| `general.language` | Liste | `system`, `en`, `fr`, `en-XA` (pseudo-localisation) | `system` : langue du système si elle est disponible, sinon anglais |
+| `appearance.theme` | Liste | `system`, `dark`, `light` | `system` |
+| `appearance.accent` | Texte | Couleur `#rrggbb` | `#5b5bd6` |
+| `appearance.reduceMotion` | Booléen | | `false` |
+| `advanced.logLevel` | Liste | `debug`, `info`, `warn`, `error` | `info` (`debug` en développement) ; appliqué sans redémarrage |
+
+### Préférences locales de l'interface
+
+Enregistrées par la WebView dans son stockage local (conservé entre les lancements) :
 
 | Clé | Contenu |
 |---|---|
-| `nexora.appearance` | Thème, couleur d'accent, réduction des animations |
-| `nexora.language` | Langue choisie (`system` par défaut : langue du système si elle est disponible, sinon anglais) |
+| `nexora.appearance` · `nexora.language` | Copie des paramètres d'apparence et de langue, lue par `theme-init.js` avant le premier rendu ; la base reste la référence |
 | `nexora.sidebar` | Ordre et entrées masquées de la barre latérale |
 | `nexora.layout.main` · `nexora.layout.workspace` | Tailles et état replié des panneaux |
 | `nexora.lastRoute` | Dernière vue ouverte |
+
+### Logs
+
+- Fichier `nexora.log` (une ligne JSON par entrée) dans le dossier des logs ; en développement, copie lisible sur la sortie d'erreur.
+- Rotation chaque jour et à 20 Mo, fichiers conservés 14 jours.
+- Champs communs : `time`, `level`, `msg`, `module` (`app`, `process`, `jobs`, `settings`, `events`, `frontend`, `wails`…). Les messages de Wails sont limités aux avertissements, sauf au niveau `debug`.
+- Tous les messages passent par le masquage des secrets (section 3).
 
 ### Fichiers de build
 
@@ -213,18 +266,22 @@ Enregistrées par la WebView dans son stockage local (conservé entre les lancem
 
 ## 6. Base de données
 
-- **Fichier** : `nexora.db` (voir section 5). Pilote `modernc.org/sqlite` (Go pur), WAL, clés étrangères actives, `busy_timeout` 5 s ([ADR-0004](./docs/adr/0004-sqlite-goose-sqlc.md)).
-- **Migrations** : `internal/db/migrations`, embarquées et appliquées au démarrage par goose.
+- **Fichier** : `nexora.db` (voir section 5). Pilote `modernc.org/sqlite` (Go pur) ([ADR-0004](./docs/adr/0004-sqlite-goose-sqlc.md)). Sur chaque connexion : WAL, clés étrangères actives, `busy_timeout` 5 s, `synchronous=NORMAL`, `temp_store=MEMORY`.
+- **Connexions** : une seule connexion d'écriture (`db.Tx` : transaction qui prend le verrou d'écriture dès son début, annulée en cas d'erreur ou de panique) et plusieurs connexions en lecture seule (`db.Read`). `db.Err` convertit les erreurs SQLite en codes (`NOT_FOUND`, `DB_BUSY`, `DB_CORRUPTED`, `DB_UNAVAILABLE`, `CONFLICT`).
+- **Migrations** : `internal/db/migrations`, embarquées et appliquées au démarrage par goose, chacune dans une transaction. Avant de modifier une base existante, une copie est écrite dans le dossier des sauvegardes (`nexora-v<version>-<date>.db`, par `VACUUM INTO`). Une base créée par une version plus récente de l'application n'est jamais modifiée : le démarrage s'arrête avec `DB_NEWER_THAN_APP`. Une migration publiée n'est plus jamais modifiée.
+- **Conventions du schéma** : tables `STRICT`, identifiants UUIDv7 en `TEXT`, dates en millisecondes UTC (`INTEGER`), booléens `0`/`1`, aucun secret en base.
 - **Requêtes** : `internal/db/queries`, compilées par sqlc dans `internal/db/sqlc`.
 
 | Migration | Contenu |
 |---|---|
 | `00001_init.sql` | Table `app_meta` (`key`, `value`, `updated_at`) |
+| `00002_core_schema.sql` | `settings` (clé, valeur JSON, date) ; `projects` (nom, chemin et clé de chemin unique, source, statut, favori, Git, projet parent, éditeur, couleur, icône, dates) ; `project_technologies` ; `tags` (nom unique sans casse) ; `project_tags` ; `recent_activity`. Les colonnes de découverte de `projects` arriveront avec les tables de découverte |
 
 | Requête | Effet |
 |---|---|
 | `GetMeta` | Lit une valeur de `app_meta` |
 | `SetMeta` | Crée ou met à jour une valeur |
+| `ListSettings` · `UpsertSetting` · `DeleteSetting` | Lecture et écriture des paramètres |
 
 ## 7. API interne (services liés et événements)
 
@@ -233,6 +290,13 @@ Enregistrées par la WebView dans son stockage local (conservé entre les lancem
 | Service | Méthode | Retour | Description |
 |---|---|---|---|
 | `AppService` | `Info()` | `dto.AppInfo` | Version, commit, système, architecture, version de Go, dossiers |
+| `AppService` | `LogFrontend(level, message)` | — | Écrit une erreur du frontend dans le log (`error`, `warn` ou `info` ; message tronqué à 4 Ko et masqué) |
+| `SettingsService` | `GetAll()` | objet clé → valeur | Valeur actuelle de chaque paramètre |
+| `SettingsService` | `Set(values)` | — | Valide et enregistre jusqu'à 64 paramètres, tous ou aucun ; `INVALID_ARGUMENT` avec la clé fautive dans `params.field` |
+| `SettingsService` | `Reset(keys)` | — | Rétablit le défaut des clés données (toutes si la liste est vide) |
+| `SettingsService` | `Schema()` | `dto.SettingDefinition[]` | Description des paramètres (type, défaut, valeurs, bornes, catégorie) |
+| `JobsService` | `List()` | `dto.Job[]` | Tâches en attente, en cours ou en pause |
+| `JobsService` | `Cancel(id)` · `Pause(id)` · `Resume(id)` | — | Contrôle d'une tâche ; `NOT_FOUND` si elle est terminée, `CONFLICT` si son état ne le permet pas |
 
 `dto.AppInfo` : `version`, `commit`, `os`, `arch`, `goVersion`, `paths` (`data`, `logs`, `cache`).
 
@@ -240,17 +304,39 @@ La liste de référence est générée dans [docs/SECURITY.md](./docs/SECURITY.m
 
 ### Événements
 
-Aucun événement pour l'instant.
+Les événements sont publiés sur le bus Go ; seuls ceux de la liste suivante sont transmis au frontend, avec leur type déclaré à Wails (bindings typés, émission refusée si le type ne correspond pas). Un événement ne contient jamais de secret ni de contenu de fichier.
+
+| Événement | Charge utile | Envoi au frontend |
+|---|---|---|
+| `app.ready` | `version` | À l'affichage de la fenêtre |
+| `settings.changed` | `keys` (clés modifiées, triées) | Immédiat |
+| `jobs.progress` | `id`, `kind`, `state`, `done`, `total`, `phase`, `message` | Regroupé : au plus un envoi toutes les 250 ms par tâche, le dernier état est toujours envoyé |
+| `jobs.finished` | `id`, `kind`, `state` (`succeeded`, `failed`, `cancelled`), `code` | Immédiat |
+| `app.resync` | — | Quand le pont a perdu des événements : le frontend recharge ses données |
+| `core.busLagged` | — | Jamais (interne : signale à un abonné Go qu'il a perdu des événements) |
 
 ### Erreurs
 
-Aucun service ne renvoie encore d'erreur. Côté frontend, toute erreur d'appel devient un `AppError` ; un code inconnu devient `UNKNOWN`. Le message affiché vient de la clé `common:errors.<CODE>` (`useErrorMessage`, `ErrorState`).
+Une méthode liée en échec renvoie `{"code": "...", "params": {...}, "retryable": true|false}`. Le message de la cause reste dans le log. Côté frontend, l'erreur devient un `AppError` (un code inconnu devient `UNKNOWN`) et son message est la clé `common:errors.<CODE>`, traduite en anglais et en français (vérifié par un test Go pour chaque code).
+
+| Domaine | Codes |
+|---|---|
+| Général | `INTERNAL`, `INVALID_ARGUMENT`, `NOT_FOUND`, `CONFLICT`, `CANCELLED`, `TIMEOUT` (relançable), `PERMISSION_DENIED`, `UNSUPPORTED_PLATFORM` |
+| Chemins | `PATH_INVALID`, `PATH_OUTSIDE_ROOT`, `PATH_NOT_FOUND`, `PATH_ACCESS_DENIED`, `PATH_TOO_LONG` (paramètre `path`) |
+| Base de données | `DB_UNAVAILABLE`, `DB_MIGRATION_FAILED`, `DB_NEWER_THAN_APP` (`version`, `supported`), `DB_CORRUPTED`, `DB_BUSY` (relançable), `DB_BACKUP_FAILED` |
+| Processus | `PROCESS_NOT_FOUND`, `PROCESS_FAILED` (`exitCode`), `PROCESS_TIMEOUT` (relançable), `PROCESS_OUTPUT_TOO_LARGE` (paramètre `program`) |
+| Secrets | `SECRET_STORE_UNAVAILABLE`, `SECRET_NOT_FOUND`, `SECRET_TOO_LARGE` (paramètre `ref`) |
+| Tâches de fond | `JOB_ALREADY_RUNNING` (`kind`) |
 
 ## 8. Sécurité
 
 Résumé ; détail dans [docs/SECURITY.md](./docs/SECURITY.md).
 
-- Un seul service lié, sans entrée ni accès aux fichiers ou aux processus ; la liste des méthodes liées est vérifiée en CI.
+- Trois services liés (application, paramètres, tâches de fond) ; aucun n'accède aux fichiers ni ne lance de programme. Chaque méthode valide ses entrées ; la liste des méthodes liées est vérifiée en CI.
+- Programmes externes : uniquement par `process.Runner` (pas de shell, arguments séparés, programme résolu en chemin absolu, arbre de processus confiné et tué à l'annulation).
+- Chemins venant de l'extérieur : `pathguard` (syntaxe, liens résolus, confinement dans une racine).
+- Secrets : coffre du système uniquement, jamais en base, dans les logs, les événements ou les DTO ; masquage des motifs connus dans tous les logs.
+- Le frontend ne reçoit jamais le message brut d'une erreur, seulement son code.
 - Content Security Policy stricte dans les builds de production.
 - Jamais d'élévation de privilèges ; dossiers de données en `0700`.
 - `.env` lu uniquement en développement.
@@ -260,9 +346,9 @@ Résumé ; détail dans [docs/SECURITY.md](./docs/SECURITY.md).
 
 | Commande | Portée |
 |---|---|
-| `go test ./...` | `AppService` ; catalogue de traductions Go ; dossiers et `.env` ; état de la fenêtre (écran débranché, taille) ; ouverture de la base, migrations, requêtes, FTS5 ; contrôle des couches ; rapport de surface IPC |
+| `go test ./...` | Erreurs et identifiants ; bus (abonné lent, arrêt, accès concurrents) ; `pathguard` (traversées, liens, noms de périphériques, fuzzing `FuzzPathGuard`) ; plateforme (volumes, priorité basse, identifiant de fichier) ; processus (sortie, code de sortie, délai, sortie trop grande, UTF-16, arbre tué à l'annulation, programme du dossier courant refusé) ; secrets (affichage masqué, coffre, coffre indisponible, corpus de tokens masqués) ; base (connexions, transactions, mise à niveau depuis chaque version précédente avec sauvegarde, base plus récente intacte) ; paramètres ; tâches de fond (priorités, déduplication, pause, annulation, panique, arrêt borné) ; services liés et pont d'événements ; traduction de chaque code d'erreur ; catalogue de traductions Go ; dossiers et `.env` ; état de la fenêtre ; contrôle des couches ; rapport de surface IPC |
 | `go test -bench . ./internal/db` | Insertion (~830 ns par ligne) et recherche FTS5 (~0,3 ms sur 10 000 documents) |
-| `pnpm --dir frontend test` | Shell (navigation, version, palette, raccourcis, dernière route, routes de projet, barre latérale) ; composants (clavier, focus, accessibilité axe-core) ; registre des raccourcis (portées, accords, conflits) ; persistance de la barre latérale ; contraste AA des tokens ; formats `Intl` ; parité des traductions et pseudo-localisation ; erreurs et relances |
+| `pnpm --dir frontend test` | Shell (navigation, version, palette, raccourcis, dernière route, routes de projet, barre latérale) ; composants (clavier, focus, accessibilité axe-core) ; registre des raccourcis (portées, accords, conflits) ; persistance de la barre latérale ; événements du backend et cache de requêtes ; synchronisation des préférences ; tâches de fond dans la barre de statut ; erreur de route et remontée des erreurs ; contraste AA des tokens ; formats `Intl` ; parité des traductions et pseudo-localisation ; erreurs et relances |
 | `task lint` | golangci-lint (gosec, depguard, revive…), `checklayers`, ESLint (`i18next/no-literal-string`, import des bindings, imports entre features), Prettier, TypeScript, `task i18n:check` |
 
 ## 10. Intégration continue
@@ -297,7 +383,7 @@ Le projet est distribué sous la **PolyForm Strict License 1.0.0** (texte offici
 
 [CONTRIBUTING.md](./CONTRIBUTING.md) accorde une autorisation supplémentaire : forker et modifier le logiciel **uniquement** pour proposer une Pull Request au dépôt officiel. Le contributeur accorde au titulaire une licence sur sa contribution.
 
-Les dépendances sont sous licences permissives (MIT, BSD, ISC, Apache-2.0, MPL-2.0…), listées dans [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md). Aucune n'est sous GPL ou AGPL. Les polices Inter et JetBrains Mono sont sous SIL Open Font License 1.1, qui autorise leur intégration dans l'application.
+Les dépendances sont sous licences permissives (MIT, BSD, ISC, Apache-2.0, MPL-2.0, Unlicense…), listées dans [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md). Aucune n'est sous GPL ou AGPL. Les polices Inter et JetBrains Mono sont sous SIL Open Font License 1.1, qui autorise leur intégration dans l'application.
 
 Ce n'est pas une licence open source au sens de l'OSI.
 
@@ -310,3 +396,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-15 | 0.0.0 | Socle de l'application : Wails v3, module Go et paquets, frontend React traduit, `AppService`, CSP, commandes Task, ADR-0001 et ADR-0002 |
 | 2026-12-15 | 0.0.0 | Application renommée NEXORA ; fin de la Phase 00 : SQLite, goose et sqlc, dossiers de l'application, état de la fenêtre, instance unique, lint et règles de couches, Tailwind, ESLint, client IPC, mode `dev:web`, CI, documentation technique, ADR-0003 à 0005, licences tierces |
 | 2026-12-15 | 0.0.0 | Phase 01 : design system (tokens, thèmes, accent, polices, composants), shell de l'application, routage, raccourcis, palette de commandes, paramètres de langue et d'apparence, `task i18n:check`, pseudo-localisation, catalogue de traductions Go, `docs/I18N.md` |
+| 2026-12-15 | 0.0.0 | Phase 02 : cœur de l'application (erreurs, bus et pont d'événements, `pathguard`, plateforme, processus, secrets et masquage, tâches de fond, paramètres, logs), schéma de base, sauvegarde avant migration, services `SettingsService` et `JobsService`, préférences enregistrées en base, socle frontend (clés de requêtes, événements, erreurs de route) |

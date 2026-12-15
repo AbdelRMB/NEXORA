@@ -5,7 +5,7 @@
 
 > [!WARNING]
 > **Statut du projet : début du développement (socle technique).**
-> Aucun module métier n'est disponible à ce jour : seuls le socle et le design system existent (shell de l'application, thèmes, palette de commandes, paramètres de langue et d'apparence). Sauf mention contraire dans la section 5, tout ce qui est décrit ci-dessous est **prévu**, pas disponible. Ce qui existe réellement est décrit dans [Documentation.md](./Documentation.md).
+> Aucun module métier n'est disponible à ce jour : seuls le socle, le design system et le cœur de l'application existent (shell de l'application, thèmes, palette de commandes, paramètres de langue et d'apparence, infrastructure commune aux modules). Sauf mention contraire dans la section 5, tout ce qui est décrit ci-dessous est **prévu**, pas disponible. Ce qui existe réellement est décrit dans [Documentation.md](./Documentation.md).
 
 | | |
 |---|---|
@@ -138,6 +138,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Module | Fonctionnalité | Statut |
 |---|---|---|
 | Fondations | Application Wails (Go + React), base SQLite, migrations goose, CI | ✅ |
+| Cœur de l'application | Erreurs à codes stables, événements vers l'interface, logs sans secrets, exécution sécurisée de programmes, coffre de secrets du système, tâches de fond (pause, annulation), paramètres enregistrés en base, sauvegarde de la base avant mise à jour | ✅ |
 | Design System | Thèmes sombre/clair, couleur d'accent, composants, shell d'application (barre latérale personnalisable, panneaux redimensionnables, barre de statut), raccourcis clavier | ✅ |
 | Langues | Interface en anglais, traduction française complète, changement à chaud, aucun texte en dur (vérifié en CI) | ✅ |
 | Recherche | Palette de commandes (Ctrl+K) : commandes de navigation, de disposition et d'apparence | 🚧 |
