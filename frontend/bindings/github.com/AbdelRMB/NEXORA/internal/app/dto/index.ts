@@ -4,6 +4,12 @@
 export type {
     AppInfo,
     AppPaths,
+    DiscoveredProject,
+    DiscoveryRoot,
+    DiscoveryRun,
+    DiscoveryStatus,
+    DiscoveryVolume,
+    ExclusionTest,
     Job,
     SettingDefinition
 } from "./models.js";

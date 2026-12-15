@@ -10,6 +10,7 @@ import (
 
 	"github.com/AbdelRMB/NEXORA/internal/core"
 	"github.com/AbdelRMB/NEXORA/internal/db"
+	"github.com/AbdelRMB/NEXORA/internal/discovery"
 	"github.com/AbdelRMB/NEXORA/internal/jobs"
 	"github.com/AbdelRMB/NEXORA/internal/platform"
 	"github.com/AbdelRMB/NEXORA/internal/process"
@@ -27,28 +28,31 @@ func BoundServiceTypes() []reflect.Type {
 		reflect.TypeFor[*AppService](),
 		reflect.TypeFor[*SettingsService](),
 		reflect.TypeFor[*JobsService](),
+		reflect.TypeFor[*DiscoveryService](),
 	}
 }
 
 // Deps are the infrastructure components built by the composition root.
 type Deps struct {
-	Paths    platform.Paths
-	Logging  *Logging
-	Clock    core.Clock
-	DB       *db.DB
-	Bus      *core.Bus
-	Settings *settings.Registry
-	Secrets  secrets.Store
-	Runner   *process.Runner
-	Jobs     *jobs.Manager
+	Paths     platform.Paths
+	Logging   *Logging
+	Clock     core.Clock
+	DB        *db.DB
+	Bus       *core.Bus
+	Settings  *settings.Registry
+	Secrets   secrets.Store
+	Runner    *process.Runner
+	Jobs      *jobs.Manager
+	Discovery *discovery.Service
 }
 
 // Runtime holds the bound services and the lifecycle of the application.
 type Runtime struct {
 	// Bound services.
-	App      *AppService
-	Settings *SettingsService
-	Jobs     *JobsService
+	App       *AppService
+	Settings  *SettingsService
+	Jobs      *JobsService
+	Discovery *DiscoveryService
 
 	deps     Deps
 	logger   *slog.Logger
@@ -64,6 +68,7 @@ func NewRuntime(deps Deps) *Runtime {
 	r.App = NewAppService(deps.Paths, logger)
 	r.Settings = NewSettingsService(deps.Settings, logger)
 	r.Jobs = NewJobsService(deps.Jobs, logger)
+	r.Discovery = NewDiscoveryService(deps.Discovery, deps.Jobs, deps.Settings, logger)
 	deps.Logging.SetLevel(settings.Get[string](deps.Settings, settings.KeyLogLevel))
 	deps.Settings.OnChange(func(keys []string) {
 		if slices.Contains(keys, settings.KeyLogLevel) {
@@ -74,7 +79,7 @@ func NewRuntime(deps Deps) *Runtime {
 }
 
 // Services returns the bound services, in BoundServiceTypes order.
-func (r *Runtime) Services() []any { return []any{r.App, r.Settings, r.Jobs} }
+func (r *Runtime) Services() []any { return []any{r.App, r.Settings, r.Jobs, r.Discovery} }
 
 // Start forwards events to the frontend. It is called once Wails runs.
 func (r *Runtime) Start(emitter Emitter) {
@@ -84,6 +89,11 @@ func (r *Runtime) Start(emitter Emitter) {
 // Ready is called once the window is shown. Deferred work (scans, fetches)
 // is started from here so that it never delays the first display.
 func (r *Runtime) Ready(ctx context.Context) {
+	// Scans interrupted by the previous session (application closed or
+	// killed) are recorded as cancelled.
+	if err := r.deps.Discovery.CloseInterrupted(ctx); err != nil {
+		r.logger.Warn("cannot close interrupted scans", slog.Any("error", err))
+	}
 	publishReady(ctx, r.deps.Bus)
 	r.logger.Info("application ready", slog.String("version", core.Version))
 }

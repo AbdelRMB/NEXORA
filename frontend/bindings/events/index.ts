@@ -19,6 +19,41 @@ export const AppReady = "app.ready";
 export const AppResync = "app.resync";
 
 /**
+ * Name of the custom event "discovery.completed".
+ */
+export const DiscoveryCompleted = "discovery.completed";
+
+/**
+ * Name of the custom event "discovery.failed".
+ */
+export const DiscoveryFailed = "discovery.failed";
+
+/**
+ * Name of the custom event "discovery.progress".
+ */
+export const DiscoveryProgress = "discovery.progress";
+
+/**
+ * Name of the custom event "discovery.projectsDiscovered".
+ */
+export const DiscoveryProjectsDiscovered = "discovery.projectsDiscovered";
+
+/**
+ * Name of the custom event "discovery.projectsMissing".
+ */
+export const DiscoveryProjectsMissing = "discovery.projectsMissing";
+
+/**
+ * Name of the custom event "discovery.rootCompleted".
+ */
+export const DiscoveryRootCompleted = "discovery.rootCompleted";
+
+/**
+ * Name of the custom event "discovery.started".
+ */
+export const DiscoveryStarted = "discovery.started";
+
+/**
  * Name of the custom event "jobs.finished".
  */
 export const JobsFinished = "jobs.finished";

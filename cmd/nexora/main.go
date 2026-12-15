@@ -23,6 +23,7 @@ import (
 	"github.com/AbdelRMB/NEXORA/internal/app"
 	"github.com/AbdelRMB/NEXORA/internal/core"
 	"github.com/AbdelRMB/NEXORA/internal/db"
+	"github.com/AbdelRMB/NEXORA/internal/discovery"
 	"github.com/AbdelRMB/NEXORA/internal/i18n"
 	"github.com/AbdelRMB/NEXORA/internal/jobs"
 	"github.com/AbdelRMB/NEXORA/internal/platform"
@@ -88,7 +89,7 @@ func run() error {
 
 	bus := core.NewBus(clock)
 	registry := settings.NewRegistry(database, bus, clock)
-	if err := registry.Define(settings.CoreDefinitions()...); err != nil {
+	if err := registry.Define(append(settings.CoreDefinitions(), settings.DiscoveryDefinitions()...)...); err != nil {
 		return err
 	}
 	if err := registry.Load(ctx); err != nil {
@@ -99,16 +100,23 @@ func run() error {
 	runner.SetLimit("git", 4)
 	runner.SetLimit("tools", 2)
 
+	home, _ := os.UserHomeDir()
+	scanner := discovery.NewService(discovery.Config{
+		DB: database, Bus: bus, Clock: clock, Logger: logger, Getenv: os.Getenv, Home: home,
+		AppDirs: []string{paths.Data, paths.Backups, paths.Logs, paths.Cache},
+	})
+
 	runtime := app.NewRuntime(app.Deps{
-		Paths:    paths,
-		Logging:  logging,
-		Clock:    clock,
-		DB:       database,
-		Bus:      bus,
-		Settings: registry,
-		Secrets:  secrets.NewSystemStore(),
-		Runner:   runner,
-		Jobs:     jobs.NewManager(bus, logger, clock, jobConcurrency),
+		Paths:     paths,
+		Logging:   logging,
+		Clock:     clock,
+		DB:        database,
+		Bus:       bus,
+		Settings:  registry,
+		Secrets:   secrets.NewSystemStore(),
+		Runner:    runner,
+		Jobs:      jobs.NewManager(bus, logger, clock, jobConcurrency),
+		Discovery: scanner,
 	})
 
 	registerUIEvents()
@@ -123,6 +131,7 @@ func run() error {
 			application.NewService(runtime.App),
 			application.NewService(runtime.Settings),
 			application.NewService(runtime.Jobs),
+			application.NewService(runtime.Discovery),
 		},
 		MarshalError: app.MarshalError,
 		Assets: application.AssetOptions{

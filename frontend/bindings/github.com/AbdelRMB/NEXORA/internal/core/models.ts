@@ -69,6 +69,16 @@ export enum ErrorCode {
      * Background job codes.
      */
     CodeJobAlreadyRunning = "JOB_ALREADY_RUNNING",
+
+    /**
+     * Project discovery codes.
+     */
+    CodeDiscoveryAlreadyRunning = "DISCOVERY_ALREADY_RUNNING",
+
+    /**
+     * CodeDiscoveryNoRoots: nothing to scan (no volume or folder selected).
+     */
+    CodeDiscoveryNoRoots = "DISCOVERY_NO_ROOTS",
 };
 
 /**

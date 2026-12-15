@@ -27,6 +27,22 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `JobsService` | `List` | — | `[]dto.Job` |
 | `JobsService` | `Pause` | `context.Context`, `string` | `error` |
 | `JobsService` | `Resume` | `context.Context`, `string` | `error` |
+| `DiscoveryService` | `AddRoot` | `context.Context`, `string` | `error` |
+| `DiscoveryService` | `Cancel` | `context.Context` | `error` |
+| `DiscoveryService` | `ExcludePath` | `context.Context`, `string` | `error` |
+| `DiscoveryService` | `Exclusions` | `context.Context` | `[]discovery.Rule`, `error` |
+| `DiscoveryService` | `IgnoreProject` | `context.Context`, `string` | `error` |
+| `DiscoveryService` | `Pause` | `context.Context` | `error` |
+| `DiscoveryService` | `Projects` | `context.Context` | `[]dto.DiscoveredProject`, `error` |
+| `DiscoveryService` | `RemoveRoot` | `context.Context`, `string` | `error` |
+| `DiscoveryService` | `Resume` | `context.Context` | `error` |
+| `DiscoveryService` | `Roots` | `context.Context` | `[]dto.DiscoveryRoot`, `error` |
+| `DiscoveryService` | `Runs` | `context.Context` | `[]dto.DiscoveryRun`, `error` |
+| `DiscoveryService` | `SetVolumeIncluded` | `context.Context`, `string`, `bool` | `error` |
+| `DiscoveryService` | `Start` | `context.Context` | `string`, `error` |
+| `DiscoveryService` | `Status` | — | `dto.DiscoveryStatus` |
+| `DiscoveryService` | `TestExclusion` | `context.Context`, `string` | `dto.ExclusionTest`, `error` |
+| `DiscoveryService` | `Volumes` | `context.Context` | `[]dto.DiscoveryVolume`, `error` |
 <!-- ipc-surface:end -->
 
 ## Exécution de programmes
@@ -49,6 +65,15 @@ Les appelants placent `--` avant tout chemin fourni par l'utilisateur et validen
 - Stockés uniquement dans le coffre du système (`internal/secrets`, Gestionnaire d'identifiants Windows) ; si le coffre est indisponible, l'opération échoue (`SECRET_STORE_UNAVAILABLE`) : jamais de repli en clair.
 - La base, les événements, les DTO et les logs ne contiennent jamais de secret. Le type `secrets.Secret` s'affiche `***` dans toutes les sorties (texte, `%#v`, JSON, `slog`).
 - Tous les logs passent par `secrets.RedactingHandler`, qui masque les tokens GitHub, les en-têtes `Authorization`, les jetons `Bearer`, les clés privées et les identifiants dans les URL, y compris dans les attributs imbriqués et les erreurs. Un test vérifie qu'aucun token d'un corpus d'exemples n'apparaît dans la sortie.
+
+## Découverte des projets
+
+- Lecture seule : aucun dossier parcouru n'est modifié ; seuls de petits fichiers de métadonnées (`HEAD`, `config` d'un dépôt, `package.json` jusqu'à 1 Mo) sont lus.
+- Un fichier à la demande (OneDrive, attributs *recall*) n'est jamais ouvert : ses attributs sont lus dans la liste du dossier.
+- Les liens symboliques et les jonctions ne sont pas suivis par défaut ; s'ils le sont, les boucles sont détectées.
+- Accès refusé : compté et ignoré ; jamais d'élévation de privilèges.
+- Les remotes sont enregistrés sans identifiants (`https://user:token@…` devient `https://…`) ; aucun programme n'est lancé (`git` n'est pas utilisé).
+- Les chemins reçus du frontend (`AddRoot`, `ExcludePath`, `TestExclusion`) passent par `pathguard.Clean`.
 
 ## Base de données
 

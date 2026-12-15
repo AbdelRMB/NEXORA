@@ -5,12 +5,15 @@ import (
 
 	"github.com/AbdelRMB/NEXORA/internal/app"
 	"github.com/AbdelRMB/NEXORA/internal/core"
+	"github.com/AbdelRMB/NEXORA/internal/discovery"
 )
 
 // registeredUIEvents lists the events registered below. It must match
 // app.UIEventNames (tested).
 var registeredUIEvents = []core.EventName{
 	core.EventAppReady, core.EventSettingsChanged, core.EventJobProgress, core.EventJobFinished, app.EventResync,
+	discovery.EventStarted, discovery.EventProgress, discovery.EventRootCompleted, discovery.EventProjectsDiscovered,
+	discovery.EventProjectsMissing, discovery.EventCompleted, discovery.EventFailed,
 }
 
 // registerUIEvents declares every event forwarded to the frontend with its
@@ -23,4 +26,11 @@ func registerUIEvents() {
 	application.RegisterEvent[core.JobProgress](string(core.EventJobProgress))
 	application.RegisterEvent[core.JobFinished](string(core.EventJobFinished))
 	application.RegisterEvent[app.Resync](string(app.EventResync))
+	application.RegisterEvent[discovery.Started](string(discovery.EventStarted))
+	application.RegisterEvent[discovery.Progress](string(discovery.EventProgress))
+	application.RegisterEvent[discovery.RootCompleted](string(discovery.EventRootCompleted))
+	application.RegisterEvent[discovery.ProjectsDiscovered](string(discovery.EventProjectsDiscovered))
+	application.RegisterEvent[discovery.ProjectsMissing](string(discovery.EventProjectsMissing))
+	application.RegisterEvent[discovery.Completed](string(discovery.EventCompleted))
+	application.RegisterEvent[discovery.Failed](string(discovery.EventFailed))
 }

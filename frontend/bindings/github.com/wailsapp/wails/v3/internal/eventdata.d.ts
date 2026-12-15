@@ -11,12 +11,22 @@ import type * as app$0 from "../../../../AbdelRMB/NEXORA/internal/app/models.js"
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import type * as core$0 from "../../../../AbdelRMB/NEXORA/internal/core/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import type * as discovery$0 from "../../../../AbdelRMB/NEXORA/internal/discovery/models.js";
 
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
             "app.ready": core$0.AppReady;
             "app.resync": app$0.Resync;
+            "discovery.completed": discovery$0.Completed;
+            "discovery.failed": discovery$0.Failed;
+            "discovery.progress": discovery$0.Progress;
+            "discovery.projectsDiscovered": discovery$0.ProjectsDiscovered;
+            "discovery.projectsMissing": discovery$0.ProjectsMissing;
+            "discovery.rootCompleted": discovery$0.RootCompleted;
+            "discovery.started": discovery$0.Started;
             "jobs.finished": core$0.JobFinished;
             "jobs.progress": core$0.JobProgress;
             "settings.changed": core$0.SettingsChanged;
