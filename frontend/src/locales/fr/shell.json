@@ -1,0 +1,70 @@
+{
+  "nav": {
+    "dashboard": "Tableau de bord",
+    "projects": "Projets",
+    "github": "GitHub",
+    "terminals": "Terminaux",
+    "tasks": "Tâches",
+    "notes": "Notes",
+    "snippets": "Snippets",
+    "environments": "Environnements",
+    "search": "Recherche",
+    "extensions": "Extensions",
+    "settings": "Paramètres"
+  },
+  "sidebar": {
+    "label": "Navigation principale",
+    "hide": "Masquer {item}",
+    "customize": "Personnaliser la barre latérale…"
+  },
+  "customizeSidebar": {
+    "title": "Personnaliser la barre latérale",
+    "description": "Faites glisser les entrées pour les réordonner, ou désactivez-les pour les masquer. Paramètres reste toujours visible.",
+    "move": "Déplacer {item}",
+    "reset": "Réinitialiser",
+    "done": "Terminé"
+  },
+  "workspace": {
+    "title": "Espaces de travail",
+    "default": "Espace de travail par défaut"
+  },
+  "breadcrumb": "Emplacement",
+  "palette": {
+    "trigger": "Rechercher ou lancer une commande…"
+  },
+  "panels": {
+    "toggleSidebar": "Afficher ou masquer la barre latérale",
+    "toggleBottom": "Afficher ou masquer le panneau inférieur",
+    "toggleRight": "Afficher ou masquer le panneau de détails",
+    "close": "Fermer le panneau",
+    "bottomTitle": "Terminaux",
+    "bottomEmpty": "Aucun terminal pour l'instant",
+    "bottomEmptyDescription": "Les terminaux intégrés s'ouvriront ici.",
+    "rightTitle": "Détails",
+    "rightEmpty": "Sélectionnez un élément pour voir ses détails"
+  },
+  "github": {
+    "disconnected": "GitHub : non connecté",
+    "connected": "GitHub : connecté",
+    "error": "GitHub : problème de connexion"
+  },
+  "notifications": {
+    "open": "{count, plural, =0 {Notifications} one {Notifications, # non lue} other {Notifications, # non lues}}"
+  },
+  "statusBar": {
+    "label": "Barre de statut",
+    "noProject": "Aucun projet actif",
+    "detached": "HEAD détachée",
+    "terminals": "{count, plural, =0 {Aucun terminal} one {# terminal} other {# terminaux}}",
+    "scanIdle": "Découverte inactive",
+    "scanRunning": "Découverte… {found, plural, one {# projet} other {# projets}} ({progress} %)",
+    "tasks": "{count, plural, one {# tâche de fond} other {# tâches de fond}}"
+  },
+  "shortcutsHelp": {
+    "title": "Raccourcis clavier",
+    "global": "Partout",
+    "view": "Vue courante",
+    "terminal": "Terminal",
+    "dialog": "Boîtes de dialogue"
+  }
+}

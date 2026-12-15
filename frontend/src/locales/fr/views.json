@@ -1,0 +1,25 @@
+{
+  "module": {
+    "notAvailable": "{module} n'est pas encore disponible",
+    "sectionNotAvailable": "Cette section n'est pas encore disponible",
+    "notAvailableDescription": "Ce module est prévu dans une prochaine version de NEXORA."
+  },
+  "dashboard": {
+    "description": "Vue d'ensemble de votre espace de travail",
+    "gettingStarted": "Pour commencer",
+    "build": "Cette version",
+    "buildError": "Impossible de charger les informations de l'application",
+    "version": "Version",
+    "commit": "Commit",
+    "platform": "Plateforme"
+  },
+  "project": {
+    "sections": "Sections du projet",
+    "overview": "Vue d'ensemble",
+    "git": "Git",
+    "github": "GitHub",
+    "terminals": "Terminaux",
+    "tasks": "Tâches",
+    "notes": "Notes"
+  }
+}

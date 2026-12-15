@@ -1,0 +1,32 @@
+{
+  "palette": {
+    "label": "Command palette",
+    "placeholder": "Type a command…",
+    "empty": "No matching command",
+    "open": "Open command palette"
+  },
+  "groups": {
+    "general": "General",
+    "navigation": "Go to",
+    "layout": "Layout",
+    "appearance": "Appearance",
+    "developer": "Developer"
+  },
+  "shortcuts": {
+    "help": "Show keyboard shortcuts"
+  },
+  "layout": {
+    "toggleSidebar": "Toggle sidebar",
+    "toggleBottomPanel": "Toggle bottom panel",
+    "toggleRightPanel": "Toggle details panel",
+    "customizeSidebar": "Customize sidebar"
+  },
+  "theme": {
+    "dark": "Use dark theme",
+    "light": "Use light theme",
+    "system": "Use system theme"
+  },
+  "dev": {
+    "uiGallery": "Open component gallery"
+  }
+}

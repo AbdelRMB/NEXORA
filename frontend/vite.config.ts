@@ -63,6 +63,9 @@ export default defineConfig(({ mode }) => {
       ],
     },
     plugins: [react(), tailwindcss(), wails("./bindings"), contentSecurityPolicy()],
+    // The bundle is served from disk by the application, not downloaded: one large
+    // chunk costs nothing at startup.
+    build: { chunkSizeWarningLimit: 1500 },
     test: {
       environment: "jsdom",
       setupFiles: ["./src/test/setup.ts"],

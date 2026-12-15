@@ -1,0 +1,43 @@
+{
+  "sections": {
+    "label": "Settings sections",
+    "general": "General",
+    "appearance": "Appearance"
+  },
+  "general": {
+    "language": "Language",
+    "languageDescription": "Language of the interface. Changes apply immediately.",
+    "languageLabel": "Interface language",
+    "languageSystem": "System ({language})",
+    "languagePseudo": "Pseudo-localization (test)",
+    "about": "About",
+    "version": "Version",
+    "dataFolder": "Data folder",
+    "logsFolder": "Logs folder"
+  },
+  "appearance": {
+    "theme": "Theme",
+    "themeDescription": "System follows the light or dark mode of the operating system.",
+    "themeSystem": "System",
+    "themeDark": "Dark",
+    "themeLight": "Light",
+    "accent": "Accent color",
+    "accentDescription": "Used for selections, focus and primary buttons.",
+    "accents": {
+      "indigo": "Indigo",
+      "blue": "Blue",
+      "teal": "Teal",
+      "green": "Green",
+      "orange": "Orange",
+      "pink": "Pink"
+    },
+    "customAccent": "Custom accent color",
+    "customAccentPlaceholder": "#rrggbb",
+    "motion": "Motion",
+    "reduceMotion": "Reduce animations",
+    "reduceMotionDescription": "Turns off the transitions between views and the panel animations.",
+    "terminal": "Terminal colors",
+    "terminalDescription": "The 16 terminal colors follow the active theme.",
+    "terminalPreview": "Preview of the 16 terminal colors"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "palette": {
+    "label": "Palette de commandes",
+    "placeholder": "Tapez une commande…",
+    "empty": "Aucune commande correspondante",
+    "open": "Ouvrir la palette de commandes"
+  },
+  "groups": {
+    "general": "Général",
+    "navigation": "Aller à",
+    "layout": "Disposition",
+    "appearance": "Apparence",
+    "developer": "Développement"
+  },
+  "shortcuts": {
+    "help": "Afficher les raccourcis clavier"
+  },
+  "layout": {
+    "toggleSidebar": "Afficher ou masquer la barre latérale",
+    "toggleBottomPanel": "Afficher ou masquer le panneau inférieur",
+    "toggleRightPanel": "Afficher ou masquer le panneau de détails",
+    "customizeSidebar": "Personnaliser la barre latérale"
+  },
+  "theme": {
+    "dark": "Utiliser le thème sombre",
+    "light": "Utiliser le thème clair",
+    "system": "Utiliser le thème du système"
+  },
+  "dev": {
+    "uiGallery": "Ouvrir la galerie de composants"
+  }
+}

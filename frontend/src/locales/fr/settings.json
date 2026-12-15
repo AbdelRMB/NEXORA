@@ -1,0 +1,43 @@
+{
+  "sections": {
+    "label": "Sections des paramètres",
+    "general": "Général",
+    "appearance": "Apparence"
+  },
+  "general": {
+    "language": "Langue",
+    "languageDescription": "Langue de l'interface. Le changement s'applique immédiatement.",
+    "languageLabel": "Langue de l'interface",
+    "languageSystem": "Système ({language})",
+    "languagePseudo": "Pseudo-localisation (test)",
+    "about": "À propos",
+    "version": "Version",
+    "dataFolder": "Dossier des données",
+    "logsFolder": "Dossier des journaux"
+  },
+  "appearance": {
+    "theme": "Thème",
+    "themeDescription": "Système suit le mode clair ou sombre du système d'exploitation.",
+    "themeSystem": "Système",
+    "themeDark": "Sombre",
+    "themeLight": "Clair",
+    "accent": "Couleur d'accent",
+    "accentDescription": "Utilisée pour les sélections, le focus et les boutons principaux.",
+    "accents": {
+      "indigo": "Indigo",
+      "blue": "Bleu",
+      "teal": "Bleu canard",
+      "green": "Vert",
+      "orange": "Orange",
+      "pink": "Rose"
+    },
+    "customAccent": "Couleur d'accent personnalisée",
+    "customAccentPlaceholder": "#rrggbb",
+    "motion": "Animations",
+    "reduceMotion": "Réduire les animations",
+    "reduceMotionDescription": "Désactive les transitions entre les vues et les animations des panneaux.",
+    "terminal": "Couleurs du terminal",
+    "terminalDescription": "Les 16 couleurs du terminal suivent le thème actif.",
+    "terminalPreview": "Aperçu des 16 couleurs du terminal"
+  }
+}

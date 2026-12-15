@@ -1,12 +1,4 @@
 {
-  "app": {
-    "name": "NEXORA",
-    "tagline": "Your developer control center.",
-    "loading": "Loading application information…",
-    "loadError": "Unable to load application information.",
-    "version": "Version {version}",
-    "platform": "{os} · {arch} · {goVersion}"
-  },
   "errors": {
     "UNKNOWN": "An unexpected error occurred."
   }

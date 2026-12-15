@@ -1,0 +1,70 @@
+{
+  "nav": {
+    "dashboard": "Dashboard",
+    "projects": "Projects",
+    "github": "GitHub",
+    "terminals": "Terminals",
+    "tasks": "Tasks",
+    "notes": "Notes",
+    "snippets": "Snippets",
+    "environments": "Environments",
+    "search": "Search",
+    "extensions": "Extensions",
+    "settings": "Settings"
+  },
+  "sidebar": {
+    "label": "Main navigation",
+    "hide": "Hide {item}",
+    "customize": "Customize sidebar…"
+  },
+  "customizeSidebar": {
+    "title": "Customize sidebar",
+    "description": "Drag the entries to reorder them, or turn them off to hide them. Settings always stays visible.",
+    "move": "Move {item}",
+    "reset": "Reset",
+    "done": "Done"
+  },
+  "workspace": {
+    "title": "Workspaces",
+    "default": "Default workspace"
+  },
+  "breadcrumb": "Location",
+  "palette": {
+    "trigger": "Search or run a command…"
+  },
+  "panels": {
+    "toggleSidebar": "Toggle sidebar",
+    "toggleBottom": "Toggle bottom panel",
+    "toggleRight": "Toggle details panel",
+    "close": "Close panel",
+    "bottomTitle": "Terminals",
+    "bottomEmpty": "No terminal yet",
+    "bottomEmptyDescription": "Integrated terminals will open here.",
+    "rightTitle": "Details",
+    "rightEmpty": "Select an item to see its details"
+  },
+  "github": {
+    "disconnected": "GitHub: not connected",
+    "connected": "GitHub: connected",
+    "error": "GitHub: connection problem"
+  },
+  "notifications": {
+    "open": "{count, plural, =0 {Notifications} one {Notifications, # unread} other {Notifications, # unread}}"
+  },
+  "statusBar": {
+    "label": "Status bar",
+    "noProject": "No active project",
+    "detached": "detached HEAD",
+    "terminals": "{count, plural, =0 {No terminal} one {# terminal} other {# terminals}}",
+    "scanIdle": "Discovery idle",
+    "scanRunning": "Discovering… {found, plural, one {# project} other {# projects}} ({progress}%)",
+    "tasks": "{count, plural, one {# background task} other {# background tasks}}"
+  },
+  "shortcutsHelp": {
+    "title": "Keyboard shortcuts",
+    "global": "Everywhere",
+    "view": "Current view",
+    "terminal": "Terminal",
+    "dialog": "Dialogs"
+  }
+}

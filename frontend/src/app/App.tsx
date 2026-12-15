@@ -1,35 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
-import { useTranslation } from "react-i18next";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { type AnyRouter, RouterProvider } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 
-import { ipc } from "@/shared/lib/ipc";
+import { createQueryClient } from "@/shared/lib/query-client";
+import { bindAppearance } from "@/shared/theme/appearance";
+import { TooltipProvider } from "@/shared/ui";
 
-export function App() {
-  const { t } = useTranslation();
-  const info = useQuery({ queryKey: ["app", "info"], queryFn: ipc.app.info });
-
+export function App({ router }: { router: AnyRouter }) {
+  const [queryClient] = useState(createQueryClient);
+  useEffect(() => bindAppearance(), []);
   return (
-    <main className="bg-surface text-fg flex h-full flex-col justify-center px-16">
-      <h1 className="text-3xl font-semibold">{t("app.name")}</h1>
-      <p className="text-muted mt-2 mb-8">{t("app.tagline")}</p>
-      <div className="text-subtle text-[13px] leading-relaxed">
-        {info.isPending && <p>{t("app.loading")}</p>}
-        {info.isError && (
-          <p className="text-danger" role="alert">
-            {t("app.loadError")}
-          </p>
-        )}
-        {info.isSuccess && (
-          <p>
-            {t("app.version", { version: info.data.version })}
-            <br />
-            {t("app.platform", {
-              os: info.data.os,
-              arch: info.data.arch,
-              goVersion: info.data.goVersion,
-            })}
-          </p>
-        )}
-      </div>
-    </main>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <RouterProvider router={router} />
+      </TooltipProvider>
+    </QueryClientProvider>
   );
 }
