@@ -2,7 +2,10 @@ package platform
 
 import (
 	"fmt"
+	"io/fs"
 	"runtime"
+	"syscall"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -94,14 +97,7 @@ func Attributes(path string) (FileAttributes, error) {
 	if err != nil {
 		return FileAttributes{}, pathError(err, path)
 	}
-	return FileAttributes{
-		Hidden:             attrs&windows.FILE_ATTRIBUTE_HIDDEN != 0,
-		System:             attrs&windows.FILE_ATTRIBUTE_SYSTEM != 0,
-		ReparsePoint:       attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0,
-		Offline:            attrs&windows.FILE_ATTRIBUTE_OFFLINE != 0,
-		RecallOnOpen:       attrs&windows.FILE_ATTRIBUTE_RECALL_ON_OPEN != 0,
-		RecallOnDataAccess: attrs&windows.FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS != 0,
-	}, nil
+	return fromAttributes(attrs), nil
 }
 
 // IdentifyFile returns the unique identifier of the file or folder at path,
@@ -127,4 +123,78 @@ func IdentifyFile(path string) (FileID, error) {
 		Volume: uint64(info.VolumeSerialNumber),
 		Index:  uint64(info.FileIndexHigh)<<32 | uint64(info.FileIndexLow),
 	}, nil
+}
+
+// EntryAttributes returns the attributes of a directory entry read by
+// os.ReadDir. They come with the directory listing: no system call is made
+// and the file is never opened.
+func EntryAttributes(e fs.DirEntry) FileAttributes {
+	info, err := e.Info()
+	if err != nil {
+		return FileAttributes{}
+	}
+	data, ok := info.Sys().(*syscall.Win32FileAttributeData)
+	if !ok {
+		return FileAttributes{}
+	}
+	return fromAttributes(data.FileAttributes)
+}
+
+func fromAttributes(attrs uint32) FileAttributes {
+	return FileAttributes{
+		Hidden:             attrs&windows.FILE_ATTRIBUTE_HIDDEN != 0,
+		System:             attrs&windows.FILE_ATTRIBUTE_SYSTEM != 0,
+		ReparsePoint:       attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0,
+		Offline:            attrs&windows.FILE_ATTRIBUTE_OFFLINE != 0,
+		RecallOnOpen:       attrs&windows.FILE_ATTRIBUTE_RECALL_ON_OPEN != 0,
+		RecallOnDataAccess: attrs&windows.FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS != 0,
+	}
+}
+
+const (
+	ioctlStorageQueryProperty    = 0x002D1400
+	storageDeviceSeekPenaltyProp = 7
+	propertyStandardQuery        = 0
+)
+
+type storagePropertyQuery struct {
+	PropertyID uint32
+	QueryType  uint32
+	Additional [1]byte
+}
+
+type seekPenaltyDescriptor struct {
+	Version           uint32
+	Size              uint32
+	IncursSeekPenalty byte
+}
+
+// IsSSD reports whether the volume at root ("C:\") is a solid-state drive,
+// from the seek penalty reported by the storage driver. The volume is
+// opened without any access right, which needs no elevation. known is
+// false when the driver does not answer (network, virtual drives).
+func IsSSD(root string) (ssd, known bool) {
+	if len(root) < 2 || root[1] != ':' {
+		return false, false
+	}
+	p, err := windows.UTF16PtrFromString(`\\.\` + root[:2])
+	if err != nil {
+		return false, false
+	}
+	h, err := windows.CreateFile(p, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		return false, false
+	}
+	defer windows.CloseHandle(h) //nolint:errcheck // query-only handle
+	query := storagePropertyQuery{PropertyID: storageDeviceSeekPenaltyProp, QueryType: propertyStandardQuery}
+	var desc seekPenaltyDescriptor
+	var returned uint32
+	//nolint:gosec // pointers to local structures of the declared sizes
+	err = windows.DeviceIoControl(h, ioctlStorageQueryProperty,
+		(*byte)(unsafe.Pointer(&query)), uint32(unsafe.Sizeof(query)),
+		(*byte)(unsafe.Pointer(&desc)), uint32(unsafe.Sizeof(desc)), &returned, nil)
+	if err != nil || returned < uint32(unsafe.Sizeof(desc)) {
+		return false, false
+	}
+	return desc.IncursSeekPenalty == 0, true
 }

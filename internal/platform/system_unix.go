@@ -3,6 +3,7 @@
 package platform
 
 import (
+	"io/fs"
 	"os"
 
 	"golang.org/x/sys/unix"
@@ -55,3 +56,17 @@ func fillSpace(v *Volume) {
 	v.Total = st.Blocks * uint64(st.Bsize) //nolint:gosec,unconvert // block size is positive
 	v.Free = st.Bavail * uint64(st.Bsize)  //nolint:gosec,unconvert // block size is positive
 }
+
+// EntryAttributes returns the attributes of a directory entry without any
+// system call. Unix has no cloud placeholder flags.
+func EntryAttributes(e fs.DirEntry) FileAttributes {
+	name := e.Name()
+	return FileAttributes{
+		Hidden:       len(name) > 1 && name[0] == '.',
+		ReparsePoint: e.Type()&fs.ModeSymlink != 0,
+	}
+}
+
+// IsSSD reports whether the volume mounted at root is a solid-state drive.
+// known is false when it cannot be determined.
+func IsSSD(string) (ssd, known bool) { return false, false }
