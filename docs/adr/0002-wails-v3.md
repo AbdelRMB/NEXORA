@@ -30,4 +30,4 @@ La preuve de concept est validée sous Windows : fenêtre principale, service li
 - Go 1.26 minimum est requis pour développer.
 - Le CLI s'appelle `wails3` ; les tâches de build sont décrites dans `Taskfile.yml` et `build/`.
 - La v3 publie des versions mineures fréquentes : chaque montée de version est faite dans un commit dédié `build(deps)`, après lecture des notes de version.
-- À vérifier plus tard : le test de débit des événements (10 000 messages/s), à mesurer quand le terminal (Phase 07) sera implémenté.
+- Débit des événements Go → frontend mesuré le 2026-12-15 (preuve de concept jetable, Windows 11, i7-12700F, WebView2 159) : 50 000 événements émis en ~10 ms, **tous reçus** en ~1,15 s, soit **~43 000 événements par seconde** sur trois essais. L'objectif de 10 000 messages par seconde est atteint ; le transport du terminal (Phase 07, ADR-0011) devra tout de même regrouper les sorties par lots.

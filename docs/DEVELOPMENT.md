@@ -1,0 +1,53 @@
+# Guide de développement
+
+## 1. Installation
+
+Prérequis : Windows 10 (1809+) ou 11, [Go](https://go.dev/dl/) 1.26 ou plus, [Node.js](https://nodejs.org/) 24 ou plus, [pnpm](https://pnpm.io/) 10, Git. WebView2 est fourni avec Windows 11.
+
+```powershell
+winget install GoLang.Go
+go install github.com/go-task/task/v3/cmd/task@latest
+git clone https://github.com/AbdelRMB/NEXORA.git
+cd NEXORA
+task tools      # wails3, sqlc et golangci-lint aux versions épinglées
+task doctor     # vérifie l'environnement, dont WebView2
+copy .env.example .env
+task dev
+```
+
+`task tools` installe `wails3` dans `%USERPROFILE%\go\bin` (à ajouter au `PATH`) et les autres outils dans `.tools/bin` (ignoré par Git).
+
+## 2. Commandes
+
+| Commande | Effet |
+|---|---|
+| `task dev` | Application avec rechargement à chaud ; lit `.env` |
+| `task dev:web` | Interface seule dans un navigateur (<http://127.0.0.1:9245>), backend simulé par `frontend/src/mocks/bindings.ts` |
+| `task build` | `bin/nexora.exe`, avec version et commit injectés |
+| `task run` | Lance le binaire construit |
+| `task package` | Installateur NSIS (nécessite `makensis`) |
+| `task generate` | Bindings TypeScript, code sqlc, rapport de surface IPC |
+| `task lint` | golangci-lint, règles de couches, ESLint, Prettier, TypeScript |
+| `task test` | Tests Go et frontend ; `task test:go -- -race` si un compilateur C est installé |
+| `task licenses` | Licences des dépendances Go |
+
+## 3. Structure
+
+Voir [ARCHITECTURE.md](./ARCHITECTURE.md) et la section 2 de [Documentation.md](../Documentation.md).
+
+## 4. Ajouter…
+
+- **Un service lié** : créer le type dans `internal/app`, l'ajouter à `BoundServiceTypes()` et à `cmd/nexora/main.go`, puis `task generate`. Exposer ses méthodes au frontend dans `frontend/src/shared/lib/ipc.ts` et dans les mocks.
+- **Une migration** : nouveau fichier `internal/db/migrations/000NN_<nom>.sql` avec `-- +goose Up` et `-- +goose Down`. Ne jamais modifier une migration publiée.
+- **Une requête** : l'écrire dans `internal/db/queries/*.sql` avec une annotation `-- name: … :one|:many|:exec`, puis `task generate`.
+- **Un texte d'interface** : une clé dans `frontend/src/locales/en/*.json` **et** `fr/*.json`, utilisée avec `t("…")`.
+- **Une dépendance entre paquets Go** : la déclarer dans le `doc.go` du paquet qui importe (ligne `Allowed internal dependencies`).
+
+## 5. Dépannage Windows
+
+- **`wails3` introuvable** : ajouter `%USERPROFILE%\go\bin` au `PATH` puis rouvrir le terminal.
+- **Build lent ou fichiers bloqués** : exclure le dossier du dépôt et `%LOCALAPPDATA%\go-build` de l'analyse en temps réel de l'antivirus.
+- **Chemins trop longs** : activer `git config --global core.longpaths true` ; l'application elle-même déclare `longPathAware`.
+- **Écran blanc** : vérifier WebView2 avec `task doctor`.
+- **`pnpm` refuse une version** : elle a moins de 7 jours (`minimum-release-age`) ; attendre ou choisir la version précédente.
+- **`go test -race` échoue** : le détecteur de courses exige CGO et un compilateur C (MinGW-w64) ; la CI l'exécute.

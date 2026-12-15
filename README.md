@@ -1,4 +1,4 @@
-# Dev Workspace
+# NEXORA
 
 > **Le centre de contrôle de tous vos projets de développement.**
 > Projets, dépôts Git, GitHub, terminaux, tâches, notes et environnements : tout est réuni dans une seule application desktop rapide, locale et sécurisée.
@@ -53,18 +53,18 @@
 
 ## 1. Présentation
 
-**Dev Workspace** est une application desktop destinée aux développeurs qui veulent centraliser leur environnement de travail quotidien.
+**NEXORA** est une application desktop destinée aux développeurs qui veulent centraliser leur environnement de travail quotidien.
 
 Un développeur jongle aujourd'hui entre un éditeur (VS Code), un client Git (GitHub Desktop), un ou plusieurs terminaux (Windows Terminal, PowerShell, Git Bash), un explorateur de fichiers, un navigateur ouvert sur GitHub, un outil de tâches, un outil de notes et divers utilitaires. Aucun de ces outils ne communique avec les autres.
 
-Dev Workspace se place **au-dessus** de ces outils et sert de **centre de contrôle** :
+NEXORA se place **au-dessus** de ces outils et sert de **centre de contrôle** :
 
 - il **découvre automatiquement, sur l'ensemble de l'ordinateur**, tous les projets et dépôts Git, et identifie ceux qui sont liés à GitHub ;
 - il **affiche l'état** de chacun : Git, GitHub, tâches, terminaux actifs ;
 - il permet d'**agir** directement : commit, push, terminal ouvert dans le bon dossier, création d'issue, etc. ;
 - il **relie** les informations entre elles : une tâche liée à un projet, une note liée à un commit, un terminal lié à un workspace.
 
-Dev Workspace **n'est pas un IDE**. Il ne remplace pas l'éditeur de code, il l'ouvre au bon endroit.
+NEXORA **n'est pas un IDE**. Il ne remplace pas l'éditeur de code, il l'ouvre au bon endroit.
 
 ## 2. Vision
 
@@ -86,7 +86,7 @@ Devenir l'application que le développeur ouvre **en premier le matin**, et qui 
 
 ## 3. Problème résolu
 
-| Problème | Réponse de Dev Workspace |
+| Problème | Réponse de NEXORA |
 |---|---|
 | Projets éparpillés sur plusieurs disques et dossiers, parfois oubliés | Scan de **tout l'ordinateur** et inventaire unique, filtrable, avec favoris et tags |
 | Dépôts GitHub clonés un peu partout sans vue d'ensemble | Détection automatique des dépôts GitHub sur tous les disques et page GitHub globale |
@@ -498,7 +498,7 @@ Pour éviter les fonctionnalités redondantes, ces règles s'appliquent à toute
 > Cette arborescence est une **cible**. Seule une partie existe aujourd'hui (socle Wails, paquets vides, frontend minimal) : la structure réelle est décrite dans [Documentation.md](./Documentation.md#2-structure-du-dépôt).
 
 ```
-dev-workspace/
+NEXORA/
 ├── README.md
 ├── ROADMAP.md
 ├── CHANGELOG.md
@@ -517,7 +517,7 @@ dev-workspace/
 │   ├── ISSUE_TEMPLATE/
 │   └── pull_request_template.md
 ├── cmd/
-│   └── devworkspace/
+│   └── nexora/
 │       └── main.go                # Point d'entrée : bootstrap Wails
 ├── internal/                      # Backend Go (non importable hors du module)
 │   ├── app/                       # Services liés à Wails, orchestration, pont d'événements
@@ -587,8 +587,8 @@ Grâce à `modernc.org/sqlite` (pur Go), **aucun compilateur C n'est requis**. L
 
 ```powershell
 # 1. Cloner
-git clone <url-du-depot> dev-workspace
-cd dev-workspace
+git clone <url-du-depot> NEXORA
+cd NEXORA
 
 # 2. Outils Go (wails, sqlc, golangci-lint, goose)
 task tools
@@ -613,11 +613,11 @@ Variables de développement (fichier `.env.development.local`, jamais commité) 
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `DW_LOG_LEVEL` | `debug` en dev | Niveau `slog` |
-| `DW_DATA_DIR` | dossier de données de l'application | Isoler les données de développement |
-| `DW_GITHUB_CLIENT_ID` | Client ID de l'OAuth App de développement | Device Flow (le Client ID n'est pas un secret) |
-| `DW_DISABLE_UPDATER` | `1` en dev | Désactive la vérification des mises à jour |
-| `DW_DISCOVERY_ROOTS` | vide | En dev, limite le scan à des dossiers donnés pour éviter de scanner tout le PC à chaque lancement |
+| `NEXORA_LOG_LEVEL` | `debug` en dev | Niveau `slog` |
+| `NEXORA_DATA_DIR` | dossier de données de l'application | Isoler les données de développement |
+| `NEXORA_GITHUB_CLIENT_ID` | Client ID de l'OAuth App de développement | Device Flow (le Client ID n'est pas un secret) |
+| `NEXORA_DISABLE_UPDATER` | `1` en dev | Désactive la vérification des mises à jour |
+| `NEXORA_DISCOVERY_ROOTS` | vide | En dev, limite le scan à des dossiers donnés pour éviter de scanner tout le PC à chaque lancement |
 
 ## 14. Compilation
 
@@ -633,11 +633,11 @@ Le Client ID GitHub public et la version sont injectés à la compilation (`-ldf
 
 | Élément | Emplacement prévu (Windows) | Contenu |
 |---|---|---|
-| Base de données | `%APPDATA%\dev-workspace\data\workspace.db` | Projets, tâches, notes, paramètres… |
-| Sauvegardes | `%APPDATA%\dev-workspace\backups\` | Copies automatiques de la base |
-| Logs | `%LOCALAPPDATA%\dev-workspace\logs\` | Logs rotatifs, sans secrets |
-| Cache | `%LOCALAPPDATA%\dev-workspace\cache\` | Cache GitHub, scrollback, points de reprise du scan |
-| Secrets | Windows Credential Manager (`dev-workspace/*`) | Tokens GitHub, variables secrètes |
+| Base de données | `%APPDATA%\NEXORA\data\nexora.db` | Projets, tâches, notes, paramètres… |
+| Sauvegardes | `%APPDATA%\NEXORA\backups\` | Copies automatiques de la base |
+| Logs | `%LOCALAPPDATA%\NEXORA\logs\` | Logs rotatifs, sans secrets |
+| Cache | `%LOCALAPPDATA%\NEXORA\cache\` | Cache GitHub, scrollback, points de reprise du scan |
+| Secrets | Windows Credential Manager (`NEXORA/*`) | Tokens GitHub, variables secrètes |
 
 - Les **paramètres utilisateur** sont stockés en base (table `settings`) et exportables en JSON, sans secrets.
 - Les paramètres sont **déclarés par chaque module** dans un registre typé (clé, type, défaut, validation, catégorie). L'écran de paramètres est généré à partir de ce registre.
@@ -676,7 +676,7 @@ Cette méthode ne nécessite **aucun secret client** embarqué dans l'applicatio
 
 **Autorisations demandées** (OAuth App) : `repo` (lecture des dépôts privés, PR, issues), `read:org` (dépôts d'organisation), et `workflow` uniquement si l'utilisateur active des actions sur les workflows. Le choix définitif entre *OAuth App* et *GitHub App* (permissions plus fines et tokens expirants, mais installation requise par organisation) fera l'objet d'un ADR en Phase 06.
 
-**Pour les contributeurs** : créer une OAuth App de développement sur GitHub (*Settings › Developer settings › OAuth Apps*), activer *Device Flow*, puis renseigner `DW_GITHUB_CLIENT_ID`.
+**Pour les contributeurs** : créer une OAuth App de développement sur GitHub (*Settings › Developer settings › OAuth Apps*), activer *Device Flow*, puis renseigner `NEXORA_GITHUB_CLIENT_ID`.
 
 **Important** : la **détection** des dépôts GitHub sur l'ordinateur ne nécessite **aucune connexion**, car elle repose sur les remotes locaux. La connexion sert à enrichir les informations (visibilité, PR, issues, Actions, état distant). Les opérations `push`/`pull`/`fetch` passent par Git et utilisent **les identifiants Git de l'utilisateur** (Git Credential Manager, clés SSH). Le token GitHub de l'application sert uniquement à l'API REST.
 
@@ -846,4 +846,4 @@ Toute autre utilisation nécessite un accord écrit du titulaire, à demander vi
 
 ---
 
-<sub>Dev Workspace : nom provisoire. Document de conception.</sub>
+<sub>NEXORA : nom provisoire. Document de conception.</sub>

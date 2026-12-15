@@ -1,10 +1,10 @@
-# Contribuer à Dev Workspace
+# Contribuer à NEXORA
 
 Merci de votre intérêt pour le projet. Ce document explique **comment** proposer une modification et **sous quelles conditions juridiques**.
 
 ## 1. Licence du projet
 
-Dev Workspace est distribué sous la **[PolyForm Strict License 1.0.0](./LICENSE)**. Cette licence autorise l'utilisation du logiciel à des fins non commerciales, mais **n'autorise ni la modification ni la distribution** du logiciel.
+NEXORA est distribué sous la **[PolyForm Strict License 1.0.0](./LICENSE)**. Cette licence autorise l'utilisation du logiciel à des fins non commerciales, mais **n'autorise ni la modification ni la distribution** du logiciel.
 
 La seule exception est la contribution par Pull Request, décrite ci-dessous.
 
@@ -34,10 +34,12 @@ Le titulaire est libre d'accepter, de modifier ou de refuser toute contribution.
 
 1. Ouvrez d'abord une issue pour discuter de la modification envisagée.
 2. Créez une branche nommée `feat/…`, `fix/…`, `docs/…`, `refactor/…`, `chore/…` ou `security/…`.
-3. Respectez la convention [Conventional Commits](https://www.conventionalcommits.org/fr/v1.0.0/) : `<type>(<portée>): <description>`, en français, à l'impératif.
-4. Vérifiez qu'aucun secret ni aucune donnée personnelle n'est inclus dans vos commits.
-5. Mettez à jour [Documentation.md](./Documentation.md) si votre modification change un comportement.
-6. Ouvrez la Pull Request en décrivant le changement et la façon de le tester.
+3. Rattachez la branche et la Pull Request à un identifiant de la roadmap quand il existe (pied de commit `Refs: GIT-012`).
+4. Respectez la convention [Conventional Commits](https://www.conventionalcommits.org/fr/v1.0.0/) : `<type>(<portée>): <description>`, en français, à l'impératif.
+5. Lancez `task lint` et `task test` (voir [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)).
+6. Vérifiez qu'aucun secret ni aucune donnée personnelle n'est inclus dans vos commits.
+7. Mettez à jour [Documentation.md](./Documentation.md) si votre modification change un comportement.
+8. Ouvrez la Pull Request en décrivant le changement et la façon de le tester.
 
 ## 5. Autres demandes
 

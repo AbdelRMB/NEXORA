@@ -1,0 +1,131 @@
+# Licences tierces
+
+NEXORA intègre les composants suivants, distribués sous leur propre licence. Liste générée à partir de `go-licenses report` et de `pnpm licenses list --prod` ; à mettre à jour à chaque ajout de dépendance.
+
+Les outils de développement (lint, tests, build) ne sont pas distribués avec l'application et n'apparaissent pas ici.
+
+## Backend (Go)
+
+| Module | Licence |
+|---|---|
+| `github.com/dustin/go-humanize` | MIT |
+| `github.com/go-ole/go-ole` | MIT |
+| `github.com/mattn/go-isatty` | MIT |
+| `github.com/mfridman/interpolate` | MIT |
+| `github.com/ncruces/go-strftime` | MIT |
+| `github.com/pressly/goose/v3` | MIT |
+| `github.com/remyoudompheng/bigfft` | BSD-3-Clause |
+| `github.com/wailsapp/wails/v3` | ISC |
+| `go.uber.org/multierr` | MIT |
+| `golang.org/x/sync` | BSD-3-Clause |
+| `golang.org/x/sys` | BSD-3-Clause |
+| `modernc.org/libc` | BSD-3-Clause |
+| `modernc.org/mathutil` | BSD-3-Clause |
+| `modernc.org/memory` | BSD-3-Clause |
+| `modernc.org/sqlite` | BSD-3-Clause |
+
+## Interface (npm, dépendances de production)
+
+| Paquet | Version | Licence |
+|---|---|---|
+| `@floating-ui/core` | 1.8.0 | MIT |
+| `@floating-ui/dom` | 1.8.0 | MIT |
+| `@floating-ui/react-dom` | 2.1.9 | MIT |
+| `@floating-ui/utils` | 0.2.12 | MIT |
+| `@formatjs/fast-memoize` | 3.1.8 | MIT |
+| `@formatjs/icu-messageformat-parser` | 3.5.23 | MIT |
+| `@formatjs/icu-skeleton-parser` | 2.1.13 | MIT |
+| `@radix-ui/react-accessible-icon` | 1.2.3 | MIT |
+| `@radix-ui/react-accordion` | 1.3.4 | MIT |
+| `@radix-ui/react-alert-dialog` | 1.2.4 | MIT |
+| `@radix-ui/react-arrow` | 1.1.20 | MIT |
+| `@radix-ui/react-aspect-ratio` | 1.2.3 | MIT |
+| `@radix-ui/react-avatar` | 1.3.4 | MIT |
+| `@radix-ui/react-checkbox` | 1.4.4 | MIT |
+| `@radix-ui/react-collapsible` | 1.2.4 | MIT |
+| `@radix-ui/react-collection` | 1.2.3 | MIT |
+| `@radix-ui/react-compose-refs` | 1.1.7 | MIT |
+| `@radix-ui/react-context` | 1.3.2 | MIT |
+| `@radix-ui/react-context-menu` | 2.4.4 | MIT |
+| `@radix-ui/react-dialog` | 1.3.4 | MIT |
+| `@radix-ui/react-direction` | 1.2.2 | MIT |
+| `@radix-ui/react-dismissable-layer` | 1.2.4 | MIT |
+| `@radix-ui/react-dropdown-menu` | 2.2.4 | MIT |
+| `@radix-ui/react-focus-guards` | 1.2.2 | MIT |
+| `@radix-ui/react-focus-scope` | 1.3.4 | MIT |
+| `@radix-ui/react-form` | 0.3.3 | MIT |
+| `@radix-ui/react-hover-card` | 1.2.4 | MIT |
+| `@radix-ui/react-id` | 1.1.6 | MIT |
+| `@radix-ui/react-label` | 2.1.20 | MIT |
+| `@radix-ui/react-menu` | 2.2.4 | MIT |
+| `@radix-ui/react-menubar` | 1.2.4 | MIT |
+| `@radix-ui/react-navigation-menu` | 1.4.4 | MIT |
+| `@radix-ui/react-one-time-password-field` | 0.2.4 | MIT |
+| `@radix-ui/react-password-toggle-field` | 0.2.4 | MIT |
+| `@radix-ui/react-popover` | 1.3.4 | MIT |
+| `@radix-ui/react-popper` | 1.4.3 | MIT |
+| `@radix-ui/react-portal` | 1.2.3 | MIT |
+| `@radix-ui/react-presence` | 1.1.13 | MIT |
+| `@radix-ui/react-primitive` | 2.2.3 | MIT |
+| `@radix-ui/react-progress` | 1.2.4 | MIT |
+| `@radix-ui/react-radio-group` | 1.5.4 | MIT |
+| `@radix-ui/react-roving-focus` | 1.2.4 | MIT |
+| `@radix-ui/react-scroll-area` | 1.4.3 | MIT |
+| `@radix-ui/react-select` | 2.4.4 | MIT |
+| `@radix-ui/react-separator` | 1.2.3 | MIT |
+| `@radix-ui/react-slider` | 1.6.4 | MIT |
+| `@radix-ui/react-slot` | 1.5.3 | MIT |
+| `@radix-ui/react-switch` | 1.4.4 | MIT |
+| `@radix-ui/react-tabs` | 1.2.4 | MIT |
+| `@radix-ui/react-toast` | 1.3.4 | MIT |
+| `@radix-ui/react-toggle` | 1.2.4 | MIT |
+| `@radix-ui/react-toggle-group` | 1.2.4 | MIT |
+| `@radix-ui/react-toolbar` | 1.2.4 | MIT |
+| `@radix-ui/react-tooltip` | 1.4.4 | MIT |
+| `@radix-ui/react-use-callback-ref` | 1.1.7 | MIT |
+| `@radix-ui/react-use-controllable-state` | 1.3.3 | MIT |
+| `@radix-ui/react-use-effect-event` | 0.0.7 | MIT |
+| `@radix-ui/react-use-escape-keydown` | 1.1.8 | MIT |
+| `@radix-ui/react-use-is-hydrated` | 0.1.5 | MIT |
+| `@radix-ui/react-use-layout-effect` | 1.1.6 | MIT |
+| `@radix-ui/react-use-previous` | 1.1.6 | MIT |
+| `@radix-ui/react-use-size` | 1.1.7 | MIT |
+| `@radix-ui/react-visually-hidden` | 1.2.16 | MIT |
+| `@radix-ui/utils` | 0.0.5 | MIT |
+| `@tanstack/history` | 1.162.5 | MIT |
+| `@tanstack/query-core` | 5.108.7 | MIT |
+| `@tanstack/react-query` | 5.108.7 | MIT |
+| `@tanstack/react-router` | 1.171.0 | MIT |
+| `@tanstack/react-store` | 0.11.4 | MIT |
+| `@tanstack/router-core` | 1.172.0 | MIT |
+| `@tanstack/store` | 0.11.3 | MIT |
+| `@types/react` | 19.3.3 | MIT |
+| `@types/react-dom` | 19.3.0 | MIT |
+| `@wailsio/runtime` | 3.1.0 | MIT |
+| `cookie-es` | 3.1.1 | MIT |
+| `csstype` | 3.2.4 | MIT |
+| `detect-node-es` | 1.1.0 | MIT |
+| `get-nonce` | 1.0.1 | MIT |
+| `html-parse-stringify` | 4.0.1 | MIT |
+| `i18next` | 27.2.11 | MIT |
+| `i18next-icu` | 2.7.1 | MIT |
+| `intl-messageformat` | 12.2.1 | BSD-3-Clause |
+| `isbot` | 5.2.5 | Unlicense |
+| `lucide-react` | 1.89.0 | ISC |
+| `radix-ui` | 1.8.4 | MIT |
+| `react` | 19.3.1 | MIT |
+| `react-dom` | 19.3.1 | MIT |
+| `react-i18next` | 18.0.3 | MIT |
+| `react-remove-scroll` | 2.7.2 | MIT |
+| `react-remove-scroll-bar` | 2.3.8 | MIT |
+| `react-style-singleton` | 2.2.3 | MIT |
+| `scheduler` | 0.28.0 | MIT |
+| `seroval` | 1.9.0 | MIT |
+| `seroval-plugins` | 1.9.0 | MIT |
+| `tslib` | 2.9.1 | 0BSD |
+| `typescript` | 6.0.3 | Apache-2.0 |
+| `use-callback-ref` | 1.3.3 | MIT |
+| `use-sidecar` | 1.1.3 | MIT |
+| `use-sync-external-store` | 1.7.0 | MIT |
+| `zod` | 4.6.7 | MIT |
+| `zustand` | 5.1.0 | MIT |
