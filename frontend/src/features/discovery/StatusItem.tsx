@@ -1,43 +1,33 @@
 import { Link } from "@tanstack/react-router";
-import { Radar } from "lucide-react";
+import { FolderGit2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { cn, Icon } from "@/shared/ui";
 
-import { useDiscoveryStatus, useScanPaused } from "./hooks";
+import { useDiscoveryStatus } from "./hooks";
 
-/** Status bar entry: scan progress, or idle. Opens the discovery view. */
+/** Status bar entry: GitHub search in progress, or idle. Opens Projects. */
 export function DiscoveryStatusItem() {
   const { t } = useTranslation();
   const { data: status } = useDiscoveryStatus();
-  const paused = useScanPaused(status);
   const running = status?.running ?? false;
-  const progress = status?.progress;
-  const current = progress?.roots?.find((root) => root.state === "running");
-  let label = t("discovery:status.idle");
-  if (running) {
-    label = paused
-      ? t("discovery:status.paused")
-      : t("discovery:status.running", {
-          folders: progress?.totals.visited ?? 0,
-          found: (progress?.totals.repos ?? 0) + (progress?.totals.projects ?? 0),
-        });
-  }
+  const totals = status?.progress?.totals;
   return (
     <Link
-      to="/projects/discovery"
-      title={
-        current
-          ? t("discovery:status.openViewAt", { path: current.path })
-          : t("discovery:status.openView")
-      }
+      to="/projects"
+      title={t("projects:statusBar.open")}
       className={cn(
         "hover:bg-surface-hover flex h-full items-center gap-1.5 px-2",
         running ? "text-muted" : "text-faint",
       )}
     >
-      <Icon icon={Radar} size="xs" className={running && !paused ? "text-accent" : ""} />
-      {label}
+      <Icon icon={FolderGit2} size="xs" className={running ? "text-accent" : ""} />
+      {running
+        ? t("projects:statusBar.running", {
+            found: totals?.github ?? 0,
+            folders: totals?.visited ?? 0,
+          })
+        : t("projects:statusBar.idle")}
     </Link>
   );
 }

@@ -8,7 +8,7 @@ import {
   PanelBottom,
   PanelLeft,
   PanelRight,
-  Radar,
+  RefreshCw,
   SlidersHorizontal,
   Sun,
 } from "lucide-react";
@@ -143,19 +143,11 @@ export function useAppCommands() {
         run: go(item.to),
       })),
       {
-        id: "discovery.open",
-        titleKey: "commands:discovery.open",
-        groupKey: "commands:groups.navigation",
-        icon: Radar,
-        keywords: ["scan", "discovery", "repositories"],
-        run: go("/projects/discovery"),
-      },
-      {
-        id: "discovery.start",
-        titleKey: "commands:discovery.start",
+        id: "projects.refresh",
+        titleKey: "commands:projects.refresh",
         groupKey: "commands:groups.projects",
-        icon: Radar,
-        keywords: ["scan", "discovery"],
+        icon: RefreshCw,
+        keywords: ["scan", "github", "refresh"],
         run: () => {
           ipc.discovery.start().catch(onError);
         },

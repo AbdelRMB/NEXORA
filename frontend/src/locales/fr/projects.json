@@ -1,0 +1,63 @@
+{
+  "description": "Dépôts GitHub de cet ordinateur, recherchés à chaque lancement, et les dossiers que vous ajoutez",
+  "label": "Projets GitHub",
+  "count": "{count, plural, one {# projet} other {# projets}}",
+  "scanning": "Recherche des projets GitHub… {folders, number} dossiers lus",
+  "empty": "Aucun projet GitHub trouvé",
+  "emptyScanning": "Recherche de vos projets GitHub…",
+  "emptyDescription": "NEXORA recherche les dépôts GitHub de cet ordinateur à chaque lancement. Utilisez Rafraîchir pour relancer la recherche, ou ajoutez un dossier à la main.",
+  "filters": {
+    "label": "Afficher",
+    "all": "Tous",
+    "missing": "Disparus"
+  },
+  "columns": {
+    "name": "Nom",
+    "repository": "Dépôt",
+    "branch": "Branche",
+    "technologies": "Technologies",
+    "path": "Emplacement",
+    "found": "Trouvé",
+    "actions": "Actions"
+  },
+  "status": {
+    "missing": "Disparu",
+    "volume_unavailable": "Disque débranché"
+  },
+  "clones": "{count, plural, one {# clone} other {# clones}}",
+  "actions": "Actions pour {name}",
+  "exclude": {
+    "action": "Exclure ce dossier des analyses",
+    "done": "Dossier exclu des prochaines analyses"
+  },
+  "ignore": {
+    "action": "Masquer dans NEXORA",
+    "title": "Masquer {name} dans NEXORA ?",
+    "description": "Le dossier et ses fichiers ne sont pas modifiés.",
+    "consequence": "Les prochaines analyses ne l'ajouteront plus.",
+    "done": "{name} masqué dans NEXORA"
+  },
+  "delete": {
+    "action": "Supprimer de cet ordinateur…",
+    "title": "Supprimer {name} de cet ordinateur ?",
+    "recycleBin": "Le dossier est envoyé dans la Corbeille : vous pouvez le restaurer tant qu'elle n'est pas vidée. S'il est trop volumineux pour la Corbeille, Windows demande avant de le supprimer définitivement.",
+    "localWork": "Les commits non poussés, les modifications non commitées et les fichiers ignorés (.env…) de cette copie sont supprimés avec elle.",
+    "github": "Le dépôt sur GitHub et les autres clones ne sont pas touchés.",
+    "confirm": "Supprimer",
+    "done": "{name} envoyé dans la Corbeille"
+  },
+  "refresh": "Rafraîchir",
+  "refreshing": "Recherche…",
+  "notOnGitHub": "Hors GitHub",
+  "manual": "Ajouté à la main",
+  "add": {
+    "action": "Ajouter un dossier",
+    "dialogTitle": "Choisir un dossier de projet",
+    "done": "Dossier ajouté à vos projets"
+  },
+  "statusBar": {
+    "idle": "Projets à jour",
+    "running": "Recherche des projets GitHub… {found, plural, one {# trouvé} other {# trouvés}}",
+    "open": "Ouvrir les projets"
+  }
+}

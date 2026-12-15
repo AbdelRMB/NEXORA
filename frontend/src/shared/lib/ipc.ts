@@ -96,6 +96,12 @@ export const ipc = {
       (await call("DiscoveryService.Runs", () => DiscoveryService.Runs())) ?? [],
     projects: async (): Promise<DiscoveredProject[]> =>
       (await call("DiscoveryService.Projects", () => DiscoveryService.Projects())) ?? [],
+    /** Adds any folder as a project; returns its ID. */
+    addProject: (path: string): Promise<string> =>
+      call("DiscoveryService.AddProject", () => DiscoveryService.AddProject(path)),
+    /** Moves the project folder to the recycle bin (confirmed by the user first). */
+    deleteFromDisk: (id: string): Promise<void> =>
+      call("DiscoveryService.DeleteFromDisk", () => DiscoveryService.DeleteFromDisk(id)),
     ignoreProject: (id: string): Promise<void> =>
       call("DiscoveryService.IgnoreProject", () => DiscoveryService.IgnoreProject(id)),
     excludePath: (path: string): Promise<void> =>

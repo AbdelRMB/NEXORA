@@ -18,7 +18,7 @@ import { RouteError } from "@/app/views/RouteError";
 import { AppearanceSettings } from "@/app/views/settings/AppearanceSettings";
 import { GeneralSettings } from "@/app/views/settings/GeneralSettings";
 import { SettingsLayout } from "@/app/views/settings/SettingsLayout";
-import { DiscoveryView } from "@/features/discovery";
+import { ProjectsView } from "@/features/discovery";
 import { EmptyState } from "@/shared/ui";
 
 declare module "@tanstack/react-router" {
@@ -103,21 +103,11 @@ const projectsRoute = createRoute({
   staticData: { titleKey: "shell:nav.projects" },
 });
 
-/** Until the project manager exists (Phase 04), Projects opens discovery. */
+/** The GitHub repositories found on this computer. */
 const projectsIndexRoute = createRoute({
   getParentRoute: () => projectsRoute,
   path: "/",
-  beforeLoad: () => {
-    // eslint-disable-next-line @typescript-eslint/only-throw-error -- TanStack Router API
-    throw redirect({ to: "/projects/discovery" });
-  },
-});
-
-const discoveryRoute = createRoute({
-  getParentRoute: () => projectsRoute,
-  path: "discovery",
-  staticData: { titleKey: "discovery:title" },
-  component: DiscoveryView,
+  component: ProjectsView,
 });
 
 const projectRoute = createRoute({
@@ -193,7 +183,6 @@ const routeTree = rootRoute.addChildren([
   dashboardRoute,
   projectsRoute.addChildren([
     projectsIndexRoute,
-    discoveryRoute,
     projectRoute.addChildren([projectIndexRoute, ...projectSections]),
   ]),
   ...moduleRoutes,

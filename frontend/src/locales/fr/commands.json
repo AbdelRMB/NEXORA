@@ -30,8 +30,7 @@
   "dev": {
     "uiGallery": "Ouvrir la galerie de composants"
   },
-  "discovery": {
-    "open": "Ouvrir la découverte des projets",
-    "start": "Rechercher les projets sur l'ordinateur"
+  "projects": {
+    "refresh": "Rafraîchir les projets GitHub"
   }
 }

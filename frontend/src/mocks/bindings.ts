@@ -85,14 +85,12 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   "appearance.reduceMotion": false,
   "advanced.logLevel": "info",
   "discovery.mode": "full_computer",
-  "discovery.detectNonGit": true,
   "discovery.nestedRepositories": false,
   "discovery.followSymlinks": false,
   "discovery.includeBare": false,
   "discovery.concurrency": 0,
   "discovery.maxDepth": 64,
   // The first-run assistant is shown only by the tests that ask for it.
-  "discovery.onboarded": true,
 };
 
 /** Settings kept in memory; reset between tests by resetMocks. */
@@ -209,6 +207,32 @@ export const DiscoveryService = {
   Cancel: resolveVoid,
   Runs: () => Promise.resolve([...mockDiscovery.runs]),
   Projects: () => Promise.resolve([...mockDiscovery.projects]),
+  AddProject: (path: string): Promise<string> => {
+    const id = `manual-${String(mockDiscovery.projects.length + 1)}`;
+    const name = path.split(/[\\/]/).pop() ?? path;
+    mockDiscovery.projects.push({
+      id,
+      name,
+      path,
+      source: "manual",
+      status: "active",
+      kind: "project",
+      branch: "",
+      provider: "",
+      owner: "",
+      repo: "",
+      github: false,
+      clones: 0,
+      technologies: [],
+      lastActivityAt: 0,
+      foundAt: Date.now(),
+    });
+    return Promise.resolve(id);
+  },
+  DeleteFromDisk: (id: string): Promise<void> => {
+    removeById(mockDiscovery.projects, id);
+    return Promise.resolve();
+  },
   IgnoreProject: (id: string): Promise<void> => {
     removeById(mockDiscovery.projects, id);
     return Promise.resolve();

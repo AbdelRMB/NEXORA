@@ -1,0 +1,63 @@
+{
+  "description": "GitHub repositories of this computer, searched at each launch, and the folders you add",
+  "label": "GitHub projects",
+  "count": "{count, plural, one {# project} other {# projects}}",
+  "scanning": "Looking for GitHub projects… {folders, number} folders read",
+  "empty": "No GitHub project found",
+  "emptyScanning": "Looking for your GitHub projects…",
+  "emptyDescription": "NEXORA looks for the GitHub repositories of this computer at each launch. Use Refresh to search again, or add a folder by hand.",
+  "filters": {
+    "label": "Show",
+    "all": "All",
+    "missing": "Missing"
+  },
+  "columns": {
+    "name": "Name",
+    "repository": "Repository",
+    "branch": "Branch",
+    "technologies": "Technologies",
+    "path": "Location",
+    "found": "Found",
+    "actions": "Actions"
+  },
+  "status": {
+    "missing": "Missing",
+    "volume_unavailable": "Drive unplugged"
+  },
+  "clones": "{count, plural, one {# clone} other {# clones}}",
+  "actions": "Actions for {name}",
+  "exclude": {
+    "action": "Exclude this folder from scans",
+    "done": "Folder excluded from the next scans"
+  },
+  "ignore": {
+    "action": "Hide from NEXORA",
+    "title": "Hide {name} from NEXORA?",
+    "description": "The folder and its files are not touched.",
+    "consequence": "Later scans will not add it again.",
+    "done": "{name} hidden from NEXORA"
+  },
+  "delete": {
+    "action": "Delete from this computer…",
+    "title": "Delete {name} from this computer?",
+    "recycleBin": "The folder is moved to the Recycle Bin: you can restore it until you empty the bin. If it is too large for the bin, Windows asks before deleting it for good.",
+    "localWork": "Commits not pushed, uncommitted changes and ignored files (.env…) of this copy are deleted with it.",
+    "github": "The repository on GitHub and the other clones are not touched.",
+    "confirm": "Delete",
+    "done": "{name} moved to the Recycle Bin"
+  },
+  "refresh": "Refresh",
+  "refreshing": "Searching…",
+  "notOnGitHub": "Not on GitHub",
+  "manual": "Added manually",
+  "add": {
+    "action": "Add a folder",
+    "dialogTitle": "Choose a project folder",
+    "done": "Folder added to your projects"
+  },
+  "statusBar": {
+    "idle": "Projects up to date",
+    "running": "Looking for GitHub projects… {found, plural, one {# found} other {# found}}",
+    "open": "Open projects"
+  }
+}

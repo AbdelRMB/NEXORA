@@ -30,8 +30,7 @@
   "dev": {
     "uiGallery": "Open component gallery"
   },
-  "discovery": {
-    "open": "Open project discovery",
-    "start": "Scan the computer for projects"
+  "projects": {
+    "refresh": "Refresh GitHub projects"
   }
 }
