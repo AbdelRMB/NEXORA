@@ -7,3 +7,6 @@ package platform
 func LoadDevEnv() error {
 	return nil
 }
+
+// DevBuild reports whether this is a development build (build tag "dev").
+const DevBuild = false
