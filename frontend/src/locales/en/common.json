@@ -30,6 +30,8 @@
     "SECRET_STORE_UNAVAILABLE": "The system credential store is not available. Secrets cannot be saved.",
     "SECRET_NOT_FOUND": "The credential was not found. Sign in again.",
     "SECRET_TOO_LARGE": "This value is too large for the system credential store.",
-    "JOB_ALREADY_RUNNING": "This task is already running."
+    "JOB_ALREADY_RUNNING": "This task is already running.",
+    "DISCOVERY_ALREADY_RUNNING": "A scan is already running.",
+    "DISCOVERY_NO_ROOTS": "Nothing to scan: choose at least one drive or folder."
   }
 }

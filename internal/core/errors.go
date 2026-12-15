@@ -65,6 +65,13 @@ const (
 	CodeJobAlreadyRunning ErrorCode = "JOB_ALREADY_RUNNING"
 )
 
+// Project discovery codes.
+const (
+	CodeDiscoveryAlreadyRunning ErrorCode = "DISCOVERY_ALREADY_RUNNING"
+	// CodeDiscoveryNoRoots: nothing to scan (no volume or folder selected).
+	CodeDiscoveryNoRoots ErrorCode = "DISCOVERY_NO_ROOTS"
+)
+
 // Codes lists every defined code. The frontend must translate each of them
 // (checked by a test).
 var Codes = []ErrorCode{
@@ -76,6 +83,7 @@ var Codes = []ErrorCode{
 	CodeProcessNotFound, CodeProcessFailed, CodeProcessTimeout, CodeProcessOutputTooLarge,
 	CodeSecretStoreUnavailable, CodeSecretNotFound, CodeSecretTooLarge,
 	CodeJobAlreadyRunning,
+	CodeDiscoveryAlreadyRunning, CodeDiscoveryNoRoots,
 }
 
 var retryableCodes = []ErrorCode{CodeTimeout, CodeDBBusy, CodeProcessTimeout}

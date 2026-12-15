@@ -30,6 +30,8 @@
     "SECRET_STORE_UNAVAILABLE": "Le coffre d'identifiants du système n'est pas disponible. Les secrets ne peuvent pas être enregistrés.",
     "SECRET_NOT_FOUND": "L'identifiant est introuvable. Reconnectez-vous.",
     "SECRET_TOO_LARGE": "Cette valeur est trop grande pour le coffre d'identifiants du système.",
-    "JOB_ALREADY_RUNNING": "Cette tâche est déjà en cours."
+    "JOB_ALREADY_RUNNING": "Cette tâche est déjà en cours.",
+    "DISCOVERY_ALREADY_RUNNING": "Une analyse est déjà en cours.",
+    "DISCOVERY_NO_ROOTS": "Rien à analyser : choisissez au moins un disque ou un dossier."
   }
 }
