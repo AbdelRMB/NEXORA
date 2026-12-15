@@ -10,7 +10,8 @@
     "navigation": "Aller à",
     "layout": "Disposition",
     "appearance": "Apparence",
-    "developer": "Développement"
+    "developer": "Développement",
+    "projects": "Projets"
   },
   "shortcuts": {
     "help": "Afficher les raccourcis clavier"
@@ -28,5 +29,9 @@
   },
   "dev": {
     "uiGallery": "Ouvrir la galerie de composants"
+  },
+  "discovery": {
+    "open": "Ouvrir la découverte des projets",
+    "start": "Rechercher les projets sur l'ordinateur"
   }
 }

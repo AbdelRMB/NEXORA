@@ -8,8 +8,6 @@ export interface StatusState {
   activeProject: { name: string; branch: string | null } | null;
   terminals: number;
   github: "disconnected" | "connected" | "error";
-  /** Discovery scan progress: null when no scan runs. */
-  scan: { found: number; progress: number | null } | null;
   unreadNotifications: number;
   overdueTasks: number;
 }
@@ -18,7 +16,6 @@ export const useStatus = create<StatusState>(() => ({
   activeProject: null,
   terminals: 0,
   github: "disconnected",
-  scan: null,
   unreadNotifications: 0,
   overdueTasks: 0,
 }));

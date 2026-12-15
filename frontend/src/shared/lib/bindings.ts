@@ -6,12 +6,19 @@ import "@/bindings/events";
 
 export {
   AppService,
+  DiscoveryService,
   JobsService,
   SettingsService,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app";
 export type {
   AppInfo,
   AppPaths,
+  DiscoveredProject,
+  DiscoveryRoot,
+  DiscoveryRun,
+  DiscoveryStatus,
+  DiscoveryVolume,
+  ExclusionTest,
   Job,
   SettingDefinition,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
@@ -20,4 +27,14 @@ export type {
   JobProgress,
   SettingsChanged,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/core";
-export { Events } from "@wailsio/runtime";
+export type {
+  Completed as DiscoveryCompleted,
+  Failed as DiscoveryFailed,
+  Progress as DiscoveryProgress,
+  Started as DiscoveryStarted,
+  Rule as ExclusionRule,
+  ProjectsDiscovered,
+  ProjectsMissing,
+  RootCompleted,
+} from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
+export { Dialogs, Events } from "@wailsio/runtime";

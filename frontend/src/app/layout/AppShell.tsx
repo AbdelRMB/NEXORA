@@ -17,6 +17,7 @@ import { Sidebar } from "@/app/layout/Sidebar";
 import { BottomPanel, RightPanel } from "@/app/layout/SidePanels";
 import { StatusBar } from "@/app/layout/StatusBar";
 import { Topbar } from "@/app/layout/Topbar";
+import { DiscoveryOnboarding } from "@/features/discovery";
 import { CommandPalette } from "@/features/search";
 import { useKeyboardShortcuts } from "@/shared/shortcuts";
 import { OfflineBanner, Toaster } from "@/shared/ui";
@@ -118,6 +119,7 @@ export function AppShell() {
       </Group>
       <StatusBar />
       <Toaster />
+      <DiscoveryOnboarding />
       <CommandPalette />
       <ShortcutsHelp />
       <CustomizeSidebarDialog />

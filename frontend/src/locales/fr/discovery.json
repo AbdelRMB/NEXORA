@@ -1,0 +1,146 @@
+{
+  "title": "Découverte des projets",
+  "description": "Dépôts Git et projets trouvés sur cet ordinateur",
+  "actions": {
+    "start": "Analyser maintenant",
+    "pause": "Mettre l'analyse en pause",
+    "resume": "Reprendre l'analyse",
+    "cancel": "Annuler l'analyse"
+  },
+  "status": {
+    "idle": "Découverte inactive",
+    "running": "Analyse… {found, plural, one {# projet} other {# projets}} dans {folders, number} dossiers",
+    "paused": "Analyse en pause",
+    "openView": "Ouvrir la découverte des projets",
+    "openViewAt": "Ouvrir la découverte des projets · {path}"
+  },
+  "progress": {
+    "title": "Analyse en cours",
+    "paused": "Analyse en pause",
+    "elapsed": "depuis {duration}",
+    "summary": "{folders, plural, one {# dossier lu} other {# dossiers lus}} · {repos, plural, one {# dépôt} other {# dépôts}}, dont {github} sur GitHub · {projects, plural, one {# projet} other {# projets}} sans Git",
+    "rootSummary": "{folders, plural, one {# dossier} other {# dossiers}} · {rate}/s",
+    "states": {
+      "pending": "En attente",
+      "running": "En cours",
+      "done": "Terminé",
+      "cancelled": "Arrêté"
+    }
+  },
+  "tabs": {
+    "label": "Sections de la découverte",
+    "projects": "Projets",
+    "volumes": "Disques",
+    "history": "Historique"
+  },
+  "projects": {
+    "label": "Projets découverts",
+    "count": "{count, plural, one {# projet} other {# projets}}",
+    "empty": "Aucun projet trouvé pour l'instant",
+    "emptyDescription": "Lancez une analyse pour trouver les dépôts et projets de cet ordinateur.",
+    "filters": {
+      "label": "Afficher",
+      "all": "Tous",
+      "github": "GitHub",
+      "git": "Autre Git",
+      "nogit": "Sans Git",
+      "missing": "Disparus"
+    },
+    "columns": {
+      "name": "Nom",
+      "remote": "Remote",
+      "branch": "Branche",
+      "technologies": "Technologies",
+      "path": "Emplacement",
+      "found": "Trouvé",
+      "actions": "Actions"
+    },
+    "providers": {
+      "github": "GitHub",
+      "gitlab": "GitLab",
+      "bitbucket": "Bitbucket",
+      "azure": "Azure DevOps",
+      "other": "Autre hébergeur",
+      "local": "Remote local",
+      "none": "Aucun remote",
+      "noGit": "Sans Git"
+    },
+    "clones": "{count, plural, one {# clone} other {# clones}}",
+    "status": {
+      "missing": "Disparu",
+      "volume_unavailable": "Disque débranché"
+    },
+    "actions": "Actions pour {name}",
+    "exclude": "Exclure ce dossier des analyses",
+    "excluded": "Dossier exclu des prochaines analyses",
+    "ignore": "Retirer de NEXORA",
+    "ignoreTitle": "Retirer {name} de NEXORA ?",
+    "ignoreDescription": "Le dossier et ses fichiers ne sont pas modifiés.",
+    "ignoreConsequenceList": "Le projet quitte la liste des projets.",
+    "ignoreConsequenceScan": "Les prochaines analyses ne l'ajouteront plus.",
+    "removed": "{name} retiré de NEXORA"
+  },
+  "volumes": {
+    "label": "Disques",
+    "hint": "Les analyses complètes lisent les disques activés ici. Les nouveaux disques fixes sont inclus ; les disques amovibles et réseau ne le sont pas.",
+    "nameWithLabel": "{root} ({label})",
+    "kinds": {
+      "fixed": "Disque fixe",
+      "removable": "Disque amovible",
+      "network": "Lecteur réseau",
+      "ram": "Disque en mémoire",
+      "optical": "Lecteur optique",
+      "unknown": "Disque"
+    },
+    "ssd": "SSD",
+    "hdd": "Disque dur",
+    "space": "{free} libres sur {total}",
+    "absent": "Non connecté",
+    "lastScanned": "analysé entièrement {when}",
+    "neverScanned": "jamais analysé entièrement"
+  },
+  "history": {
+    "label": "Historique des analyses",
+    "empty": "Aucune analyse pour l'instant",
+    "columns": {
+      "started": "Début",
+      "status": "Résultat",
+      "duration": "Durée",
+      "visited": "Dossiers",
+      "repos": "Dépôts",
+      "github": "GitHub",
+      "projects": "Sans Git",
+      "denied": "Accès refusés"
+    },
+    "status": {
+      "running": "En cours",
+      "paused": "En pause",
+      "completed": "Terminée",
+      "cancelled": "Annulée",
+      "failed": "Échec"
+    }
+  },
+  "onboarding": {
+    "title": "Trouver vos projets",
+    "intro": "NEXORA parcourt vos disques pour trouver vos dépôts Git et vos projets. Il ne fait que lire : aucun fichier n'est modifié et rien ne quitte votre ordinateur.",
+    "mode": "Que faut-il analyser ?",
+    "modes": {
+      "full": "Tout l'ordinateur (recommandé)",
+      "selected": "Seulement les dossiers que je choisis"
+    },
+    "volumes": "Disques",
+    "volume": "{root} · {kind} · {size}",
+    "folders": "Dossiers",
+    "noFolder": "Aucun dossier choisi pour l'instant.",
+    "addFolder": "Ajouter un dossier",
+    "chooseFolder": "Choisir un dossier à analyser",
+    "removeFolder": "Retirer {path}",
+    "skipped": "Les dossiers système, les caches et les dossiers de dépendances ({examples}…) sont toujours ignorés.",
+    "nonGit": "Trouver aussi les projets sans Git",
+    "nonGitHint": "Dossiers contenant un package.json, go.mod, Cargo.toml, pyproject.toml…",
+    "nested": "Chercher des dépôts à l'intérieur des dépôts",
+    "background": "L'analyse se fait en arrière-plan : continuez à utiliser NEXORA, les projets apparaissent au fur et à mesure.",
+    "later": "Plus tard",
+    "start": "Lancer l'analyse"
+  }
+}

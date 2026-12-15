@@ -16,7 +16,7 @@ export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
  * src/locales/<language>/<namespace>.json. Keys are written in full in the
  * code ("shell:sidebar.customize") so that `task i18n:check` can find them.
  */
-const BASE_NAMESPACES = ["common", "shell", "ui", "settings", "commands", "views"];
+const BASE_NAMESPACES = ["common", "shell", "ui", "settings", "commands", "views", "discovery"];
 /** "dev" holds the texts of the development tools (component gallery). */
 export const NAMESPACES: readonly string[] = import.meta.env.DEV
   ? [...BASE_NAMESPACES, "dev"]

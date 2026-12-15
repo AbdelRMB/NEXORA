@@ -56,8 +56,6 @@
     "noProject": "Aucun projet actif",
     "detached": "HEAD détachée",
     "terminals": "{count, plural, =0 {Aucun terminal} one {# terminal} other {# terminaux}}",
-    "scanIdle": "Découverte inactive",
-    "scanRunning": "Découverte… {found, plural, one {# projet} other {# projets}} ({progress} %)",
     "tasks": "{count, plural, one {# tâche de fond} other {# tâches de fond}}"
   },
   "shortcutsHelp": {
@@ -81,6 +79,10 @@
       "failed": "Échec",
       "cancelled": "Annulée"
     },
-    "kinds": {}
+    "kinds": {
+      "discovery": {
+        "scan": "Découverte des projets"
+      }
+    }
   }
 }

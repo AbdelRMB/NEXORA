@@ -8,6 +8,7 @@ import {
   PanelBottom,
   PanelLeft,
   PanelRight,
+  Radar,
   SlidersHorizontal,
   Sun,
 } from "lucide-react";
@@ -18,8 +19,10 @@ import { NAV_ITEMS } from "@/app/layout/nav";
 import { togglePanel } from "@/app/layout/panels";
 import { usePalette } from "@/features/search";
 import { type Command as AppCommand, commands } from "@/shared/commands";
+import { ipc } from "@/shared/lib/ipc";
 import { type ShortcutDefinition, shortcuts } from "@/shared/shortcuts";
 import { useAppearance } from "@/shared/theme/appearance";
+import { useAppErrorHandler } from "@/shared/ui";
 
 /** Default shortcuts of the shell. "Mod" is Ctrl on Windows and Linux. */
 const NAV_SHORTCUTS: Record<string, string> = {
@@ -35,6 +38,7 @@ const NAV_SHORTCUTS: Record<string, string> = {
 /** Registers the commands and shortcuts of the shell while it is mounted. */
 export function useAppCommands() {
   const router = useRouter();
+  const onError = useAppErrorHandler();
 
   const list = useMemo(() => {
     const openDialog = useShellDialog.getState().setOpen;
@@ -138,6 +142,24 @@ export function useAppCommands() {
         ...(NAV_SHORTCUTS[item.id] ? { keys: NAV_SHORTCUTS[item.id] } : {}),
         run: go(item.to),
       })),
+      {
+        id: "discovery.open",
+        titleKey: "commands:discovery.open",
+        groupKey: "commands:groups.navigation",
+        icon: Radar,
+        keywords: ["scan", "discovery", "repositories"],
+        run: go("/projects/discovery"),
+      },
+      {
+        id: "discovery.start",
+        titleKey: "commands:discovery.start",
+        groupKey: "commands:groups.projects",
+        icon: Radar,
+        keywords: ["scan", "discovery"],
+        run: () => {
+          ipc.discovery.start().catch(onError);
+        },
+      },
     ];
     if (import.meta.env.DEV) {
       result.push({
@@ -149,7 +171,7 @@ export function useAppCommands() {
       });
     }
     return result;
-  }, [router]);
+  }, [router, onError]);
 
   useEffect(() => {
     const offs = list.map(({ keys, ...command }) => {

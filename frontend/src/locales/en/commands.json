@@ -10,7 +10,8 @@
     "navigation": "Go to",
     "layout": "Layout",
     "appearance": "Appearance",
-    "developer": "Developer"
+    "developer": "Developer",
+    "projects": "Projects"
   },
   "shortcuts": {
     "help": "Show keyboard shortcuts"
@@ -28,5 +29,9 @@
   },
   "dev": {
     "uiGallery": "Open component gallery"
+  },
+  "discovery": {
+    "open": "Open project discovery",
+    "start": "Scan the computer for projects"
   }
 }

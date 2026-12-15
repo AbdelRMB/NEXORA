@@ -3,12 +3,19 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import {
+  type DiscoveryCompleted,
+  type DiscoveryFailed,
+  type DiscoveryStarted,
   Events,
   type Job,
   type JobFinished,
   type JobProgress,
+  type ProjectsDiscovered,
+  type ProjectsMissing,
+  type RootCompleted,
   type SettingsChanged,
 } from "@/shared/lib/bindings";
+import type { DiscoveryProgress, DiscoveryStatus } from "@/shared/lib/ipc";
 import { queryKeys } from "@/shared/lib/query-keys";
 
 export interface BackendEvents {
@@ -17,6 +24,13 @@ export interface BackendEvents {
   "settings.changed": SettingsChanged;
   "jobs.progress": JobProgress;
   "jobs.finished": JobFinished;
+  "discovery.started": DiscoveryStarted;
+  "discovery.progress": DiscoveryProgress;
+  "discovery.rootCompleted": RootCompleted;
+  "discovery.projectsDiscovered": ProjectsDiscovered;
+  "discovery.projectsMissing": ProjectsMissing;
+  "discovery.completed": DiscoveryCompleted;
+  "discovery.failed": DiscoveryFailed;
 }
 
 export type BackendEventName = keyof BackendEvents;
@@ -62,6 +76,28 @@ export function bindBackendEvents(queryClient: QueryClient): () => void {
       queryClient.setQueryData<Job[]>(queryKeys.jobs.all, (jobs) =>
         jobs?.filter((job) => job.id !== finished.id),
       );
+    }),
+    onBackendEvent("discovery.progress", (progress) => {
+      queryClient.setQueryData<DiscoveryStatus>(queryKeys.discovery.status(), (status) => ({
+        running: true,
+        jobId: status?.jobId ?? "",
+        jobState: status?.jobState ?? "running",
+        progress,
+      }));
+    }),
+    onBackendEvent("discovery.projectsDiscovered", () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.discovery.projects() });
+    }),
+    onBackendEvent("discovery.projectsMissing", () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.discovery.projects() });
+    }),
+    ...(["discovery.started", "discovery.completed", "discovery.failed"] as const).map((name) =>
+      onBackendEvent(name, () => {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.discovery.all });
+      }),
+    ),
+    onBackendEvent("discovery.rootCompleted", () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.discovery.volumes() });
     }),
     onBackendEvent("app.resync", () => {
       // Events were lost: reload everything that is displayed.

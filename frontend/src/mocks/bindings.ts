@@ -1,10 +1,26 @@
 // Stand-in for src/shared/lib/bindings.ts, used by tests and by the
 // browser-only development mode (pnpm dev:web), where no Go backend runs.
-import type { AppInfo, Job } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
+import type {
+  AppInfo,
+  DiscoveredProject,
+  DiscoveryRoot,
+  DiscoveryRun,
+  DiscoveryStatus,
+  DiscoveryVolume,
+  ExclusionTest,
+  Job,
+} from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
+import type { Rule } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
 
 export type {
   AppInfo,
   AppPaths,
+  DiscoveredProject,
+  DiscoveryRoot,
+  DiscoveryRun,
+  DiscoveryStatus,
+  DiscoveryVolume,
+  ExclusionTest,
   Job,
   SettingDefinition,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
@@ -13,6 +29,16 @@ export type {
   JobProgress,
   SettingsChanged,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/core";
+export type {
+  Completed as DiscoveryCompleted,
+  Failed as DiscoveryFailed,
+  Progress as DiscoveryProgress,
+  Started as DiscoveryStarted,
+  Rule as ExclusionRule,
+  ProjectsDiscovered,
+  ProjectsMissing,
+  RootCompleted,
+} from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
 
 export const mockAppInfo: AppInfo = {
   version: "0.0.0-web",
@@ -58,6 +84,15 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   "appearance.accent": "#5b5bd6",
   "appearance.reduceMotion": false,
   "advanced.logLevel": "info",
+  "discovery.mode": "full_computer",
+  "discovery.detectNonGit": true,
+  "discovery.nestedRepositories": false,
+  "discovery.followSymlinks": false,
+  "discovery.includeBare": false,
+  "discovery.concurrency": 0,
+  "discovery.maxDepth": 64,
+  // The first-run assistant is shown only by the tests that ask for it.
+  "discovery.onboarded": true,
 };
 
 /** Settings kept in memory; reset between tests by resetMocks. */
@@ -96,9 +131,102 @@ export const JobsService: {
   Resume: resolveVoid,
 };
 
+/** State of the simulated discovery backend; reset between tests. */
+export const mockDiscovery: {
+  volumes: DiscoveryVolume[];
+  roots: DiscoveryRoot[];
+  runs: DiscoveryRun[];
+  projects: DiscoveredProject[];
+  status: DiscoveryStatus;
+  exclusions: Rule[];
+  /** Folder returned by the folder picker; empty when cancelled. */
+  pickedFolder: string;
+} = emptyDiscovery();
+
+function emptyDiscovery(): typeof mockDiscovery {
+  return {
+    volumes: [
+      {
+        id: "vol-c",
+        root: "C:\\",
+        label: "System",
+        kind: "fixed",
+        fileSystem: "NTFS",
+        ssd: true,
+        total: 512_000_000_000,
+        free: 128_000_000_000,
+        included: true,
+        present: true,
+        lastScannedAt: 0,
+      },
+    ],
+    roots: [],
+    runs: [],
+    projects: [],
+    status: { running: false, jobId: "", jobState: "", progress: null },
+    exclusions: [],
+    pickedFolder: "",
+  };
+}
+
+const removeById = (list: { id: string }[], id: string) => {
+  const index = list.findIndex((item) => item.id === id);
+  if (index >= 0) list.splice(index, 1);
+};
+
+export const DiscoveryService = {
+  Volumes: () => Promise.resolve(mockDiscovery.volumes.map((v) => ({ ...v }))),
+  SetVolumeIncluded: (id: string, included: boolean): Promise<void> => {
+    const volume = mockDiscovery.volumes.find((v) => v.id === id);
+    if (volume) volume.included = included;
+    return Promise.resolve();
+  },
+  Roots: () => Promise.resolve([...mockDiscovery.roots]),
+  AddRoot: (path: string): Promise<void> => {
+    mockDiscovery.roots.push({
+      id: `root-${String(mockDiscovery.roots.length + 1)}`,
+      path,
+      createdAt: 0,
+    });
+    return Promise.resolve();
+  },
+  RemoveRoot: (id: string): Promise<void> => {
+    removeById(mockDiscovery.roots, id);
+    return Promise.resolve();
+  },
+  Status: () => Promise.resolve({ ...mockDiscovery.status }),
+  Start: (): Promise<string> => {
+    mockDiscovery.status = {
+      running: true,
+      jobId: "job-scan",
+      jobState: "running",
+      progress: null,
+    };
+    return Promise.resolve("job-scan");
+  },
+  Pause: resolveVoid,
+  Resume: resolveVoid,
+  Cancel: resolveVoid,
+  Runs: () => Promise.resolve([...mockDiscovery.runs]),
+  Projects: () => Promise.resolve([...mockDiscovery.projects]),
+  IgnoreProject: (id: string): Promise<void> => {
+    removeById(mockDiscovery.projects, id);
+    return Promise.resolve();
+  },
+  ExcludePath: resolveVoid,
+  TestExclusion: (): Promise<ExclusionTest> => Promise.resolve({ excluded: false, rule: null }),
+  Exclusions: () => Promise.resolve([...mockDiscovery.exclusions]),
+};
+
+/** Native dialogs: the folder picker returns mockDiscovery.pickedFolder. */
+export const Dialogs = {
+  OpenFile: (): Promise<string> => Promise.resolve(mockDiscovery.pickedFolder),
+};
+
 export function resetMocks(): void {
   listeners.clear();
   for (const key of Object.keys(mockSettings)) Reflect.deleteProperty(mockSettings, key);
   Object.assign(mockSettings, DEFAULT_SETTINGS);
   mockJobs.length = 0;
+  Object.assign(mockDiscovery, emptyDiscovery());
 }

@@ -1,8 +1,9 @@
-import { GitBranch, Radar, SquareTerminal } from "lucide-react";
+import { GitBranch, SquareTerminal } from "lucide-react";
 import { type ReactNode, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import { JobsIndicator } from "@/app/layout/JobsIndicator";
+import { DiscoveryStatusItem } from "@/features/discovery";
 import { shortcuts } from "@/shared/shortcuts";
 import { useStatus } from "@/shared/state/status";
 import { cn, Icon, KbdSequence, type LucideIcon } from "@/shared/ui";
@@ -56,14 +57,7 @@ export function StatusBar() {
       <Item icon={SquareTerminal}>
         {t("shell:statusBar.terminals", { count: status.terminals })}
       </Item>
-      <Item icon={Radar} faint={!status.scan}>
-        {status.scan
-          ? t("shell:statusBar.scanRunning", {
-              found: status.scan.found,
-              progress: Math.round(status.scan.progress ?? 0),
-            })
-          : t("shell:statusBar.scanIdle")}
-      </Item>
+      <DiscoveryStatusItem />
       <JobsIndicator />
       <div className="flex-1" />
       <span className="px-2">
