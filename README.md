@@ -133,7 +133,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 ### Fonctionnalités implémentées
 
-> Le socle de l'application est en place ; aucun module métier (projets, Git, GitHub, terminal…) n'est encore disponible.
+> Le socle de l'application et la découverte des projets sont en place ; les autres modules (gestionnaire de projets, Git, GitHub, terminal…) ne sont pas encore disponibles.
 
 | Module | Fonctionnalité | Statut |
 |---|---|---|
@@ -141,7 +141,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Cœur de l'application | Erreurs à codes stables, événements vers l'interface, logs sans secrets, exécution sécurisée de programmes, coffre de secrets du système, tâches de fond (pause, annulation), paramètres enregistrés en base, sauvegarde de la base avant mise à jour | ✅ |
 | Design System | Thèmes sombre/clair, couleur d'accent, composants, shell d'application (barre latérale personnalisable, panneaux redimensionnables, barre de statut), raccourcis clavier | ✅ |
 | Langues | Interface en anglais, traduction française complète, changement à chaud, aucun texte en dur (vérifié en CI) | ✅ |
-| Recherche | Palette de commandes (Ctrl+K) : commandes de navigation, de disposition et d'apparence | 🚧 |
+| Découverte | Scan de tout l'ordinateur ou de dossiers choisis (lecture seule, priorité basse, pause et annulation), détection des dépôts Git, GitHub et des projets sans Git, technologies, clones multiples, projets disparus ; assistant de premier lancement et vue Découverte | ✅ |
+| Recherche | Palette de commandes (Ctrl+K) : commandes de navigation, de disposition, d'apparence et de découverte | 🚧 |
 
 ### Fonctionnalités expérimentales
 
@@ -156,8 +157,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 | Module | Fonctionnalité | Statut | Jalon | Priorité |
 |---|---|---|---|---|
-| Découverte | **Scan de tous les disques locaux**, détection des dépôts Git et GitHub et des technologies | 📋 | Prototype → MVP | Essentielle |
-| Découverte | Scan incrémental, surveillance des dépôts connus, reprise après interruption | 📋 | MVP | Essentielle |
+| Découverte | Scan incrémental, surveillance des dépôts connus, reprise après redémarrage, exclusions modifiables dans les paramètres | 📋 | MVP | Essentielle |
 | Projets | Inventaire, fiche projet, favoris, tags, filtres | 📋 | MVP | Essentielle |
 | Git | Status, diff, stage, commit, push, pull, fetch, branches, stash, historique | 📋 | MVP | Essentielle |
 | Git | Merge, rebase, assistant de conflits, comparaison de branches | 📋 | Beta | Importante |

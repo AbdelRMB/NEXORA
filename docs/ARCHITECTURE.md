@@ -36,6 +36,20 @@ Décrites dans l'[ADR-0003](./adr/0003-paquets-et-couches.md). Chaque `internal/
 
 À la fermeture, `Runtime.Shutdown` annule les tâches de fond (5 s au plus), arrête le pont d'événements et ferme le bus ; la base et le log sont fermés ensuite. Une erreur de démarrage est affichée dans une boîte de dialogue native, traduite selon la langue du système.
 
+## Découverte des projets
+
+```
+DiscoveryService.Start ─► tâche discovery.scan (priorité basse)
+  └─ discovery.Service.Run
+       BuildPlan (volumes, racines, exclusions)
+       walker : N travailleurs par volume ─► candidats
+       reconcile : lots de 200 ou 500 ms ─► SQLite ─► discovery.projectsDiscovered
+       markMissing ─► discovery.projectsMissing
+       progression toutes les 250 ms ─► discovery.progress
+```
+
+Détail : [DISCOVERY.md](./DISCOVERY.md), [ADR-0006](./adr/0006-walker-maison.md).
+
 ## Flux des événements
 
 1. Un paquet Go publie sur `core.Bus` (jamais bloquant).
