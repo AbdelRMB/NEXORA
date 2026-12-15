@@ -5,6 +5,7 @@ import { SettingsSection } from "@/app/views/settings/SettingsLayout";
 import { detectLanguage, type LanguagePreference, useLanguagePreference } from "@/shared/i18n";
 import { PSEUDO_LANGUAGE } from "@/shared/i18n/pseudo";
 import { ipc } from "@/shared/lib/ipc";
+import { queryKeys } from "@/shared/lib/query-keys";
 import { Field, Select } from "@/shared/ui";
 
 /** Language names are written in their own language, never translated. */
@@ -14,7 +15,7 @@ export function GeneralSettings() {
   const { t } = useTranslation();
   const preference = useLanguagePreference((state) => state.preference);
   const setPreference = useLanguagePreference((state) => state.setPreference);
-  const info = useQuery({ queryKey: ["app", "info"], queryFn: ipc.app.info });
+  const info = useQuery({ queryKey: queryKeys.app.info(), queryFn: ipc.app.info });
   const systemLanguage = LANGUAGE_NAMES[detectLanguage(navigator.languages)] ?? "";
 
   const options: { value: LanguagePreference; label: string }[] = [

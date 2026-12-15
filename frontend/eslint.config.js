@@ -51,8 +51,14 @@ export default defineConfig([
     rules: { "no-console": "off" },
   },
   {
-    // The IPC client is the only module allowed to use the raw bindings.
-    files: ["src/shared/lib/ipc.ts", "src/shared/lib/bindings.ts", "src/mocks/**"],
+    // The IPC client and the backend event subscription are the only
+    // modules allowed to use the raw bindings.
+    files: [
+      "src/shared/lib/ipc.ts",
+      "src/shared/lib/events.ts",
+      "src/shared/lib/bindings.ts",
+      "src/mocks/**",
+    ],
     rules: { "no-restricted-imports": ["error", { patterns: [DEEP_FEATURE_IMPORT] }] },
   },
   {

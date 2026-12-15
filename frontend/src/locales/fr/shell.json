@@ -66,5 +66,21 @@
     "view": "Vue courante",
     "terminal": "Terminal",
     "dialog": "Boîtes de dialogue"
+  },
+  "jobs": {
+    "title": "Tâches de fond",
+    "pause": "Mettre en pause",
+    "resume": "Reprendre",
+    "cancel": "Annuler",
+    "progress": "Progression de {kind}",
+    "states": {
+      "queued": "En attente",
+      "running": "En cours",
+      "paused": "En pause",
+      "succeeded": "Terminée",
+      "failed": "Échec",
+      "cancelled": "Annulée"
+    },
+    "kinds": {}
   }
 }

@@ -14,6 +14,7 @@ import { NAV_ITEMS } from "@/app/layout/nav";
 import { DashboardView } from "@/app/views/DashboardView";
 import { ModuleView } from "@/app/views/ModuleView";
 import { ProjectView } from "@/app/views/ProjectView";
+import { RouteError } from "@/app/views/RouteError";
 import { AppearanceSettings } from "@/app/views/settings/AppearanceSettings";
 import { GeneralSettings } from "@/app/views/settings/GeneralSettings";
 import { SettingsLayout } from "@/app/views/settings/SettingsLayout";
@@ -188,7 +189,12 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 export function createAppRouter(history = createHashHistory()) {
-  const instance = createRouter({ routeTree, history, defaultPreload: false });
+  const instance = createRouter({
+    routeTree,
+    history,
+    defaultPreload: false,
+    defaultErrorComponent: RouteError,
+  });
   instance.subscribe("onResolved", ({ toLocation }) => {
     localStorage.setItem(LAST_ROUTE_KEY, toLocation.pathname);
   });

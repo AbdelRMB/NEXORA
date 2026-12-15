@@ -7,6 +7,7 @@ import { useShellDialog } from "@/app/layout/layout-store";
 import { ViewHeader } from "@/app/views/ViewHeader";
 import { usePalette } from "@/features/search";
 import { ipc } from "@/shared/lib/ipc";
+import { queryKeys } from "@/shared/lib/query-keys";
 import { useShortcutKeys } from "@/shared/shortcuts";
 import { Button, ErrorState, KbdSequence, Skeleton } from "@/shared/ui";
 
@@ -21,7 +22,7 @@ function Card({ title, children }: { title: ReactNode; children: ReactNode }) {
 
 function BuildInfo() {
   const { t } = useTranslation();
-  const info = useQuery({ queryKey: ["app", "info"], queryFn: ipc.app.info });
+  const info = useQuery({ queryKey: queryKeys.app.info(), queryFn: ipc.app.info });
   if (info.isPending) {
     return <Skeleton className="h-16" />;
   }

@@ -1,12 +1,13 @@
 import { ChevronRight, TriangleExclamationPoint, WifiOff } from "lucide-react";
 import { Collapsible } from "radix-ui";
-import { type ReactNode, useSyncExternalStore } from "react";
+import { type ReactNode, useCallback, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import { toAppError } from "@/shared/lib/errors";
 import { Button } from "@/shared/ui/Button";
 import { cn } from "@/shared/ui/cn";
 import { Icon, type LucideIcon } from "@/shared/ui/Icon";
+import { toast } from "@/shared/ui/toast-store";
 
 export interface EmptyStateProps {
   icon: LucideIcon;
@@ -34,13 +35,37 @@ export function EmptyState({ icon, title, description, action, className }: Empt
 /** Translated message of any error: backend errors carry a code. */
 export function useErrorMessage() {
   const { t } = useTranslation();
-  return (error: unknown) => {
-    const appError = toAppError(error);
-    return t(`common:errors.${appError.code}`, {
-      ...appError.params,
-      defaultValue: t("common:errors.UNKNOWN"),
-    });
-  };
+  return useCallback(
+    (error: unknown) => {
+      const appError = toAppError(error);
+      try {
+        return t(`common:errors.${appError.code}`, {
+          ...appError.params,
+          defaultValue: t("common:errors.UNKNOWN"),
+        });
+      } catch {
+        // A message argument the backend did not send.
+        return t("common:errors.UNKNOWN");
+      }
+    },
+    [t],
+  );
+}
+
+/**
+ * Returns the default handler of an operation that failed: a persistent
+ * error toast with the translated message. Errors shown inline (forms,
+ * views) use ErrorState or useErrorMessage instead.
+ */
+export function useAppErrorHandler() {
+  const message = useErrorMessage();
+  return useCallback(
+    (error: unknown) => {
+      if (toAppError(error).code === "CANCELLED") return;
+      toast.error(message(error));
+    },
+    [message],
+  );
 }
 
 export interface ErrorStateProps {

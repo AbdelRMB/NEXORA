@@ -7,7 +7,7 @@ import { App } from "@/app/App";
 import { useShellDialog, useSidebar } from "@/app/layout/layout-store";
 import { createAppRouter } from "@/app/router";
 import { usePalette } from "@/features/search";
-import { mockAppInfo } from "@/mocks/bindings";
+import { JobsService, mockAppInfo, mockJobs } from "@/mocks/bindings";
 import { initI18n } from "@/shared/i18n";
 import { AppError } from "@/shared/lib/errors";
 import { ipc } from "@/shared/lib/ipc";
@@ -98,6 +98,28 @@ describe("App shell", () => {
     act(() => {
       useSidebar.getState().reset();
     });
+  });
+
+  it("lists the background jobs in the status bar and controls them", async () => {
+    mockJobs.push({
+      id: "j1",
+      kind: "test.job",
+      state: "running",
+      done: 2,
+      total: 4,
+      createdAt: 0,
+    });
+    const pause = vi.spyOn(JobsService, "Pause");
+    const cancel = vi.spyOn(JobsService, "Cancel");
+    const { user } = renderApp();
+    await user.click(await screen.findByRole("button", { name: "1 background task" }));
+    const panel = await screen.findByRole("dialog", { name: "Background tasks" });
+    expect(within(panel).getByText("Running")).toBeInTheDocument();
+    expect(within(panel).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
+    await user.click(within(panel).getByRole("button", { name: "Pause" }));
+    expect(pause).toHaveBeenCalledWith("j1");
+    await user.click(within(panel).getByRole("button", { name: "Cancel" }));
+    expect(cancel).toHaveBeenCalledWith("j1");
   });
 
   it("has no accessibility violation", async () => {

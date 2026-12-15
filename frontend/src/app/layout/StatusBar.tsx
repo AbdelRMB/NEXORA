@@ -1,7 +1,8 @@
-import { Activity, GitBranch, Radar, SquareTerminal } from "lucide-react";
+import { GitBranch, Radar, SquareTerminal } from "lucide-react";
 import { type ReactNode, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
+import { JobsIndicator } from "@/app/layout/JobsIndicator";
 import { shortcuts } from "@/shared/shortcuts";
 import { useStatus } from "@/shared/state/status";
 import { cn, Icon, KbdSequence, type LucideIcon } from "@/shared/ui";
@@ -63,9 +64,7 @@ export function StatusBar() {
             })
           : t("shell:statusBar.scanIdle")}
       </Item>
-      {status.backgroundTasks > 0 && (
-        <Item icon={Activity}>{t("shell:statusBar.tasks", { count: status.backgroundTasks })}</Item>
-      )}
+      <JobsIndicator />
       <div className="flex-1" />
       <span className="px-2">
         <PendingChord />

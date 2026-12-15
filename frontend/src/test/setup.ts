@@ -3,7 +3,11 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
-// jsdom lacks a few browser APIs used by Radix, cmdk and the virtualised lists.
+import { resetMocks } from "@/mocks/bindings";
+
+// jsdom lacks a few browser APIs used by Radix, cmdk, the router and the
+// virtualised lists.
+vi.stubGlobal("scrollTo", vi.fn());
 const noop = vi.fn();
 
 if (!("ResizeObserver" in globalThis)) {
@@ -44,6 +48,7 @@ for (const method of [
 }
 
 afterEach(() => {
+  resetMocks();
   cleanup();
   localStorage.clear();
 });
