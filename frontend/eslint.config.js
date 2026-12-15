@@ -46,6 +46,11 @@ export default defineConfig([
     },
   },
   {
+    // Build and check scripts report on the console.
+    files: ["scripts/**"],
+    rules: { "no-console": "off" },
+  },
+  {
     // The IPC client is the only module allowed to use the raw bindings.
     files: ["src/shared/lib/ipc.ts", "src/shared/lib/bindings.ts", "src/mocks/**"],
     rules: { "no-restricted-imports": ["error", { patterns: [DEEP_FEATURE_IMPORT] }] },

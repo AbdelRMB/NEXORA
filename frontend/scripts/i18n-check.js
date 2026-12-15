@@ -1,0 +1,146 @@
+// Checks the translation files (task i18n:check):
+// - every language has exactly the keys of English (the source language);
+// - ICU messages parse and use the same arguments in every language;
+// - every key written in the code ("ns:key") exists, and every key is used.
+// Dynamic keys are allowed as a template prefix: `common:errors.${code}`.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { parse, TYPE } from "@formatjs/icu-messageformat-parser";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const localesDir = join(root, "src", "locales");
+const SOURCE = "en";
+const listUsed = process.argv.includes("--list-used");
+
+function flatten(tree, prefix = "") {
+  return Object.entries(tree).flatMap(([key, value]) =>
+    typeof value === "string" ? [[prefix + key, value]] : flatten(value, `${prefix}${key}.`),
+  );
+}
+
+function argumentsOf(message) {
+  const names = new Set();
+  const walk = (elements) => {
+    for (const element of elements) {
+      if ("value" in element && element.type !== TYPE.literal && element.type !== TYPE.pound) {
+        names.add(element.value);
+      }
+      if (element.options) {
+        for (const option of Object.values(element.options)) walk(option.value);
+      }
+      if (element.children) walk(element.children);
+    }
+  };
+  walk(parse(message, { ignoreTag: true }));
+  return [...names].sort().join(",");
+}
+
+const languages = readdirSync(localesDir).filter((name) =>
+  statSync(join(localesDir, name)).isDirectory(),
+);
+const catalogs = Object.fromEntries(
+  languages.map((language) => {
+    const entries = readdirSync(join(localesDir, language))
+      .filter((file) => file.endsWith(".json"))
+      .flatMap((file) => {
+        const namespace = file.replace(/\.json$/, "");
+        const tree = JSON.parse(readFileSync(join(localesDir, language, file), "utf8"));
+        return flatten(tree).map(([key, value]) => [`${namespace}:${key}`, value]);
+      });
+    return [language, new Map(entries)];
+  }),
+);
+
+const errors = [];
+const source = catalogs[SOURCE];
+if (!source) {
+  errors.push(`missing source language "${SOURCE}"`);
+}
+
+const namespaces = new Set([...(source?.keys() ?? [])].map((key) => key.split(":")[0]));
+
+// 1. Same keys and same ICU arguments in every language.
+for (const language of languages) {
+  const catalog = catalogs[language];
+  for (const [key, message] of catalog) {
+    let args;
+    try {
+      args = argumentsOf(message);
+    } catch (error) {
+      errors.push(`${language} ${key}: invalid ICU message (${error.message})`);
+      continue;
+    }
+    if (language === SOURCE) continue;
+    if (!source.has(key)) {
+      errors.push(`${language} ${key}: not in ${SOURCE}`);
+      continue;
+    }
+    let sourceArgs = "";
+    try {
+      sourceArgs = argumentsOf(source.get(key));
+    } catch {
+      /* reported with the source language */
+    }
+    if (args !== sourceArgs) {
+      errors.push(`${language} ${key}: arguments {${args}} differ from ${SOURCE} {${sourceArgs}}`);
+    }
+  }
+  if (language !== SOURCE) {
+    for (const key of source.keys()) {
+      if (!catalog.has(key)) errors.push(`${language} ${key}: missing translation`);
+    }
+  }
+}
+
+// 2. Keys used in the code.
+function sourceFiles(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) {
+      return ["locales", "mocks", "test"].includes(name) ? [] : sourceFiles(path);
+    }
+    return /\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
+  });
+}
+
+const ns = [...namespaces].join("|");
+const literal = new RegExp(`["'\`]((?:${ns}):[A-Za-z0-9_.-]+)["'\`]`, "g");
+const dynamic = new RegExp(`\`((?:${ns}):[A-Za-z0-9_.-]*)\\$\\{`, "g");
+const used = new Map();
+const prefixes = new Set();
+for (const file of sourceFiles(join(root, "src"))) {
+  const text = readFileSync(file, "utf8");
+  for (const match of text.matchAll(literal)) used.set(match[1], relative(root, file));
+  for (const match of text.matchAll(dynamic)) prefixes.add(match[1]);
+}
+
+if (listUsed) {
+  console.log([...used.keys()].sort().join("\n"));
+  console.log([...prefixes].map((p) => `${p}*`).join("\n"));
+  process.exit(0);
+}
+
+for (const [key, file] of used) {
+  if (!source?.has(key)) errors.push(`${file}: unknown key ${key}`);
+}
+for (const key of source?.keys() ?? []) {
+  if (!used.has(key) && ![...prefixes].some((prefix) => key.startsWith(prefix))) {
+    errors.push(`${SOURCE} ${key}: unused key`);
+  }
+}
+for (const prefix of prefixes) {
+  if (![...(source?.keys() ?? [])].some((key) => key.startsWith(prefix))) {
+    errors.push(`dynamic key prefix ${prefix} matches no key`);
+  }
+}
+
+if (errors.length > 0) {
+  console.error(errors.map((error) => `✗ ${error}`).join("\n"));
+  console.error(`\n${String(errors.length)} translation problem(s).`);
+  process.exit(1);
+}
+console.log(
+  `✓ ${String(source.size)} keys, ${String(languages.length)} languages (${languages.join(", ")}), all used and translated.`,
+);

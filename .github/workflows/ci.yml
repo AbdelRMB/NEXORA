@@ -55,6 +55,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck
+      - run: pnpm i18n:check
 
   test-go:
     name: Test Go (${{ matrix.os }})

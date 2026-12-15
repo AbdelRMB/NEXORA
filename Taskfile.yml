@@ -125,8 +125,16 @@ tasks:
       - '"{{.TOOLS_BIN}}/golangci-lint" run ./...'
       - go run ./scripts/checklayers
 
+  i18n:check:
+    desc: Translations complete in every language, ICU arguments consistent, no unused or unknown key
+    deps:
+      - task: common:install:frontend:deps
+    dir: frontend
+    cmds:
+      - pnpm i18n:check
+
   lint:web:
-    desc: ESLint (including no-literal-string), Prettier and TypeScript
+    desc: ESLint (including no-literal-string), Prettier, TypeScript and translations
     deps:
       - task: common:install:frontend:deps
     dir: frontend
@@ -134,6 +142,7 @@ tasks:
       - pnpm lint
       - pnpm format:check
       - pnpm typecheck
+      - pnpm i18n:check
 
   test:
     desc: Run Go and frontend tests
