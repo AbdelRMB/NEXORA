@@ -1,9 +1,9 @@
-// Package devworkspace exposes the files embedded at the repository root.
+// Package nexora exposes the files embedded at the repository root.
 //
 // Go's embed directive cannot reference parent directories, so the frontend
 // build output is embedded here and handed to the application by
-// cmd/devworkspace.
-package devworkspace
+// cmd/nexora.
+package nexora
 
 import "embed"
 

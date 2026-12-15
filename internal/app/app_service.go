@@ -5,18 +5,24 @@ import (
 
 	"github.com/AbdelRMB/NEXORA/internal/app/dto"
 	"github.com/AbdelRMB/NEXORA/internal/core"
+	"github.com/AbdelRMB/NEXORA/internal/platform"
 )
 
 // AppService exposes general information about the application to the
-// frontend. It holds no state and performs no I/O.
-type AppService struct{}
-
-// NewAppService returns a ready-to-bind AppService.
-func NewAppService() *AppService {
-	return &AppService{}
+// frontend. It takes no input and performs no I/O.
+//
+//nolint:revive // the name is what the frontend sees in the generated bindings
+type AppService struct {
+	paths platform.Paths
 }
 
-// Info returns the version and platform of the running application.
+// NewAppService returns a ready-to-bind AppService.
+func NewAppService(paths platform.Paths) *AppService {
+	return &AppService{paths: paths}
+}
+
+// Info returns the version, platform and data directories of the running
+// application.
 func (s *AppService) Info() dto.AppInfo {
 	return dto.AppInfo{
 		Version:   core.Version,
@@ -24,5 +30,10 @@ func (s *AppService) Info() dto.AppInfo {
 		OS:        runtime.GOOS,
 		Arch:      runtime.GOARCH,
 		GoVersion: runtime.Version(),
+		Paths: dto.AppPaths{
+			Data:  s.paths.Data,
+			Logs:  s.paths.Logs,
+			Cache: s.paths.Cache,
+		},
 	}
 }

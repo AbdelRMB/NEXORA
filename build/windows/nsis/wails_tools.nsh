@@ -5,19 +5,19 @@
 !include "FileFunc.nsh"
 
 !ifndef INFO_PROJECTNAME
-    !define INFO_PROJECTNAME "devworkspace"
+    !define INFO_PROJECTNAME "nexora"
 !endif
 !ifndef INFO_COMPANYNAME
-    !define INFO_COMPANYNAME "Dev Workspace"
+    !define INFO_COMPANYNAME "NEXORA"
 !endif
 !ifndef INFO_PRODUCTNAME
-    !define INFO_PRODUCTNAME "Dev Workspace"
+    !define INFO_PRODUCTNAME "NEXORA"
 !endif
 !ifndef INFO_PRODUCTVERSION
     !define INFO_PRODUCTVERSION "0.0.0"
 !endif
 !ifndef INFO_COPYRIGHT
-    !define INFO_COPYRIGHT "(c) 2026 Dev Workspace"
+    !define INFO_COPYRIGHT "(c) 2026 NEXORA"
 !endif
 !ifndef PRODUCT_EXECUTABLE
     !define PRODUCT_EXECUTABLE "${INFO_PROJECTNAME}.exe"
