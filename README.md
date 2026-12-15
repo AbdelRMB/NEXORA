@@ -4,12 +4,12 @@
 > Projets, dépôts Git, GitHub, terminaux, tâches, notes et environnements : tout est réuni dans une seule application desktop rapide, locale et sécurisée.
 
 > [!WARNING]
-> **Statut du projet : phase de conception.**
-> Aucune fonctionnalité n'est implémentée à ce jour. Ce dépôt contient uniquement la documentation de conception (`README.md`, `ROADMAP.md`). Tout ce qui est décrit ci-dessous est **prévu**, pas disponible. Le nom « Dev Workspace » est provisoire.
+> **Statut du projet : début du développement (socle technique).**
+> Aucune fonctionnalité n'est disponible à ce jour : seul le socle existe, une application Wails qui démarre et affiche sa version. Tout ce qui est décrit ci-dessous est **prévu**, pas disponible. Ce qui existe réellement est décrit dans [Documentation.md](./Documentation.md).
 
 | | |
 |---|---|
-| **Version** | `0.0.0` (pré-développement) |
+| **Version** | `0.0.0` (développement du socle) |
 | **Plateforme cible initiale** | Windows 10 (1809+) et Windows 11 |
 | **Plateformes futures** | Linux et macOS (architecture prévue dès le départ) |
 | **Stack** | Go · Wails · React · TypeScript · SQLite (migrations goose) |
@@ -495,7 +495,7 @@ Pour éviter les fonctionnalités redondantes, ces règles s'appliquent à toute
 
 ## 10. Structure des dossiers envisagée
 
-> Cette arborescence est une **cible**. Aucun de ces fichiers n'existe encore, à l'exception de `README.md`, `Documentation.md`, `LICENSE`, `CONTRIBUTING.md` et `.gitignore`.
+> Cette arborescence est une **cible**. Seule une partie existe aujourd'hui (socle Wails, paquets vides, frontend minimal) : la structure réelle est décrite dans [Documentation.md](./Documentation.md#2-structure-du-dépôt).
 
 ```
 dev-workspace/
@@ -717,7 +717,7 @@ Moyens : parcours parallèle à concurrence bornée et **élagage** des sous-arb
 
 ## 20. Tests
 
-> Stratégie prévue. Aucun test n'existe encore.
+> Stratégie prévue. Seuls quelques tests du socle existent (voir [Documentation.md](./Documentation.md#9-tests)).
 
 | Niveau | Outils | Portée |
 |---|---|---|
@@ -752,7 +752,7 @@ La roadmap complète (24 phases, identifiants de tâches, priorités, estimation
 
 ## 22. Contribution
 
-> Le projet n'accepte pas encore de contributions de code, puisque la base n'existe pas. Les retours sur la conception sont les bienvenus via les issues.
+> Le projet n'accepte pas encore de contributions de code : le socle est en cours de construction. Les retours sur la conception sont les bienvenus via les issues.
 
 Processus prévu :
 
