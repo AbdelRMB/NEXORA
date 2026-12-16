@@ -1,0 +1,58 @@
+# cargo-deny: licences, security advisories, duplicate crates and sources.
+# Run by `cargo xtask lint` and in CI. The licence list mirrors the project
+# rules (CONTRIBUTING.md, pull request template): any other licence must be
+# approved by the owner before the dependency is added.
+
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+all-features = false
+no-default-features = false
+
+[output]
+feature-depth = 1
+
+[advisories]
+# Every RustSec advisory (vulnerability, unmaintained, unsound, yanked) fails.
+ignore = []
+
+[licenses]
+allow = [
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "0BSD",
+    "Apache-2.0",
+    "ISC",
+    "MPL-2.0",
+    "Unlicense",
+    "CC0-1.0",
+    # Unicode and ICU data (Skia text layout), approved on 2026-12-16.
+    "Unicode-3.0",
+]
+confidence-threshold = 0.9
+# Fonts only, keeping their licence (SIL Open Font License 1.1).
+exceptions = []
+
+[licenses.private]
+# The NEXORA crates themselves (publish = false, PolyForm Strict).
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+workspace-default-features = "allow"
+external-default-features = "allow"
+allow-wildcard-paths = true
+# Copyleft and WebView stacks are never accepted.
+deny = [
+    { crate = "wry", reason = "no WebView in NEXORA (ADR-0011)" },
+    { crate = "webview2-com", reason = "no WebView in NEXORA (ADR-0011)" },
+    { crate = "tao", reason = "winit is the windowing library (ADR-0011)" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

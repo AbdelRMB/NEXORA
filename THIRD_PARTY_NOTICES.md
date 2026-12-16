@@ -219,3 +219,11 @@ Les polices de l'interface sont embarquées dans l'application (aucun chargement
 La SIL Open Font License autorise l'intégration et la redistribution des polices avec un logiciel, à condition de ne pas les vendre seules et de conserver leur licence (incluse dans les paquets).
 
 `isbot` (dépendance de TanStack Router) est sous Unlicense (domaine public).
+
+## Crates Rust (migration en cours)
+
+Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xtask licenses` et vérifiés en CI.
+
+<!-- rust-crates:begin -->
+Aucun crate tiers n'est encore intégré à l'application Rust.
+<!-- rust-crates:end -->

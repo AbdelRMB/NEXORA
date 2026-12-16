@@ -1,0 +1,48 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+default-members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "LicenseRef-PolyForm-Strict-1.0.0"
+publish = false
+
+[workspace.dependencies]
+serde_json = "1"
+
+[workspace.lints.rust]
+# Only nexora-platform may allow it, at its crate root (checked by `cargo xtask check-layers`).
+unsafe_code = "deny"
+unused_qualifications = "warn"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+undocumented_unsafe_blocks = "deny"
+
+[profile.dev]
+# Dependencies are optimised: Skia and the terminal stay fluid in development.
+package."*" = { opt-level = 2 }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+# Panics unwind: a failing background job is isolated (MIG-027).
+panic = "unwind"
+
+[profile.release-small]
+inherits = "release"
+opt-level = "s"

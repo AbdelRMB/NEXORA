@@ -6,6 +6,9 @@ ROADMAP.md
 .env.*
 !.env.example
 
+# Build Rust
+/target/
+
 # Build Go et Wails
 /bin/
 *.syso

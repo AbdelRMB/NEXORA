@@ -1,0 +1,17 @@
+[package]
+name = "nexora-app"
+description = "The NEXORA desktop application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nexora"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]

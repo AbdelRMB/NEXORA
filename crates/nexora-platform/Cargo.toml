@@ -1,0 +1,13 @@
+[package]
+name = "nexora-platform"
+description = "Windows API wrappers (volumes, file attributes, priorities, DWM, Shell, single instance, process snapshots). The only crate allowed to use unsafe"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

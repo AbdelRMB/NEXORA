@@ -1,0 +1,152 @@
+//! Running cargo and the tools of the environment.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+/// The root of the workspace (parent of `xtask`).
+pub fn root() -> PathBuf {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    manifest.parent().unwrap_or(manifest).to_path_buf()
+}
+
+/// Runs cargo with the given arguments in the workspace root.
+pub fn cargo(args: &[&str]) -> Result<(), String> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let status = Command::new(cargo)
+        .args(args)
+        .current_dir(root())
+        .status()
+        .map_err(|e| format!("cannot run cargo: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("`cargo {}` failed", args.join(" ")))
+    }
+}
+
+/// Runs a program and returns its standard output, or `None` if it cannot run.
+pub fn output(program: &str, args: &[&str]) -> Option<String> {
+    let out = Command::new(program)
+        .args(args)
+        .current_dir(root())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// True if `cargo <name>` exists (an installed cargo subcommand).
+pub fn has_cargo_subcommand(name: &str) -> bool {
+    output("cargo", &[name, "--version"]).is_some()
+}
+
+/// Parses "git version 2.47.1.windows.1" into (2, 47).
+pub fn git_version(text: &str) -> Option<(u32, u32)> {
+    let version = text.split_whitespace().nth(2)?;
+    let mut parts = version.split('.');
+    Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
+}
+
+/// The Rust version pinned in rust-toolchain.toml.
+fn pinned_toolchain() -> Option<String> {
+    let text = std::fs::read_to_string(root().join("rust-toolchain.toml")).ok()?;
+    let line = text.lines().find(|l| l.trim_start().starts_with("channel"))?;
+    Some(line.split('"').nth(1)?.to_string())
+}
+
+/// Checks the development environment and reports every problem at once.
+pub fn doctor() -> Result<(), String> {
+    let mut problems = Vec::new();
+    let mut report = |ok: bool, name: &str, detail: String| {
+        println!("{} {name}: {detail}", if ok { "ok  " } else { "FAIL" });
+        if !ok {
+            problems.push(name.to_string());
+        }
+    };
+
+    let rustc = output("rustc", &["--version"]).unwrap_or_default();
+    let pinned = pinned_toolchain().unwrap_or_default();
+    report(
+        !pinned.is_empty() && rustc.contains(&pinned),
+        "Rust",
+        format!("{rustc} (rust-toolchain.toml: {pinned})"),
+    );
+
+    let git = output("git", &["--version"]).unwrap_or_default();
+    report(
+        git_version(&git).is_some_and(|v| v >= (2, 40)),
+        "Git",
+        if git.is_empty() {
+            "not found (2.40 or later required)".into()
+        } else {
+            git
+        },
+    );
+
+    if cfg!(windows) {
+        let vswhere = Path::new(r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe");
+        let msvc = vswhere.is_file()
+            && output(
+                &vswhere.to_string_lossy(),
+                &[
+                    "-latest",
+                    "-products",
+                    "*",
+                    "-requires",
+                    "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+                    "-property",
+                    "installationPath",
+                ],
+            )
+            .is_some_and(|p| !p.is_empty());
+        report(
+            msvc,
+            "MSVC",
+            if msvc {
+                "C++ build tools found".into()
+            } else {
+                "Visual Studio Build Tools with the C++ workload are required".into()
+            },
+        );
+    }
+
+    let deny = has_cargo_subcommand("deny");
+    println!(
+        "{} cargo-deny: {}",
+        if deny { "ok  " } else { "info" },
+        if deny {
+            "installed"
+        } else {
+            "optional locally (cargo install --locked cargo-deny), required in CI"
+        }
+    );
+    let nsis = output("makensis", &["/VERSION"]).or_else(|| {
+        output(r"C:\Program Files (x86)\NSIS\makensis.exe", &["/VERSION"])
+            .map(|v| format!("{v} (not in PATH)"))
+    });
+    println!(
+        "{} NSIS: {}",
+        if nsis.is_some() { "ok  " } else { "info" },
+        nsis.unwrap_or_else(|| "optional, needed for the installer".into())
+    );
+
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("environment incomplete: {}", problems.join(", ")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::git_version;
+
+    #[test]
+    fn reads_git_versions() {
+        assert_eq!(git_version("git version 2.47.1.windows.1"), Some((2, 47)));
+        assert_eq!(git_version("git version 2.39.0"), Some((2, 39)));
+        assert_eq!(git_version("not git"), None);
+    }
+}

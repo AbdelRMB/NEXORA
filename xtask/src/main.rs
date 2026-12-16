@@ -1,0 +1,83 @@
+//! Development tasks of NEXORA, run with `cargo xtask <task>`.
+//!
+//! They replace the Taskfile and the Node scripts of the Go version. Only the
+//! standard library and `serde_json` are used, so that the tasks build fast.
+
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
+mod layers;
+mod licenses;
+mod tools;
+
+use std::process::ExitCode;
+
+const HELP: &str = "\
+Usage: cargo xtask <task>
+
+Tasks:
+  build          Release build of nexora.exe (target/release)
+  run            Build and run the release application
+  dev            Run the application in development mode
+  test           Run every test of the workspace
+  lint           rustfmt, clippy, layers, licences and cargo-deny
+  check-layers   Check the dependencies allowed between crates and the use of unsafe
+  licenses       Regenerate the Rust part of THIRD_PARTY_NOTICES.md (--check: fail if out of date)
+  doctor         Check the development environment
+";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some(task) = args.first() else {
+        print!("{HELP}");
+        return ExitCode::SUCCESS;
+    };
+    let rest = &args[1..];
+    let result = match task.as_str() {
+        "build" => tools::cargo(&["build", "--release", "--locked", "--package", "nexora-app"]),
+        "run" => tools::cargo(&["run", "--release", "--locked", "--package", "nexora-app"]),
+        "dev" => tools::cargo(&["run", "--package", "nexora-app"]),
+        "test" => tools::cargo(&["test", "--workspace", "--locked"]),
+        "lint" => lint(),
+        "check-layers" => layers::check(),
+        "licenses" => licenses::run(rest.iter().any(|a| a == "--check")),
+        "doctor" => tools::doctor(),
+        "help" | "--help" | "-h" => {
+            print!("{HELP}");
+            Ok(())
+        }
+        other => Err(format!("unknown task `{other}`\n\n{HELP}")),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("error: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Every check that must pass before a commit.
+fn lint() -> Result<(), String> {
+    tools::cargo(&["fmt", "--all", "--check"])?;
+    tools::cargo(&[
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--locked",
+        "--",
+        "--deny",
+        "warnings",
+    ])?;
+    layers::check()?;
+    licenses::run(true)?;
+    if tools::has_cargo_subcommand("deny") {
+        tools::cargo(&["deny", "--log-level", "error", "check"])
+    } else if std::env::var_os("CI").is_some() {
+        Err("cargo-deny is required in CI".into())
+    } else {
+        eprintln!(
+            "warning: cargo-deny is not installed (cargo install --locked cargo-deny): licences not checked"
+        );
+        Ok(())
+    }
+}
