@@ -30,6 +30,8 @@ task dev
 | `task lint` | golangci-lint, règles de couches, ESLint, Prettier, TypeScript |
 | `task test` | Tests Go et frontend ; `task test:go -- -race` si un compilateur C est installé |
 | `task licenses` | Licences des dépendances Go |
+| `task i18n:extract` | Ajoute les clés de traduction utilisées et absentes, à traduire |
+| `pnpm --dir frontend screenshots:pseudo` | Captures en pseudo-langue (`task dev:web` lancé) |
 
 ## 3. Structure
 

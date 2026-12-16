@@ -27,18 +27,24 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `JobsService` | `List` | — | `[]dto.Job` |
 | `JobsService` | `Pause` | `context.Context`, `string` | `error` |
 | `JobsService` | `Resume` | `context.Context`, `string` | `error` |
+| `DiscoveryService` | `AddExclusion` | `context.Context`, `string`, `string`, `string` | `string`, `error` |
 | `DiscoveryService` | `AddProject` | `context.Context`, `string` | `string`, `error` |
 | `DiscoveryService` | `AddRoot` | `context.Context`, `string` | `error` |
 | `DiscoveryService` | `Cancel` | `context.Context` | `error` |
 | `DiscoveryService` | `DeleteFromDisk` | `context.Context`, `string` | `error` |
 | `DiscoveryService` | `ExcludePath` | `context.Context`, `string` | `error` |
-| `DiscoveryService` | `Exclusions` | `context.Context` | `[]discovery.Rule`, `error` |
+| `DiscoveryService` | `Exclusions` | `context.Context` | `[]discovery.Exclusion`, `error` |
 | `DiscoveryService` | `IgnoreProject` | `context.Context`, `string` | `error` |
+| `DiscoveryService` | `IgnoredPaths` | `context.Context` | `[]discovery.IgnoredPath`, `error` |
 | `DiscoveryService` | `Pause` | `context.Context` | `error` |
+| `DiscoveryService` | `RemoveExclusion` | `context.Context`, `string` | `error` |
 | `DiscoveryService` | `RemoveRoot` | `context.Context`, `string` | `error` |
+| `DiscoveryService` | `RestoreIgnored` | `context.Context`, `string` | `string`, `error` |
 | `DiscoveryService` | `Resume` | `context.Context` | `error` |
 | `DiscoveryService` | `Roots` | `context.Context` | `[]dto.DiscoveryRoot`, `error` |
 | `DiscoveryService` | `Runs` | `context.Context` | `[]dto.DiscoveryRun`, `error` |
+| `DiscoveryService` | `ScanFolder` | `context.Context`, `string` | `string`, `error` |
+| `DiscoveryService` | `SetDefaultExclusion` | `context.Context`, `string`, `string`, `bool` | `error` |
 | `DiscoveryService` | `SetVolumeIncluded` | `context.Context`, `string`, `bool` | `error` |
 | `DiscoveryService` | `Start` | `context.Context` | `string`, `error` |
 | `DiscoveryService` | `Status` | — | `dto.DiscoveryStatus` |
@@ -56,6 +62,10 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `TerminalService` | `Sessions` | `context.Context` | `[]dto.TerminalSession`, `error` |
 | `TerminalService` | `Shells` | `context.Context` | `[]dto.TerminalShell`, `error` |
 | `TerminalService` | `Start` | `context.Context`, `string`, `string`, `int`, `int` | `dto.TerminalSession`, `error` |
+| `BackupService` | `Create` | `context.Context` | `db.BackupFile`, `error` |
+| `BackupService` | `List` | `context.Context` | `[]db.BackupFile`, `error` |
+| `BackupService` | `Restore` | `context.Context`, `string` | `error` |
+| `BackupService` | `Reveal` | `context.Context` | `error` |
 <!-- ipc-surface:end -->
 
 ## Exécution de programmes
@@ -113,8 +123,15 @@ Le port de débogage de WebView2 (`NEXORA_REMOTE_DEBUGGING_PORT`) n'existe que d
 - Les chemins reçus du frontend (`AddRoot`, `AddProject`, `ExcludePath`, `TestExclusion`) passent par `pathguard.Clean`.
 - Suppression d'un projet (`DeleteFromDisk`) : identifiant d'un projet connu uniquement, jamais un chemin libre ; envoi à la Corbeille (Windows demande avant toute suppression définitive) ; refus des disques entiers, du dossier utilisateur et de ses parents, des dossiers de NEXORA, des liens et jonctions, et d'un dossier trouvé par le scan qui n'est pas un dépôt Git ; confirmation par saisie du nom du projet dans l'interface.
 
+### Travail en arrière-plan
+
+- La vérification des projets, la surveillance (`fsnotify`) et le calcul du langage ne font que lire : noms de fichiers, petits fichiers de métadonnées (`HEAD`, `config`, `.gitmodules`, manifestes de 1 Mo au plus). L'échantillon du langage n'ouvre aucun fichier (pas de téléchargement de fichier à la demande).
+- Les chemins lus dans `.gitmodules`, `go.work`, `Cargo.toml`, `pnpm-workspace.yaml`… sont confinés au projet (`..` et chemins absolus ignorés).
+- Les règles d'exclusion de l'utilisateur sont validées (type, longueur, chemin absolu par `pathguard`, glob compilé) ; « Show again » n'accepte qu'une clé de chemin masqué existante.
+
 ## Base de données
 
+- Sauvegardes : `BackupService` ne prend qu'un nom de fichier du dossier des sauvegardes (motif `nexora-<type>-<date>.db`, aucun séparateur), jamais un chemin. La restauration ne remplace la base qu'au démarrage suivant, base fermée, et garde la base remplacée dans le dossier des sauvegardes.
 - Sauvegarde (`VACUUM INTO`) avant toute migration d'une base existante ; une base plus récente que l'application n'est jamais modifiée.
 - Connexions de lecture en `query_only`.
 

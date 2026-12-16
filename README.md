@@ -138,10 +138,11 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Module | Fonctionnalité | Statut |
 |---|---|---|
 | Fondations | Application Wails (Go + React), base SQLite, migrations goose, CI | ✅ |
+| Sauvegardes | Sauvegarde quotidienne de la base de NEXORA (7 gardées), sauvegarde manuelle, restauration en un clic, vérification de la base | ✅ |
 | Cœur de l'application | Erreurs à codes stables, événements vers l'interface, logs sans secrets, exécution sécurisée de programmes, coffre de secrets du système, tâches de fond (pause, annulation), paramètres enregistrés en base, sauvegarde de la base avant mise à jour | ✅ |
 | Design System | Thèmes sombre/clair, couleur d'accent, composants, shell d'application (barre latérale personnalisable, panneaux redimensionnables, barre de statut), raccourcis clavier | ✅ |
 | Langues | Interface en anglais, traduction française complète, changement à chaud, aucun texte en dur (vérifié en CI) | ✅ |
-| Découverte | Recherche automatique des dépôts GitHub de tout l'ordinateur à chaque lancement (lecture seule, priorité basse), bouton pour relancer la recherche, ajout manuel d'un dossier, suppression d'un projet de l'ordinateur (Corbeille, confirmation), clones multiples, projets disparus | ✅ |
+| Découverte | Recherche automatique des dépôts GitHub de tout l'ordinateur à chaque lancement (lecture seule, priorité basse), bouton pour relancer la recherche, ajout manuel d'un dossier, suppression d'un projet de l'ordinateur (Corbeille, confirmation), clones multiples, projets disparus ; exclusions personnalisées, vérification et surveillance des dépôts en arrière-plan, scan planifié et régulé, sous-modules, monorepos, langage principal | ✅ |
 | Projets | Liste des projets (langage, branche, état Git, dépôt GitHub, clones), filtres Tous, Favoris, Disparus, favoris épinglés dans la barre latérale | 🚧 |
 | Git | Détection de Git, lecture du statut de chaque dépôt (fichiers modifiés, indexés, non suivis, conflits, avance et retard) après chaque recherche | 🚧 |
 | Terminal | Un terminal dans le panneau inférieur (PowerShell, invite de commandes, Git Bash, WSL, shell personnalisé), copier-coller, liens, couleurs du thème ; processus nettoyés à la fermeture | 🚧 |
@@ -160,7 +161,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 | Module | Fonctionnalité | Statut | Jalon | Priorité |
 |---|---|---|---|---|
-| Découverte | Scan incrémental, surveillance des dépôts connus, reprise après redémarrage, exclusions modifiables dans les paramètres | 📋 | MVP | Essentielle |
+| Découverte | Vérification et surveillance des dépôts connus, scan planifié, exclusions modifiables dans les paramètres | ✅ | MVP | Essentielle |
 | Projets | Inventaire, fiche projet, favoris, tags, filtres | 📋 | MVP | Essentielle |
 | Git | Status, diff, stage, commit, push, pull, fetch, branches, stash, historique | 📋 | MVP | Essentielle |
 | Git | Merge, rebase, assistant de conflits, comparaison de branches | 📋 | Beta | Importante |

@@ -30,6 +30,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - « Open in terminal » dans le menu d'un projet ouvre le terminal dans son dossier.
 - Les chemins de fichiers affichés dans le terminal sont cliquables : le fichier s'ouvre dans Visual Studio Code à la bonne ligne, sinon il est montré dans l'Explorateur.
 - Outillage de développement : commandes Task, lint, tests, intégration continue.
+- *Settings › Projects* : où chercher, disques inclus, exclusions personnalisées (dossier, nom, motif, limitées à un dossier), test d'un chemin, exclusions par défaut désactivables, projets masqués à réafficher, travail en arrière-plan.
+- La liste des projets reste à jour sans nouvelle recherche : dossiers déplacés ou supprimés, changements de branche, statut Git des favoris mis à jour en direct.
+- Recherche planifiée pendant votre absence et sur secteur, mise en pause sur batterie, ralentie quand l'ordinateur est occupé ; « Search a folder for projects… » pour parcourir un seul dossier ou disque.
+- Sous-modules comptés sous leur dépôt, monorepos et leurs modules, langage principal déduit des fichiers.
+- Sauvegardes de la base de NEXORA : chaque jour (7 gardées), à la demande, restauration en un clic avec redémarrage (*Settings › General*) ; vérification de la base au démarrage.
 
 ### Corrigé
 
