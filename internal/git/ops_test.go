@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -140,9 +141,13 @@ func TestDiscardAndVersions(t *testing.T) {
 	if err := g.Discard(ctx, r.Dir, nil, []string{"junk.txt"}, true); err != nil {
 		t.Fatal(err)
 	}
-	err = g.Discard(ctx, r.Dir, nil, []string{"."}, true)
-	if err == nil {
-		t.Fatal("the repository itself was discarded")
+	for _, root := range []string{".", "junk.txt/..", "./"} {
+		if err := g.Discard(ctx, r.Dir, nil, []string{root}, true); err == nil {
+			t.Fatalf("the repository itself was discarded (%q)", root)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(r.Dir, "a.txt")); err != nil {
+		t.Fatal("the repository was touched:", err)
 	}
 }
 

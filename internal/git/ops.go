@@ -124,6 +124,12 @@ func (g *Git) Discard(ctx context.Context, dir string, tracked, untracked []stri
 		if err := checkRelative(rel); err != nil {
 			return err
 		}
+		// The repository itself ("." or "a/.."): compared before resolution,
+		// because the resolved root can differ from dir (8.3 short names,
+		// links), which would let the whole repository be deleted.
+		if filepath.Clean(rel) == "." {
+			return core.E(core.CodePathInvalid, nil)
+		}
 		full, err := RepoFile(dir, rel)
 		if err != nil {
 			return err
