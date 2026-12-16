@@ -1,8 +1,73 @@
-//! NEXORA desktop application: services, views and entry point.
-//!
-//! The native window arrives with the user interface framework (`nexora-ui`);
-//! until then the Go version stays the distributed application.
+//! NEXORA desktop application.
 
 #![windows_subsystem = "windows"]
 
-fn main() {}
+use std::sync::Arc;
+
+use futures::StreamExt;
+use nexora_app::{logging, shell, startup};
+use nexora_platform::env::{DEV_BUILD, Environment};
+use nexora_platform::instance::{Acquired, SingleInstance};
+use nexora_platform::paths::AppPaths;
+
+fn main() {
+    // A second start shows the running window and ends.
+    let instance = match SingleInstance::acquire(startup::APP_ID) {
+        Ok(Acquired::First(instance)) => Some(instance),
+        Ok(Acquired::AlreadyRunning) => return,
+        // Without the lock the application still works.
+        Err(_) => None,
+    };
+    let env = Environment::load(&std::env::current_dir().unwrap_or_default()).unwrap_or_default();
+    let Ok(paths) = AppPaths::resolve(|key| env.get(key)) else {
+        std::process::exit(1)
+    };
+    let _ = std::fs::create_dir_all(&paths.logs);
+    let _log_guard = match logging::subscriber(&paths.logs, DEV_BUILD, |key| env.get(key)) {
+        Ok((subscriber, _level)) => tracing::subscriber::set_global_default(subscriber).ok(),
+        Err(_) => None,
+    };
+    tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");
+    let state_file = paths.window_state_file();
+    let services = match startup::start(paths) {
+        Ok(services) => services,
+        Err(e) => {
+            // The translated startup dialog arrives with the translations (R06).
+            tracing::error!(error = %e, "startup failed");
+            std::process::exit(1);
+        }
+    };
+    let (activate_tx, mut activate_rx) = futures::channel::mpsc::unbounded::<()>();
+    if let Some(instance) = &instance {
+        instance.on_activation(move || {
+            let _ = activate_tx.unbounded_send(());
+        });
+    }
+    let settings = Arc::clone(&services.settings);
+    let bus = services.bus.clone();
+    gpui_platform::application().run(move |cx| {
+        nexora_ui::fonts::load(cx);
+        nexora_ui::state::BusBridge::install(&bus, cx);
+        cx.set_global(shell::AppShortcuts::default());
+        cx.set_global(nexora_ui::window::CloseGuard::default());
+        shell::open(settings, state_file, cx);
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        cx.spawn(async move |cx| {
+            while activate_rx.next().await.is_some() {
+                cx.update(|cx| {
+                    if let Some(window) = cx.windows().first() {
+                        let _ = window.update(cx, |_, window, _| window.activate_window());
+                    }
+                });
+            }
+        })
+        .detach();
+    });
+    drop(services);
+    drop(instance);
+}

@@ -1,4 +1,5 @@
-//! NEXORA desktop application: services shared by the views and the entry
-//! point (`nexora.exe`, in `main.rs`).
+//! NEXORA desktop application: services, views and entry point.
 
 pub mod logging;
+pub mod shell;
+pub mod startup;
