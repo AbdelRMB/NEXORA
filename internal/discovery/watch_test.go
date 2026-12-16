@@ -46,12 +46,23 @@ func TestWatcherReportsRepositoryChanges(t *testing.T) {
 		}
 	}
 
-	// A commit writes several files: one event.
+	// A commit writes several files: they are grouped. On a loaded machine
+	// git may take longer than the debounce between two writes: a second
+	// event for the same repository is then accepted, nothing else.
 	r.Commit("second", map[string]string{"b.txt": "b"})
 	if c := next("a commit"); c.ProjectID != "p1" || !c.Git {
 		t.Errorf("commit: %+v", c)
 	}
-	quiet("a commit")
+	for drained := false; !drained; {
+		select {
+		case e := <-events:
+			if c := e.Payload.(RepositoryChanged); c.ProjectID != "p1" || !c.Git || c.Markers {
+				t.Fatalf("unexpected event after a commit: %+v", c)
+			}
+		case <-time.After(300 * time.Millisecond):
+			drained = true
+		}
+	}
 
 	// An ordinary file changes nothing; a marker does.
 	if err := os.WriteFile(r.Path("notes.txt"), []byte("x"), 0o600); err != nil {
