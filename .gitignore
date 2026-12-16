@@ -31,6 +31,8 @@ coverage/
 *.db
 *.db-shm
 *.db-wal
+# Exception : base produite par la version Go pour le test de compatibilité (MIG-035)
+!crates/nexora-db/tests/fixtures/go-v11.db
 *.log
 
 # IDE
