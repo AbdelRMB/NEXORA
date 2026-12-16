@@ -5,7 +5,8 @@ import { cn } from "@/shared/ui/cn";
 export type IconSize = "xs" | "sm" | "md" | "lg";
 export type { LucideIcon };
 
-const PIXELS: Record<IconSize, number> = { xs: 12, sm: 14, md: 16, lg: 20 };
+/** Pixel size of each icon size, shared by every icon component. */
+export const ICON_PIXELS: Readonly<Record<IconSize, number>> = { xs: 12, sm: 14, md: 16, lg: 20 };
 
 export interface IconProps {
   icon: LucideIcon;
@@ -17,7 +18,7 @@ export interface IconProps {
 
 /** The only way to render an icon: normalised sizes and stroke. */
 export function Icon({ icon: Glyph, size = "md", label, className }: IconProps) {
-  const px = PIXELS[size];
+  const px = ICON_PIXELS[size];
   return (
     <Glyph
       width={px}

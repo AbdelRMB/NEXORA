@@ -13,6 +13,7 @@ export * from "@/shared/ui/RelativeTime";
 export * from "@/shared/ui/Select";
 export * from "@/shared/ui/states";
 export * from "@/shared/ui/Tabs";
+export * from "@/shared/ui/TechIcon";
 export * from "@/shared/ui/toast-store";
 export * from "@/shared/ui/Toaster";
 export * from "@/shared/ui/Tooltip";
