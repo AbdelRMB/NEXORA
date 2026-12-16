@@ -1,6 +1,6 @@
 [package]
 name = "nexora-jobs"
-description = "Background jobs"
+description = "Background jobs: priorities, deduplication, pause, resume, cancellation and progress"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,5 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+nexora-core.workspace = true
+tracing.workspace = true
