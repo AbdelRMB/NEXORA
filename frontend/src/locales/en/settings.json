@@ -67,7 +67,22 @@
     "rightClickPaste": "Paste",
     "rightClickNone": "Nothing",
     "warnPaste": "Confirm before pasting several lines",
-    "warnPasteDescription": "Each pasted line can run as a command."
+    "warnPasteDescription": "Each pasted line can run as a command.",
+    "defaultShell": "Default shell",
+    "defaultShellDescription": "Opened by New terminal and by the saved commands.",
+    "defaultShellAuto": "Automatic (PowerShell 7 first)",
+    "refreshShells": "Detect the shells again",
+    "sessions": "Sessions",
+    "maxSessions": "Maximum terminals",
+    "maxSessionsDescription": "Terminals open at the same time.",
+    "scrollback": "History per terminal (MB)",
+    "scrollbackDescription": "Output kept to show it again after a reload.",
+    "restore": "Reopen the terminals at startup",
+    "restoreDescription": "Tabs, splits, folders and names come back. Programs that were running do not.",
+    "restoreContent": "Restore their output",
+    "restoreContentDescription": "Saved locally in the database, without passwords typed in the terminal being filtered.",
+    "runStartupOnRestore": "Run the approved startup commands when reopening",
+    "runStartupOnRestoreDescription": "Off: the terminals reopen with an empty prompt."
   },
   "backups": {
     "title": "Backups",

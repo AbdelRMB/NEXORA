@@ -1,12 +1,24 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { bool, num, str, useSettingValues } from "@/app/views/settings/setting-values";
 import { SettingsSection } from "@/app/views/settings/SettingsLayout";
+import { useShellLabel } from "@/features/terminal";
 import { ipc } from "@/shared/lib/ipc";
 import { queryKeys } from "@/shared/lib/query-keys";
-import { Field, Input, NumberInput, Select, Switch, useErrorMessage } from "@/shared/ui";
+import {
+  Field,
+  IconButton,
+  Input,
+  NumberInput,
+  Select,
+  Switch,
+  useErrorMessage,
+} from "@/shared/ui";
+
+const AUTO_SHELL = "@auto";
 
 /**
  * A text setting saved when the field loses the focus or on Enter. Give it
@@ -55,7 +67,10 @@ export function TerminalSettings() {
   const { t } = useTranslation();
   const errorMessage = useErrorMessage();
   const { values, set } = useSettingValues();
+  const shellLabel = useShellLabel();
+  const queryClient = useQueryClient();
   const shells = useQuery({ queryKey: queryKeys.terminal.shells(), queryFn: ipc.terminal.shells });
+  const usable = (shells.data ?? []).filter((s) => s.errorCode === "");
   const custom = shells.data?.find((s) => s.kind === "custom");
   const customError =
     custom && custom.errorCode !== ""
@@ -68,6 +83,36 @@ export function TerminalSettings() {
         title={t("settings:terminal.shells")}
         description={t("settings:terminal.shellsDescription")}
       >
+        <Field
+          label={t("settings:terminal.defaultShell")}
+          description={t("settings:terminal.defaultShellDescription")}
+        >
+          {({ id }) => (
+            <div className="flex items-center gap-2">
+              <Select
+                id={id}
+                label={t("settings:terminal.defaultShell")}
+                value={str(values["terminal.defaultShell"]) || AUTO_SHELL}
+                onValueChange={(v) => {
+                  set("terminal.defaultShell", v === AUTO_SHELL ? "" : v);
+                }}
+                options={[
+                  { value: AUTO_SHELL, label: t("settings:terminal.defaultShellAuto") },
+                  ...usable.map((s) => ({ value: s.id, label: shellLabel(s) })),
+                ]}
+                className="w-64"
+              />
+              <IconButton
+                size="sm"
+                icon={RefreshCw}
+                label={t("settings:terminal.refreshShells")}
+                onClick={() =>
+                  void queryClient.invalidateQueries({ queryKey: queryKeys.terminal.shells() })
+                }
+              />
+            </div>
+          )}
+        </Field>
         <TextSetting
           label={t("settings:terminal.customPath")}
           description={
@@ -154,6 +199,70 @@ export function TerminalSettings() {
           checked={bool(values["terminal.cursorBlink"], true)}
           onCheckedChange={(v) => {
             set("terminal.cursorBlink", v);
+          }}
+        />
+      </SettingsSection>
+      <SettingsSection title={t("settings:terminal.sessions")}>
+        <div className="flex gap-4">
+          <Field
+            label={t("settings:terminal.maxSessions")}
+            description={t("settings:terminal.maxSessionsDescription")}
+          >
+            {(props) => (
+              <NumberInput
+                {...props}
+                value={num(values["terminal.maxSessions"], 50)}
+                min={1}
+                max={100}
+                onValueChange={(v) => {
+                  set("terminal.maxSessions", v);
+                }}
+                className="w-24"
+              />
+            )}
+          </Field>
+          <Field
+            label={t("settings:terminal.scrollback")}
+            description={t("settings:terminal.scrollbackDescription")}
+          >
+            {(props) => (
+              <NumberInput
+                {...props}
+                value={num(values["terminal.scrollbackMB"], 2)}
+                min={1}
+                max={16}
+                onValueChange={(v) => {
+                  set("terminal.scrollbackMB", v);
+                }}
+                className="w-24"
+              />
+            )}
+          </Field>
+        </div>
+        <Switch
+          label={t("settings:terminal.restore")}
+          description={t("settings:terminal.restoreDescription")}
+          checked={bool(values["terminal.restore"], true)}
+          onCheckedChange={(v) => {
+            set("terminal.restore", v);
+          }}
+        />
+        <Switch
+          label={t("settings:terminal.restoreContent")}
+          description={t("settings:terminal.restoreContentDescription")}
+          checked={bool(values["terminal.restoreContent"], true)}
+          disabled={!bool(values["terminal.restore"], true)}
+          onCheckedChange={(v) => {
+            set("terminal.restoreContent", v);
+          }}
+        />
+        <Switch
+          label={t("settings:terminal.runStartupOnRestore")}
+          description={t("settings:terminal.runStartupOnRestoreDescription")}
+          checked={bool(values["terminal.runStartupOnRestore"], false)}
+          disabled={!bool(values["terminal.restore"], true)}
+          onCheckedChange={(v) => {
+            set("terminal.runStartupOnRestore", v);
           }}
         />
       </SettingsSection>

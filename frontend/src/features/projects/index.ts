@@ -11,7 +11,6 @@ export {
   ComingSoonTab,
   ProjectOverview,
   ProjectSettingsTab,
-  ProjectTerminalsTab,
   ProjectView,
   tabPath,
   useProjectTabs,

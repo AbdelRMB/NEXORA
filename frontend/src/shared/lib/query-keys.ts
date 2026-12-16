@@ -33,6 +33,11 @@ export const queryKeys = {
     editors: () => ["projects", "editors"] as const,
   },
   terminal: {
+    profiles: (projectId: string) => ["terminal", "profiles", projectId] as const,
+    commands: (projectId: string) => ["terminal", "commands", projectId] as const,
+    suggestedCommands: (projectId: string) => ["terminal", "suggestedCommands", projectId] as const,
+    suggestedProfiles: (projectId: string) => ["terminal", "suggestedProfiles", projectId] as const,
+    history: (projectId: string) => ["terminal", "history", projectId] as const,
     all: ["terminal"] as const,
     shells: () => ["terminal", "shells"] as const,
   },

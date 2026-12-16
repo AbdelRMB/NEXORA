@@ -44,8 +44,17 @@ import type {
   ProjectPage,
   ProjectSummary,
   Tag,
+  TerminalActivity,
+  TerminalCommand,
+  TerminalHistoryEntry,
+  TerminalLayout,
+  TerminalOpenRequest,
+  TerminalProfile,
+  TerminalRunRequest,
+  TerminalSavedSession,
   TerminalSession,
   TerminalShell,
+  TerminalSuggestion,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
 import { type BackupFile, BackupKind } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/db";
 import {
@@ -61,6 +70,7 @@ export type {
   GitHubRepositoriesChanged,
   GitOperationCompleted,
   ProjectOpened,
+  TerminalCloseRequested,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app";
 export type {
   AppInfo,
@@ -110,8 +120,17 @@ export type {
   ProjectSummary,
   SettingDefinition,
   Tag,
+  TerminalActivity,
+  TerminalCommand,
+  TerminalHistoryEntry,
+  TerminalLayout,
+  TerminalOpenRequest,
+  TerminalProfile,
+  TerminalRunRequest,
+  TerminalSavedSession,
   TerminalSession,
   TerminalShell,
+  TerminalSuggestion,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
 export type {
   JobFinished,
@@ -215,6 +234,12 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   "terminal.copyOnSelect": false,
   "terminal.rightClick": "copyPaste",
   "terminal.warnMultilinePaste": true,
+  "terminal.defaultShell": "",
+  "terminal.maxSessions": 50,
+  "terminal.scrollbackMB": 2,
+  "terminal.restore": true,
+  "terminal.restoreContent": true,
+  "terminal.runStartupOnRestore": false,
   // The first-run assistant is shown only by the tests that ask for it.
 };
 
@@ -1435,6 +1460,18 @@ function emptyTerminal() {
     clipboard: "",
     openedLinks: [] as string[],
     openedPaths: [] as { path: string; line: number; column: number }[],
+    /** Program running in a session (activity). */
+    busy: {} as Record<string, string>,
+    profiles: [] as TerminalProfile[],
+    commands: [] as TerminalCommand[],
+    history: [] as TerminalHistoryEntry[],
+    /** Saved layout and its terminals (restoration). */
+    layout: "",
+    saved: [] as TerminalSavedSession[],
+    restore: true,
+    restoreContent: true,
+    calls: [] as { method: string; args: unknown[] }[],
+    closeConfirmed: false,
   };
 }
 
@@ -1482,7 +1519,7 @@ export class MockTerminalSocket {
     mockTerminal.received.push(data);
     const kind = String.fromCharCode(data[0] ?? 0);
     const body = data.slice(1);
-    if (kind === "o") {
+    if (kind === "o" || kind === "r") {
       this.sessionId = new TextDecoder().decode(body);
       const session = mockTerminal.sessions.find((s) => s.id === this.sessionId);
       queueMicrotask(() => {
@@ -1506,31 +1543,63 @@ export class MockTerminalSocket {
 
 let mockSessionCount = 0;
 
+function reject2<T>(code: string, params: Record<string, string> = {}): Promise<T> {
+  return Promise.reject(new Error(code, { cause: { code, params, retryable: false } }));
+}
+
+/** Opens a simulated session. */
+function mockOpen(opts: {
+  shellId: string;
+  projectId: string;
+  profileId?: string;
+  title?: string;
+  commandId?: string;
+  runsCommand?: boolean;
+  dir?: string;
+}): Promise<TerminalSession> {
+  const usable = mockTerminal.shells.filter((sh) => sh.errorCode === "");
+  const shell =
+    mockTerminal.shells.find((sh) => sh.id === opts.shellId) ??
+    (opts.shellId === "" ? (usable.find((sh) => sh.default) ?? usable[0]) : undefined);
+  const project = mockProjects.find((pr) => pr.id === opts.projectId);
+  if (opts.projectId !== "" && !project) return reject2("NOT_FOUND", { project: opts.projectId });
+  if (!shell) return reject2("NOT_FOUND", { shell: opts.shellId });
+  mockSessionCount += 1;
+  const session: TerminalSession = {
+    id: `session-${String(mockSessionCount)}`,
+    shellId: shell.id,
+    shellKind: shell.kind,
+    dir: opts.dir ?? project?.path ?? "C:\\Users\\me",
+    createdAt: Date.now(),
+    exited: false,
+    exitCode: 0,
+    title: opts.title ?? "",
+    projectId: opts.projectId,
+    profileId: opts.profileId ?? "",
+    commandId: opts.commandId ?? "",
+    runsCommand: opts.runsCommand ?? false,
+  };
+  mockTerminal.sessions.push(session);
+  return Promise.resolve(session);
+}
+
+function tcall(method: string, args: unknown[]): void {
+  mockTerminal.calls.push({ method, args });
+}
+
 export const TerminalService = {
   Shells: (): Promise<TerminalShell[]> => Promise.resolve([...mockTerminal.shells]),
-  Start: (shellId: string, projectId = ""): Promise<TerminalSession> => {
-    const shell = mockTerminal.shells.find((s) => s.id === shellId);
-    const project = mockProjects.find((p) => p.id === projectId);
-    if (projectId !== "" && !project) {
-      const cause = { code: "NOT_FOUND", params: { project: projectId }, retryable: false };
-      return Promise.reject(new Error("NOT_FOUND", { cause }));
-    }
-    if (!shell) {
-      const cause = { code: "NOT_FOUND", params: { shell: shellId }, retryable: false };
-      return Promise.reject(new Error("NOT_FOUND", { cause }));
-    }
-    mockSessionCount += 1;
-    const session: TerminalSession = {
-      id: `session-${String(mockSessionCount)}`,
-      shellId,
-      shellKind: shell.kind,
-      dir: project?.path ?? "C:\\Users\\me",
-      createdAt: Date.now(),
-      exited: false,
-      exitCode: 0,
-    };
-    mockTerminal.sessions.push(session);
-    return Promise.resolve(session);
+  Start: (shellId: string, projectId = ""): Promise<TerminalSession> =>
+    mockOpen({ shellId, projectId }),
+  Open: (req: TerminalOpenRequest): Promise<TerminalSession> => {
+    tcall("Open", [req]);
+    const profile = mockTerminal.profiles.find((pr) => pr.id === req.profileId);
+    return mockOpen({
+      shellId: req.shellId !== "" ? req.shellId : (profile?.shellId ?? ""),
+      projectId: req.projectId,
+      profileId: req.profileId,
+      title: req.title !== "" ? req.title : (profile?.name ?? ""),
+    });
   },
   Sessions: (): Promise<TerminalSession[]> => Promise.resolve([...mockTerminal.sessions]),
   Resize: (): Promise<void> => Promise.resolve(),
@@ -1539,9 +1608,177 @@ export const TerminalService = {
     return Promise.resolve();
   },
   Close: (id: string): Promise<void> => {
-    const index = mockTerminal.sessions.findIndex((s) => s.id === id);
+    tcall("Close", [id]);
+    const index = mockTerminal.sessions.findIndex((x) => x.id === id);
     if (index >= 0) mockTerminal.sessions.splice(index, 1);
     return Promise.resolve();
+  },
+  Rename: (id: string, title: string): Promise<void> => {
+    tcall("Rename", [id, title]);
+    const session = mockTerminal.sessions.find((x) => x.id === id);
+    if (session) session.title = title;
+    return Promise.resolve();
+  },
+  Activity: (): Promise<TerminalActivity[]> =>
+    Promise.resolve(
+      mockTerminal.sessions.map((x) => ({
+        id: x.id,
+        busy: x.id in mockTerminal.busy,
+        program: mockTerminal.busy[x.id] ?? "",
+      })),
+    ),
+  ConfirmClose: (): Promise<void> => {
+    mockTerminal.closeConfirmed = true;
+    return Promise.resolve();
+  },
+  Profiles: (projectId: string): Promise<TerminalProfile[]> =>
+    Promise.resolve(
+      mockTerminal.profiles.filter((pr) => pr.projectId === "" || pr.projectId === projectId),
+    ),
+  SaveProfile: (profile: TerminalProfile): Promise<TerminalProfile> => {
+    tcall("SaveProfile", [profile]);
+    if (profile.name.trim() === "") return reject2("INVALID_ARGUMENT", { field: "name" });
+    const old = mockTerminal.profiles.find((pr) => pr.id === profile.id);
+    const saved: TerminalProfile = {
+      ...profile,
+      id: profile.id || `profile-${String(mockTerminal.profiles.length + 1)}`,
+      approved: old !== undefined && old.approved && old.startup === profile.startup,
+    };
+    mockTerminal.profiles = old
+      ? mockTerminal.profiles.map((pr) => (pr.id === saved.id ? saved : pr))
+      : [...mockTerminal.profiles, saved];
+    return Promise.resolve(saved);
+  },
+  DuplicateProfile: (id: string, name: string): Promise<TerminalProfile> => {
+    const old = mockTerminal.profiles.find((pr) => pr.id === id);
+    if (!old) return reject2("NOT_FOUND");
+    return TerminalService.SaveProfile({ ...old, id: "", name, approved: false });
+  },
+  DeleteProfile: (id: string): Promise<void> => {
+    tcall("DeleteProfile", [id]);
+    mockTerminal.profiles = mockTerminal.profiles.filter((pr) => pr.id !== id);
+    return Promise.resolve();
+  },
+  ReorderProfiles: (ids: string[] | null): Promise<void> => {
+    tcall("ReorderProfiles", [ids]);
+    const order = ids ?? [];
+    mockTerminal.profiles = [...mockTerminal.profiles].sort(
+      (x, y) => order.indexOf(x.id) - order.indexOf(y.id),
+    );
+    return Promise.resolve();
+  },
+  ApproveStartup: (id: string): Promise<void> => {
+    tcall("ApproveStartup", [id]);
+    mockTerminal.profiles = mockTerminal.profiles.map((pr) =>
+      pr.id === id ? { ...pr, approved: true } : pr,
+    );
+    return Promise.resolve();
+  },
+  SuggestedProfiles: (projectId: string): Promise<TerminalProfile[]> =>
+    Promise.resolve([
+      {
+        id: "",
+        projectId,
+        name: "Frontend (web)",
+        kind: "frontend",
+        shellId: "",
+        args: "",
+        dirMode: "relative",
+        dirValue: "web",
+        env: {},
+        startup: "",
+        approved: false,
+        icon: "",
+        color: "",
+      },
+    ]),
+  Commands: (projectId: string): Promise<TerminalCommand[]> =>
+    Promise.resolve(
+      mockTerminal.commands.filter((c) => c.projectId === "" || c.projectId === projectId),
+    ),
+  SaveCommand: (c: TerminalCommand): Promise<TerminalCommand> => {
+    tcall("SaveCommand", [c]);
+    if (c.name.trim() === "" || c.command.trim() === "")
+      return reject2("INVALID_ARGUMENT", { field: "command" });
+    const old = mockTerminal.commands.find((x) => x.id === c.id);
+    const saved: TerminalCommand = {
+      ...c,
+      id: c.id || `command-${String(mockTerminal.commands.length + 1)}`,
+      approved: old !== undefined && old.approved && old.command === c.command,
+    };
+    mockTerminal.commands = old
+      ? mockTerminal.commands.map((x) => (x.id === saved.id ? saved : x))
+      : [...mockTerminal.commands, saved];
+    return Promise.resolve(saved);
+  },
+  DeleteCommand: (id: string): Promise<void> => {
+    tcall("DeleteCommand", [id]);
+    mockTerminal.commands = mockTerminal.commands.filter((x) => x.id !== id);
+    return Promise.resolve();
+  },
+  SuggestedCommands: (): Promise<TerminalSuggestion[]> =>
+    Promise.resolve([
+      { name: "dev", command: "pnpm run dev", dir: "web", source: "package.json" },
+      { name: "go test", command: "go test ./...", dir: "", source: "go.mod" },
+    ]),
+  RunCommand: (req: TerminalRunRequest): Promise<TerminalSession> => {
+    tcall("RunCommand", [req]);
+    const saved = mockTerminal.commands.find((x) => x.id === req.commandId);
+    const command =
+      saved ??
+      (req.suggestion
+        ? { id: "", name: req.suggestion.name, command: req.suggestion.command }
+        : undefined);
+    if (!command) return reject2("INVALID_ARGUMENT", { field: "command" });
+    if (!req.approve && !(saved?.approved ?? false)) return reject2("TERMINAL_CONSENT_REQUIRED");
+    if (saved && req.approve && req.remember) saved.approved = true;
+    mockTerminal.history.unshift({
+      id: `run-${String(mockTerminal.history.length + 1)}`,
+      commandId: command.id,
+      projectId: req.projectId,
+      name: command.name,
+      command: command.command,
+      ranAt: Date.now(),
+      hasExitCode: false,
+      exitCode: 0,
+    });
+    if (req.target === "active") {
+      const session = mockTerminal.sessions.find((x) => x.id === req.sessionId);
+      return session ? Promise.resolve(session) : reject2("NOT_FOUND");
+    }
+    return mockOpen({
+      shellId: "",
+      projectId: req.projectId,
+      title: command.name,
+      commandId: command.id,
+      runsCommand: true,
+    });
+  },
+  History: (projectId: string): Promise<TerminalHistoryEntry[]> =>
+    Promise.resolve(
+      mockTerminal.history.filter((h) => projectId === "" || h.projectId === projectId),
+    ),
+  SaveLayout: (layout: string, sessions: TerminalSavedSession[] | null): Promise<void> => {
+    mockTerminal.layout = layout;
+    mockTerminal.saved = sessions ?? [];
+    return Promise.resolve();
+  },
+  Layout: (): Promise<TerminalLayout> =>
+    Promise.resolve({
+      layout: mockTerminal.layout,
+      sessions: [...mockTerminal.saved],
+      restore: mockTerminal.restore,
+      restoreContent: mockTerminal.restoreContent,
+    }),
+  Restore: (saved: TerminalSavedSession): Promise<TerminalSession> => {
+    tcall("Restore", [saved.id]);
+    return mockOpen({
+      shellId: saved.shellId,
+      projectId: saved.projectId,
+      profileId: saved.profileId,
+      title: saved.title,
+      dir: saved.dir,
+    });
   },
 };
 

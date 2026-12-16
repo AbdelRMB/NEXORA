@@ -15,6 +15,7 @@ import {
   PanelRight,
   RefreshCw,
   SlidersHorizontal,
+  SquareTerminal,
   Sun,
 } from "lucide-react";
 import { useEffect, useMemo } from "react";
@@ -25,6 +26,7 @@ import { togglePanel } from "@/app/layout/panels";
 import { useBranchPicker } from "@/features/git";
 import { useGoToProject } from "@/features/projects";
 import { usePalette } from "@/features/search";
+import { terminalManager } from "@/features/terminal";
 import { type Command as AppCommand, commands } from "@/shared/commands";
 import i18n from "@/shared/i18n";
 import { ipc } from "@/shared/lib/ipc";
@@ -185,6 +187,18 @@ export function useAppCommands() {
         icon: FolderGit2,
         keywords: ["git", "repositories", "status"],
         run: go("/projects/git"),
+      },
+      {
+        id: "terminal.newGlobal",
+        titleKey: "commands:terminal.new",
+        groupKey: "commands:groups.terminal",
+        icon: SquareTerminal,
+        keys: "Mod+Shift+T",
+        keywords: ["terminal", "shell", "console"],
+        run: () => {
+          terminalManager.reveal();
+          void terminalManager.open();
+        },
       },
       {
         id: "navigation.back",

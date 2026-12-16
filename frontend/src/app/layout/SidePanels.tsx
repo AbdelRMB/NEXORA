@@ -3,7 +3,7 @@ import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 import { openPanel, type PanelId, togglePanel, usePanelState } from "@/app/layout/panels";
-import { TerminalPanel, useTerminal } from "@/features/terminal";
+import { TerminalPanel, useTerminals } from "@/features/terminal";
 import { useShortcutKeys } from "@/shared/shortcuts";
 import { EmptyState, Icon, IconButton, type LucideIcon } from "@/shared/ui";
 
@@ -47,7 +47,7 @@ export function BottomPanel() {
   const { t } = useTranslation();
   const collapsed = usePanelState((state) => state.bottom);
   // "Open in terminal" (project menu) asks for the panel.
-  const revealRequest = useTerminal((state) => state.revealRequest);
+  const revealRequest = useTerminals((state) => state.revealRequest);
   useEffect(() => {
     if (revealRequest > 0) openPanel("bottom");
   }, [revealRequest]);

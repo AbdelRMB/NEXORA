@@ -12,7 +12,8 @@
     "appearance": "Apparence",
     "developer": "Développement",
     "projects": "Projets",
-    "git": "Git"
+    "git": "Git",
+    "terminal": "Terminal"
   },
   "shortcuts": {
     "help": "Afficher les raccourcis clavier"
@@ -44,5 +45,9 @@
   "git": {
     "switchBranch": "Changer de branche…",
     "repositories": "Afficher tous les dépôts Git"
+  },
+  "terminal": {
+    "new": "Nouveau terminal",
+    "run": "Lancer : {name}"
   }
 }

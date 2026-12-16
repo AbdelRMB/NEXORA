@@ -67,7 +67,22 @@
     "rightClickPaste": "Coller",
     "rightClickNone": "Rien",
     "warnPaste": "Confirmer avant de coller plusieurs lignes",
-    "warnPasteDescription": "Chaque ligne collée peut s'exécuter comme une commande."
+    "warnPasteDescription": "Chaque ligne collée peut s'exécuter comme une commande.",
+    "defaultShell": "Shell par défaut",
+    "defaultShellDescription": "Ouvert par Nouveau terminal et par les commandes enregistrées.",
+    "defaultShellAuto": "Automatique (PowerShell 7 en priorité)",
+    "refreshShells": "Détecter à nouveau les shells",
+    "sessions": "Sessions",
+    "maxSessions": "Terminaux au maximum",
+    "maxSessionsDescription": "Terminaux ouverts en même temps.",
+    "scrollback": "Historique par terminal (Mo)",
+    "scrollbackDescription": "Sortie conservée pour la réafficher après un rechargement.",
+    "restore": "Rouvrir les terminaux au démarrage",
+    "restoreDescription": "Les onglets, divisions, dossiers et noms reviennent. Les programmes en cours, non.",
+    "restoreContent": "Restaurer leur sortie",
+    "restoreContentDescription": "Enregistrée localement dans la base, sans filtrer les mots de passe saisis dans le terminal.",
+    "runStartupOnRestore": "Lancer les commandes de démarrage approuvées à la réouverture",
+    "runStartupOnRestoreDescription": "Désactivé : les terminaux se rouvrent sur une invite vide."
   },
   "backups": {
     "title": "Sauvegardes",

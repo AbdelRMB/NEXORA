@@ -6,6 +6,8 @@ export interface Command {
   id: string;
   /** Translation key of the title shown in the palette. */
   titleKey: string;
+  /** Values of the title (a saved command name). */
+  titleParams?: Record<string, string>;
   /** Translation key of the palette group. */
   groupKey: string;
   icon?: LucideIcon;

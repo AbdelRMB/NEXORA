@@ -10,6 +10,7 @@ export const FRAME = {
   gone: code("g"),
   // Frontend → Go.
   open: code("o"),
+  openReplay: code("r"),
   input: code("i"),
   ack: code("a"),
 } as const;
@@ -26,6 +27,11 @@ function frame(kind: number, body: Uint8Array): Uint8Array {
 /** First frame of a connection: the session to display. */
 export function openFrame(sessionId: string): Uint8Array {
   return frame(FRAME.open, encoder.encode(sessionId));
+}
+
+/** Opens a connection and first receives the output kept by the session (new view). */
+export function openReplayFrame(sessionId: string): Uint8Array {
+  return frame(FRAME.openReplay, encoder.encode(sessionId));
 }
 
 /** Keyboard input typed in xterm.js (UTF-8). */

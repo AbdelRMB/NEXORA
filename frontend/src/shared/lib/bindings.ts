@@ -10,6 +10,7 @@ export type {
   GitHubRepositoriesChanged,
   GitOperationCompleted,
   ProjectOpened,
+  TerminalCloseRequested,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app";
 export {
   AppService,
@@ -70,8 +71,17 @@ export type {
   ProjectSummary,
   SettingDefinition,
   Tag,
+  TerminalActivity,
+  TerminalCommand,
+  TerminalHistoryEntry,
+  TerminalLayout,
+  TerminalOpenRequest,
+  TerminalProfile,
+  TerminalRunRequest,
+  TerminalSavedSession,
   TerminalSession,
   TerminalShell,
+  TerminalSuggestion,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
 export type {
   JobFinished,

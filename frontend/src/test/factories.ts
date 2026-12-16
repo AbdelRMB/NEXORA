@@ -47,6 +47,11 @@ export function makeTerminalSession(overrides: Partial<TerminalSession> = {}): T
     createdAt: 1,
     exited: false,
     exitCode: 0,
+    title: "",
+    projectId: "",
+    profileId: "",
+    commandId: "",
+    runsCommand: false,
     ...overrides,
   };
 }

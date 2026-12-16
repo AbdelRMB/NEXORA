@@ -25,10 +25,10 @@ import {
   ProjectOverview,
   ProjectSettingsTab,
   ProjectsView,
-  ProjectTerminalsTab,
   ProjectView,
   useProject,
 } from "@/features/projects";
+import { ProjectTerminals, TerminalsView } from "@/features/terminal";
 
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
@@ -82,23 +82,24 @@ const githubRoute = createRoute({
   component: GitHubPage,
 });
 
-const moduleRoutes = [
-  "terminals",
-  "tasks",
-  "notes",
-  "snippets",
-  "environments",
-  "search",
-  "extensions",
-].map((id) => {
-  const item = navItem(id);
-  return createRoute({
-    getParentRoute: () => rootRoute,
-    path: item.to,
-    staticData: { titleKey: item.labelKey },
-    component: () => <ModuleView icon={item.icon} titleKey={item.labelKey} />,
-  });
+const terminalsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/terminals",
+  staticData: { titleKey: "shell:nav.terminals" },
+  component: TerminalsView,
 });
+
+const moduleRoutes = ["tasks", "notes", "snippets", "environments", "search", "extensions"].map(
+  (id) => {
+    const item = navItem(id);
+    return createRoute({
+      getParentRoute: () => rootRoute,
+      path: item.to,
+      staticData: { titleKey: item.labelKey },
+      component: () => <ModuleView icon={item.icon} titleKey={item.labelKey} />,
+    });
+  },
+);
 
 const projectsRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -143,7 +144,10 @@ const projectSections = [
     const project = useProject(projectId);
     return <ProjectGitHubTab projectId={projectId} title={project.data?.summary.title ?? ""} />;
   }),
-  projectSection("terminals", ProjectTerminalsTab),
+  projectSection("terminals", function ProjectTerminalsSection() {
+    const { projectId } = projectRoute.useParams();
+    return <ProjectTerminals projectId={projectId} />;
+  }),
   projectSection("tasks", () => <ComingSoonTab module="tasks" />),
   projectSection("notes", () => <ComingSoonTab module="notes" />),
   projectSection("settings", ProjectSettingsTab),
@@ -227,6 +231,7 @@ const routeTree = rootRoute.addChildren([
     projectRoute.addChildren([projectIndexRoute, ...projectSections]),
   ]),
   githubRoute,
+  terminalsRoute,
   ...moduleRoutes,
   settingsRoute.addChildren([
     settingsIndexRoute,

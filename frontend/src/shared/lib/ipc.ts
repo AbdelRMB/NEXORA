@@ -63,9 +63,18 @@ import {
   SettingsService,
   Stream,
   type Tag,
+  type TerminalActivity,
+  type TerminalCommand,
+  type TerminalHistoryEntry,
+  type TerminalLayout,
+  type TerminalOpenRequest,
+  type TerminalProfile,
+  type TerminalRunRequest,
+  type TerminalSavedSession,
   TerminalService,
   type TerminalSession,
   type TerminalShell,
+  type TerminalSuggestion,
 } from "@/shared/lib/bindings";
 import { toAppError } from "@/shared/lib/errors";
 
@@ -127,8 +136,17 @@ export type {
   Job,
   Project,
   ProjectSummary,
+  TerminalActivity,
+  TerminalCommand,
+  TerminalHistoryEntry,
+  TerminalLayout,
+  TerminalOpenRequest,
+  TerminalProfile,
+  TerminalRunRequest,
+  TerminalSavedSession,
   TerminalSession,
   TerminalShell,
+  TerminalSuggestion,
 };
 
 /** A connection to a Go stream (the subset of WebSocket used here). */
@@ -489,6 +507,55 @@ export const ipc = {
       call("TerminalService.Resize", () => TerminalService.Resize(id, cols, rows)),
     close: (id: string): Promise<void> =>
       call("TerminalService.Close", () => TerminalService.Close(id)),
+    /** Opens a terminal with a profile, or a shell, in a project or the home folder. */
+    open: (req: TerminalOpenRequest): Promise<TerminalSession> =>
+      call("TerminalService.Open", () => TerminalService.Open(req)),
+    rename: (id: string, title: string): Promise<void> =>
+      call("TerminalService.Rename", () => TerminalService.Rename(id, title)),
+    /** Whether a program runs in each terminal. */
+    activity: async (): Promise<TerminalActivity[]> =>
+      (await call("TerminalService.Activity", () => TerminalService.Activity())) ?? [],
+    /** Closes the application although programs run in terminals. */
+    confirmClose: (): Promise<void> =>
+      call("TerminalService.ConfirmClose", () => TerminalService.ConfirmClose()),
+    profiles: async (projectId: string): Promise<TerminalProfile[]> =>
+      (await call("TerminalService.Profiles", () => TerminalService.Profiles(projectId))) ?? [],
+    saveProfile: (p: TerminalProfile): Promise<TerminalProfile> =>
+      call("TerminalService.SaveProfile", () => TerminalService.SaveProfile(p)),
+    duplicateProfile: (id: string, name: string): Promise<TerminalProfile> =>
+      call("TerminalService.DuplicateProfile", () => TerminalService.DuplicateProfile(id, name)),
+    deleteProfile: (id: string): Promise<void> =>
+      call("TerminalService.DeleteProfile", () => TerminalService.DeleteProfile(id)),
+    reorderProfiles: (ids: string[]): Promise<void> =>
+      call("TerminalService.ReorderProfiles", () => TerminalService.ReorderProfiles(ids)),
+    approveStartup: (id: string): Promise<void> =>
+      call("TerminalService.ApproveStartup", () => TerminalService.ApproveStartup(id)),
+    suggestedProfiles: async (projectId: string): Promise<TerminalProfile[]> =>
+      (await call("TerminalService.SuggestedProfiles", () =>
+        TerminalService.SuggestedProfiles(projectId),
+      )) ?? [],
+    commands: async (projectId: string): Promise<TerminalCommand[]> =>
+      (await call("TerminalService.Commands", () => TerminalService.Commands(projectId))) ?? [],
+    saveCommand: (c: TerminalCommand): Promise<TerminalCommand> =>
+      call("TerminalService.SaveCommand", () => TerminalService.SaveCommand(c)),
+    deleteCommand: (id: string): Promise<void> =>
+      call("TerminalService.DeleteCommand", () => TerminalService.DeleteCommand(id)),
+    suggestedCommands: async (projectId: string): Promise<TerminalSuggestion[]> =>
+      (await call("TerminalService.SuggestedCommands", () =>
+        TerminalService.SuggestedCommands(projectId),
+      )) ?? [],
+    /** Runs a saved command or a suggestion, approved by the user. */
+    runCommand: (req: TerminalRunRequest): Promise<TerminalSession> =>
+      call("TerminalService.RunCommand", () => TerminalService.RunCommand(req)),
+    history: async (projectId: string, limit: number): Promise<TerminalHistoryEntry[]> =>
+      (await call("TerminalService.History", () => TerminalService.History(projectId, limit))) ??
+      [],
+    saveLayout: (layout: string, sessions: TerminalSavedSession[]): Promise<void> =>
+      call("TerminalService.SaveLayout", () => TerminalService.SaveLayout(layout, sessions)),
+    layout: (): Promise<TerminalLayout> =>
+      call("TerminalService.Layout", () => TerminalService.Layout()),
+    restore: (saved: TerminalSavedSession, cols: number, rows: number): Promise<TerminalSession> =>
+      call("TerminalService.Restore", () => TerminalService.Restore(saved, cols, rows)),
     /** Opens the binary stream that carries terminal input and output. */
     connect: (): StreamSocket => Stream("terminal") as StreamSocket,
   },

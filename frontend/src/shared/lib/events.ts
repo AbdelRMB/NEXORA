@@ -27,6 +27,7 @@ import {
   type ProjectsVerified,
   type RootCompleted,
   type SettingsChanged,
+  type TerminalCloseRequested,
 } from "@/shared/lib/bindings";
 import type { DiscoveryProgress, DiscoveryStatus } from "@/shared/lib/ipc";
 import { queryKeys } from "@/shared/lib/query-keys";
@@ -57,6 +58,7 @@ export interface BackendEvents {
   "github.connectionChanged": GitHubConnectionChanged;
   "github.rateLimited": GitHubRateLimit;
   "github.repositoriesChanged": GitHubRepositoriesChanged;
+  "terminal.closeRequested": TerminalCloseRequested;
 }
 
 export type BackendEventName = keyof BackendEvents;

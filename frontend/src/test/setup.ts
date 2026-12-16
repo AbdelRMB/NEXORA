@@ -6,7 +6,7 @@ import { afterEach, vi } from "vitest";
 import { resetGitStores } from "@/features/git";
 import { resetGitHubStores } from "@/features/github";
 import { resetProjectList } from "@/features/projects";
-import { terminalController } from "@/features/terminal";
+import { resetTerminals } from "@/features/terminal";
 import { resetMocks } from "@/mocks/bindings";
 
 // jsdom lacks a few browser APIs used by Radix, cmdk, the router and the
@@ -55,7 +55,7 @@ for (const method of [
 }
 
 afterEach(() => {
-  terminalController.reset();
+  resetTerminals();
   resetProjectList();
   resetGitStores();
   resetGitHubStores();

@@ -1,2 +1,13 @@
-export { terminalController, type TerminalProject, useTerminal } from "./controller";
-export { TerminalPanel } from "./TerminalPanel";
+export { requestRun } from "./commands";
+export { readPreferences } from "./instance";
+export { terminalController, terminalManager } from "./manager";
+export { resetTerminals } from "./reset";
+export { useShellLabel } from "./shells";
+export { useTerminals } from "./store";
+export { LaunchButtons } from "./ui/CommandsPanel";
+export { ConsentDialog } from "./ui/ConsentDialog";
+export { TerminalPaletteEntries } from "./ui/PaletteEntries";
+export { ProjectTerminals } from "./ui/ProjectTerminals";
+export { TerminalDialogs } from "./ui/TerminalDialogs";
+export { TerminalPanel } from "./ui/TerminalPanel";
+export { TerminalsView } from "./ui/TerminalsView";

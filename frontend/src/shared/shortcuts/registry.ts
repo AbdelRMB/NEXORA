@@ -161,6 +161,16 @@ export class ShortcutRegistry {
     );
   }
 
+  /** Shortcuts of the terminal itself (tabs, panes, search): xterm.js lets them through. */
+  isTerminalShortcut(event: KeyboardEvent): boolean {
+    if (event.type !== "keydown") return false;
+    const combo = eventToCombo(event);
+    if (!combo) return false;
+    return [...this.shortcuts.values()].some(
+      (s) => s.scope === "terminal" && s.sequence[0] === combo,
+    );
+  }
+
   /** Keys typed so far in an unfinished chord. */
   pendingKeys(): readonly string[] {
     return this.pending;

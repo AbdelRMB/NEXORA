@@ -39,7 +39,10 @@ export function CommandPalette() {
     ? list
         .map((command) => ({
           command,
-          score: scoreCommand([t(command.titleKey), ...(command.keywords ?? [])], search),
+          score: scoreCommand(
+            [t(command.titleKey, command.titleParams ?? {}), ...(command.keywords ?? [])],
+            search,
+          ),
         }))
         .filter(({ score }) => score > 0)
         .sort((a, b) => b.score - a.score)
@@ -55,7 +58,7 @@ export function CommandPalette() {
   };
 
   const renderItem = (command: AppCommand) => {
-    const title = t(command.titleKey);
+    const title = t(command.titleKey, command.titleParams ?? {});
     const keys = shortcuts.find((s) => s.id === command.shortcutId)?.keys;
     return (
       <Command.Item

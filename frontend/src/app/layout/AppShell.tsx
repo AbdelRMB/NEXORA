@@ -21,6 +21,7 @@ import { BranchPicker } from "@/features/git";
 import { ConnectDialog, ExternalLinkDialog } from "@/features/github";
 import { GoToProject } from "@/features/projects";
 import { CommandPalette } from "@/features/search";
+import { ConsentDialog, TerminalDialogs, TerminalPaletteEntries } from "@/features/terminal";
 import { useKeyboardShortcuts } from "@/shared/shortcuts";
 import { OfflineBanner, Toaster } from "@/shared/ui";
 
@@ -126,6 +127,9 @@ export function AppShell() {
       <BranchPicker />
       <ConnectDialog />
       <ExternalLinkDialog />
+      <TerminalDialogs />
+      <ConsentDialog />
+      <TerminalPaletteEntries />
       <ShortcutsHelp />
       <CustomizeSidebarDialog />
     </div>

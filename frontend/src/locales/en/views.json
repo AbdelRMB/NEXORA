@@ -70,8 +70,6 @@
       "tasks": "The tasks of the project, as a list or a board.",
       "notes": "Notes in Markdown linked to the project."
     },
-    "terminalsTitle": "Terminal of the project",
-    "terminalsDescription": "Opens the terminal in the folder of the project. Several terminals, profiles and saved commands arrive in a next version.",
     "tabs": {
       "overview": "Overview",
       "files": "Files",
@@ -81,6 +79,8 @@
       "tasks": "Tasks",
       "notes": "Notes",
       "settings": "Settings"
-    }
+    },
+    "commands": "Commands",
+    "commandsHint": "Save commands in the Terminals tab to launch them from here."
   }
 }

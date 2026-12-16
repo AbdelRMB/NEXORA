@@ -1,14 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Construction, ExternalLink, SquareTerminal } from "lucide-react";
+import { ArrowDown, ArrowUp, Construction, ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { LaunchButtons } from "@/features/terminal";
 import { useFormat } from "@/shared/i18n/format";
 import { ipc } from "@/shared/lib/ipc";
 import { queryKeys } from "@/shared/lib/query-keys";
 import { Badge, Button, EmptyState, Icon, TechIcon, techName } from "@/shared/ui";
 
-import { useProjectCommands } from "../actions/commands";
 import { GitStateCell } from "../list/cells";
 import { useCurrentProject } from "./context";
 
@@ -153,6 +153,9 @@ export function ProjectOverview() {
       <Card title={t("views:project.notes")}>
         <Soon module="notes" />
       </Card>
+      <Card title={t("views:project.commands")} wide>
+        <OverviewLaunchButtons projectId={summary.id} />
+      </Card>
       <Card title={t("views:project.activity")} wide>
         {(activity.data ?? []).length === 0 ? (
           <p className="text-faint text-xs">{t("views:project.noActivity")}</p>
@@ -192,28 +195,13 @@ export function ComingSoonTab({ module }: { module: string }) {
   );
 }
 
-/** Terminals of the project: one terminal for now. */
-export function ProjectTerminalsTab() {
+/** Launch buttons of the saved commands, or how to add them. */
+function OverviewLaunchButtons({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
-  const project = useCurrentProject();
-  const commands = useProjectCommands();
   return (
-    <EmptyState
-      icon={SquareTerminal}
-      title={t("views:project.terminalsTitle")}
-      description={t("views:project.terminalsDescription")}
-      action={
-        <Button
-          variant="primary"
-          icon={SquareTerminal}
-          onClick={() => {
-            commands.terminal(project.summary);
-          }}
-        >
-          {t("projects:terminal.action")}
-        </Button>
-      }
-      className="h-full"
-    />
+    <div className="flex flex-col gap-1.5">
+      <LaunchButtons projectId={projectId} />
+      <p className="text-faint text-xs">{t("views:project.commandsHint")}</p>
+    </div>
   );
 }

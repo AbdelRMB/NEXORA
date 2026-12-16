@@ -70,8 +70,6 @@
       "tasks": "Les tâches du projet, en liste ou en tableau.",
       "notes": "Des notes en Markdown liées au projet."
     },
-    "terminalsTitle": "Terminal du projet",
-    "terminalsDescription": "Ouvre le terminal dans le dossier du projet. Plusieurs terminaux, les profils et les commandes enregistrées arrivent dans une prochaine version.",
     "tabs": {
       "overview": "Vue d'ensemble",
       "files": "Fichiers",
@@ -81,6 +79,8 @@
       "tasks": "Tâches",
       "notes": "Notes",
       "settings": "Paramètres"
-    }
+    },
+    "commands": "Commandes",
+    "commandsHint": "Enregistrez des commandes dans l'onglet Terminaux pour les lancer d'ici."
   }
 }
