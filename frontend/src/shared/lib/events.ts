@@ -7,6 +7,7 @@ import {
   type DiscoveryFailed,
   type DiscoveryStarted,
   Events,
+  type GitStatusChanged,
   type Job,
   type JobFinished,
   type JobProgress,
@@ -31,6 +32,7 @@ export interface BackendEvents {
   "discovery.projectsMissing": ProjectsMissing;
   "discovery.completed": DiscoveryCompleted;
   "discovery.failed": DiscoveryFailed;
+  "git.statusChanged": GitStatusChanged;
 }
 
 export type BackendEventName = keyof BackendEvents;
@@ -66,8 +68,12 @@ function upsertJob(jobs: Job[] | undefined, progress: JobProgress): Job[] {
  */
 export function bindBackendEvents(queryClient: QueryClient): () => void {
   const subscriptions = [
-    onBackendEvent("settings.changed", () => {
+    onBackendEvent("settings.changed", ({ keys }) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.settings.all });
+      if (keys?.includes("git.path")) {
+        // Another git may now be used.
+        void queryClient.invalidateQueries({ queryKey: queryKeys.git.all });
+      }
     }),
     onBackendEvent("jobs.progress", (progress) => {
       queryClient.setQueryData<Job[]>(queryKeys.jobs.all, (jobs) => upsertJob(jobs, progress));
@@ -85,15 +91,17 @@ export function bindBackendEvents(queryClient: QueryClient): () => void {
         progress,
       }));
     }),
-    onBackendEvent("discovery.projectsDiscovered", () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.discovery.projects() });
-    }),
-    onBackendEvent("discovery.projectsMissing", () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.discovery.projects() });
-    }),
+    ...(
+      ["discovery.projectsDiscovered", "discovery.projectsMissing", "git.statusChanged"] as const
+    ).map((name) =>
+      onBackendEvent(name, () => {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+      }),
+    ),
     ...(["discovery.started", "discovery.completed", "discovery.failed"] as const).map((name) =>
       onBackendEvent(name, () => {
         void queryClient.invalidateQueries({ queryKey: queryKeys.discovery.all });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
       }),
     ),
     onBackendEvent("discovery.rootCompleted", () => {

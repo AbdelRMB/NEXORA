@@ -7,19 +7,26 @@ import "@/bindings/events";
 export {
   AppService,
   DiscoveryService,
+  GitService,
   JobsService,
+  ProjectsService,
   SettingsService,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app";
 export type {
   AppInfo,
   AppPaths,
-  DiscoveredProject,
   DiscoveryRoot,
   DiscoveryRun,
   DiscoveryStatus,
   DiscoveryVolume,
   ExclusionTest,
+  GitInfo,
+  GitStatus,
   Job,
+  Project,
+  ProjectFilter,
+  ProjectPage,
+  ProjectSummary,
   SettingDefinition,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
 export type {
@@ -37,4 +44,5 @@ export type {
   ProjectsMissing,
   RootCompleted,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
+export type { StatusChanged as GitStatusChanged } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/git";
 export { Dialogs, Events } from "@wailsio/runtime";

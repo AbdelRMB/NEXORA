@@ -20,6 +20,7 @@
     "github": "GitHub",
     "terminals": "Terminals",
     "tasks": "Tasks",
-    "notes": "Notes"
+    "notes": "Notes",
+    "notFound": "Project not found"
   }
 }

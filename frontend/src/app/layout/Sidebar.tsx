@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { useShellDialog, useSidebar, useVisibleNavItems } from "@/app/layout/layout-store";
 import type { NavItem } from "@/app/layout/nav";
+import { FavoriteProjects } from "@/features/projects";
 import { useShortcutKeys } from "@/shared/shortcuts";
 import { useStatus } from "@/shared/state/status";
 import { Badge, cn, ContextMenu, Icon, type MenuEntry, Tooltip } from "@/shared/ui";
@@ -85,16 +86,14 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
       aria-label={t("shell:sidebar.label")}
       className="bg-bg-subtle flex h-full flex-col overflow-hidden py-2"
     >
-      <ul
-        className={cn(
-          "flex flex-1 flex-col gap-0.5 overflow-y-auto",
-          collapsed ? "px-1.5" : "px-2",
-        )}
-      >
-        {main.map((item) => (
-          <SidebarLink key={item.id} item={item} collapsed={collapsed} />
-        ))}
-      </ul>
+      <div className={cn("flex-1 overflow-y-auto", collapsed ? "px-1.5" : "px-2")}>
+        <ul className="flex flex-col gap-0.5">
+          {main.map((item) => (
+            <SidebarLink key={item.id} item={item} collapsed={collapsed} />
+          ))}
+        </ul>
+        <FavoriteProjects collapsed={collapsed} />
+      </div>
       <ul className={cn("flex flex-col gap-0.5", collapsed ? "px-1.5" : "px-2")}>
         {settings.map((item) => (
           <SidebarLink key={item.id} item={item} collapsed={collapsed} />

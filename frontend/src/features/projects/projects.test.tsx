@@ -1,38 +1,35 @@
 import { QueryClient } from "@tanstack/react-query";
-import { createMemoryHistory } from "@tanstack/react-router";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactElement } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { App } from "@/app/App";
 import { createAppRouter } from "@/app/router";
-import { DiscoveryService, mockDiscovery, mockEmit } from "@/mocks/bindings";
+import {
+  DiscoveryService,
+  GitService,
+  mockDiscovery,
+  mockEmit,
+  mockGit,
+  mockProject,
+  mockProjects,
+  ProjectsService,
+} from "@/mocks/bindings";
 import { initI18n } from "@/shared/i18n";
 import { bindBackendEvents } from "@/shared/lib/events";
-import type { DiscoveredProject, DiscoveryProgress, DiscoveryStatus } from "@/shared/lib/ipc";
+import type { DiscoveryProgress, DiscoveryStatus } from "@/shared/lib/ipc";
 import { queryKeys } from "@/shared/lib/query-keys";
 import { expectNoA11yViolations, renderWithProviders } from "@/test/render";
 
-import { ProjectsView } from "./ProjectsView";
-
-const project = (overrides: Partial<DiscoveredProject>): DiscoveredProject => ({
-  id: "p",
-  name: "app",
-  path: "C:\\code\\app",
-  status: "active",
-  source: "discovered",
-  kind: "repository",
-  branch: "main",
-  provider: "github",
-  owner: "owner",
-  repo: "app",
-  github: true,
-  clones: 1,
-  technologies: ["go"],
-  lastActivityAt: 0,
-  foundAt: Date.now(),
-  ...overrides,
-});
+import { ProjectsView } from "./list/ProjectsView";
 
 const totals = {
   visited: 1200,
@@ -51,6 +48,22 @@ const progress: DiscoveryProgress = {
   totals,
   roots: [{ path: "C:\\", state: "running", current: "C:\\code", perSecond: 300, totals }],
 };
+
+/** Renders a view inside a router, as the list links to project pages. */
+function renderRouted(ui: ReactElement) {
+  const root = createRootRoute();
+  const index = createRoute({ getParentRoute: () => root, path: "/", component: () => ui });
+  const project = createRoute({
+    getParentRoute: () => root,
+    path: "/projects/$projectId",
+    component: () => null,
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([index, project]),
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  });
+  return { router, ...renderWithProviders(<RouterProvider router={router} />) };
+}
 
 describe("projects", () => {
   // jsdom has no layout: give elements a height so the virtualised lists
@@ -72,37 +85,139 @@ describe("projects", () => {
     unbind();
   });
 
-  it("lists the GitHub projects and the folders added by hand", async () => {
-    mockDiscovery.projects = [
-      project({ id: "1", name: "app" }),
-      project({
+  it("lists the projects with their language, Git state and GitHub repository", async () => {
+    const git = mockProject().git;
+    if (!git) throw new Error("mock without Git");
+    mockProjects.push(
+      mockProject({
+        id: "1",
+        name: "app",
+        title: "app",
+        language: "typescript",
+        path: "C:\\Users\\me\\code\\work\\app",
+        git: { ...git, staged: 1, unstaged: 2, untracked: 3, ahead: 2, behind: 1 },
+        remote: {
+          provider: "github",
+          host: "github.com",
+          owner: "owner",
+          repo: "app",
+          github: true,
+          clones: 2,
+        },
+      }),
+      mockProject({
         id: "2",
         name: "notes",
+        title: "notes",
         source: "manual",
-        kind: "project",
-        provider: "",
-        owner: "",
-        repo: "",
-        github: false,
+        language: "",
+        git: null,
+        remote: null,
       }),
-      project({ id: "3", name: "old", status: "missing" }),
-    ];
-    const { user, container } = renderWithProviders(<ProjectsView />);
+      mockProject({ id: "3", name: "old", title: "old", status: "missing" }),
+      mockProject({
+        id: "4",
+        name: "locked",
+        title: "locked",
+        git: { ...git, errorCode: "GIT_DUBIOUS_OWNERSHIP" },
+      }),
+    );
+    const { container } = renderRouted(<ProjectsView />);
     const list = await screen.findByRole("grid", { name: "GitHub projects" });
-    expect(await within(list).findAllByText("owner/app")).toHaveLength(2);
+    expect(await within(list).findAllByText("owner/app")).toHaveLength(3);
+    expect(within(list).getByText("2 clones")).toBeInTheDocument();
+    expect(within(list).getByText("TypeScript")).toBeInTheDocument();
+    expect(within(list).getByText("C:\\…\\work\\app")).toBeInTheDocument();
+    expect(
+      within(list).getByRole("img", {
+        name: "1 staged, 2 modified, 3 untracked. 2 commits ahead, 1 behind.",
+      }),
+    ).toBeInTheDocument();
     expect(within(list).getByText("Not on GitHub")).toBeInTheDocument();
     expect(within(list).getByText("Added manually")).toBeInTheDocument();
-    expect(screen.getByText("3 projects")).toBeInTheDocument();
-
-    await user.click(screen.getByRole("radio", { name: "Missing" }));
-    expect(screen.getByText("1 project")).toBeInTheDocument();
+    expect(within(list).getByText("Missing")).toBeInTheDocument();
+    expect(within(list).getByText("Unavailable")).toBeInTheDocument();
+    expect(screen.getByText("4 projects")).toBeInTheDocument();
     await expectNoA11yViolations(container);
   });
 
+  it("filters the missing projects and the favorites on the backend", async () => {
+    mockProjects.push(
+      mockProject({ id: "1", title: "app" }),
+      mockProject({ id: "2", title: "old", status: "missing" }),
+      mockProject({ id: "3", title: "fav", favorite: true }),
+    );
+    const list = vi.spyOn(ProjectsService, "List");
+    const { user } = renderRouted(<ProjectsView />);
+    expect(await screen.findByText("3 projects")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Missing" }));
+    expect(await screen.findByText("1 project")).toBeInTheDocument();
+    expect(list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ statuses: ["missing", "volume_unavailable"] }),
+    );
+    await user.click(screen.getByRole("radio", { name: "Favorites" }));
+    await waitFor(() => {
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ favoritesOnly: true }));
+    });
+    expect(await screen.findByText("fav")).toBeInTheDocument();
+  });
+
+  it("loads the projects beyond the first page on demand", async () => {
+    for (let i = 0; i < 1001; i++) {
+      mockProjects.push(mockProject({ id: String(i), title: `p${String(i).padStart(4, "0")}` }));
+    }
+    const list = vi.spyOn(ProjectsService, "List");
+    const { user } = renderRouted(<ProjectsView />);
+    expect(await screen.findByText("1,000 of 1,001 projects shown")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => {
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 1000 }));
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    });
+  });
+
+  it("pins a project to the favorites", async () => {
+    mockProjects.push(mockProject({ id: "1", title: "app" }));
+    const setFavorite = vi.spyOn(ProjectsService, "SetFavorite");
+    const { user } = renderRouted(<ProjectsView />);
+    await user.click(await screen.findByRole("button", { name: "Pin app to the sidebar" }));
+    expect(setFavorite).toHaveBeenCalledWith("1", true);
+    expect(
+      await screen.findByRole("button", { name: "Unpin app from the sidebar" }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("opens a project with Enter", async () => {
+    mockProjects.push(mockProject({ id: "1", title: "app" }));
+    const { router, user } = renderRouted(<ProjectsView />);
+    const list = await screen.findByRole("grid", { name: "GitHub projects" });
+    await within(list).findByText("app");
+    list.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/projects/1");
+    });
+  });
+
+  it("explains that Git is missing", async () => {
+    mockGit.info = {
+      available: false,
+      version: "",
+      minimum: "2.30.0",
+      errorCode: "GIT_NOT_INSTALLED",
+    };
+    renderRouted(<ProjectsView />);
+    expect(
+      await screen.findByText(/Git was not found on this computer. Install Git 2.30.0 or later/),
+    ).toBeInTheDocument();
+  });
+
   it("deletes a project from the computer after typing its name", async () => {
-    mockDiscovery.projects = [project({ id: "1", name: "app" })];
+    mockProjects.push(mockProject({ id: "1", name: "app", title: "app" }));
     const remove = vi.spyOn(DiscoveryService, "DeleteFromDisk");
-    const { user } = renderWithProviders(<ProjectsView />);
+    const { user } = renderRouted(<ProjectsView />);
     await user.click(await screen.findByRole("button", { name: "Actions for app" }));
     await user.click(await screen.findByRole("menuitem", { name: "Delete from this computer…" }));
     const dialog = await screen.findByRole("alertdialog");
@@ -116,34 +231,36 @@ describe("projects", () => {
     });
   });
 
-  it("adds a folder chosen in the native dialog", async () => {
+  it("adds a folder chosen in the native dialog and reads its Git status", async () => {
     mockDiscovery.pickedFolder = "D:\\work\\notes";
     const add = vi.spyOn(DiscoveryService, "AddProject");
-    const { user } = renderWithProviders(<ProjectsView />);
-    await user.click(screen.getByRole("button", { name: "Add a folder" }));
+    const status = vi.spyOn(GitService, "Status");
+    const { user } = renderRouted(<ProjectsView />);
+    await user.click(await screen.findByRole("button", { name: "Add a folder" }));
     await waitFor(() => {
       expect(add).toHaveBeenCalledWith("D:\\work\\notes");
     });
+    expect(status).toHaveBeenCalledWith("manual-1");
     expect(await screen.findByText("notes")).toBeInTheDocument();
   });
 
   it("refreshes the GitHub search without restarting", async () => {
     const start = vi.spyOn(DiscoveryService, "Start");
-    const { user } = renderWithProviders(<ProjectsView />);
-    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    const { user } = renderRouted(<ProjectsView />);
+    await user.click(await screen.findByRole("button", { name: "Refresh" }));
     expect(start).toHaveBeenCalled();
   });
 
   it("shows the search in progress", async () => {
     mockDiscovery.status = { running: true, jobId: "job", jobState: "running", progress } as never;
-    renderWithProviders(<ProjectsView />);
+    renderRouted(<ProjectsView />);
     expect(
       await screen.findByText("Looking for GitHub projects… 1,200 folders read"),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Searching…/ })).toBeInTheDocument();
   });
 
-  it("updates the status from progress events", () => {
+  it("updates the status and the list from events", () => {
     const client = new QueryClient();
     unbind = bindBackendEvents(client);
     mockEmit("discovery.progress", progress);
@@ -151,9 +268,23 @@ describe("projects", () => {
     expect(status?.running).toBe(true);
     expect(status?.progress?.totals.visited).toBe(1200);
 
-    client.setQueryData(queryKeys.discovery.projects(), []);
-    mockEmit("discovery.projectsDiscovered", { runId: "run", projects: [] });
-    expect(client.getQueryState(queryKeys.discovery.projects())?.isInvalidated).toBe(true);
+    for (const event of ["discovery.projectsDiscovered", "git.statusChanged"] as const) {
+      client.setQueryData(queryKeys.projects.list({}), { items: [] });
+      mockEmit(event, { runId: "run", projects: [], projectIds: [] });
+      expect(client.getQueryState(queryKeys.projects.list({}))?.isInvalidated).toBe(true);
+    }
+  });
+
+  it("pins the favorites in the sidebar", async () => {
+    mockProjects.push(mockProject({ id: "fav", title: "pinned", favorite: true, language: "go" }));
+    const router = createAppRouter(createMemoryHistory({ initialEntries: ["/dashboard"] }));
+    const user = userEvent.setup();
+    render(<App router={router} />);
+    const favorites = await screen.findByRole("region", { name: "Favorites" });
+    await user.click(within(favorites).getByRole("link", { name: /pinned/ }));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe("/projects/fav");
+    });
   });
 
   it("opens Projects from the status bar", async () => {

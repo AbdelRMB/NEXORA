@@ -2,26 +2,36 @@
 // browser-only development mode (pnpm dev:web), where no Go backend runs.
 import type {
   AppInfo,
-  DiscoveredProject,
   DiscoveryRoot,
   DiscoveryRun,
   DiscoveryStatus,
   DiscoveryVolume,
   ExclusionTest,
+  GitInfo,
+  GitStatus,
   Job,
+  Project,
+  ProjectFilter,
+  ProjectPage,
+  ProjectSummary,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
 import type { Rule } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
 
 export type {
   AppInfo,
   AppPaths,
-  DiscoveredProject,
   DiscoveryRoot,
   DiscoveryRun,
   DiscoveryStatus,
   DiscoveryVolume,
   ExclusionTest,
+  GitInfo,
+  GitStatus,
   Job,
+  Project,
+  ProjectFilter,
+  ProjectPage,
+  ProjectSummary,
   SettingDefinition,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
 export type {
@@ -39,6 +49,7 @@ export type {
   ProjectsMissing,
   RootCompleted,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
+export type { StatusChanged as GitStatusChanged } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/git";
 
 export const mockAppInfo: AppInfo = {
   version: "0.0.0-web",
@@ -90,6 +101,7 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   "discovery.includeBare": false,
   "discovery.concurrency": 0,
   "discovery.maxDepth": 64,
+  "git.path": "",
   // The first-run assistant is shown only by the tests that ask for it.
 };
 
@@ -134,7 +146,6 @@ export const mockDiscovery: {
   volumes: DiscoveryVolume[];
   roots: DiscoveryRoot[];
   runs: DiscoveryRun[];
-  projects: DiscoveredProject[];
   status: DiscoveryStatus;
   exclusions: Rule[];
   /** Folder returned by the folder picker; empty when cancelled. */
@@ -160,7 +171,6 @@ function emptyDiscovery(): typeof mockDiscovery {
     ],
     roots: [],
     runs: [],
-    projects: [],
     status: { running: false, jobId: "", jobState: "", progress: null },
     exclusions: [],
     pickedFolder: "",
@@ -206,40 +216,141 @@ export const DiscoveryService = {
   Resume: resolveVoid,
   Cancel: resolveVoid,
   Runs: () => Promise.resolve([...mockDiscovery.runs]),
-  Projects: () => Promise.resolve([...mockDiscovery.projects]),
   AddProject: (path: string): Promise<string> => {
-    const id = `manual-${String(mockDiscovery.projects.length + 1)}`;
+    const id = `manual-${String(mockProjects.length + 1)}`;
     const name = path.split(/[\\/]/).pop() ?? path;
-    mockDiscovery.projects.push({
-      id,
-      name,
-      path,
-      source: "manual",
-      status: "active",
-      kind: "project",
-      branch: "",
-      provider: "",
-      owner: "",
-      repo: "",
-      github: false,
-      clones: 0,
-      technologies: [],
-      lastActivityAt: 0,
-      foundAt: Date.now(),
-    });
+    mockProjects.push(
+      mockProject({ id, name, title: name, path, source: "manual", git: null, remote: null }),
+    );
     return Promise.resolve(id);
   },
   DeleteFromDisk: (id: string): Promise<void> => {
-    removeById(mockDiscovery.projects, id);
+    removeById(mockProjects, id);
     return Promise.resolve();
   },
   IgnoreProject: (id: string): Promise<void> => {
-    removeById(mockDiscovery.projects, id);
+    removeById(mockProjects, id);
     return Promise.resolve();
   },
   ExcludePath: resolveVoid,
   TestExclusion: (): Promise<ExclusionTest> => Promise.resolve({ excluded: false, rule: null }),
   Exclusions: () => Promise.resolve([...mockDiscovery.exclusions]),
+};
+
+/** Builds a project summary for tests and the browser-only mode. */
+export function mockProject(overrides: Partial<ProjectSummary> = {}): ProjectSummary {
+  return {
+    id: "p",
+    name: "app",
+    title: "app",
+    path: "C:\\code\\app",
+    language: "go",
+    technologies: ["go"],
+    tags: [],
+    source: "discovered",
+    status: "active",
+    favorite: false,
+    isGit: true,
+    createdAt: Date.now(),
+    lastOpenedAt: 0,
+    lastModifiedAt: 0,
+    git: {
+      kind: "repository",
+      branch: "main",
+      detached: false,
+      unborn: false,
+      upstream: "origin/main",
+      hasAheadBehind: true,
+      ahead: 0,
+      behind: 0,
+      staged: 0,
+      unstaged: 0,
+      untracked: 0,
+      conflicts: 0,
+      checkedAt: Date.now(),
+      errorCode: "",
+    },
+    remote: {
+      provider: "github",
+      host: "github.com",
+      owner: "owner",
+      repo: "app",
+      github: true,
+      clones: 1,
+    },
+    ...overrides,
+  };
+}
+
+/** Projects of the simulated catalogue; reset between tests. */
+export const mockProjects: ProjectSummary[] = [];
+
+const DEFAULT_STATUSES = ["active", "missing", "volume_unavailable"];
+
+export const ProjectsService = {
+  List: (filter: ProjectFilter): Promise<ProjectPage> => {
+    const text = filter.text.toLowerCase();
+    const statuses = filter.statuses?.length ? filter.statuses : DEFAULT_STATUSES;
+    const items = mockProjects
+      .filter((p) => filter.allStatuses || statuses.includes(p.status))
+      .filter((p) => !filter.favoritesOnly || p.favorite)
+      .filter((p) => text === "" || `${p.title} ${p.path}`.toLowerCase().includes(text))
+      .sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.title.localeCompare(b.title));
+    const limit = filter.limit || 1000;
+    const page = items.slice(filter.offset, filter.offset + limit);
+    return Promise.resolve({
+      items: page,
+      total: items.length,
+      offset: filter.offset,
+      limit,
+      hasMore: filter.offset + page.length < items.length,
+    });
+  },
+  Get: (id: string): Promise<Project> => {
+    const summary = mockProjects.find((p) => p.id === id);
+    if (!summary) {
+      const cause = { code: "NOT_FOUND", params: {}, retryable: false };
+      return Promise.reject(new Error("NOT_FOUND", { cause }));
+    }
+    return Promise.resolve({
+      summary,
+      displayName: "",
+      description: "",
+      primaryLanguage: "",
+      volumeId: "",
+    });
+  },
+  SetFavorite: (id: string, favorite: boolean): Promise<void> => {
+    const project = mockProjects.find((p) => p.id === id);
+    if (project) project.favorite = favorite;
+    return Promise.resolve();
+  },
+};
+
+/** State of the simulated Git module; reset between tests. */
+export const mockGit: { info: GitInfo } = { info: availableGit() };
+
+function availableGit(): GitInfo {
+  return { available: true, version: "2.52.0", minimum: "2.30.0", errorCode: "" };
+}
+
+export const GitService = {
+  Info: (): Promise<GitInfo> => Promise.resolve({ ...mockGit.info }),
+  Status: (): Promise<GitStatus> =>
+    Promise.resolve({
+      head: { branch: "main", commit: "", detached: false, unborn: false },
+      upstream: "",
+      hasAheadBehind: false,
+      ahead: 0,
+      behind: 0,
+      staged: 0,
+      unstaged: 0,
+      untracked: 0,
+      conflicts: 0,
+      entries: [],
+      truncated: false,
+    }),
+  Refresh: (): Promise<string> => Promise.resolve("job-git"),
 };
 
 /** Native dialogs: the folder picker returns mockDiscovery.pickedFolder. */
@@ -253,4 +364,6 @@ export function resetMocks(): void {
   Object.assign(mockSettings, DEFAULT_SETTINGS);
   mockJobs.length = 0;
   Object.assign(mockDiscovery, emptyDiscovery());
+  mockProjects.length = 0;
+  mockGit.info = availableGit();
 }

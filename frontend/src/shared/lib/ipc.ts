@@ -4,7 +4,6 @@ import {
   type AppInfo,
   AppService,
   Dialogs,
-  type DiscoveredProject as RawDiscoveredProject,
   type DiscoveryProgress as RawDiscoveryProgress,
   type DiscoveryRoot,
   type DiscoveryRun,
@@ -13,8 +12,16 @@ import {
   type DiscoveryVolume,
   type ExclusionRule as RawExclusionRule,
   type ExclusionTest as RawExclusionTest,
+  type GitInfo,
+  GitService,
+  type GitStatus,
   type Job,
   JobsService,
+  type Project,
+  type ProjectFilter,
+  type ProjectPage as BoundProjectPage,
+  ProjectsService,
+  type ProjectSummary,
   SettingsService,
 } from "@/shared/lib/bindings";
 import { toAppError } from "@/shared/lib/errors";
@@ -33,10 +40,40 @@ type Plain<T> = T extends string
 
 export type DiscoveryProgress = Plain<RawDiscoveryProgress>;
 export type DiscoveryStatus = Plain<RawDiscoveryStatus>;
-export type DiscoveredProject = Plain<RawDiscoveredProject>;
 export type ExclusionRule = Plain<RawExclusionRule>;
 export type ExclusionTest = Plain<RawExclusionTest>;
-export type { AppInfo, DiscoveryRoot, DiscoveryRun, DiscoveryVolume, Job };
+export type {
+  AppInfo,
+  DiscoveryRoot,
+  DiscoveryRun,
+  DiscoveryVolume,
+  GitInfo,
+  GitStatus,
+  Job,
+  Project,
+  ProjectSummary,
+};
+
+/** Filter of ProjectsService.List: every field is optional. */
+export type ProjectQuery = Partial<ProjectFilter>;
+
+/** A page of projects whose item list is never null. */
+export type ProjectPage = Omit<BoundProjectPage, "items"> & { items: ProjectSummary[] };
+
+const EMPTY_FILTER: ProjectFilter = {
+  text: "",
+  statuses: [],
+  allStatuses: false,
+  tags: [],
+  languages: [],
+  technologies: [],
+  favoritesOnly: false,
+  volumeId: "",
+  github: null,
+  gitStates: [],
+  limit: 0,
+  offset: 0,
+};
 
 /** Values of the settings, keyed by setting key ("appearance.theme"). */
 export type SettingValues = Record<string, unknown>;
@@ -94,8 +131,6 @@ export const ipc = {
     cancel: (): Promise<void> => call("DiscoveryService.Cancel", () => DiscoveryService.Cancel()),
     runs: async (): Promise<DiscoveryRun[]> =>
       (await call("DiscoveryService.Runs", () => DiscoveryService.Runs())) ?? [],
-    projects: async (): Promise<DiscoveredProject[]> =>
-      (await call("DiscoveryService.Projects", () => DiscoveryService.Projects())) ?? [],
     /** Adds any folder as a project; returns its ID. */
     addProject: (path: string): Promise<string> =>
       call("DiscoveryService.AddProject", () => DiscoveryService.AddProject(path)),
@@ -110,6 +145,27 @@ export const ipc = {
       call("DiscoveryService.TestExclusion", () => DiscoveryService.TestExclusion(path)),
     exclusions: async (): Promise<ExclusionRule[]> =>
       (await call("DiscoveryService.Exclusions", () => DiscoveryService.Exclusions())) ?? [],
+  },
+  projects: {
+    /** One page of projects (1,000 at most), favorites first, then by name. */
+    list: async (query: ProjectQuery = {}): Promise<ProjectPage> => {
+      const page = await call("ProjectsService.List", () =>
+        ProjectsService.List({ ...EMPTY_FILTER, ...query }),
+      );
+      return { ...page, items: page.items ?? [] };
+    },
+    get: (id: string): Promise<Project> =>
+      call("ProjectsService.Get", () => ProjectsService.Get(id)),
+    setFavorite: (id: string, favorite: boolean): Promise<void> =>
+      call("ProjectsService.SetFavorite", () => ProjectsService.SetFavorite(id, favorite)),
+  },
+  git: {
+    info: (): Promise<GitInfo> => call("GitService.Info", () => GitService.Info()),
+    /** Reads the status of a project's repository now. */
+    status: (projectId: string): Promise<GitStatus> =>
+      call("GitService.Status", () => GitService.Status(projectId)),
+    /** Reads the status of every repository in the background; returns the job ID. */
+    refresh: (): Promise<string> => call("GitService.Refresh", () => GitService.Refresh()),
   },
   dialogs: {
     /** Native folder picker. Returns null when the user cancels. */

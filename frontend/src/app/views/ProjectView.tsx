@@ -2,6 +2,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { FolderGit2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import { useProject } from "@/features/projects";
 import { ViewHeader } from "@/shared/ui";
 
 const TABS = [
@@ -16,9 +17,15 @@ const TABS = [
 /** Layout of a project: header and nested views (/projects/$id/git…). */
 export function ProjectView({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
+  const project = useProject(projectId);
+  const summary = project.data?.summary;
   return (
     <div className="flex h-full flex-col">
-      <ViewHeader icon={FolderGit2} title={projectId} />
+      <ViewHeader
+        icon={FolderGit2}
+        title={summary?.title ?? (project.isError ? t("views:project.notFound") : "")}
+        {...(summary ? { description: summary.path } : {})}
+      />
       <nav
         aria-label={t("views:project.sections")}
         className="border-border flex gap-1 border-b px-2"

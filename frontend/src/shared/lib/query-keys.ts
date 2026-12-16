@@ -17,7 +17,17 @@ export const queryKeys = {
     volumes: () => ["discovery", "volumes"] as const,
     roots: () => ["discovery", "roots"] as const,
     runs: () => ["discovery", "runs"] as const,
-    projects: () => ["discovery", "projects"] as const,
     exclusions: () => ["discovery", "exclusions"] as const,
+  },
+  projects: {
+    all: ["projects"] as const,
+    list: (filter: object) => ["projects", "list", filter] as const,
+    pages: (filter: object) => ["projects", "pages", filter] as const,
+    detail: (id: string) => ["projects", "detail", id] as const,
+  },
+  git: {
+    all: ["git"] as const,
+    info: () => ["git", "info"] as const,
+    status: (projectId: string) => ["git", "status", projectId] as const,
   },
 };

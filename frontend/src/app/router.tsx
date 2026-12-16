@@ -18,7 +18,7 @@ import { RouteError } from "@/app/views/RouteError";
 import { AppearanceSettings } from "@/app/views/settings/AppearanceSettings";
 import { GeneralSettings } from "@/app/views/settings/GeneralSettings";
 import { SettingsLayout } from "@/app/views/settings/SettingsLayout";
-import { ProjectsView } from "@/features/discovery";
+import { ProjectsView } from "@/features/projects";
 import { EmptyState } from "@/shared/ui";
 
 declare module "@tanstack/react-router" {

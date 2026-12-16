@@ -38,14 +38,16 @@ export function AddFolderButton() {
     mutationFn: async () => {
       const path = await ipc.dialogs.chooseFolder(t("projects:add.dialogTitle"));
       if (path === null) return null;
-      await ipc.discovery.addProject(path);
+      const id = await ipc.discovery.addProject(path);
+      // Reads its Git status at once; a folder without Git just fails.
+      void ipc.git.status(id).catch(() => undefined);
       return path;
     },
     onError,
     onSuccess: (path) => {
       if (path !== null) toast.success(t("projects:add.done"));
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.discovery.projects() }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.projects.all }),
   });
   return (
     <Button

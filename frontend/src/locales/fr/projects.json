@@ -9,15 +9,19 @@
   "filters": {
     "label": "Afficher",
     "all": "Tous",
+    "favorites": "Favoris",
     "missing": "Disparus"
   },
   "columns": {
+    "favorite": "Favori",
     "name": "Nom",
-    "repository": "Dépôt",
-    "branch": "Branche",
-    "technologies": "Technologies",
     "path": "Emplacement",
-    "found": "Trouvé",
+    "language": "Langage",
+    "branch": "Branche",
+    "git": "Git",
+    "github": "GitHub",
+    "tags": "Étiquettes",
+    "opened": "Ouvert",
     "actions": "Actions"
   },
   "status": {
@@ -59,5 +63,26 @@
     "idle": "Projets à jour",
     "running": "Recherche des projets GitHub… {found, plural, one {# trouvé} other {# trouvés}}",
     "open": "Ouvrir les projets"
+  },
+  "neverOpened": "Jamais",
+  "favorite": {
+    "add": "Épingler {name} dans la barre latérale",
+    "remove": "Désépingler {name} de la barre latérale"
+  },
+  "favorites": {
+    "title": "Favoris"
+  },
+  "git": {
+    "detached": "HEAD détaché",
+    "unknown": "Pas encore lu",
+    "unavailable": "Indisponible",
+    "clean": "Propre",
+    "summary": "{conflicts, plural, =0 {} one {# conflit, } other {# conflits, }}{staged, plural, one {# indexé} other {# indexés}}, {modified, plural, one {# modifié} other {# modifiés}}, {untracked, plural, one {# non suivi} other {# non suivis}}.",
+    "sync": "{ahead, plural, one {# commit en avance} other {# commits en avance}}, {behind, plural, one {# en retard} other {# en retard}}.",
+    "noUpstream": "Aucune branche upstream."
+  },
+  "more": {
+    "shown": "{shown, number} projets affichés sur {total, number}",
+    "load": "Afficher plus"
   }
 }
