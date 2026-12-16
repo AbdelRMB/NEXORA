@@ -1,6 +1,6 @@
 # ADR-0007 : Git en ligne de commande uniquement
 
-- **Statut** : Accepté
+- **Statut** : Accepté (reconduit dans la version Rust, [ADR-0011](./0011-migration-rust-skia.md))
 - **Date** : 2026-12-16
 - **Tâche** : GIT-006
 

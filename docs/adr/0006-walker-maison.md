@@ -1,6 +1,6 @@
 # ADR-0006 : Parcours des disques écrit dans le projet
 
-- **Statut** : Accepté
+- **Statut** : Accepté (reconduit dans la version Rust, [ADR-0011](./0011-migration-rust-skia.md))
 - **Date** : 2026-12-15
 - **Tâche** : DISC-030
 

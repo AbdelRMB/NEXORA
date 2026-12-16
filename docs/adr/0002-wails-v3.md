@@ -1,6 +1,6 @@
 # ADR-0002 : Wails v3 plutôt que Wails v2
 
-- **Statut** : Accepté
+- **Statut** : Remplacé par [ADR-0011](./0011-migration-rust-skia.md) (effectif à la fin de la migration)
 - **Date** : 2026-12-15
 - **Tâche** : FOUND-020
 

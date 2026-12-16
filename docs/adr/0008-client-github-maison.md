@@ -1,6 +1,6 @@
 # ADR-0008 : Client GitHub et modèles écrits dans le projet
 
-- **Statut** : Accepté
+- **Statut** : Accepté (reconduit dans la version Rust, [ADR-0011](./0011-migration-rust-skia.md))
 - **Date** : 2026-12-16
 - **Tâche** : GITHUB-020
 
