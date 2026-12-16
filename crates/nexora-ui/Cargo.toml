@@ -1,6 +1,6 @@
 [package]
 name = "nexora-ui"
-description = "Native user interface framework"
+description = "Integration of GPUI into NEXORA"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

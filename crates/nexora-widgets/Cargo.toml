@@ -1,6 +1,6 @@
 [package]
 name = "nexora-widgets"
-description = "Design system"
+description = "Design system of NEXORA, written on GPUI"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

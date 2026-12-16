@@ -107,6 +107,8 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
         ],
     ),
     ("xtask", &[]),
+    // Throwaway prototypes (prototypes/): no NEXORA dependency, removed after their phase.
+    ("proto-r01", &[]),
 ];
 
 /// Internal dependencies of each workspace crate, read from `cargo metadata`.
@@ -183,9 +185,13 @@ fn source_problems(root: &Path, crates: &[String]) -> Vec<String> {
     for name in crates {
         let dir = if name == "xtask" {
             root.join("xtask")
+        } else if let Some(proto) = name.strip_prefix("proto-") {
+            root.join("prototypes").join(proto)
         } else {
             root.join("crates").join(name)
         };
+        // Prototypes are throwaway: unsafe is allowed there, never in the product.
+        let checks_unsafe = name != UNSAFE_CRATE && name != "xtask" && !name.starts_with("proto-");
         let manifest = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap_or_default();
         if !manifest.contains("[lints]\nworkspace = true") {
             problems.push(format!(
@@ -199,7 +205,7 @@ fn source_problems(root: &Path, crates: &[String]) -> Vec<String> {
             let text = std::fs::read_to_string(&file).unwrap_or_default();
             for (i, line) in text.lines().enumerate() {
                 // xtask is the checker: its tests contain the patterns it looks for.
-                if allows_unsafe(line) && name != UNSAFE_CRATE && name != "xtask" {
+                if allows_unsafe(line) && checks_unsafe {
                     problems.push(format!(
                         "{}:{}: unsafe code is only allowed in {UNSAFE_CRATE}",
                         file.strip_prefix(root).unwrap_or(&file).display(),
