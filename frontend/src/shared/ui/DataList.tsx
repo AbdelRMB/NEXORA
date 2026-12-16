@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 
 import { cn } from "@/shared/ui/cn";
 import { Icon } from "@/shared/ui/Icon";
+import { ContextMenu, type MenuEntry } from "@/shared/ui/Menu";
 
 export interface Column<T> {
   id: string;
@@ -44,6 +45,13 @@ export interface DataListProps<T> {
   onSelectionChange?: (selection: Set<string>) => void;
   /** Enter or double click. */
   onActivate?: (row: T) => void;
+  /**
+   * Keys pressed on the active row, before the list handles them. Return
+   * true when the key was handled.
+   */
+  onRowKeyDown?: (row: T, event: KeyboardEvent<HTMLDivElement>) => boolean;
+  /** Right-click menu of a row (also the Menu key). */
+  rowMenu?: (row: T) => readonly MenuEntry[];
   groupBy?: (row: T) => string;
   renderGroup?: (group: string, count: number) => ReactNode;
   defaultSort?: SortState;
@@ -77,6 +85,8 @@ export function DataList<T>({
   selection = new Set<string>(),
   onSelectionChange,
   onActivate,
+  onRowKeyDown,
+  rowMenu,
   groupBy,
   renderGroup,
   defaultSort,
@@ -108,16 +118,19 @@ export function DataList<T>({
 
   const items = useMemo(() => {
     const result: Item<T>[] = [];
+    const counts = new Map<string, number>();
+    if (groupBy) {
+      for (const row of sorted) {
+        const group = groupBy(row);
+        counts.set(group, (counts.get(group) ?? 0) + 1);
+      }
+    }
     let current: string | undefined;
     sorted.forEach((row, rowIndex) => {
       const group = groupBy?.(row);
       if (group !== undefined && group !== current) {
         current = group;
-        result.push({
-          type: "group",
-          key: group,
-          count: sorted.filter((r) => groupBy?.(r) === group).length,
-        });
+        result.push({ type: "group", key: group, count: counts.get(group) ?? 0 });
       }
       result.push({ type: "row", row, id: getRowId(row), rowIndex });
     });
@@ -175,6 +188,11 @@ export function DataList<T>({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (sorted.length === 0) return;
+    const activeRow = sorted[active];
+    if (activeRow !== undefined && onRowKeyDown?.(activeRow, event)) {
+      event.preventDefault();
+      return;
+    }
     const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 400) / rowHeight) - 1);
     const moves: Record<string, number> = {
       ArrowDown: active + 1,
@@ -327,7 +345,7 @@ export function DataList<T>({
               );
             }
             const selected = selection.has(item.id);
-            return (
+            const rowElement = (
               <div
                 key={item.id}
                 id={domId(item.id)}
@@ -339,6 +357,10 @@ export function DataList<T>({
                   handleRowClick(event, item.rowIndex);
                 }}
                 onDoubleClick={() => onActivate?.(item.row)}
+                onContextMenu={() => {
+                  setActive(item.rowIndex);
+                  if (!selected) select(item.rowIndex, "single");
+                }}
                 className={cn(
                   "absolute inset-x-0 top-0 flex cursor-default items-center",
                   selected ? "bg-accent-subtle" : "hover:bg-surface-hover",
@@ -362,6 +384,13 @@ export function DataList<T>({
                   </div>
                 ))}
               </div>
+            );
+            const menu = rowMenu?.(item.row);
+            if (!menu || menu.length === 0) return rowElement;
+            return (
+              <ContextMenu key={item.id} items={menu}>
+                {rowElement}
+              </ContextMenu>
             );
           })}
         </div>

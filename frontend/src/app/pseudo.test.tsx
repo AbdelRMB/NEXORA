@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { App } from "@/app/App";
 import { createAppRouter } from "@/app/router";
-import { mockAppInfo } from "@/mocks/bindings";
+import { mockAppInfo, mockProject, mockProjects } from "@/mocks/bindings";
 import i18n, { initI18n } from "@/shared/i18n";
 import { PSEUDO_LANGUAGE } from "@/shared/i18n/pseudo";
 
@@ -36,6 +36,7 @@ describe("pseudo-localisation", () => {
   it.each(["/dashboard", "/settings/general", "/settings/appearance", "/projects/demo/git"])(
     "translates every visible text of %s",
     async (path) => {
+      mockProjects.push(mockProject({ id: "demo", name: "demo", title: "demo" }));
       const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
       const { container } = render(<App router={router} />);
       await screen.findAllByRole("heading", { level: 1 });

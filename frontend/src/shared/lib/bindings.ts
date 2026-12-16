@@ -4,7 +4,10 @@
 // src/mocks/bindings.ts.
 import "@/bindings/events";
 
-export type { DatabaseDamaged } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app";
+export type {
+  DatabaseDamaged,
+  ProjectOpened,
+} from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app";
 export {
   AppService,
   BackupService,
@@ -22,15 +25,19 @@ export type {
   DiscoveryRun,
   DiscoveryStatus,
   DiscoveryVolume,
+  Editor,
   ExclusionTest,
   GitInfo,
   GitStatus,
   Job,
   Project,
+  Activity as ProjectActivity,
   ProjectFilter,
+  ProjectMetadata,
   ProjectPage,
   ProjectSummary,
   SettingDefinition,
+  Tag,
   TerminalSession,
   TerminalShell,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";

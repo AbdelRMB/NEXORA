@@ -1,6 +1,9 @@
 import { useRouter } from "@tanstack/react-router";
 import {
+  ArrowLeft,
+  ArrowRight,
   Command,
+  FolderGit2,
   FolderSearch,
   Keyboard,
   Monitor,
@@ -18,6 +21,7 @@ import { useEffect, useMemo } from "react";
 import { useShellDialog } from "@/app/layout/layout-store";
 import { NAV_ITEMS } from "@/app/layout/nav";
 import { togglePanel } from "@/app/layout/panels";
+import { useGoToProject } from "@/features/projects";
 import { usePalette } from "@/features/search";
 import { type Command as AppCommand, commands } from "@/shared/commands";
 import i18n from "@/shared/i18n";
@@ -144,6 +148,37 @@ export function useAppCommands() {
         ...(NAV_SHORTCUTS[item.id] ? { keys: NAV_SHORTCUTS[item.id] } : {}),
         run: go(item.to),
       })),
+      {
+        id: "projects.goTo",
+        titleKey: "commands:projects.goTo",
+        groupKey: "commands:groups.projects",
+        icon: FolderGit2,
+        keys: "Mod+P",
+        keywords: ["project", "open", "switch"],
+        run: () => {
+          useGoToProject.getState().setOpen(true);
+        },
+      },
+      {
+        id: "navigation.back",
+        titleKey: "commands:navigation.back",
+        groupKey: "commands:groups.navigation",
+        icon: ArrowLeft,
+        keys: "Alt+ArrowLeft",
+        run: () => {
+          router.history.back();
+        },
+      },
+      {
+        id: "navigation.forward",
+        titleKey: "commands:navigation.forward",
+        groupKey: "commands:groups.navigation",
+        icon: ArrowRight,
+        keys: "Alt+ArrowRight",
+        run: () => {
+          router.history.forward();
+        },
+      },
       {
         id: "projects.refresh",
         titleKey: "commands:projects.refresh",

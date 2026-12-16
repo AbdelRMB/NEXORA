@@ -1,7 +1,6 @@
 {
   "module": {
     "notAvailable": "{module} n'est pas encore disponible",
-    "sectionNotAvailable": "Cette section n'est pas encore disponible",
     "notAvailableDescription": "Ce module est prévu dans une prochaine version de NEXORA."
   },
   "dashboard": {
@@ -21,6 +20,67 @@
     "terminals": "Terminaux",
     "tasks": "Tâches",
     "notes": "Notes",
-    "notFound": "Projet introuvable"
+    "notFound": "Projet introuvable",
+    "files": "Fichiers",
+    "settings": {
+      "name": "Nom affiché",
+      "nameDescription": "Le dossier reste {folder}. Laissez vide pour afficher le nom du dossier.",
+      "description": "Description",
+      "notes": "Notes courtes",
+      "notesDescription": "Affichées dans la vue d'ensemble : commandes à retenir, liens, rappels.",
+      "editor": "Éditeur",
+      "editorDefault": "Éditeur par défaut",
+      "color": "Couleur",
+      "save": "Enregistrer",
+      "saved": "Projet enregistré",
+      "reset": "Annuler les modifications",
+      "tags": "Tags",
+      "addTag": "Ajouter un tag",
+      "removeTag": "Retirer le tag {tag}",
+      "status": "Statut",
+      "statusDescription": "Les projets archivés quittent la liste par défaut mais restent trouvables ; les projets masqués n'apparaissent que dans la vue Masqués.",
+      "more": "Profils de terminal, commandes enregistrées et variables d'environnement",
+      "moreSoon": "Arrivent dans une prochaine version.",
+      "removeTitle": "Retirer de NEXORA"
+    },
+    "copyPath": "Copier le chemin",
+    "pathCopied": "Chemin copié",
+    "about": "À propos",
+    "noDescription": "Aucune description. Ajoutez-en une dans l'onglet Paramètres.",
+    "technologies": "Technologies",
+    "language": "Langage principal : {language}",
+    "noTechnology": "Aucune technologie détectée.",
+    "ahead": "{count, plural, one {# commit en avance} other {# commits en avance}}",
+    "behind": "{count, plural, one {# commit en retard} other {# commits en retard}}",
+    "notGit": "Ce dossier n'est pas un dépôt Git.",
+    "openOnGitHub": "Ouvrir sur GitHub",
+    "activity": "Activité récente",
+    "noActivity": "Rien pour l'instant.",
+    "activityKinds": {
+      "opened": "{target, select, editor {Ouvert dans {editor}} other {Affiché dans l'explorateur de fichiers}}",
+      "terminal": "Terminal ouvert",
+      "commit": "Commit"
+    },
+    "soonShort": "{module} arrive dans une prochaine version.",
+    "soonTitle": "{module} : bientôt disponible",
+    "soon": {
+      "files": "Parcourir et prévisualiser les fichiers du projet, puis les ouvrir dans votre éditeur.",
+      "git": "Modifications, commits, branches et historique du dépôt, sans quitter NEXORA.",
+      "github": "Pull requests, issues, Actions et releases du dépôt GitHub.",
+      "tasks": "Les tâches du projet, en liste ou en tableau.",
+      "notes": "Des notes en Markdown liées au projet."
+    },
+    "terminalsTitle": "Terminal du projet",
+    "terminalsDescription": "Ouvre le terminal dans le dossier du projet. Plusieurs terminaux, les profils et les commandes enregistrées arrivent dans une prochaine version.",
+    "tabs": {
+      "overview": "Vue d'ensemble",
+      "files": "Fichiers",
+      "git": "Git",
+      "github": "GitHub",
+      "terminals": "Terminaux",
+      "tasks": "Tâches",
+      "notes": "Notes",
+      "settings": "Paramètres"
+    }
   }
 }

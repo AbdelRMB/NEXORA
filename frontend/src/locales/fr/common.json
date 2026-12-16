@@ -45,6 +45,8 @@
     "GIT_NON_FAST_FORWARD": "Le remote contient des commits que vous n'avez pas en local. Récupérez-les d'abord avec un pull.",
     "GIT_NETWORK": "Git n'a pas pu joindre le remote. Vérifiez votre connexion.",
     "GIT_REF_INVALID": "« {ref} » n'est pas un nom de branche ou de référence valide.",
-    "TERMINAL_LIMIT_REACHED": "{limit, number} terminaux sont déjà ouverts. Fermez-en un pour en ouvrir un autre."
+    "TERMINAL_LIMIT_REACHED": "{limit, number} terminaux sont déjà ouverts. Fermez-en un pour en ouvrir un autre.",
+    "TAG_NAME_TAKEN": "Un tag nommé « {name} » existe déjà. Fusionnez plutôt les deux tags.",
+    "EDITOR_NOT_FOUND": "Aucun éditeur de code n'a été trouvé. Choisissez-en un, ou une ligne de commande personnalisée, dans Paramètres › Général."
   }
 }

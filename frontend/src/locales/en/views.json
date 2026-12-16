@@ -1,7 +1,6 @@
 {
   "module": {
     "notAvailable": "{module} is not available yet",
-    "sectionNotAvailable": "This section is not available yet",
     "notAvailableDescription": "This module is planned for a later version of NEXORA."
   },
   "dashboard": {
@@ -21,6 +20,67 @@
     "terminals": "Terminals",
     "tasks": "Tasks",
     "notes": "Notes",
-    "notFound": "Project not found"
+    "notFound": "Project not found",
+    "files": "Files",
+    "settings": {
+      "name": "Display name",
+      "nameDescription": "The folder stays {folder}. Leave empty to show the folder name.",
+      "description": "Description",
+      "notes": "Short notes",
+      "notesDescription": "Shown on the overview: commands to remember, links, reminders.",
+      "editor": "Editor",
+      "editorDefault": "Default editor",
+      "color": "Color",
+      "save": "Save",
+      "saved": "Project saved",
+      "reset": "Cancel the changes",
+      "tags": "Tags",
+      "addTag": "Add a tag",
+      "removeTag": "Remove the tag {tag}",
+      "status": "Status",
+      "statusDescription": "Archived projects leave the default list but stay searchable; hidden ones only appear in the Hidden view.",
+      "more": "Terminal profiles, saved commands and environment variables",
+      "moreSoon": "Arrive in a next version.",
+      "removeTitle": "Remove from NEXORA"
+    },
+    "copyPath": "Copy the path",
+    "pathCopied": "Path copied",
+    "about": "About",
+    "noDescription": "No description. Add one in the Settings tab.",
+    "technologies": "Technologies",
+    "language": "Main language: {language}",
+    "noTechnology": "No technology detected.",
+    "ahead": "{count, plural, one {# commit ahead} other {# commits ahead}}",
+    "behind": "{count, plural, one {# commit behind} other {# commits behind}}",
+    "notGit": "This folder is not a Git repository.",
+    "openOnGitHub": "Open on GitHub",
+    "activity": "Recent activity",
+    "noActivity": "Nothing yet.",
+    "activityKinds": {
+      "opened": "{target, select, editor {Opened in {editor}} other {Shown in the file explorer}}",
+      "terminal": "Terminal opened",
+      "commit": "Commit"
+    },
+    "soonShort": "{module} arrives in a next version.",
+    "soonTitle": "{module}: coming soon",
+    "soon": {
+      "files": "Browse and preview the files of the project, then open them in your editor.",
+      "git": "Changes, commits, branches and history of the repository, without leaving NEXORA.",
+      "github": "Pull requests, issues, Actions and releases of the GitHub repository.",
+      "tasks": "The tasks of the project, as a list or a board.",
+      "notes": "Notes in Markdown linked to the project."
+    },
+    "terminalsTitle": "Terminal of the project",
+    "terminalsDescription": "Opens the terminal in the folder of the project. Several terminals, profiles and saved commands arrive in a next version.",
+    "tabs": {
+      "overview": "Overview",
+      "files": "Files",
+      "git": "Git",
+      "github": "GitHub",
+      "terminals": "Terminals",
+      "tasks": "Tasks",
+      "notes": "Notes",
+      "settings": "Settings"
+    }
   }
 }

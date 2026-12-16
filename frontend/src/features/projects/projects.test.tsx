@@ -5,13 +5,14 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { App } from "@/app/App";
 import { createAppRouter } from "@/app/router";
+import { useProjectList } from "@/features/projects";
 import { terminalController } from "@/features/terminal";
 import {
   DiscoveryService,
@@ -142,41 +143,145 @@ describe("projects", () => {
     await expectNoA11yViolations(container);
   });
 
-  it("filters the missing projects and the favorites on the backend", async () => {
+  it("filters, searches and sorts the catalogue in the page", async () => {
     mockProjects.push(
-      mockProject({ id: "1", title: "app" }),
-      mockProject({ id: "2", title: "old", status: "missing" }),
-      mockProject({ id: "3", title: "fav", favorite: true }),
+      mockProject({ id: "1", title: "app", name: "app" }),
+      mockProject({ id: "2", title: "old", name: "old", status: "missing" }),
+      mockProject({ id: "3", title: "fav", name: "fav", favorite: true }),
+      mockProject({ id: "4", title: "archive-me", name: "archive-me", status: "archived" }),
     );
     const list = vi.spyOn(ProjectsService, "List");
     const { user } = renderRouted(<ProjectsView />);
     expect(await screen.findByText("3 projects")).toBeInTheDocument();
+    // The whole catalogue is read once, every status included.
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ allStatuses: true }));
+
     await user.click(screen.getByRole("radio", { name: "Missing" }));
     expect(await screen.findByText("1 project")).toBeInTheDocument();
-    expect(list).toHaveBeenLastCalledWith(
-      expect.objectContaining({ statuses: ["missing", "volume_unavailable"] }),
-    );
-    await user.click(screen.getByRole("radio", { name: "Favorites" }));
-    await waitFor(() => {
-      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ favoritesOnly: true }));
+    expect(screen.getByText("old")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Archived" }));
+    expect(await screen.findByText("archive-me")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Projects" }));
+
+    // Filters menu: favorites only.
+    await user.click(screen.getByRole("button", { name: "Filters" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: "Favorites" }));
+    await user.keyboard("{Escape}");
+    expect(await screen.findByText("1 project found")).toBeInTheDocument();
+    expect(screen.getByText("fav")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Filters/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Clear the filters" }));
+
+    // Fuzzy search, with the found characters highlighted.
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search projects" }), {
+      target: { value: "fv" },
     });
-    expect(await screen.findByText("fav")).toBeInTheDocument();
+    expect(await screen.findByText("1 project found")).toBeInTheDocument();
+    const marks = document.querySelectorAll("mark");
+    expect([...marks].map((m) => m.textContent).join("")).toBe("fv");
   });
 
-  it("loads the projects beyond the first page on demand", async () => {
+  it("reads every page of a large catalogue", async () => {
     for (let i = 0; i < 1001; i++) {
       mockProjects.push(mockProject({ id: String(i), title: `p${String(i).padStart(4, "0")}` }));
     }
     const list = vi.spyOn(ProjectsService, "List");
+    renderRouted(<ProjectsView />);
+    expect(await screen.findByText("1,001 projects")).toBeInTheDocument();
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 1000 }));
+  });
+
+  it("groups the projects and keeps a saved view", async () => {
+    mockProjects.push(
+      mockProject({ id: "1", title: "api", language: "go" }),
+      mockProject({ id: "2", title: "web", language: "typescript" }),
+    );
     const { user } = renderRouted(<ProjectsView />);
-    expect(await screen.findByText("1,000 of 1,001 projects shown")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Load more" }));
+    await screen.findByText("api");
+    await user.click(screen.getByRole("combobox", { name: "Group by" }));
+    await user.click(await screen.findByRole("option", { name: "Language" }));
+    expect(await screen.findByText("Go · 1")).toBeInTheDocument();
+    expect(screen.getByText("TypeScript · 1")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Views" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Save this view…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Save the view" });
+    await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "By language");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(useProjectList.getState().views.map((v) => v.name)).toEqual(["By language"]);
+    // Persisted for the next start.
+    expect(localStorage.getItem("nexora.projects.list")).toContain("By language");
+  });
+
+  it("acts on several selected projects", async () => {
+    mockProjects.push(
+      mockProject({ id: "1", title: "one" }),
+      mockProject({ id: "2", title: "two" }),
+    );
+    const setStatus = vi.spyOn(ProjectsService, "SetStatus");
+    const { user } = renderRouted(<ProjectsView />);
+    fireEvent.click(await screen.findByText("one"));
+    fireEvent.click(screen.getByText("two"), { ctrlKey: true });
+    const bar = await screen.findByRole("toolbar", { name: "Selected projects" });
+    expect(bar).toHaveTextContent("2 projects selected");
+    await user.click(within(bar).getByRole("button", { name: "Actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Archive" }));
     await waitFor(() => {
-      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 1000 }));
+      expect(setStatus).toHaveBeenCalledWith(["1", "2"], "archived");
     });
+  });
+
+  it("removes a project from NEXORA without touching the disk, and forgets it", async () => {
+    mockProjects.push(mockProject({ id: "1", title: "app", path: "C:\\code\\app" }));
+    const remove = vi.spyOn(ProjectsService, "Remove");
+    const { user } = renderRouted(<ProjectsView />);
+    await user.click(await screen.findByRole("button", { name: "Actions for app" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Remove from NEXORA…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Remove app from NEXORA?" });
+    expect(dialog).toHaveTextContent("The files on the disk are not touched.");
+    expect(
+      within(dialog).getByRole("checkbox", { name: "Do not detect them again" }),
+    ).toBeChecked();
+    await user.click(within(dialog).getByRole("button", { name: "Remove" }));
     await waitFor(() => {
-      expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+      expect(remove).toHaveBeenCalledWith(["1"], true);
     });
+  });
+
+  it("locates a missing project", async () => {
+    mockProjects.push(mockProject({ id: "1", title: "gone", status: "missing" }));
+    mockDiscovery.pickedFolder = "D:\\moved\\gone";
+    const relocate = vi.spyOn(ProjectsService, "Relocate");
+    const { user } = renderRouted(<ProjectsView />);
+    await user.click(await screen.findByRole("button", { name: "Actions for gone" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Locate the folder…" }));
+    await waitFor(() => {
+      expect(relocate).toHaveBeenCalledWith("1", "D:\\moved\\gone");
+    });
+  });
+
+  it("opens the project in the editor with Ctrl+Enter and pins it with F", async () => {
+    mockProjects.push(mockProject({ id: "1", title: "app" }));
+    const open = vi.spyOn(ProjectsService, "Open");
+    const favorites = vi.spyOn(ProjectsService, "SetFavorites");
+    renderRouted(<ProjectsView />);
+    await screen.findByText("app");
+    const grid = screen.getByRole("grid");
+    fireEvent.keyDown(grid, { key: "Enter", ctrlKey: true });
+    fireEvent.keyDown(grid, { key: "f" });
+    await waitFor(() => {
+      expect(open).toHaveBeenCalledWith("1", "editor");
+    });
+    expect(favorites).toHaveBeenCalledWith(["1"], true);
+  });
+
+  it("shows the projects as cards", async () => {
+    mockProjects.push(mockProject({ id: "1", title: "app" }));
+    const { user } = renderRouted(<ProjectsView />);
+    await screen.findByText("app");
+    await user.click(screen.getByRole("radio", { name: "Cards" }));
+    expect(await screen.findByRole("button", { name: "app" })).toBeInTheDocument();
+    expect(useProjectList.getState().layout).toBe("grid");
   });
 
   it("pins a project to the favorites", async () => {
@@ -238,7 +343,7 @@ describe("projects", () => {
     const open = vi.spyOn(terminalController, "openInProject").mockResolvedValue();
     const { user } = renderRouted(<ProjectsView />);
     await user.click(await screen.findByRole("button", { name: "Actions for app" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Open in terminal" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Open in terminal/ }));
     expect(open).toHaveBeenCalledWith({ id: "1", title: "app" });
   });
 

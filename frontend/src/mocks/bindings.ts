@@ -1,19 +1,23 @@
 // Stand-in for src/shared/lib/bindings.ts, used by tests and by the
 // browser-only development mode (pnpm dev:web), where no Go backend runs.
 import type {
+  Activity as ProjectActivity,
   AppInfo,
   DiscoveryRoot,
   DiscoveryRun,
   DiscoveryStatus,
   DiscoveryVolume,
+  Editor,
   ExclusionTest,
   GitInfo,
   GitStatus,
   Job,
   Project,
   ProjectFilter,
+  ProjectMetadata,
   ProjectPage,
   ProjectSummary,
+  Tag,
   TerminalSession,
   TerminalShell,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
@@ -25,7 +29,10 @@ import {
   RuleSource,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
 
-export type { DatabaseDamaged } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app";
+export type {
+  DatabaseDamaged,
+  ProjectOpened,
+} from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app";
 export type {
   AppInfo,
   AppPaths,
@@ -33,15 +40,19 @@ export type {
   DiscoveryRun,
   DiscoveryStatus,
   DiscoveryVolume,
+  Editor,
   ExclusionTest,
   GitInfo,
   GitStatus,
   Job,
   Project,
+  Activity as ProjectActivity,
   ProjectFilter,
+  ProjectMetadata,
   ProjectPage,
   ProjectSummary,
   SettingDefinition,
+  Tag,
   TerminalSession,
   TerminalShell,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
@@ -128,6 +139,8 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   "discovery.submodulesAsProjects": false,
   "git.path": "",
   "backup.daily": true,
+  "editor.default": "",
+  "editor.customCommand": "",
   "backup.keep": 7,
   "terminal.customShellPath": "",
   "terminal.customShellArgs": "",
@@ -363,6 +376,8 @@ export function mockProject(overrides: Partial<ProjectSummary> = {}): ProjectSum
     name: "app",
     title: "app",
     path: "C:\\code\\app",
+    description: "",
+    volumeId: "vol-c",
     language: "go",
     technologies: ["go"],
     tags: [],
@@ -429,16 +444,19 @@ export const ProjectsService = {
   },
   Get: (id: string): Promise<Project> => {
     const summary = mockProjects.find((p) => p.id === id);
-    if (!summary) {
-      const cause = { code: "NOT_FOUND", params: {}, retryable: false };
-      return Promise.reject(new Error("NOT_FOUND", { cause }));
-    }
+    if (!summary) return reject("NOT_FOUND");
+    const meta = mockProjectData.metadata[id] ?? EMPTY_METADATA;
     return Promise.resolve({
       summary,
-      displayName: "",
-      description: "",
+      displayName: meta.displayName,
+      description: meta.description,
+      notes: meta.notes,
+      editor: meta.editor,
+      color: meta.color,
+      icon: meta.icon,
       primaryLanguage: "",
       volumeId: "",
+      parentId: "",
     });
   },
   SetFavorite: (id: string, favorite: boolean): Promise<void> => {
@@ -446,7 +464,171 @@ export const ProjectsService = {
     if (project) project.favorite = favorite;
     return Promise.resolve();
   },
+  SetFavorites: (ids: string[], favorite: boolean): Promise<void> => {
+    for (const p of mockProjects) if (ids.includes(p.id)) p.favorite = favorite;
+    return Promise.resolve();
+  },
+  Update: (id: string, metadata: ProjectMetadata): Promise<void> => {
+    const project = mockProjects.find((p) => p.id === id);
+    if (!project) return reject("NOT_FOUND");
+    mockProjectData.metadata[id] = { ...metadata };
+    project.title = metadata.displayName.trim() || project.name;
+    return Promise.resolve();
+  },
+  SetStatus: (ids: string[], status: string): Promise<void> => {
+    for (const p of mockProjects) if (ids.includes(p.id)) p.status = status;
+    return Promise.resolve();
+  },
+  Remove: (ids: string[], forget: boolean): Promise<void> => {
+    for (const id of ids) {
+      const p = mockProjects.find((x) => x.id === id);
+      if (p && forget) {
+        mockDiscovery.ignored.push({
+          key: p.path.toLowerCase(),
+          path: p.path,
+          reason: "removed_by_user",
+          createdAt: 0,
+        });
+      }
+      removeById(mockProjects, id);
+    }
+    return Promise.resolve();
+  },
+  Relocate: (id: string, path: string): Promise<void> => {
+    const project = mockProjects.find((p) => p.id === id);
+    if (!project) return reject("NOT_FOUND");
+    project.path = path;
+    project.status = "active";
+    return Promise.resolve();
+  },
+  Open: (id: string, target: string): Promise<void> => {
+    const project = mockProjects.find((p) => p.id === id);
+    if (!project) return reject("NOT_FOUND");
+    if (target === "editor" && mockProjectData.editors.length === 0)
+      return reject("EDITOR_NOT_FOUND");
+    mockProjectData.opened.push({ id, target });
+    project.lastOpenedAt = Date.now();
+    (mockProjectData.activity[id] ??= []).unshift({
+      id: `act-${String(Date.now())}`,
+      kind: "opened",
+      params: {
+        target,
+        ...(target === "editor" ? { editor: mockProjectData.editors[0]?.name ?? "" } : {}),
+      },
+      occurredAt: Date.now(),
+    });
+    return Promise.resolve();
+  },
+  Activity: (id: string): Promise<ProjectActivity[]> =>
+    Promise.resolve([...(mockProjectData.activity[id] ?? [])]),
+  Editors: (): Promise<Editor[]> => Promise.resolve([...mockProjectData.editors]),
+  Tags: (): Promise<Tag[]> =>
+    Promise.resolve(
+      mockProjectData.tags.map((tag) => ({
+        ...tag,
+        projects: mockProjects.filter((p) => (p.tags ?? []).some((t) => t.id === tag.id)).length,
+      })),
+    ),
+  CreateTag: (name: string, color: string, ids: string[]): Promise<Tag> => {
+    const clean = name.trim();
+    if (clean === "") return reject("INVALID_ARGUMENT");
+    let tag = mockProjectData.tags.find((t) => t.name.toLowerCase() === clean.toLowerCase());
+    if (!tag) {
+      tag = {
+        id: `tag-${String(mockProjectData.tags.length + 1)}`,
+        name: clean,
+        color,
+        projects: 0,
+      };
+      mockProjectData.tags.push(tag);
+    }
+    const created = tag;
+    for (const p of mockProjects) {
+      if (ids.includes(p.id) && !(p.tags ?? []).some((t) => t.id === created.id)) {
+        p.tags = [...(p.tags ?? []), { id: created.id, name: created.name, color: created.color }];
+      }
+    }
+    return Promise.resolve({ ...created });
+  },
+  UpdateTag: (id: string, name: string, color: string): Promise<void> => {
+    const tag = mockProjectData.tags.find((t) => t.id === id);
+    if (!tag) return reject("NOT_FOUND");
+    if (
+      mockProjectData.tags.some((t) => t.id !== id && t.name.toLowerCase() === name.toLowerCase())
+    ) {
+      return reject("TAG_NAME_TAKEN", { name });
+    }
+    tag.name = name;
+    tag.color = color;
+    for (const p of mockProjects)
+      p.tags = (p.tags ?? []).map((t) => (t.id === id ? { id, name, color } : t));
+    return Promise.resolve();
+  },
+  DeleteTag: (id: string): Promise<void> => {
+    mockProjectData.tags = mockProjectData.tags.filter((t) => t.id !== id);
+    for (const p of mockProjects) p.tags = (p.tags ?? []).filter((t) => t.id !== id);
+    return Promise.resolve();
+  },
+  MergeTags: (source: string, target: string): Promise<void> => {
+    const into = mockProjectData.tags.find((t) => t.id === target);
+    if (!into) return reject("NOT_FOUND");
+    for (const p of mockProjects) {
+      if ((p.tags ?? []).some((t) => t.id === source)) {
+        p.tags = [
+          ...(p.tags ?? []).filter((t) => t.id !== source && t.id !== target),
+          { id: into.id, name: into.name, color: into.color },
+        ];
+      }
+    }
+    mockProjectData.tags = mockProjectData.tags.filter((t) => t.id !== source);
+    return Promise.resolve();
+  },
+  SetTag: (ids: string[], tagId: string, add: boolean): Promise<void> => {
+    const tag = mockProjectData.tags.find((t) => t.id === tagId);
+    if (!tag) return reject("NOT_FOUND");
+    for (const p of mockProjects) {
+      if (!ids.includes(p.id)) continue;
+      const others = (p.tags ?? []).filter((t) => t.id !== tagId);
+      p.tags = add ? [...others, { id: tag.id, name: tag.name, color: tag.color }] : others;
+    }
+    return Promise.resolve();
+  },
 };
+
+function reject<T>(code: string, params: Record<string, string> = {}): Promise<T> {
+  return Promise.reject(new Error(code, { cause: { code, params, retryable: false } }));
+}
+
+const EMPTY_METADATA: ProjectMetadata = {
+  displayName: "",
+  description: "",
+  notes: "",
+  editor: "",
+  color: "",
+  icon: "",
+};
+
+/** Editable data of the simulated catalogue; reset between tests. */
+export const mockProjectData: {
+  metadata: Record<string, ProjectMetadata>;
+  tags: Tag[];
+  editors: Editor[];
+  activity: Record<string, ProjectActivity[]>;
+  opened: { id: string; target: string }[];
+} = emptyProjectData();
+
+function emptyProjectData(): typeof mockProjectData {
+  return {
+    metadata: {},
+    tags: [],
+    editors: [
+      { id: "vscode", name: "Visual Studio Code", kind: "vscode", default: true },
+      { id: "jetbrains:goland", name: "GoLand", kind: "jetbrains", default: false },
+    ],
+    activity: {},
+    opened: [],
+  };
+}
 
 /** State of the simulated Git module; reset between tests. */
 export const mockGit: { info: GitInfo } = { info: availableGit() };
@@ -676,6 +858,7 @@ export const Browser = {
 };
 
 export function resetMocks(): void {
+  Object.assign(mockProjectData, emptyProjectData());
   mockBackups.files = [];
   mockBackups.restored = [];
   Object.assign(mockTerminal, emptyTerminal());

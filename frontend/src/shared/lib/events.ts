@@ -14,6 +14,7 @@ import {
   type JobFinished,
   type JobProgress,
   type LanguagesDetected,
+  type ProjectOpened,
   type ProjectsDiscovered,
   type ProjectsMissing,
   type ProjectsVerified,
@@ -28,6 +29,7 @@ export interface BackendEvents {
   "app.ready": { version: string };
   "app.resync": Record<string, never>;
   "app.databaseDamaged": DatabaseDamaged;
+  "projects.opened": ProjectOpened;
   "settings.changed": SettingsChanged;
   "jobs.progress": JobProgress;
   "jobs.finished": JobFinished;
@@ -85,6 +87,9 @@ export function bindBackendEvents(queryClient: QueryClient): () => void {
       if (keys?.some((key) => key.startsWith("terminal.customShell"))) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.terminal.all });
       }
+      if (keys?.some((key) => key.startsWith("editor."))) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.projects.editors() });
+      }
     }),
     onBackendEvent("jobs.progress", (progress) => {
       queryClient.setQueryData<Job[]>(queryKeys.jobs.all, (jobs) => upsertJob(jobs, progress));
@@ -108,6 +113,7 @@ export function bindBackendEvents(queryClient: QueryClient): () => void {
         "discovery.projectsMissing",
         "discovery.projectsVerified",
         "discovery.languagesDetected",
+        "projects.opened",
         "git.statusChanged",
       ] as const
     ).map((name) =>

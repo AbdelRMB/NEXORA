@@ -7,7 +7,7 @@ import { App } from "@/app/App";
 import { useShellDialog, useSidebar } from "@/app/layout/layout-store";
 import { createAppRouter } from "@/app/router";
 import { usePalette } from "@/features/search";
-import { JobsService, mockAppInfo, mockJobs } from "@/mocks/bindings";
+import { JobsService, mockAppInfo, mockJobs, mockProject, mockProjects } from "@/mocks/bindings";
 import { initI18n } from "@/shared/i18n";
 import { AppError } from "@/shared/lib/errors";
 import { ipc } from "@/shared/lib/ipc";
@@ -63,9 +63,10 @@ describe("App shell", () => {
   });
 
   it("supports nested project routes", async () => {
+    mockProjects.push(mockProject({ id: "nexora", title: "nexora" }));
     renderApp("/projects/nexora/git");
     expect(await screen.findByRole("link", { name: "Git", current: "page" })).toBeInTheDocument();
-    expect(screen.getByText("This section is not available yet")).toBeInTheDocument();
+    expect(screen.getByText("Git: coming soon")).toBeInTheDocument();
   });
 
   it("opens the command palette with Ctrl+K and runs a command", async () => {

@@ -28,6 +28,9 @@ export const queryKeys = {
     list: (filter: object) => ["projects", "list", filter] as const,
     pages: (filter: object) => ["projects", "pages", filter] as const,
     detail: (id: string) => ["projects", "detail", id] as const,
+    activity: (id: string) => ["projects", "activity", id] as const,
+    tags: () => ["projects", "tags"] as const,
+    editors: () => ["projects", "editors"] as const,
   },
   terminal: {
     all: ["terminal"] as const,

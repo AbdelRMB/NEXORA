@@ -45,6 +45,8 @@
     "GIT_NON_FAST_FORWARD": "The remote has commits that you do not have locally. Pull them first.",
     "GIT_NETWORK": "Git could not reach the remote. Check your connection.",
     "GIT_REF_INVALID": "“{ref}” is not a valid branch or reference name.",
-    "TERMINAL_LIMIT_REACHED": "{limit, number} terminals are already open. Close one to open another."
+    "TERMINAL_LIMIT_REACHED": "{limit, number} terminals are already open. Close one to open another.",
+    "TAG_NAME_TAKEN": "A tag named “{name}” already exists. Merge the two tags instead.",
+    "EDITOR_NOT_FOUND": "No code editor was found. Choose one, or a custom command line, in Settings › General."
   }
 }

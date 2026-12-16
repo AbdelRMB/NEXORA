@@ -96,5 +96,25 @@
     "restore": "Afficher de nouveau",
     "restored": "Le projet est de retour dans la liste",
     "forgotten": "Le dossier n'existe plus : il n'est plus masqué"
+  },
+  "tags": {
+    "title": "Tags",
+    "description": "Renommer, recolorer, fusionner ou supprimer un tag pour tous les projets.",
+    "none": "Aucun tag pour l'instant. Ajoutez-en depuis le menu d'un projet.",
+    "projects": "{count, plural, one {# projet} other {# projets}}",
+    "edit": "Modifier {name}",
+    "editTitle": "Modifier le tag {name}",
+    "name": "Nom",
+    "color": "Couleur",
+    "save": "Enregistrer",
+    "merge": "Fusionner {name} dans un autre tag",
+    "mergeTitle": "Fusionner {name}",
+    "mergeDescription": "Ses projets reçoivent l'autre tag, puis il est supprimé.",
+    "mergeInto": "Dans",
+    "mergeConfirm": "Fusionner",
+    "delete": "Supprimer {name}",
+    "deleteTitle": "Supprimer le tag {name} ?",
+    "deleteConsequence": "{count, plural, =0 {Aucun projet ne l'a.} one {Il est retiré de # projet.} other {Il est retiré de # projets.}}",
+    "deleteConfirm": "Supprimer"
   }
 }

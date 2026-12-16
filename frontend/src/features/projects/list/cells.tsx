@@ -7,6 +7,7 @@ import { Badge, cn, Icon, TechIcon, techName, Tooltip, useErrorMessage } from "@
 
 import { useSetFavorite } from "../hooks";
 import { shortPath } from "../path";
+import { Highlight } from "./Highlight";
 
 /** Star that pins or unpins a project. */
 export function FavoriteToggle({ project }: { project: ProjectSummary }) {
@@ -35,12 +36,21 @@ export function FavoriteToggle({ project }: { project: ProjectSummary }) {
   );
 }
 
-export function NameCell({ project }: { project: ProjectSummary }) {
+export function NameCell({
+  project,
+  highlight = [],
+}: {
+  project: ProjectSummary;
+  /** Characters found by the search. */
+  highlight?: readonly number[];
+}) {
   const { t } = useTranslation();
   const modules = project.workspace?.modules ?? [];
   return (
     <span className="flex min-w-0 items-center gap-1.5">
-      <span className="truncate font-medium">{project.title}</span>
+      <span className="truncate font-medium">
+        <Highlight text={project.title} indices={highlight} />
+      </span>
       {project.status !== "active" && (
         <Badge tone="warning">{t(`projects:status.${project.status}`)}</Badge>
       )}

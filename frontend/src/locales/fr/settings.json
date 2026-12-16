@@ -88,5 +88,14 @@
       "migration": "Avant une mise à jour",
       "beforeRestore": "Avant une restauration"
     }
+  },
+  "editor": {
+    "title": "Éditeur de code",
+    "description": "Utilisé par « Ouvrir dans l'éditeur » et par les chemins de fichiers cliqués dans le terminal. Un projet peut choisir son propre éditeur.",
+    "default": "Éditeur par défaut",
+    "firstFound": "Le premier trouvé",
+    "none": "Aucun éditeur n'a été trouvé sur cet ordinateur : indiquez une ligne de commande ci-dessous.",
+    "custom": "Ligne de commande personnalisée",
+    "customDescription": "Chemin complet du programme (.exe), puis ses arguments : '{path}' est le dossier du projet, '{file}', '{line}' et '{column}' le fichier cliqué. Exemple : \"C:\\Program Files\\Zed\\zed.exe\" '{path}'"
   }
 }

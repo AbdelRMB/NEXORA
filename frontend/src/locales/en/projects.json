@@ -7,10 +7,19 @@
   "emptyScanning": "Looking for your GitHub projects…",
   "emptyDescription": "NEXORA looks for the GitHub repositories of this computer at each launch. Use Refresh to search again, or add a folder by hand.",
   "filters": {
-    "label": "Show",
-    "all": "All",
+    "label": "Filters",
+    "view": "Projects to show",
     "favorites": "Favorites",
-    "missing": "Missing"
+    "recent": "Opened in the last 7 days",
+    "github": "GitHub",
+    "github_yes": "On GitHub",
+    "github_no": "Not on GitHub",
+    "git": "Git state",
+    "tags": "Tags",
+    "languages": "Languages",
+    "technologies": "Technologies",
+    "volumes": "Drives",
+    "clear": "Clear the filters"
   },
   "columns": {
     "favorite": "Favorite",
@@ -26,20 +35,16 @@
   },
   "status": {
     "missing": "Missing",
-    "volume_unavailable": "Drive unplugged"
+    "volume_unavailable": "Drive unplugged",
+    "archived": "Archived",
+    "hidden": "Hidden",
+    "active": "Active"
   },
   "clones": "{count, plural, one {# clone} other {# clones}}",
   "actions": "Actions for {name}",
   "exclude": {
     "action": "Exclude this folder from scans",
     "done": "Folder excluded from the next scans"
-  },
-  "ignore": {
-    "action": "Hide from NEXORA",
-    "title": "Hide {name} from NEXORA?",
-    "description": "The folder and its files are not touched.",
-    "consequence": "Later scans will not add it again.",
-    "done": "{name} hidden from NEXORA"
   },
   "delete": {
     "action": "Delete from this computer…",
@@ -64,7 +69,6 @@
     "running": "Looking for GitHub projects… {found, plural, one {# found} other {# found}}",
     "open": "Open projects"
   },
-  "neverOpened": "Never",
   "favorite": {
     "add": "Pin {name} to the sidebar",
     "remove": "Unpin {name} from the sidebar"
@@ -81,13 +85,119 @@
     "sync": "{ahead, plural, one {# commit ahead} other {# commits ahead}}, {behind, plural, one {# behind} other {# behind}}.",
     "noUpstream": "No upstream branch."
   },
-  "more": {
-    "shown": "{shown, number} of {total, number} projects shown",
-    "load": "Load more"
-  },
   "terminal": {
     "action": "Open in terminal"
   },
   "submodules": "{count, plural, one {# submodule} other {# submodules}}",
-  "workspace": "{kind} monorepo · {count, plural, one {# module} other {# modules}}"
+  "workspace": "{kind} monorepo · {count, plural, one {# module} other {# modules}}",
+  "countFiltered": "{count, plural, one {# project found} other {# projects found}}",
+  "noResult": "No project matches",
+  "noResultDescription": "Change the search or the filters.",
+  "emptyView": {
+    "missing": "No missing project",
+    "archived": "No archived project",
+    "hidden": "No hidden project"
+  },
+  "toolbar": {
+    "search": "Search projects"
+  },
+  "views": {
+    "default": "Projects",
+    "missing": "Missing",
+    "archived": "Archived",
+    "hidden": "Hidden",
+    "label": "Views",
+    "save": "Save this view…",
+    "saveTitle": "Save the view",
+    "saveDescription": "Keeps the filters, the sort and the grouping under a name.",
+    "saveConfirm": "Save",
+    "name": "Name",
+    "delete": "Delete a view"
+  },
+  "gitFilter": {
+    "modified": "Modified",
+    "ahead": "Ahead",
+    "behind": "Behind",
+    "conflicts": "Conflicts",
+    "clean": "Clean"
+  },
+  "sort": {
+    "label": "Sort by",
+    "name": "Name",
+    "opened": "Last opened",
+    "modified": "Last change",
+    "discovered": "Date found",
+    "language": "Language",
+    "git": "Git state",
+    "ascending": "Ascending order",
+    "descending": "Descending order"
+  },
+  "group": {
+    "label": "Group by",
+    "none": "No grouping",
+    "language": "Language",
+    "tag": "Tag",
+    "volume": "Drive",
+    "parent": "Parent folder",
+    "owner": "GitHub owner",
+    "status": "Status",
+    "none_value": "None",
+    "header": "{name} · {count, number}"
+  },
+  "layout": {
+    "label": "Layout",
+    "list": "List",
+    "grid": "Cards"
+  },
+  "bulk": {
+    "label": "Selected projects",
+    "selected": "{count, plural, one {# project selected} other {# projects selected}}",
+    "actions": "Actions",
+    "clear": "Clear the selection"
+  },
+  "open": {
+    "editor": "Open in the editor",
+    "explorer": "Show in the file explorer"
+  },
+  "favoriteAction": {
+    "add": "Add to favorites",
+    "remove": "Remove from favorites"
+  },
+  "statusAction": {
+    "active": "Restore",
+    "archived": "Archive",
+    "hidden": "Hide"
+  },
+  "statusDone": {
+    "active": "{count, plural, one {Project restored} other {# projects restored}}",
+    "archived": "{count, plural, one {Project archived} other {# projects archived}}",
+    "hidden": "{count, plural, one {Project hidden} other {# projects hidden}}"
+  },
+  "tags": {
+    "menu": "Tags",
+    "new": "New tag…",
+    "newTitle": "New tag",
+    "name": "Name",
+    "create": "Create"
+  },
+  "remove": {
+    "action": "{count, plural, one {Remove from NEXORA…} other {Remove # projects from NEXORA…}}",
+    "titleOne": "Remove {name} from NEXORA?",
+    "titleMany": "Remove {count, number} projects from NEXORA?",
+    "description": "NEXORA forgets them, with their tags and their state.",
+    "files": "The files on the disk are not touched.",
+    "forget": "Do not detect them again",
+    "later": "Otherwise, the next search adds them back. Hidden folders can be shown again in Settings › Projects.",
+    "confirm": "Remove",
+    "done": "{count, plural, one {Project removed from NEXORA} other {# projects removed from NEXORA}}"
+  },
+  "locate": {
+    "action": "Locate the folder…",
+    "dialog": "Where is {name} now?",
+    "done": "Project found"
+  },
+  "goTo": {
+    "label": "Go to a project",
+    "placeholder": "Project name or folder"
+  }
 }

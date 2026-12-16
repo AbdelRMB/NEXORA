@@ -6,22 +6,25 @@ import {
   lazyRouteComponent,
   redirect,
 } from "@tanstack/react-router";
-import { Construction } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { AppShell } from "@/app/layout/AppShell";
 import { NAV_ITEMS } from "@/app/layout/nav";
 import { DashboardView } from "@/app/views/DashboardView";
 import { ModuleView } from "@/app/views/ModuleView";
-import { ProjectView } from "@/app/views/ProjectView";
 import { RouteError } from "@/app/views/RouteError";
 import { AppearanceSettings } from "@/app/views/settings/AppearanceSettings";
 import { GeneralSettings } from "@/app/views/settings/GeneralSettings";
 import { ProjectsSettings } from "@/app/views/settings/ProjectsSettings";
 import { SettingsLayout } from "@/app/views/settings/SettingsLayout";
 import { TerminalSettings } from "@/app/views/settings/TerminalSettings";
-import { ProjectsView } from "@/features/projects";
-import { EmptyState } from "@/shared/ui";
+import {
+  ComingSoonTab,
+  ProjectOverview,
+  ProjectSettingsTab,
+  ProjectsView,
+  ProjectTerminalsTab,
+  ProjectView,
+} from "@/features/projects";
 
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
@@ -41,18 +44,6 @@ export function lastRoute(): string {
   return saved?.startsWith("/") && saved !== "/" && !saved.startsWith("/__dev")
     ? saved
     : "/dashboard";
-}
-
-function SectionPlaceholder() {
-  const { t } = useTranslation();
-  return (
-    <EmptyState
-      icon={Construction}
-      title={t("views:module.sectionNotAvailable")}
-      description={t("views:module.notAvailableDescription")}
-      className="h-full"
-    />
-  );
 }
 
 const rootRoute = createRootRoute({ component: AppShell });
@@ -121,21 +112,23 @@ const projectRoute = createRoute({
   },
 });
 
-const projectSection = <P extends string>(path: P) =>
-  createRoute({ getParentRoute: () => projectRoute, path, component: SectionPlaceholder });
+const projectSection = <P extends string>(path: P, component: () => React.ReactNode) =>
+  createRoute({ getParentRoute: () => projectRoute, path, component });
 
 const projectSections = [
-  projectSection("git"),
-  projectSection("github"),
-  projectSection("terminals"),
-  projectSection("tasks"),
-  projectSection("notes"),
+  projectSection("files", () => <ComingSoonTab module="files" />),
+  projectSection("git", () => <ComingSoonTab module="git" />),
+  projectSection("github", () => <ComingSoonTab module="github" />),
+  projectSection("terminals", ProjectTerminalsTab),
+  projectSection("tasks", () => <ComingSoonTab module="tasks" />),
+  projectSection("notes", () => <ComingSoonTab module="notes" />),
+  projectSection("settings", ProjectSettingsTab),
 ];
 
 const projectIndexRoute = createRoute({
   getParentRoute: () => projectRoute,
   path: "/",
-  component: SectionPlaceholder,
+  component: ProjectOverview,
 });
 
 const settingsRoute = createRoute({

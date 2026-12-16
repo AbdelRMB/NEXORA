@@ -96,5 +96,25 @@
     "restore": "Show again",
     "restored": "The project is back in the list",
     "forgotten": "The folder no longer exists: it is no longer hidden"
+  },
+  "tags": {
+    "title": "Tags",
+    "description": "Rename, recolour, merge or delete a tag for every project.",
+    "none": "No tag yet. Add tags from the menu of a project.",
+    "projects": "{count, plural, one {# project} other {# projects}}",
+    "edit": "Edit {name}",
+    "editTitle": "Edit the tag {name}",
+    "name": "Name",
+    "color": "Color",
+    "save": "Save",
+    "merge": "Merge {name} into another tag",
+    "mergeTitle": "Merge {name}",
+    "mergeDescription": "Its projects get the other tag, then it is deleted.",
+    "mergeInto": "Into",
+    "mergeConfirm": "Merge",
+    "delete": "Delete {name}",
+    "deleteTitle": "Delete the tag {name}?",
+    "deleteConsequence": "{count, plural, =0 {No project has it.} one {It is removed from # project.} other {It is removed from # projects.}}",
+    "deleteConfirm": "Delete"
   }
 }

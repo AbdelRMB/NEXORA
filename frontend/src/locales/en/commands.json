@@ -33,6 +33,11 @@
   "projects": {
     "refresh": "Refresh GitHub projects",
     "scanFolder": "Search a folder for projects…",
-    "scanFolderDialog": "Choose the folder or drive to search"
+    "scanFolderDialog": "Choose the folder or drive to search",
+    "goTo": "Go to a project…"
+  },
+  "navigation": {
+    "back": "Go back",
+    "forward": "Go forward"
   }
 }

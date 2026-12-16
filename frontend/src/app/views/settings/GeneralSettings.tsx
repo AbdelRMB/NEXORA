@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { BackupsSection } from "@/app/views/settings/Backups";
+import { EditorSection } from "@/app/views/settings/EditorSettings";
 import { SettingsSection } from "@/app/views/settings/SettingsLayout";
 import { detectLanguage, type LanguagePreference, useLanguagePreference } from "@/shared/i18n";
 import { PSEUDO_LANGUAGE } from "@/shared/i18n/pseudo";
@@ -47,6 +48,7 @@ export function GeneralSettings() {
           )}
         </Field>
       </SettingsSection>
+      <EditorSection />
       <BackupsSection />
       <SettingsSection title={t("settings:general.about")}>
         {info.isSuccess && (

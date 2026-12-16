@@ -33,6 +33,11 @@
   "projects": {
     "refresh": "Rafraîchir les projets GitHub",
     "scanFolder": "Rechercher des projets dans un dossier…",
-    "scanFolderDialog": "Choisir le dossier ou le disque à parcourir"
+    "scanFolderDialog": "Choisir le dossier ou le disque à parcourir",
+    "goTo": "Aller à un projet…"
+  },
+  "navigation": {
+    "back": "Revenir en arrière",
+    "forward": "Aller en avant"
   }
 }

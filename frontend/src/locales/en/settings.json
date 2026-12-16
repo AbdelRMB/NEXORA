@@ -88,5 +88,14 @@
       "migration": "Before an update",
       "beforeRestore": "Before a restore"
     }
+  },
+  "editor": {
+    "title": "Code editor",
+    "description": "Used by “Open in the editor” and by the file paths clicked in the terminal. A project can choose its own editor.",
+    "default": "Default editor",
+    "firstFound": "The first one found",
+    "none": "No editor was found on this computer: give a command line below.",
+    "custom": "Custom command line",
+    "customDescription": "Full path of the program (.exe), then its arguments: '{path}' is the project folder, '{file}', '{line}' and '{column}' the clicked file. Example: \"C:\\Program Files\\Zed\\zed.exe\" '{path}'"
   }
 }

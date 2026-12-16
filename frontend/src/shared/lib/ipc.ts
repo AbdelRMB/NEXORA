@@ -14,6 +14,7 @@ import {
   DiscoveryService,
   type DiscoveryStatus as RawDiscoveryStatus,
   type DiscoveryVolume,
+  type Editor,
   type Exclusion as RawExclusion,
   type ExclusionRule as RawExclusionRule,
   type ExclusionTest as RawExclusionTest,
@@ -24,12 +25,15 @@ import {
   type Job,
   JobsService,
   type Project,
+  type ProjectActivity,
   type ProjectFilter,
+  type ProjectMetadata,
   type ProjectPage as BoundProjectPage,
   ProjectsService,
   type ProjectSummary,
   SettingsService,
   Stream,
+  type Tag,
   TerminalService,
   type TerminalSession,
   type TerminalShell,
@@ -53,7 +57,7 @@ export type DiscoveryStatus = Plain<RawDiscoveryStatus>;
 export type ExclusionRule = Plain<RawExclusionRule>;
 export type ExclusionTest = Plain<RawExclusionTest>;
 export type Exclusion = Plain<RawExclusion>;
-export type { BackupFile, IgnoredPath };
+export type { BackupFile, Editor, IgnoredPath, ProjectActivity, ProjectMetadata, Tag };
 /** Kinds of the exclusions the user can add. */
 export type UserRuleKind = "path" | "name" | "glob";
 export type {
@@ -210,6 +214,38 @@ export const ipc = {
       call("ProjectsService.Get", () => ProjectsService.Get(id)),
     setFavorite: (id: string, favorite: boolean): Promise<void> =>
       call("ProjectsService.SetFavorite", () => ProjectsService.SetFavorite(id, favorite)),
+    setFavorites: (ids: string[], favorite: boolean): Promise<void> =>
+      call("ProjectsService.SetFavorites", () => ProjectsService.SetFavorites(ids, favorite)),
+    update: (id: string, metadata: ProjectMetadata): Promise<void> =>
+      call("ProjectsService.Update", () => ProjectsService.Update(id, metadata)),
+    /** Archives, hides or restores ("active") projects. */
+    setStatus: (ids: string[], status: "active" | "archived" | "hidden"): Promise<void> =>
+      call("ProjectsService.SetStatus", () => ProjectsService.SetStatus(ids, status)),
+    /** Takes projects out of NEXORA; the folders are never touched. */
+    remove: (ids: string[], forget: boolean): Promise<void> =>
+      call("ProjectsService.Remove", () => ProjectsService.Remove(ids, forget)),
+    /** Points a missing project to the folder it moved to. */
+    relocate: (id: string, path: string): Promise<void> =>
+      call("ProjectsService.Relocate", () => ProjectsService.Relocate(id, path)),
+    open: (id: string, target: "editor" | "explorer"): Promise<void> =>
+      call("ProjectsService.Open", () => ProjectsService.Open(id, target)),
+    activity: async (id: string): Promise<ProjectActivity[]> =>
+      (await call("ProjectsService.Activity", () => ProjectsService.Activity(id))) ?? [],
+    editors: async (): Promise<Editor[]> =>
+      (await call("ProjectsService.Editors", () => ProjectsService.Editors())) ?? [],
+    tags: async (): Promise<Tag[]> =>
+      (await call("ProjectsService.Tags", () => ProjectsService.Tags())) ?? [],
+    /** Creates a tag (or finds it by name) and gives it to ids. */
+    createTag: (name: string, color: string, ids: string[] = []): Promise<Tag> =>
+      call("ProjectsService.CreateTag", () => ProjectsService.CreateTag(name, color, ids)),
+    updateTag: (id: string, name: string, color: string): Promise<void> =>
+      call("ProjectsService.UpdateTag", () => ProjectsService.UpdateTag(id, name, color)),
+    deleteTag: (id: string): Promise<void> =>
+      call("ProjectsService.DeleteTag", () => ProjectsService.DeleteTag(id)),
+    mergeTags: (source: string, target: string): Promise<void> =>
+      call("ProjectsService.MergeTags", () => ProjectsService.MergeTags(source, target)),
+    setTag: (ids: string[], tagId: string, add: boolean): Promise<void> =>
+      call("ProjectsService.SetTag", () => ProjectsService.SetTag(ids, tagId, add)),
   },
   git: {
     info: (): Promise<GitInfo> => call("GitService.Info", () => GitService.Info()),

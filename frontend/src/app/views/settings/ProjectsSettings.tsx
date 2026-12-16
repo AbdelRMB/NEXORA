@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { bool, num, str, useSettingValues } from "@/app/views/settings/setting-values";
 import { SettingsSection } from "@/app/views/settings/SettingsLayout";
 import { ExclusionsEditor, HiddenProjects } from "@/features/discovery";
+import { TagsManager } from "@/features/projects";
 import { useFormat } from "@/shared/i18n/format";
 import { ipc } from "@/shared/lib/ipc";
 import { queryKeys } from "@/shared/lib/query-keys";
@@ -230,6 +231,13 @@ export function ProjectsSettings() {
         description={t("discovery:settings.exclusionsDescription")}
       >
         <ExclusionsEditor />
+      </SettingsSection>
+
+      <SettingsSection
+        title={t("discovery:tags.title")}
+        description={t("discovery:tags.description")}
+      >
+        <TagsManager />
       </SettingsSection>
 
       <SettingsSection
