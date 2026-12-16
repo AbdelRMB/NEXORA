@@ -110,12 +110,32 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `GitService` | `Switch` | `context.Context`, `string`, `string`, `bool`, `bool` | `error` |
 | `GitService` | `UndoCommit` | `context.Context`, `string` | `error` |
 | `GitService` | `Unstage` | `context.Context`, `string`, `[]string` | `error` |
+| `TerminalService` | `Activity` | `context.Context` | `[]dto.TerminalActivity`, `error` |
+| `TerminalService` | `ApproveStartup` | `context.Context`, `string` | `error` |
 | `TerminalService` | `Close` | `context.Context`, `string` | `error` |
+| `TerminalService` | `Commands` | `context.Context`, `string` | `[]dto.TerminalCommand`, `error` |
+| `TerminalService` | `ConfirmClose` | `context.Context` | `error` |
+| `TerminalService` | `DeleteCommand` | `context.Context`, `string` | `error` |
+| `TerminalService` | `DeleteProfile` | `context.Context`, `string` | `error` |
+| `TerminalService` | `DuplicateProfile` | `context.Context`, `string`, `string` | `dto.TerminalProfile`, `error` |
+| `TerminalService` | `History` | `context.Context`, `string`, `int` | `[]dto.TerminalHistoryEntry`, `error` |
+| `TerminalService` | `Layout` | `context.Context` | `dto.TerminalLayout`, `error` |
+| `TerminalService` | `Open` | `context.Context`, `dto.TerminalOpenRequest` | `dto.TerminalSession`, `error` |
 | `TerminalService` | `OpenPath` | `context.Context`, `string`, `string`, `int`, `int` | `error` |
+| `TerminalService` | `Profiles` | `context.Context`, `string` | `[]dto.TerminalProfile`, `error` |
+| `TerminalService` | `Rename` | `context.Context`, `string`, `string` | `error` |
+| `TerminalService` | `ReorderProfiles` | `context.Context`, `[]string` | `error` |
 | `TerminalService` | `Resize` | `context.Context`, `string`, `int`, `int` | `error` |
+| `TerminalService` | `Restore` | `context.Context`, `dto.TerminalSavedSession`, `int`, `int` | `dto.TerminalSession`, `error` |
+| `TerminalService` | `RunCommand` | `context.Context`, `dto.TerminalRunRequest` | `dto.TerminalSession`, `error` |
+| `TerminalService` | `SaveCommand` | `context.Context`, `dto.TerminalCommand` | `dto.TerminalCommand`, `error` |
+| `TerminalService` | `SaveLayout` | `context.Context`, `string`, `[]dto.TerminalSavedSession` | `error` |
+| `TerminalService` | `SaveProfile` | `context.Context`, `dto.TerminalProfile` | `dto.TerminalProfile`, `error` |
 | `TerminalService` | `Sessions` | `context.Context` | `[]dto.TerminalSession`, `error` |
 | `TerminalService` | `Shells` | `context.Context` | `[]dto.TerminalShell`, `error` |
 | `TerminalService` | `Start` | `context.Context`, `string`, `string`, `int`, `int` | `dto.TerminalSession`, `error` |
+| `TerminalService` | `SuggestedCommands` | `context.Context`, `string` | `[]dto.TerminalSuggestion`, `error` |
+| `TerminalService` | `SuggestedProfiles` | `context.Context`, `string` | `[]dto.TerminalProfile`, `error` |
 | `BackupService` | `Create` | `context.Context` | `db.BackupFile`, `error` |
 | `BackupService` | `List` | `context.Context` | `[]db.BackupFile`, `error` |
 | `BackupService` | `Restore` | `context.Context`, `string` | `error` |
@@ -157,12 +177,16 @@ Les appelants placent `--` avant tout chemin fourni par l'utilisateur et validen
 
 Le terminal est le seul endroit où l'utilisateur fait exécuter ce qu'il veut, par le shell qu'il a choisi. Le reste est borné :
 
-- `TerminalService.Start` ne lance qu'un shell détecté par NEXORA (ou le shell personnalisé des paramètres : chemin absolu d'un `.exe` ou `.com` existant), avec ses arguments fixes, dans le dossier personnel ; le frontend ne transmet qu'un identifiant de shell et une taille ;
+- `TerminalService.Open`, `Start`, `RunCommand` et `Restore` ne lancent qu'un shell détecté par NEXORA (ou le shell personnalisé des paramètres : chemin absolu d'un `.exe` ou `.com` existant), avec ses arguments fixes plus, éventuellement, ceux d'un **profil enregistré** ; le frontend transmet des identifiants (shell, projet, profil, commande), un titre et une taille, jamais un chemin ou un argument à lancer directement ;
+- le dossier d'un terminal est le dossier personnel, celui d'un projet du catalogue, ou celui d'un profil : un sous-dossier de profil ou de commande est relatif au projet et vérifié par `pathguard` (ni `..`, ni lien qui sort du projet) ; un dossier personnalisé doit exister ; les variables d'un profil ont des noms validés et ne doivent pas contenir de secret (l'interface le rappelle) ;
+- **consentement** : aucune commande n'est exécutée sans clic. Une commande enregistrée ne s'exécute sans dialogue que si l'empreinte SHA-256 de son texte a été approuvée (« Run and don't ask again ») ; modifier le texte efface l'approbation. Une commande détectée dans les fichiers du projet (`package.json`, `Makefile`, `Taskfile.yml`…) demande l'accord à chaque exécution et ne peut pas être retenue. Le backend refuse toute exécution non approuvée (`TERMINAL_CONSENT_REQUIRED`), quel que soit le frontend. Les commandes contenant un saut de ligne sont refusées ;
+- la **commande de démarrage** d'un profil n'est saisie qu'après approbation de son empreinte ; la restauration au démarrage ne relance aucune commande (un terminal ouvert par une commande n'est pas restauré) et ne saisit les commandes de démarrage approuvées que si `terminal.runStartupOnRestore` est activé (désactivé par défaut) ;
+- la sortie des terminaux restaurés (option activée par défaut, désactivable) est enregistrée dans la base locale, sans filtrage : un mot de passe affiché dans un terminal peut s'y retrouver. Les mots de passe tapés au clavier ne sont pas affichés par les shells et ne sont donc pas enregistrés ;
+- les suggestions de commandes et de profils lisent seulement quelques fichiers du projet (`package.json`, `go.mod`, `Cargo.toml`, Compose, `Taskfile.yml`, `Makefile`, `pyproject.toml`), sans rien exécuter ;
 - le pseudo-terminal (`process.StartPTY`) démarre le programme suspendu dans un Job Object `KILL_ON_JOB_CLOSE` : le shell et tous ses descendants meurent à la fermeture du terminal, à l'arrêt de NEXORA et si NEXORA plante ; les handles standard de NEXORA ne sont pas transmis ;
-- la saisie et la sortie passent par le stream Wails `terminal`, servi par le serveur d'assets de la fenêtre : aucun port réseau, rien n'est joignable depuis un autre processus ; la première trame doit désigner une session ouverte ;
+- la saisie et la sortie passent par le stream Wails `terminal`, servi par le serveur d'assets de la fenêtre : aucun port réseau, rien n'est joignable depuis un autre processus ; la première trame doit désigner une session ouverte ; le tampon de défilement (2 Mo par terminal) reste en mémoire et disparaît avec le terminal ;
 - la sortie et la saisie ne sont jamais écrites dans les logs ;
 - les liens de la sortie ne s'ouvrent que s'ils sont en `http` ou `https` ; un collage de plusieurs lignes demande une confirmation (option activée par défaut) ;
-- `TerminalService.Start` n'accepte comme dossier que celui d'un projet du catalogue, désigné par son identifiant ;
 - `TerminalService.OpenPath` (chemin cliqué dans la sortie) exige une session ouverte et un chemin existant (`pathguard`) ; il n'exécute jamais rien : un fichier s'ouvre dans Visual Studio Code (`Code.exe`, jamais le script `code.cmd`, que `cmd.exe` interpréterait), sinon le fichier ou le dossier est montré dans l'Explorateur par l'API du shell (`SHOpenFolderAndSelectItems`).
 
 ### GitHub

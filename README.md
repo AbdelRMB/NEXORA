@@ -133,7 +133,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 ### Fonctionnalités implémentées
 
-> Le socle de l'application et la découverte des projets sont en place ; les autres modules (gestionnaire de projets, Git, GitHub, terminal…) ne sont pas encore disponibles.
+> Le socle de l'application, la découverte et la gestion des projets, Git, GitHub et les terminaux sont en place ; les autres modules (tâches, notes, snippets, environnements, workspaces…) ne sont pas encore disponibles.
 
 | Module | Fonctionnalité | Statut |
 |---|---|---|
@@ -145,7 +145,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Découverte | Recherche automatique des dépôts GitHub de tout l'ordinateur à chaque lancement (lecture seule, priorité basse), bouton pour relancer la recherche, ajout manuel d'un dossier, suppression d'un projet de l'ordinateur (Corbeille, confirmation), clones multiples, projets disparus ; exclusions personnalisées, vérification et surveillance des dépôts en arrière-plan, scan planifié et régulé, sous-modules, monorepos, langage principal | ✅ |
 | Projets | Liste des projets avec recherche floue, filtres, tris, regroupements, cartes et vues sauvegardées ; tags, archivage, ouverture dans l'éditeur ou l'Explorateur, vue projet ; liste des projets (langage, branche, état Git, dépôt GitHub, clones), favoris épinglés dans la barre latérale | 🚧 |
 | Git | Onglet Git d'un projet : modifications, diff coloré, stage, commit (brouillon, amend, avertissements), fetch, pull, push, historique avec recherche, branches (Ctrl+Maj+B), stashes ; tableau de tous les dépôts avec fetch groupé ; statuts lus en arrière-plan par ordre de priorité | 🚧 |
-| Terminal | Un terminal dans le panneau inférieur (PowerShell, invite de commandes, Git Bash, WSL, shell personnalisé), copier-coller, liens, couleurs du thème ; processus nettoyés à la fermeture | 🚧 |
+| Terminal | Plusieurs terminaux en onglets et en splits (PowerShell, invite de commandes, Git Bash, WSL, shell personnalisé) dans le panneau inférieur, la vue *Terminals* et la vue projet ; profils, commandes enregistrées lancées après consentement, recherche dans la sortie, restauration au démarrage ; processus nettoyés à la fermeture | 🚧 |
 | GitHub | Connexion (navigateur ou jeton), tous les dépôts GitHub de l'ordinateur avec leur synchronisation vérifiée, vue façon GitHub Desktop, cloner, créer, publier, forker | 🚧 |
 | Recherche | Palette de commandes (Ctrl+K) : commandes de navigation, de disposition, d'apparence et de découverte | 🚧 |
 
@@ -168,7 +168,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Git | Merge, rebase, assistant de conflits, comparaison de branches | 📋 | Beta | Importante |
 | GitHub | Connexion (Device Flow), page GitHub globale, état de synchronisation | ✅ | MVP | Essentielle |
 | GitHub | Commits distants, Pull Requests, Issues, Actions | 📋 | Beta | Importante |
-| Terminaux | Terminaux multiples, onglets, splits, profils, terminaux par projet | 📋 | Prototype → MVP | Essentielle |
+| Terminaux | Terminaux multiples, onglets, splits, profils, terminaux par projet | ✅ | Prototype → MVP | Essentielle |
 | Dashboard | Widgets (récents, favoris, Git, tâches, terminaux) | 📋 | MVP → Beta | Importante |
 | Tâches | CRUD, Kanban, liste, calendrier, sous-tâches, récurrence | 📋 | Beta | Importante |
 | Notes | Markdown, aperçu, dossiers, liens, historique | 📋 | Beta | Importante |

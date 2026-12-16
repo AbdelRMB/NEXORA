@@ -80,9 +80,12 @@ Détail : [GITHUB_INTEGRATION.md](./GITHUB_INTEGRATION.md), [ADR-0008](./adr/000
 ## Terminal
 
 ```
-TerminalPanel ─► TerminalService.Start ─► terminal.Manager ─► process.StartPTY (ConPTY, Job Object)
-xterm.js ◄─► stream « terminal » (trames binaires) ◄─► Manager.Serve ◄─► Session (lecture, regroupement, accusés de réception)
+TerminalManager (frontend) ─► TerminalService.Open · RunCommand · Restore ─► terminal.Manager ─► process.StartPTY (ConPTY, Job Object)
+TerminalInstance (xterm.js) ◄─► stream « terminal » (trames binaires) ◄─► Manager.Serve ◄─► Session (lecture, regroupement, accusés de réception, tampon rejoué)
+TerminalService ─► terminal.Store ─► SQLite (profils, commandes, historique, disposition)
 ```
+
+Côté frontend, `features/terminal` garde une instance xterm.js par terminal hors des composants (`TerminalManager`) ; un store zustand décrit les onglets et leurs splits (arbre de volets). Le panneau inférieur, la vue *Terminals* et l'onglet *Terminals* d'un projet sont trois surfaces du même ensemble : une seule affiche les terminaux à la fois.
 
 La sortie ne passe ni par le bus d'événements ni par le pont : le stream garde l'ordre, ne perd rien et ralentit le programme quand l'interface est en retard. Détail : [TERMINAL.md](./TERMINAL.md), [ADR-0010](./adr/0010-pty-et-transport-du-terminal.md).
 

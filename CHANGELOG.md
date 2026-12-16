@@ -44,6 +44,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Connexion à GitHub par le navigateur (code à saisir) ou par jeton personnel, gardé dans le coffre du système ; quota de l'API dans la barre d'état.
 - Section GitHub : tous les dépôts GitHub de l'ordinateur avec leur état de synchronisation vérifié, et une vue façon GitHub Desktop (bouton unique, co-auteurs, annulation du dernier commit, conflits, cherry-pick, revert, tags, merge, squash, rebase, comparaison de branches, « laisser ou emporter » les modifications).
 - Cloner, créer et publier un dépôt, forker et synchroniser un fork ; onglet GitHub de la vue projet.
+- Plusieurs terminaux en onglets (Ctrl+Maj+T) : renommage par double-clic, duplication, réordonnancement, indicateurs de programme en cours, de code de sortie et de nouvelle sortie.
+- Splits horizontaux et verticaux imbriqués, navigation par Alt+flèches, agrandissement d'un volet ; recherche dans la sortie (Ctrl+F, casse, expression régulière).
+- Vue *Terminals* avec la liste de tous les terminaux regroupés par projet, et onglet *Terminals* d'un projet limité à ses terminaux.
+- Profils de terminal (shell, arguments, dossier, variables, commande de démarrage approuvée), globaux ou par projet, et profils suggérés d'après les fichiers du projet.
+- Commandes enregistrées et commandes détectées (`package.json`, Go, Cargo, Compose, `Taskfile.yml`, `Makefile`) : jamais exécutées sans votre accord, boutons de lancement dans la vue projet et dans la palette, historique des exécutions avec leur code de sortie.
+- Les terminaux, leur disposition et leur ancienne sortie reviennent au démarrage, sans relancer aucune commande ; la sortie récente revient aussi après un rechargement de l'interface.
+- Confirmation avant de fermer un terminal ou NEXORA quand un programme tourne encore ; shell par défaut, nombre de terminaux et taille de l'historique réglables.
 
 ### Corrigé
 
