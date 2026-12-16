@@ -34,6 +34,16 @@
     "DISCOVERY_ALREADY_RUNNING": "A scan is already running.",
     "DISCOVERY_NO_ROOTS": "Nothing to scan: choose at least one drive or folder.",
     "PROJECT_DELETE_REFUSED": "This folder cannot be deleted from NEXORA {reason, select, volumeRoot {: it is a whole drive.} protectedFolder {: it is your user folder or a folder of NEXORA.} notRepository {: it is not a Git repository.} link {: it is a link to another folder.} other {.}}",
-    "TRASH_FAILED": "Windows could not move the folder to the Recycle Bin. A file may be open in another application."
+    "TRASH_FAILED": "Windows could not move the folder to the Recycle Bin. A file may be open in another application.",
+    "GIT_NOT_INSTALLED": "Git was not found on this computer. Install Git {minimum} or later from git-scm.com, then restart NEXORA.",
+    "GIT_VERSION_UNSUPPORTED": "Git {version} is too old. NEXORA needs Git {minimum} or later.",
+    "GIT_NOT_A_REPO": "This folder is not a Git repository.",
+    "GIT_DUBIOUS_OWNERSHIP": "Git refuses this repository because the folder belongs to another user. Add it to safe.directory in your Git configuration to trust it.",
+    "GIT_LOCKED": "Another application is using this repository. Try again once it has finished.",
+    "GIT_CONFLICT": "The repository has conflicts to resolve first.",
+    "GIT_AUTH_REQUIRED": "Git could not authenticate with the remote. Check Git Credential Manager or your SSH key.",
+    "GIT_NON_FAST_FORWARD": "The remote has commits that you do not have locally. Pull them first.",
+    "GIT_NETWORK": "Git could not reach the remote. Check your connection.",
+    "GIT_REF_INVALID": "“{ref}” is not a valid branch or reference name."
   }
 }

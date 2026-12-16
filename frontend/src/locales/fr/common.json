@@ -34,6 +34,16 @@
     "DISCOVERY_ALREADY_RUNNING": "Une analyse est déjà en cours.",
     "DISCOVERY_NO_ROOTS": "Rien à analyser : choisissez au moins un disque ou un dossier.",
     "PROJECT_DELETE_REFUSED": "Ce dossier ne peut pas être supprimé depuis NEXORA {reason, select, volumeRoot {: c'est un disque entier.} protectedFolder {: c'est votre dossier utilisateur ou un dossier de NEXORA.} notRepository {: ce n'est pas un dépôt Git.} link {: c'est un lien vers un autre dossier.} other {.}}",
-    "TRASH_FAILED": "Windows n'a pas pu envoyer le dossier dans la Corbeille. Un fichier est peut-être ouvert dans une autre application."
+    "TRASH_FAILED": "Windows n'a pas pu envoyer le dossier dans la Corbeille. Un fichier est peut-être ouvert dans une autre application.",
+    "GIT_NOT_INSTALLED": "Git est introuvable sur cet ordinateur. Installez Git {minimum} ou plus récent depuis git-scm.com, puis redémarrez NEXORA.",
+    "GIT_VERSION_UNSUPPORTED": "Git {version} est trop ancien. NEXORA a besoin de Git {minimum} ou plus récent.",
+    "GIT_NOT_A_REPO": "Ce dossier n'est pas un dépôt Git.",
+    "GIT_DUBIOUS_OWNERSHIP": "Git refuse ce dépôt car le dossier appartient à un autre utilisateur. Ajoutez-le à safe.directory dans votre configuration Git pour lui faire confiance.",
+    "GIT_LOCKED": "Une autre application utilise ce dépôt. Réessayez quand elle aura terminé.",
+    "GIT_CONFLICT": "Le dépôt contient des conflits à résoudre d'abord.",
+    "GIT_AUTH_REQUIRED": "Git n'a pas pu s'authentifier auprès du remote. Vérifiez Git Credential Manager ou votre clé SSH.",
+    "GIT_NON_FAST_FORWARD": "Le remote contient des commits que vous n'avez pas en local. Récupérez-les d'abord avec un pull.",
+    "GIT_NETWORK": "Git n'a pas pu joindre le remote. Vérifiez votre connexion.",
+    "GIT_REF_INVALID": "« {ref} » n'est pas un nom de branche ou de référence valide."
   }
 }

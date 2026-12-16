@@ -16,3 +16,6 @@
 *.ttf  binary
 *.syso binary
 *.db   binary
+
+# Recorded git output (NUL-separated).
+*.z    binary

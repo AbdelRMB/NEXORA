@@ -77,6 +77,30 @@ const (
 	CodeTrashFailed ErrorCode = "TRASH_FAILED"
 )
 
+// Git codes. Git errors are recognised from the exit code and the standard
+// error output of git (run with LC_ALL=C).
+const (
+	// CodeGitNotInstalled: git was not found (parameter "minimum").
+	CodeGitNotInstalled ErrorCode = "GIT_NOT_INSTALLED"
+	// CodeGitVersionUnsupported: git is older than the minimum version
+	// (parameters "version" and "minimum").
+	CodeGitVersionUnsupported ErrorCode = "GIT_VERSION_UNSUPPORTED"
+	CodeGitNotARepo           ErrorCode = "GIT_NOT_A_REPO"
+	// CodeGitDubiousOwnership: the folder belongs to another user and git
+	// refuses it until it is listed in safe.directory.
+	CodeGitDubiousOwnership ErrorCode = "GIT_DUBIOUS_OWNERSHIP"
+	// CodeGitLocked: another program holds a lock of the repository
+	// (index.lock).
+	CodeGitLocked         ErrorCode = "GIT_LOCKED"
+	CodeGitConflict       ErrorCode = "GIT_CONFLICT"
+	CodeGitAuthRequired   ErrorCode = "GIT_AUTH_REQUIRED"
+	CodeGitNonFastForward ErrorCode = "GIT_NON_FAST_FORWARD"
+	CodeGitNetwork        ErrorCode = "GIT_NETWORK"
+	// CodeGitRefInvalid: a branch or reference name is refused before git
+	// runs (parameter "ref").
+	CodeGitRefInvalid ErrorCode = "GIT_REF_INVALID"
+)
+
 // Codes lists every defined code. The frontend must translate each of them
 // (checked by a test).
 var Codes = []ErrorCode{
@@ -89,6 +113,8 @@ var Codes = []ErrorCode{
 	CodeSecretStoreUnavailable, CodeSecretNotFound, CodeSecretTooLarge,
 	CodeJobAlreadyRunning,
 	CodeDiscoveryAlreadyRunning, CodeDiscoveryNoRoots, CodeProjectDeleteRefused, CodeTrashFailed,
+	CodeGitNotInstalled, CodeGitVersionUnsupported, CodeGitNotARepo, CodeGitDubiousOwnership, CodeGitLocked,
+	CodeGitConflict, CodeGitAuthRequired, CodeGitNonFastForward, CodeGitNetwork, CodeGitRefInvalid,
 }
 
 var retryableCodes = []ErrorCode{CodeTimeout, CodeDBBusy, CodeProcessTimeout}
