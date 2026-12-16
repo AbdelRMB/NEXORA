@@ -3,6 +3,8 @@
 import {
   type AppInfo,
   AppService,
+  Browser,
+  Clipboard,
   Dialogs,
   type DiscoveryProgress as RawDiscoveryProgress,
   type DiscoveryRoot,
@@ -23,6 +25,10 @@ import {
   ProjectsService,
   type ProjectSummary,
   SettingsService,
+  Stream,
+  TerminalService,
+  type TerminalSession,
+  type TerminalShell,
 } from "@/shared/lib/bindings";
 import { toAppError } from "@/shared/lib/errors";
 
@@ -52,7 +58,23 @@ export type {
   Job,
   Project,
   ProjectSummary,
+  TerminalSession,
+  TerminalShell,
 };
+
+/** A connection to a Go stream (the subset of WebSocket used here). */
+export interface StreamSocket {
+  binaryType: "arraybuffer" | "blob";
+  readonly readyState: number;
+  onopen: ((event: Event) => void) | null;
+  onmessage: ((event: MessageEvent) => void) | null;
+  onclose: ((event: CloseEvent) => void) | null;
+  send(data: Uint8Array): void;
+  close(): void;
+}
+
+/** Link schemes that may be opened in the browser. */
+const OPENABLE_SCHEMES = new Set(["http:", "https:"]);
 
 /** Filter of ProjectsService.List: every field is optional. */
 export type ProjectQuery = Partial<ProjectFilter>;
@@ -166,6 +188,39 @@ export const ipc = {
       call("GitService.Status", () => GitService.Status(projectId)),
     /** Reads the status of every repository in the background; returns the job ID. */
     refresh: (): Promise<string> => call("GitService.Refresh", () => GitService.Refresh()),
+  },
+  terminal: {
+    shells: async (): Promise<TerminalShell[]> =>
+      (await call("TerminalService.Shells", () => TerminalService.Shells())) ?? [],
+    start: (shellId: string, cols: number, rows: number): Promise<TerminalSession> =>
+      call("TerminalService.Start", () => TerminalService.Start(shellId, cols, rows)),
+    sessions: async (): Promise<TerminalSession[]> =>
+      (await call("TerminalService.Sessions", () => TerminalService.Sessions())) ?? [],
+    resize: (id: string, cols: number, rows: number): Promise<void> =>
+      call("TerminalService.Resize", () => TerminalService.Resize(id, cols, rows)),
+    close: (id: string): Promise<void> =>
+      call("TerminalService.Close", () => TerminalService.Close(id)),
+    /** Opens the binary stream that carries terminal input and output. */
+    connect: (): StreamSocket => Stream("terminal") as StreamSocket,
+  },
+  clipboard: {
+    readText: (): Promise<string> => call("Clipboard.Text", () => Clipboard.Text()),
+    writeText: (text: string): Promise<void> =>
+      call("Clipboard.SetText", () => Clipboard.SetText(text)),
+  },
+  browser: {
+    /** Opens a web link in the default browser; other schemes are refused. */
+    openURL: async (url: string): Promise<boolean> => {
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        return false;
+      }
+      if (!OPENABLE_SCHEMES.has(parsed.protocol)) return false;
+      await call("Browser.OpenURL", () => Browser.OpenURL(parsed.href));
+      return true;
+    },
   },
   dialogs: {
     /** Native folder picker. Returns null when the user cancels. */

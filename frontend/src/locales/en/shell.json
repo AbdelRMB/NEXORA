@@ -38,8 +38,6 @@
     "toggleRight": "Toggle details panel",
     "close": "Close panel",
     "bottomTitle": "Terminals",
-    "bottomEmpty": "No terminal yet",
-    "bottomEmptyDescription": "Integrated terminals will open here.",
     "rightTitle": "Details",
     "rightEmpty": "Select an item to see its details"
   },

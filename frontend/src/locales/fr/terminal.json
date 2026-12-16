@@ -1,0 +1,25 @@
+{
+  "label": "Terminal",
+  "shell": "Shell",
+  "restart": "Redémarrer",
+  "status": {
+    "starting": "Démarrage du terminal…",
+    "exited": "Le shell s'est terminé avec le code {code, number}",
+    "lost": "La connexion au terminal a été perdue. Redémarrez-le pour continuer.",
+    "noShell": "Aucun shell n'a été trouvé sur cet ordinateur."
+  },
+  "paste": {
+    "title": "{count, plural, one {Coller # ligne ?} other {Coller # lignes ?}}",
+    "description": "Chaque ligne peut s'exécuter comme une commande dans le shell.",
+    "confirm": "Coller"
+  },
+  "shells": {
+    "pwsh": "PowerShell",
+    "pwshVersion": "PowerShell {version}",
+    "powershell": "Windows PowerShell",
+    "cmd": "Invite de commandes",
+    "gitbash": "Git Bash",
+    "wsl": "WSL : {distro}",
+    "custom": "Shell personnalisé"
+  }
+}

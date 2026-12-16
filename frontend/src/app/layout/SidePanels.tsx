@@ -2,7 +2,8 @@ import { PanelRight, SquareTerminal, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { type PanelId, togglePanel } from "@/app/layout/panels";
+import { type PanelId, togglePanel, usePanelState } from "@/app/layout/panels";
+import { TerminalPanel } from "@/features/terminal";
 import { useShortcutKeys } from "@/shared/shortcuts";
 import { EmptyState, Icon, IconButton, type LucideIcon } from "@/shared/ui";
 
@@ -36,14 +37,15 @@ function PanelFrame({
           }}
         />
       </header>
-      <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+      <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
     </section>
   );
 }
 
-/** Bottom panel: terminals arrive in Phase 05. */
+/** Bottom panel: the terminal. */
 export function BottomPanel() {
   const { t } = useTranslation();
+  const collapsed = usePanelState((state) => state.bottom);
   return (
     <PanelFrame
       id="bottom"
@@ -51,12 +53,7 @@ export function BottomPanel() {
       title={t("shell:panels.bottomTitle")}
       shortcutId="layout.toggleBottomPanel"
     >
-      <EmptyState
-        icon={SquareTerminal}
-        title={t("shell:panels.bottomEmpty")}
-        description={t("shell:panels.bottomEmptyDescription")}
-        className="h-full"
-      />
+      <TerminalPanel visible={!collapsed} />
     </PanelFrame>
   );
 }

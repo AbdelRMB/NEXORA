@@ -74,6 +74,9 @@ export function bindBackendEvents(queryClient: QueryClient): () => void {
         // Another git may now be used.
         void queryClient.invalidateQueries({ queryKey: queryKeys.git.all });
       }
+      if (keys?.some((key) => key.startsWith("terminal.customShell"))) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.terminal.all });
+      }
     }),
     onBackendEvent("jobs.progress", (progress) => {
       queryClient.setQueryData<Job[]>(queryKeys.jobs.all, (jobs) => upsertJob(jobs, progress));

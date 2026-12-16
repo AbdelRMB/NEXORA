@@ -14,6 +14,8 @@ import type {
   ProjectFilter,
   ProjectPage,
   ProjectSummary,
+  TerminalSession,
+  TerminalShell,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
 import type { Rule } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
 
@@ -33,6 +35,8 @@ export type {
   ProjectPage,
   ProjectSummary,
   SettingDefinition,
+  TerminalSession,
+  TerminalShell,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
 export type {
   JobFinished,
@@ -102,6 +106,16 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   "discovery.concurrency": 0,
   "discovery.maxDepth": 64,
   "git.path": "",
+  "terminal.customShellPath": "",
+  "terminal.customShellArgs": "",
+  "terminal.fontFamily": "",
+  "terminal.fontSize": 13,
+  "terminal.lineHeight": 120,
+  "terminal.cursorStyle": "block",
+  "terminal.cursorBlink": true,
+  "terminal.copyOnSelect": false,
+  "terminal.rightClick": "copyPaste",
+  "terminal.warnMultilinePaste": true,
   // The first-run assistant is shown only by the tests that ask for it.
 };
 
@@ -358,7 +372,169 @@ export const Dialogs = {
   OpenFile: (): Promise<string> => Promise.resolve(mockDiscovery.pickedFolder),
 };
 
+// Terminal: sessions run in memory; the stream echoes what is typed.
+
+const encoder = new TextEncoder();
+
+function emptyTerminal() {
+  return {
+    shells: [
+      {
+        id: "pwsh",
+        kind: "pwsh",
+        path: "C:\\pwsh.exe",
+        version: "7.4.6",
+        distro: "",
+        default: true,
+        errorCode: "",
+      },
+      {
+        id: "cmd",
+        kind: "cmd",
+        path: "C:\\cmd.exe",
+        version: "",
+        distro: "",
+        default: false,
+        errorCode: "",
+      },
+      {
+        id: "wsl:Ubuntu",
+        kind: "wsl",
+        path: "C:\\wsl.exe",
+        version: "",
+        distro: "Ubuntu",
+        default: false,
+        errorCode: "",
+      },
+    ] as TerminalShell[],
+    sessions: [] as TerminalSession[],
+    /** Frames received from the frontend, per session. */
+    received: [] as Uint8Array[],
+    sockets: [] as MockTerminalSocket[],
+    clipboard: "",
+    openedLinks: [] as string[],
+  };
+}
+
+export const mockTerminal = emptyTerminal();
+
+/** Frame of the terminal stream (see internal/terminal/session.go). */
+export function mockFrame(kind: string, payload: Uint8Array | string = ""): ArrayBuffer {
+  const body = typeof payload === "string" ? encoder.encode(payload) : payload;
+  const frame = new Uint8Array(body.length + 1);
+  frame[0] = kind.charCodeAt(0);
+  frame.set(body, 1);
+  return frame.buffer;
+}
+
+/** Exit frame carrying code. */
+export function mockExitFrame(code: number): ArrayBuffer {
+  const frame = new Uint8Array(5);
+  frame[0] = "x".charCodeAt(0);
+  new DataView(frame.buffer).setInt32(1, code, true);
+  return frame.buffer;
+}
+
+export class MockTerminalSocket {
+  binaryType: "arraybuffer" | "blob" = "arraybuffer";
+  readyState = 0;
+  sessionId = "";
+  onopen: ((event: Event) => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
+
+  constructor() {
+    mockTerminal.sockets.push(this);
+    queueMicrotask(() => {
+      this.readyState = 1;
+      this.onopen?.(new Event("open"));
+    });
+  }
+
+  /** Delivers a frame to the frontend. */
+  push(frame: ArrayBuffer): void {
+    this.onmessage?.(new MessageEvent("message", { data: frame }));
+  }
+
+  send(data: Uint8Array): void {
+    mockTerminal.received.push(data);
+    const kind = String.fromCharCode(data[0] ?? 0);
+    const body = data.slice(1);
+    if (kind === "o") {
+      this.sessionId = new TextDecoder().decode(body);
+      const session = mockTerminal.sessions.find((s) => s.id === this.sessionId);
+      queueMicrotask(() => {
+        if (!session) this.push(mockFrame("g"));
+        else if (session.exited) this.push(mockExitFrame(session.exitCode));
+        else this.push(mockFrame("d", "NEXORA (web)\r\n> "));
+      });
+    } else if (kind === "i") {
+      const text = new TextDecoder().decode(body).replaceAll("\r", "\r\n> ");
+      queueMicrotask(() => {
+        this.push(mockFrame("d", text));
+      });
+    }
+  }
+
+  close(): void {
+    this.readyState = 3;
+    this.onclose?.(new CloseEvent("close"));
+  }
+}
+
+let mockSessionCount = 0;
+
+export const TerminalService = {
+  Shells: (): Promise<TerminalShell[]> => Promise.resolve([...mockTerminal.shells]),
+  Start: (shellId: string): Promise<TerminalSession> => {
+    const shell = mockTerminal.shells.find((s) => s.id === shellId);
+    if (!shell) {
+      const cause = { code: "NOT_FOUND", params: { shell: shellId }, retryable: false };
+      return Promise.reject(new Error("NOT_FOUND", { cause }));
+    }
+    mockSessionCount += 1;
+    const session: TerminalSession = {
+      id: `session-${String(mockSessionCount)}`,
+      shellId,
+      shellKind: shell.kind,
+      dir: "C:\\Users\\me",
+      createdAt: Date.now(),
+      exited: false,
+      exitCode: 0,
+    };
+    mockTerminal.sessions.push(session);
+    return Promise.resolve(session);
+  },
+  Sessions: (): Promise<TerminalSession[]> => Promise.resolve([...mockTerminal.sessions]),
+  Resize: (): Promise<void> => Promise.resolve(),
+  Close: (id: string): Promise<void> => {
+    const index = mockTerminal.sessions.findIndex((s) => s.id === id);
+    if (index >= 0) mockTerminal.sessions.splice(index, 1);
+    return Promise.resolve();
+  },
+};
+
+export function Stream(): MockTerminalSocket {
+  return new MockTerminalSocket();
+}
+
+export const Clipboard = {
+  Text: (): Promise<string> => Promise.resolve(mockTerminal.clipboard),
+  SetText: (text: string): Promise<void> => {
+    mockTerminal.clipboard = text;
+    return Promise.resolve();
+  },
+};
+
+export const Browser = {
+  OpenURL: (url: string): Promise<void> => {
+    mockTerminal.openedLinks.push(url);
+    return Promise.resolve();
+  },
+};
+
 export function resetMocks(): void {
+  Object.assign(mockTerminal, emptyTerminal());
   listeners.clear();
   for (const key of Object.keys(mockSettings)) Reflect.deleteProperty(mockSettings, key);
   Object.assign(mockSettings, DEFAULT_SETTINGS);

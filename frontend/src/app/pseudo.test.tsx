@@ -17,7 +17,9 @@ function untranslatedTexts(root: Element): string[] {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node.textContent?.trim() ?? "";
     const parent = node.parentElement;
-    if (!text || parent?.closest("dd, kbd, [data-selectable]") || DATA.has(text)) continue;
+    // The terminal shows the output of the shell: data, not interface text.
+    const data = parent?.closest('dd, kbd, [data-selectable], [data-shortcut-scope="terminal"]');
+    if (!text || data || DATA.has(text)) continue;
     if (/[A-Za-z]/.test(text) && !text.includes("⟦")) found.push(text);
   }
   return found;

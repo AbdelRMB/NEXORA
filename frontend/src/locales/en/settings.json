@@ -2,7 +2,8 @@
   "sections": {
     "label": "Settings sections",
     "general": "General",
-    "appearance": "Appearance"
+    "appearance": "Appearance",
+    "terminal": "Terminal"
   },
   "general": {
     "language": "Language",
@@ -39,5 +40,31 @@
     "terminal": "Terminal colors",
     "terminalDescription": "The 16 terminal colors follow the active theme.",
     "terminalPreview": "Preview of the 16 terminal colors"
+  },
+  "terminal": {
+    "shells": "Shells",
+    "shellsDescription": "NEXORA detects PowerShell, Command Prompt, Git Bash and the WSL distributions. Add another shell here.",
+    "customPath": "Custom shell",
+    "customPathDescription": "Full path of the executable (.exe), for example C:\\Program Files\\nu\\bin\\nu.exe. Leave empty to offer none.",
+    "customArgs": "Arguments of the custom shell",
+    "customError": "This shell cannot be used: {error}",
+    "appearance": "Appearance",
+    "fontFamily": "Font",
+    "fontFamilyDescription": "A monospace font installed on this computer. Leave empty to use the font of the interface.",
+    "fontSize": "Font size",
+    "lineHeight": "Line height (%)",
+    "cursorStyle": "Cursor",
+    "cursorBlock": "Block",
+    "cursorBar": "Bar",
+    "cursorUnderline": "Underline",
+    "cursorBlink": "Blinking cursor",
+    "behaviour": "Copy and paste",
+    "copyOnSelect": "Copy the selection automatically",
+    "rightClick": "Right click",
+    "rightClickCopyPaste": "Copy the selection, or paste",
+    "rightClickPaste": "Paste",
+    "rightClickNone": "Nothing",
+    "warnPaste": "Confirm before pasting several lines",
+    "warnPasteDescription": "Each pasted line can run as a command."
   }
 }

@@ -149,6 +149,18 @@ export class ShortcutRegistry {
     return true;
   }
 
+  /**
+   * Whether a key press starts a global shortcut reserved in the terminal:
+   * the terminal must let it through instead of sending it to the shell.
+   */
+  isReservedInTerminal(event: KeyboardEvent): boolean {
+    const combo = eventToCombo(event);
+    if (!combo) return false;
+    return [...this.shortcuts.values()].some(
+      (s) => RESERVED_IN_TERMINAL.has(s.id) && s.sequence[0] === combo,
+    );
+  }
+
   /** Keys typed so far in an unfinished chord. */
   pendingKeys(): readonly string[] {
     return this.pending;

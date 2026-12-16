@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
+import { terminalController } from "@/features/terminal";
 import { resetMocks } from "@/mocks/bindings";
 
 // jsdom lacks a few browser APIs used by Radix, cmdk, the router and the
@@ -42,12 +43,16 @@ for (const method of [
       onchange: null,
       addEventListener: noop,
       removeEventListener: noop,
+      // Deprecated forms, still used by xterm.js.
+      addListener: noop,
+      removeListener: noop,
       dispatchEvent: () => false,
     }),
   });
 }
 
 afterEach(() => {
+  terminalController.reset();
   resetMocks();
   cleanup();
   localStorage.clear();

@@ -38,8 +38,6 @@
     "toggleRight": "Afficher ou masquer le panneau de détails",
     "close": "Fermer le panneau",
     "bottomTitle": "Terminaux",
-    "bottomEmpty": "Aucun terminal pour l'instant",
-    "bottomEmptyDescription": "Les terminaux intégrés s'ouvriront ici.",
     "rightTitle": "Détails",
     "rightEmpty": "Sélectionnez un élément pour voir ses détails"
   },

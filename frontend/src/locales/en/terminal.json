@@ -1,0 +1,25 @@
+{
+  "label": "Terminal",
+  "shell": "Shell",
+  "restart": "Restart",
+  "status": {
+    "starting": "Starting the terminal…",
+    "exited": "The shell exited with code {code, number}",
+    "lost": "The connection to the terminal was lost. Restart it to continue.",
+    "noShell": "No shell was found on this computer."
+  },
+  "paste": {
+    "title": "{count, plural, one {Paste # line?} other {Paste # lines?}}",
+    "description": "Each line can run as a command in the shell.",
+    "confirm": "Paste"
+  },
+  "shells": {
+    "pwsh": "PowerShell",
+    "pwshVersion": "PowerShell {version}",
+    "powershell": "Windows PowerShell",
+    "cmd": "Command Prompt",
+    "gitbash": "Git Bash",
+    "wsl": "WSL: {distro}",
+    "custom": "Custom shell"
+  }
+}

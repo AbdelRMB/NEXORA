@@ -11,6 +11,7 @@ export {
   JobsService,
   ProjectsService,
   SettingsService,
+  TerminalService,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app";
 export type {
   AppInfo,
@@ -28,6 +29,8 @@ export type {
   ProjectPage,
   ProjectSummary,
   SettingDefinition,
+  TerminalSession,
+  TerminalShell,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
 export type {
   JobFinished,
@@ -45,4 +48,4 @@ export type {
   RootCompleted,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
 export type { StatusChanged as GitStatusChanged } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/git";
-export { Dialogs, Events } from "@wailsio/runtime";
+export { Browser, Clipboard, Dialogs, Events, Stream } from "@wailsio/runtime";

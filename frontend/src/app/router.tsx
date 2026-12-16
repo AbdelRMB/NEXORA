@@ -18,6 +18,7 @@ import { RouteError } from "@/app/views/RouteError";
 import { AppearanceSettings } from "@/app/views/settings/AppearanceSettings";
 import { GeneralSettings } from "@/app/views/settings/GeneralSettings";
 import { SettingsLayout } from "@/app/views/settings/SettingsLayout";
+import { TerminalSettings } from "@/app/views/settings/TerminalSettings";
 import { ProjectsView } from "@/features/projects";
 import { EmptyState } from "@/shared/ui";
 
@@ -166,6 +167,13 @@ const appearanceSettingsRoute = createRoute({
   component: AppearanceSettings,
 });
 
+const terminalSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "terminal",
+  staticData: { titleKey: "settings:sections.terminal" },
+  component: TerminalSettings,
+});
+
 /** Component gallery, development builds only (removed from production bundles). */
 const devRoutes = import.meta.env.DEV
   ? [
@@ -186,7 +194,12 @@ const routeTree = rootRoute.addChildren([
     projectRoute.addChildren([projectIndexRoute, ...projectSections]),
   ]),
   ...moduleRoutes,
-  settingsRoute.addChildren([settingsIndexRoute, generalSettingsRoute, appearanceSettingsRoute]),
+  settingsRoute.addChildren([
+    settingsIndexRoute,
+    generalSettingsRoute,
+    appearanceSettingsRoute,
+    terminalSettingsRoute,
+  ]),
   ...devRoutes,
 ]);
 

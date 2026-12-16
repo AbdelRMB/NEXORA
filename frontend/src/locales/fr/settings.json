@@ -2,7 +2,8 @@
   "sections": {
     "label": "Sections des paramètres",
     "general": "Général",
-    "appearance": "Apparence"
+    "appearance": "Apparence",
+    "terminal": "Terminal"
   },
   "general": {
     "language": "Langue",
@@ -39,5 +40,31 @@
     "terminal": "Couleurs du terminal",
     "terminalDescription": "Les 16 couleurs du terminal suivent le thème actif.",
     "terminalPreview": "Aperçu des 16 couleurs du terminal"
+  },
+  "terminal": {
+    "shells": "Shells",
+    "shellsDescription": "NEXORA détecte PowerShell, l'invite de commandes, Git Bash et les distributions WSL. Ajoutez ici un autre shell.",
+    "customPath": "Shell personnalisé",
+    "customPathDescription": "Chemin complet de l'exécutable (.exe), par exemple C:\\Program Files\\nu\\bin\\nu.exe. Laissez vide pour n'en proposer aucun.",
+    "customArgs": "Arguments du shell personnalisé",
+    "customError": "Ce shell ne peut pas être utilisé : {error}",
+    "appearance": "Apparence",
+    "fontFamily": "Police",
+    "fontFamilyDescription": "Une police à chasse fixe installée sur cet ordinateur. Laissez vide pour utiliser la police de l'interface.",
+    "fontSize": "Taille de la police",
+    "lineHeight": "Hauteur de ligne (%)",
+    "cursorStyle": "Curseur",
+    "cursorBlock": "Bloc",
+    "cursorBar": "Barre",
+    "cursorUnderline": "Souligné",
+    "cursorBlink": "Curseur clignotant",
+    "behaviour": "Copier et coller",
+    "copyOnSelect": "Copier automatiquement la sélection",
+    "rightClick": "Clic droit",
+    "rightClickCopyPaste": "Copier la sélection, sinon coller",
+    "rightClickPaste": "Coller",
+    "rightClickNone": "Rien",
+    "warnPaste": "Confirmer avant de coller plusieurs lignes",
+    "warnPasteDescription": "Chaque ligne collée peut s'exécuter comme une commande."
   }
 }

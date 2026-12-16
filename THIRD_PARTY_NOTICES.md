@@ -116,6 +116,13 @@ Les outils de développement (lint, tests, build) ne sont pas distribués avec l
 | `@types/react` | 19.3.3 | MIT |
 | `@types/react-dom` | 19.3.0 | MIT |
 | `@wailsio/runtime` | 3.1.0 | MIT |
+| `@xterm/addon-fit` | 0.11.0 | MIT |
+| `@xterm/addon-search` | 0.16.0 | MIT |
+| `@xterm/addon-serialize` | 0.14.0 | MIT |
+| `@xterm/addon-unicode11` | 0.9.0 | MIT |
+| `@xterm/addon-web-links` | 0.12.0 | MIT |
+| `@xterm/addon-webgl` | 0.19.0 | MIT |
+| `@xterm/xterm` | 6.0.0 | MIT |
 | `cmdk` | 1.1.1 | MIT |
 | `cookie-es` | 3.1.1 | MIT |
 | `csstype` | 3.2.4 | MIT |

@@ -1,5 +1,5 @@
 import { Link, Outlet } from "@tanstack/react-router";
-import { Paintbrush, Settings, SlidersHorizontal } from "lucide-react";
+import { Paintbrush, Settings, SlidersHorizontal, SquareTerminal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Icon, ViewHeader } from "@/shared/ui";
@@ -7,6 +7,7 @@ import { Icon, ViewHeader } from "@/shared/ui";
 const SECTIONS = [
   { to: "/settings/general", labelKey: "settings:sections.general", icon: SlidersHorizontal },
   { to: "/settings/appearance", labelKey: "settings:sections.appearance", icon: Paintbrush },
+  { to: "/settings/terminal", labelKey: "settings:sections.terminal", icon: SquareTerminal },
 ] as const;
 
 export function SettingsLayout() {

@@ -25,6 +25,10 @@ export const queryKeys = {
     pages: (filter: object) => ["projects", "pages", filter] as const,
     detail: (id: string) => ["projects", "detail", id] as const,
   },
+  terminal: {
+    all: ["terminal"] as const,
+    shells: () => ["terminal", "shells"] as const,
+  },
   git: {
     all: ["git"] as const,
     info: () => ["git", "info"] as const,

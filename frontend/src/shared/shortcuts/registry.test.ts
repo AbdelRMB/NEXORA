@@ -103,6 +103,9 @@ describe("ShortcutRegistry", () => {
     expect(registry.handle(key("KeyK", { ctrlKey: true }), ["global", "terminal"])).toBe(true);
     expect(palette).toHaveBeenCalledOnce();
     expect(other).not.toHaveBeenCalled();
+    expect(registry.isReservedInTerminal(key("KeyK", { ctrlKey: true }))).toBe(true);
+    expect(registry.isReservedInTerminal(key("KeyT", { ctrlKey: true }))).toBe(false);
+    expect(registry.isReservedInTerminal(key("KeyK"))).toBe(false);
   });
 
   it("ignores plain keys typed in a text field", () => {
