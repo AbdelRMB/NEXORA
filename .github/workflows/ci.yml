@@ -185,6 +185,25 @@ jobs:
           path: bin/nexora.exe
           retention-days: 14
 
+  rust:
+    name: Rust (lint and tests)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      # rustup reads the pinned version from rust-toolchain.toml.
+      - name: Toolchain
+        run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.3
+      - name: Lint (rustfmt, clippy, layers, licences, cargo-deny)
+        run: cargo xtask lint
+      - name: Tests
+        run: cargo xtask test
+      - name: Release build
+        run: cargo xtask build
+
   secrets-scan:
     name: Secret scan
     runs-on: ubuntu-latest

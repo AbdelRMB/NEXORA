@@ -25,6 +25,17 @@ jobs:
       - name: go-licenses
         run: go run github.com/google/go-licenses/v2@v2.0.1 check ./... --ignore github.com/AbdelRMB/NEXORA --disallowed_types=forbidden,restricted,unknown
 
+  rust:
+    name: Rust advisories and licences
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.3
+      - name: cargo deny
+        run: cargo deny check
+
   npm:
     name: npm vulnerabilities
     runs-on: ubuntu-latest
