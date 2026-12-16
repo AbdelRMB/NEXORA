@@ -1,12 +1,32 @@
-//! Windows API wrappers (volumes, file attributes, priorities, DWM, Shell,
-//! single instance, process snapshots). The only crate allowed to use
-//! `unsafe`: every block states why it is sound (`// SAFETY:`) and is tested.
+//! Windows API wrappers: system and volumes, file attributes and
+//! identifiers, background priority, application folders, single instance
+//! and the shell. The only crate allowed to use `unsafe`: every block states
+//! why it is sound (`// SAFETY:`) and is tested.
 
 // The one place of the workspace where `unsafe` is allowed (ADR-0011).
 #![allow(unsafe_code)]
+
+#[cfg(windows)]
+pub mod credentials;
+pub mod env;
+pub mod files;
+#[cfg(windows)]
+pub mod instance;
+pub mod paths;
+pub mod priority;
+pub mod procs;
+#[cfg(windows)]
+pub mod shell;
+pub mod system;
 
 #[cfg(all(windows, test))]
 mod junction;
 
 #[cfg(all(windows, test))]
 mod pathguard_links;
+
+/// The size of `T` as the `u32` that Windows structures and calls expect.
+#[cfg(windows)]
+fn size32<T>() -> u32 {
+    u32::try_from(size_of::<T>()).unwrap_or(u32::MAX)
+}
