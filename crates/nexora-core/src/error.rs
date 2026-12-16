@@ -1,0 +1,340 @@
+//! Application errors with stable codes.
+//!
+//! The interface translates a code with the `errors.<CODE>` key: domains
+//! never produce user-facing text. Codes are listed in `Documentation.md`
+//! and are never renamed (same strings as the Go version).
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use serde::Serialize;
+use serde::ser::SerializeStruct;
+
+macro_rules! error_codes {
+    ($( $(#[$doc:meta])* $variant:ident = $text:literal ),+ $(,)?) => {
+        /// A stable, machine-readable error identifier.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub enum ErrorCode {
+            $( $(#[$doc])* $variant, )+
+        }
+
+        impl ErrorCode {
+            /// Every defined code. The interface must translate each of them.
+            pub const ALL: &'static [ErrorCode] = &[ $( ErrorCode::$variant, )+ ];
+
+            /// The stable text of the code, such as `NOT_FOUND`.
+            #[must_use]
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $( ErrorCode::$variant => $text, )+
+                }
+            }
+
+            /// The code whose stable text is `text`.
+            #[must_use]
+            pub fn parse(text: &str) -> Option<ErrorCode> {
+                match text {
+                    $( $text => Some(ErrorCode::$variant), )+
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+error_codes! {
+    // General.
+    Internal = "INTERNAL",
+    InvalidArgument = "INVALID_ARGUMENT",
+    NotFound = "NOT_FOUND",
+    Conflict = "CONFLICT",
+    Cancelled = "CANCELLED",
+    Timeout = "TIMEOUT",
+    PermissionDenied = "PERMISSION_DENIED",
+    UnsupportedPlatform = "UNSUPPORTED_PLATFORM",
+    // Paths (parameter `path`).
+    PathInvalid = "PATH_INVALID",
+    PathOutsideRoot = "PATH_OUTSIDE_ROOT",
+    PathNotFound = "PATH_NOT_FOUND",
+    PathAccessDenied = "PATH_ACCESS_DENIED",
+    PathTooLong = "PATH_TOO_LONG",
+    // Database.
+    DbUnavailable = "DB_UNAVAILABLE",
+    DbMigrationFailed = "DB_MIGRATION_FAILED",
+    /// Parameters `version` and `supported`.
+    DbNewerThanApp = "DB_NEWER_THAN_APP",
+    DbCorrupted = "DB_CORRUPTED",
+    DbBusy = "DB_BUSY",
+    DbBackupFailed = "DB_BACKUP_FAILED",
+    // Processes (parameter `program`).
+    ProcessNotFound = "PROCESS_NOT_FOUND",
+    /// Parameter `exitCode`.
+    ProcessFailed = "PROCESS_FAILED",
+    ProcessTimeout = "PROCESS_TIMEOUT",
+    ProcessOutputTooLarge = "PROCESS_OUTPUT_TOO_LARGE",
+    // Secret store (parameter `ref`).
+    SecretStoreUnavailable = "SECRET_STORE_UNAVAILABLE",
+    SecretNotFound = "SECRET_NOT_FOUND",
+    SecretTooLarge = "SECRET_TOO_LARGE",
+    // Background jobs (parameter `kind`).
+    JobAlreadyRunning = "JOB_ALREADY_RUNNING",
+    // Project discovery and projects.
+    DiscoveryAlreadyRunning = "DISCOVERY_ALREADY_RUNNING",
+    /// Nothing to scan (no volume or folder selected).
+    DiscoveryNoRoots = "DISCOVERY_NO_ROOTS",
+    /// Parameter `reason`: `volumeRoot`, `protectedFolder`, `notRepository`, `link`.
+    ProjectDeleteRefused = "PROJECT_DELETE_REFUSED",
+    TrashFailed = "TRASH_FAILED",
+    /// Parameter `name`.
+    TagNameTaken = "TAG_NAME_TAKEN",
+    EditorNotFound = "EDITOR_NOT_FOUND",
+    // Git.
+    /// Parameter `minimum`.
+    GitNotInstalled = "GIT_NOT_INSTALLED",
+    /// Parameters `version` and `minimum`.
+    GitVersionUnsupported = "GIT_VERSION_UNSUPPORTED",
+    GitNotARepo = "GIT_NOT_A_REPO",
+    GitDubiousOwnership = "GIT_DUBIOUS_OWNERSHIP",
+    GitLocked = "GIT_LOCKED",
+    GitConflict = "GIT_CONFLICT",
+    GitAuthRequired = "GIT_AUTH_REQUIRED",
+    GitNonFastForward = "GIT_NON_FAST_FORWARD",
+    GitNetwork = "GIT_NETWORK",
+    /// Parameter `ref`.
+    GitRefInvalid = "GIT_REF_INVALID",
+    /// Parameter `output` (credentials of URLs removed).
+    GitFailed = "GIT_FAILED",
+    GitDirty = "GIT_DIRTY",
+    GitNothingToCommit = "GIT_NOTHING_TO_COMMIT",
+    GitIdentityMissing = "GIT_IDENTITY_MISSING",
+    GitNoUpstream = "GIT_NO_UPSTREAM",
+    GitDiverged = "GIT_DIVERGED",
+    /// Parameters `branch` and `commits`.
+    GitBranchNotMerged = "GIT_BRANCH_NOT_MERGED",
+    /// Parameter `branch`.
+    GitBranchExists = "GIT_BRANCH_EXISTS",
+    GitCommitPushed = "GIT_COMMIT_PUSHED",
+    // GitHub.
+    GitHubNotConnected = "GITHUB_NOT_CONNECTED",
+    GitHubOffline = "GITHUB_OFFLINE",
+    GitHubAuthExpired = "GITHUB_AUTH_EXPIRED",
+    /// Parameter `scopes`.
+    GitHubForbidden = "GITHUB_FORBIDDEN",
+    /// Parameter `org`.
+    GitHubOrgRestricted = "GITHUB_ORG_RESTRICTED",
+    GitHubNotFound = "GITHUB_NOT_FOUND",
+    /// Parameter `message` (GitHub's explanation).
+    GitHubValidation = "GITHUB_VALIDATION",
+    /// Parameter `reset` (milliseconds since the epoch).
+    GitHubRateLimited = "GITHUB_RATE_LIMITED",
+    GitHubUnavailable = "GITHUB_UNAVAILABLE",
+    GitHubTokenInvalid = "GITHUB_TOKEN_INVALID",
+    GitHubDeviceFlowUnavailable = "GITHUB_DEVICE_FLOW_UNAVAILABLE",
+    GitHubDeviceExpired = "GITHUB_DEVICE_EXPIRED",
+    GitHubDeviceDenied = "GITHUB_DEVICE_DENIED",
+    // Terminal.
+    /// Parameter `limit`.
+    TerminalLimitReached = "TERMINAL_LIMIT_REACHED",
+    TerminalConsentRequired = "TERMINAL_CONSENT_REQUIRED",
+}
+
+impl ErrorCode {
+    /// Whether retrying the same operation later may succeed.
+    #[must_use]
+    pub const fn is_retryable(self) -> bool {
+        matches!(
+            self,
+            ErrorCode::Timeout
+                | ErrorCode::DbBusy
+                | ErrorCode::ProcessTimeout
+                | ErrorCode::GitHubOffline
+                | ErrorCode::GitHubUnavailable
+        )
+    }
+}
+
+impl fmt::Display for ErrorCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for ErrorCode {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+type Cause = Box<dyn std::error::Error + Send + Sync + 'static>;
+
+/// The error every crate returns across its boundary.
+///
+/// `params` are the values the translated message may show: never put a
+/// secret or file content in them. The cause is only written to the logs.
+pub struct AppError {
+    code: ErrorCode,
+    params: BTreeMap<String, String>,
+    cause: Option<Cause>,
+}
+
+/// Result of an operation that fails with an [`AppError`].
+pub type Result<T, E = AppError> = std::result::Result<T, E>;
+
+impl AppError {
+    /// A new error with `code` and no parameter.
+    #[must_use]
+    pub fn new(code: ErrorCode) -> Self {
+        Self {
+            code,
+            params: BTreeMap::new(),
+            cause: None,
+        }
+    }
+
+    /// An `INTERNAL` error caused by `cause`: its raw message is only logged.
+    #[must_use]
+    pub fn internal(cause: impl Into<Cause>) -> Self {
+        Self::new(ErrorCode::Internal).with_cause(cause)
+    }
+
+    /// Adds a parameter of the translated message.
+    #[must_use]
+    pub fn param(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
+        self.params.insert(key.into(), value.into());
+        self
+    }
+
+    /// Keeps the technical cause, for the logs only.
+    #[must_use]
+    pub fn with_cause(mut self, cause: impl Into<Cause>) -> Self {
+        self.cause = Some(cause.into());
+        self
+    }
+
+    /// The stable code.
+    #[must_use]
+    pub fn code(&self) -> ErrorCode {
+        self.code
+    }
+
+    /// The parameters of the translated message.
+    #[must_use]
+    pub fn params(&self) -> &BTreeMap<String, String> {
+        &self.params
+    }
+
+    /// Whether retrying later may succeed.
+    #[must_use]
+    pub fn is_retryable(&self) -> bool {
+        self.code.is_retryable()
+    }
+}
+
+impl From<ErrorCode> for AppError {
+    fn from(code: ErrorCode) -> Self {
+        Self::new(code)
+    }
+}
+
+/// For the logs: the code, then the cause.
+impl fmt::Display for AppError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.cause {
+            Some(cause) => write!(f, "{}: {cause}", self.code),
+            None => f.write_str(self.code.as_str()),
+        }
+    }
+}
+
+impl fmt::Debug for AppError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AppError")
+            .field("code", &self.code)
+            .field("params", &self.params)
+            .field("cause", &self.cause.as_ref().map(ToString::to_string))
+            .finish()
+    }
+}
+
+impl std::error::Error for AppError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.cause
+            .as_deref()
+            .map(|c| c as &(dyn std::error::Error + 'static))
+    }
+}
+
+/// Only the code, the parameters and the retry hint: never the cause.
+impl Serialize for AppError {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut s = serializer.serialize_struct("AppError", 3)?;
+        s.serialize_field("code", &self.code)?;
+        s.serialize_field("params", &self.params)?;
+        s.serialize_field("retryable", &self.is_retryable())?;
+        s.end()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serialization_hides_the_cause() {
+        let err = AppError::new(ErrorCode::PathNotFound)
+            .param("path", "C:/x")
+            .with_cause(std::io::Error::other("secret detail"));
+        let json = serde_json::to_string(&err).unwrap();
+        assert_eq!(
+            json,
+            r#"{"code":"PATH_NOT_FOUND","params":{"path":"C:/x"},"retryable":false}"#
+        );
+        assert!(
+            err.to_string().contains("secret detail"),
+            "the logs keep the cause"
+        );
+    }
+
+    #[test]
+    fn retryable_codes() {
+        assert!(AppError::new(ErrorCode::DbBusy).is_retryable());
+        assert!(AppError::new(ErrorCode::GitHubOffline).is_retryable());
+        assert!(!AppError::new(ErrorCode::NotFound).is_retryable());
+    }
+
+    #[test]
+    fn internal_keeps_the_cause_as_source() {
+        let err = AppError::internal(std::io::Error::other("disk"));
+        assert_eq!(err.code(), ErrorCode::Internal);
+        assert!(std::error::Error::source(&err).is_some());
+    }
+
+    #[test]
+    fn codes_are_unique_and_round_trip() {
+        let mut seen = std::collections::BTreeSet::new();
+        for &code in ErrorCode::ALL {
+            let text = code.as_str();
+            assert!(seen.insert(text), "duplicate code {text}");
+            assert!(text.chars().all(|c| c.is_ascii_uppercase() || c == '_'), "{text}");
+            assert_eq!(ErrorCode::parse(text), Some(code));
+        }
+        assert_eq!(ErrorCode::parse("UNKNOWN"), None);
+    }
+
+    /// While the Go version exists, both lists must stay identical.
+    #[test]
+    fn codes_match_the_go_version() {
+        let go = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../internal/core/errors.go");
+        let Ok(source) = std::fs::read_to_string(go) else {
+            return;
+        };
+        let go_codes: std::collections::BTreeSet<&str> = source
+            .lines()
+            .filter_map(|l| l.split("ErrorCode = \"").nth(1))
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+        let rust_codes: std::collections::BTreeSet<&str> =
+            ErrorCode::ALL.iter().map(|c| c.as_str()).collect();
+        assert_eq!(rust_codes, go_codes);
+    }
+}
