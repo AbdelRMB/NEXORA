@@ -50,5 +50,9 @@
   },
   "tree": {
     "loadError": "Failed to load"
+  },
+  "codeBlock": {
+    "copy": "Copy the code",
+    "copied": "Copied"
   }
 }

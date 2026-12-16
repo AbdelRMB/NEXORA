@@ -133,6 +133,14 @@ tasks:
     cmds:
       - pnpm i18n:check
 
+  i18n:extract:
+    desc: Add the translation keys used in the code and missing, empty, to every language
+    deps:
+      - task: common:install:frontend:deps
+    dir: frontend
+    cmds:
+      - pnpm i18n:extract
+
   lint:web:
     desc: ESLint (including no-literal-string), Prettier, TypeScript and translations
     deps:

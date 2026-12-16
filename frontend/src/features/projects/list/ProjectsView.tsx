@@ -81,6 +81,7 @@ export function ProjectsView() {
     {
       id: "favorite",
       header: t("projects:columns.favorite"),
+      hideHeader: true,
       width: 36,
       minWidth: 36,
       sortValue: (p) => (p.favorite ? 0 : 1),
@@ -150,6 +151,7 @@ export function ProjectsView() {
     {
       id: "actions",
       header: t("projects:columns.actions"),
+      hideHeader: true,
       width: 56,
       align: "end",
       cell: (p) => <ProjectActions project={p} />,

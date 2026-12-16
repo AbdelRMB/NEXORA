@@ -18,6 +18,8 @@ import { Icon } from "@/shared/ui/Icon";
 export interface Column<T> {
   id: string;
   header: string;
+  /** Keeps the header for screen readers only (narrow icon columns). */
+  hideHeader?: boolean;
   /** Initial width in pixels. */
   width: number;
   minWidth?: number;
@@ -277,11 +279,13 @@ export function DataList<T>({
                     column.align === "end" && "justify-end",
                   )}
                 >
-                  <span className="truncate">{column.header}</span>
+                  <span className={column.hideHeader ? "sr-only" : "truncate"}>
+                    {column.header}
+                  </span>
                   {sorting && <Icon icon={sorting === "asc" ? ArrowUp : ArrowDown} size="xs" />}
                 </button>
               ) : (
-                <span className="truncate">{column.header}</span>
+                <span className={column.hideHeader ? "sr-only" : "truncate"}>{column.header}</span>
               )}
               <span
                 aria-hidden

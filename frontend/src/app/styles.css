@@ -150,3 +150,11 @@
 @utility nx-pop-in {
   animation: nx-pop-in var(--nx-duration-fast) var(--nx-ease);
 }
+
+/* CodeBlock: tokens carry both theme colours, the active theme picks one. */
+.nx-code [style*="--nx-code-light"] {
+  color: var(--nx-code-light);
+}
+[data-theme="dark"] .nx-code [style*="--nx-code-dark"] {
+  color: var(--nx-code-dark);
+}

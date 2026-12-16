@@ -74,6 +74,7 @@
     "columnName": "Nom",
     "columnLanguage": "Langage",
     "columnSize": "Taille",
-    "tree": "Fichiers"
+    "tree": "Fichiers",
+    "code": "Code"
   }
 }

@@ -57,6 +57,38 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm i18n:check
 
+  pseudo-screenshots:
+    name: Pseudo-localisation screenshots
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Browser-only interface
+        run: |
+          pnpm dev:web > dev-web.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:9245 > /dev/null && exit 0; sleep 1; done
+          cat dev-web.log
+          exit 1
+      - run: pnpm screenshots:pseudo
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pseudo-screenshots
+          path: frontend/pseudo-screenshots/
+          retention-days: 14
+
   test-go:
     name: Test Go (${{ matrix.os }})
     strategy:

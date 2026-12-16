@@ -50,5 +50,9 @@
   },
   "tree": {
     "loadError": "Échec du chargement"
+  },
+  "codeBlock": {
+    "copy": "Copier le code",
+    "copied": "Copié"
   }
 }

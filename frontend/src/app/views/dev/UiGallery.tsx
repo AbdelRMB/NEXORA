@@ -8,6 +8,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  CodeBlock,
   type Column,
   Combobox,
   ConfirmDialog,
@@ -44,6 +45,16 @@ import {
   TreeView,
   ViewHeader,
 } from "@/shared/ui";
+
+const SAMPLE_CODE = `package main
+
+import "fmt"
+
+// main prints a greeting.
+func main() {
+	fmt.Println("Hello, NEXORA")
+}
+`;
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -410,6 +421,9 @@ function Showcase() {
             className="border-border rounded-md border"
           />
         </div>
+      </Block>
+      <Block title={t("dev:gallery.code")}>
+        <CodeBlock code={SAMPLE_CODE} language="go" lineNumbers className="w-full" />
       </Block>
       <Block title={t("dev:gallery.lists")}>
         <div className="grid w-full grid-cols-[2fr_1fr] gap-2">

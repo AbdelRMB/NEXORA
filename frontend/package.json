@@ -15,7 +15,9 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "i18n:check": "node scripts/i18n-check.js"
+    "i18n:check": "node scripts/i18n-check.js",
+    "i18n:extract": "node scripts/i18n-check.js --extract",
+    "screenshots:pseudo": "node scripts/pseudo-screenshots.js"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -45,6 +47,7 @@
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
     "react-resizable-panels": "^4.27.2",
+    "shiki": "^4.6.1",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
@@ -67,6 +70,7 @@
     "eslint-plugin-simple-import-sort": "^14.0.0",
     "globals": "^17.15.0",
     "jsdom": "^31.0.1",
+    "playwright": "^1.65.2",
     "prettier": "^3.10.2",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",

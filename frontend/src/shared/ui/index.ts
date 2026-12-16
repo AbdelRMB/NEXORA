@@ -1,6 +1,7 @@
 export * from "@/shared/ui/Button";
 export * from "@/shared/ui/choice";
 export * from "@/shared/ui/cn";
+export * from "@/shared/ui/CodeBlock";
 export * from "@/shared/ui/data-display";
 export * from "@/shared/ui/DataList";
 export * from "@/shared/ui/Dialog";
