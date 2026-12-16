@@ -655,7 +655,7 @@ Objectifs indicatifs, à mesurer en Phase 20 :
 | Re-scan incrémental des dépôts connus (300 dépôts) | < 30 s |
 | Liste de 500 projets : rendu et filtrage | < 100 ms par interaction |
 | Rafraîchissement du statut Git d'un dépôt moyen | < 300 ms |
-| Mémoire au repos (5 projets ouverts, 3 terminaux) | < 80 Mo |
+| Mémoire au repos (5 projets ouverts, 3 terminaux) | Ensemble de travail < 80 Mo, mémoire privée < 100 Mo |
 | Processeur au repos | 0 % (rendu à la demande) |
 | Première image affichée | < 400 ms |
 | Latence de frappe dans un terminal | < 8 ms côté application |

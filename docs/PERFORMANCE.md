@@ -79,8 +79,10 @@ Prototype jetable `prototypes/r01` (Rust + GPUI, [ADR-0012](./adr/0012-interface
 | Latence de frappe du terminal | < 8 ms (médiane), < 16 ms (99e centile) | **7,6 ms · 13,2 ms** ✅ (mesurée jusqu'à l'image suivant l'écho : borne haute) |
 | Débit du terminal | ≥ version Go (1,7 Mo/s) | **2,09 Mo/s** ✅ (plafond de ConPTY : 2,2 Mo/s) |
 | Défilement de la liste | aucune image perdue à 120 Hz | **1 197 images en 5 s à 240 Hz, 4 perdues** ✅ |
-| Saisie AZERTY et IME | tous les caractères français | Champ sur les primitives de saisie de GPUI ; **test à la main restant** |
+| Saisie AZERTY et IME | tous les caractères français | **Validé à la main** (touches mortes, `AltGr`, IME) ✅ |
 | Narrateur | 3 contrôles annoncés (rôle et nom) | **Vérifié par UI Automation** : `Edit` (recherche), `List` et `ListItem` (projets), `Button` (lancement), `Document` (terminal) ✅ |
+
+**Décision : GO pour GPUI** (2026-12-16) ; l'objectif de mémoire est révisé en « ensemble de travail < 80 Mo, mémoire privée < 100 Mo ».
 
 Mémoire privée par étape : démarrage 2 Mo ; GPUI et DirectWrite initialisés 54 Mo ; fenêtre 65 Mo ; première image 72 Mo ; 3 terminaux 86 Mo ; repos 97 Mo ; après 10 Mo de sortie dans un terminal 130 Mo (historique du terminal).
 
@@ -92,7 +94,7 @@ Objectifs de la version Rust, mesurés pendant le prototype (R01) puis avant la 
 
 | Indicateur | Version Go + WebView | Cible Rust |
 |---|---|---|
-| Mémoire au repos (5 projets ouverts, 3 terminaux) | objectif < 250 Mo | < 80 Mo |
+| Mémoire au repos (5 projets ouverts, 3 terminaux) | objectif < 250 Mo | Ensemble de travail < 80 Mo, mémoire privée < 100 Mo |
 | Processeur au repos | variable | 0 % (rendu à la demande) |
 | Première image affichée | objectif < 2 s | < 400 ms |
 | Latence de frappe du terminal | objectif < 16 ms | < 8 ms (médiane) |
