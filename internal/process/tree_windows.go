@@ -39,10 +39,12 @@ func prepareTree(cmd *exec.Cmd) *tree {
 	return t
 }
 
-func (t *tree) attach(p *os.Process) error {
+// newKillOnCloseJob creates a Job Object whose processes are all killed
+// when its last handle is closed, including when NEXORA itself crashes.
+func newKillOnCloseJob() (windows.Handle, error) {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
-		return fmt.Errorf("create job: %w", err)
+		return 0, fmt.Errorf("create job: %w", err)
 	}
 	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{
 		BasicLimitInformation: windows.JOBOBJECT_BASIC_LIMIT_INFORMATION{
@@ -52,7 +54,15 @@ func (t *tree) attach(p *os.Process) error {
 	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
 		uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil { //nolint:gosec // documented Win32 structure
 		_ = windows.CloseHandle(job)
-		return fmt.Errorf("configure job: %w", err)
+		return 0, fmt.Errorf("configure job: %w", err)
+	}
+	return job, nil
+}
+
+func (t *tree) attach(p *os.Process) error {
+	job, err := newKillOnCloseJob()
+	if err != nil {
+		return err
 	}
 	h, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE|windows.PROCESS_SUSPEND_RESUME, false, uint32(p.Pid)) //nolint:gosec // PIDs fit in uint32
 	if err != nil {

@@ -1,6 +1,7 @@
 package process
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"os"
@@ -51,6 +52,20 @@ func helper(mode string, args []string) int {
 			out = append(out, byte(u), byte(u>>8))
 		}
 		_, _ = os.Stdout.Write(out)
+		return 0
+	case "readline":
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		fmt.Printf("got:%s\n", strings.TrimSpace(line))
+		return 3
+	case "bulk":
+		mb, _ := strconv.Atoi(args[0])
+		line := strings.Repeat("0123456789abcdef", 7) + "\r\n" // 114 bytes
+		w := bufio.NewWriterSize(os.Stdout, 64<<10)
+		for written := 0; written < mb<<20; written += len(line) {
+			_, _ = w.WriteString(line)
+		}
+		_ = w.Flush()
+		fmt.Println("END")
 		return 0
 	case "spawn":
 		child := exec.Command(os.Args[0]) //nolint:gosec // test helper
