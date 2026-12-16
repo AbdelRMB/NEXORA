@@ -1,4 +1,13 @@
-import { Cloud, GitBranch, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  Cloud,
+  GitBranch,
+  GitCompare,
+  GitMerge,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -64,6 +73,45 @@ export function BranchesTab({ projectId }: { projectId: string }) {
             label: t("git:branches.renameAction"),
             onSelect: () => {
               actions.rename(b);
+            },
+          },
+        ]),
+    ...(b.current
+      ? []
+      : [
+          { kind: "separator" as const, id: "sep-merge" },
+          {
+            kind: "item" as const,
+            id: "merge",
+            icon: GitMerge,
+            label: t("git:branches.mergeInto", { branch: b.name, current: actions.current }),
+            onSelect: () => {
+              actions.merge(b.name, false);
+            },
+          },
+          {
+            kind: "item" as const,
+            id: "squash",
+            label: t("git:branches.squashInto", { branch: b.name, current: actions.current }),
+            onSelect: () => {
+              actions.merge(b.name, true);
+            },
+          },
+          {
+            kind: "item" as const,
+            id: "rebase",
+            label: t("git:branches.rebaseOnto", { branch: b.name, current: actions.current }),
+            onSelect: () => {
+              actions.rebase(b.name);
+            },
+          },
+          {
+            kind: "item" as const,
+            id: "compare",
+            icon: GitCompare,
+            label: t("git:branches.compareWith", { branch: b.name }),
+            onSelect: () => {
+              actions.compare(b.name);
             },
           },
         ]),

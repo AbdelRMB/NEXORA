@@ -22,6 +22,7 @@ import {
 
 import { DiffOptions, useDiffPrefs } from "../diff/ChangeDiff";
 import { FileDiffView } from "../diff/FileDiffView";
+import { CommitActions } from "./CommitActions";
 
 const PAGE = 200;
 
@@ -71,6 +72,8 @@ function CommitDetail({ projectId, hash }: { projectId: string; hash: string }) 
             }}
           />
           {(commit.parents ?? []).length > 1 && <Badge>{t("git:history.merge")}</Badge>}
+          <span className="flex-1" />
+          <CommitActions projectId={projectId} commit={commit} />
         </p>
       </header>
       <div className="flex min-h-0 flex-1">

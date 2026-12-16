@@ -36,6 +36,16 @@ export const queryKeys = {
     all: ["terminal"] as const,
     shells: () => ["terminal", "shells"] as const,
   },
+  github: {
+    all: ["github"] as const,
+    status: () => ["github", "status"] as const,
+    repositories: () => ["github", "repositories"] as const,
+    project: (projectId: string) => ["github", "project", projectId] as const,
+    userRepositories: () => ["github", "userRepositories"] as const,
+    organizations: () => ["github", "organizations"] as const,
+    collaborators: (projectId: string) => ["github", "collaborators", projectId] as const,
+    attribution: (projectId: string) => ["github", "attribution", projectId] as const,
+  },
   git: {
     all: ["git"] as const,
     info: () => ["git", "info"] as const,

@@ -1,5 +1,12 @@
 import { Link, Outlet } from "@tanstack/react-router";
-import { FolderGit2, Paintbrush, Settings, SlidersHorizontal, SquareTerminal } from "lucide-react";
+import {
+  FolderGit2,
+  GitPullRequest,
+  Paintbrush,
+  Settings,
+  SlidersHorizontal,
+  SquareTerminal,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Icon, ViewHeader } from "@/shared/ui";
@@ -9,6 +16,7 @@ const SECTIONS = [
   { to: "/settings/appearance", labelKey: "settings:sections.appearance", icon: Paintbrush },
   { to: "/settings/projects", labelKey: "settings:sections.projects", icon: FolderGit2 },
   { to: "/settings/terminal", labelKey: "settings:sections.terminal", icon: SquareTerminal },
+  { to: "/settings/github", labelKey: "settings:sections.github", icon: GitPullRequest },
 ] as const;
 
 export function SettingsLayout() {

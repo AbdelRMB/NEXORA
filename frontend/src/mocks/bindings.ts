@@ -10,6 +10,7 @@ import type {
   Editor,
   ExclusionTest,
   GitBranch,
+  GitBranchComparison,
   GitCommit,
   GitCommitDetail,
   GitDetails,
@@ -17,6 +18,17 @@ import type {
   GitDiffRequest,
   GitEntry,
   GitFileDiff,
+  GitHubAccount,
+  GitHubAttribution,
+  GitHubCollaborator,
+  GitHubCreateRequest,
+  GitHubDevice,
+  GitHubOrg,
+  GitHubPublishRequest,
+  GitHubRemoteRepo,
+  GitHubRepo,
+  GitHubRepositories,
+  GitHubStatus,
   GitImages,
   GitInfo,
   GitLogRequest,
@@ -46,6 +58,7 @@ import {
 export type {
   DatabaseDamaged,
   GitCommitCreated,
+  GitHubRepositoriesChanged,
   GitOperationCompleted,
   ProjectOpened,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app";
@@ -59,6 +72,7 @@ export type {
   Editor,
   ExclusionTest,
   GitBranch,
+  GitBranchComparison,
   GitCommit,
   GitCommitDetail,
   GitDetails,
@@ -67,6 +81,17 @@ export type {
   GitDiffRequest,
   GitEntry,
   GitFileDiff,
+  GitHubAccount,
+  GitHubAttribution,
+  GitHubCollaborator,
+  GitHubCreateRequest,
+  GitHubDevice,
+  GitHubOrg,
+  GitHubPublishRequest,
+  GitHubRemoteRepo,
+  GitHubRepo,
+  GitHubRepositories,
+  GitHubStatus,
   GitHunk,
   GitImages,
   GitInfo,
@@ -109,6 +134,11 @@ export type {
   RootCompleted,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
 export type { StatusChanged as GitStatusChanged } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/git";
+export type {
+  AccountChanged as GitHubAccountChanged,
+  ConnectionChanged as GitHubConnectionChanged,
+  RateLimit as GitHubRateLimit,
+} from "@/bindings/github.com/AbdelRMB/NEXORA/internal/github";
 export type { BackupFile };
 export { BackupKind };
 
@@ -629,6 +659,10 @@ export const ProjectsService = {
     }
     return Promise.resolve();
   },
+  OpenFile: (id: string, path: string): Promise<void> => {
+    mockProjectData.openedFiles.push({ id, path });
+    return Promise.resolve();
+  },
 };
 
 function reject<T>(code: string, params: Record<string, string> = {}): Promise<T> {
@@ -651,6 +685,7 @@ export const mockProjectData: {
   editors: Editor[];
   activity: Record<string, ProjectActivity[]>;
   opened: { id: string; target: string }[];
+  openedFiles: { id: string; path: string }[];
 } = emptyProjectData();
 
 function emptyProjectData(): typeof mockProjectData {
@@ -663,6 +698,7 @@ function emptyProjectData(): typeof mockProjectData {
     ],
     activity: {},
     opened: [],
+    openedFiles: [],
   };
 }
 
@@ -1102,6 +1138,61 @@ export const GitService = {
       },
       projectId,
     ),
+  UndoCommit: (projectId: string): Promise<void> =>
+    gitCall(
+      "UndoCommit",
+      [projectId],
+      () => {
+        mockRepo.commits.shift();
+        mockRepo.ahead = Math.max(0, mockRepo.ahead - 1);
+      },
+      projectId,
+    ),
+  CherryPick: (projectId: string, hash: string): Promise<void> =>
+    gitCall("CherryPick", [projectId, hash], () => undefined, projectId),
+  Revert: (projectId: string, hash: string): Promise<void> =>
+    gitCall("Revert", [projectId, hash], () => undefined, projectId),
+  CreateTag: (projectId: string, name: string, hash: string, message: string): Promise<void> =>
+    gitCall("CreateTag", [projectId, name, hash, message], () => undefined, projectId),
+  Merge: (projectId: string, branch: string, squash: boolean): Promise<void> =>
+    gitCall("Merge", [projectId, branch, squash], () => undefined, projectId),
+  Rebase: (projectId: string, onto: string): Promise<void> =>
+    gitCall("Rebase", [projectId, onto], () => undefined, projectId),
+  ContinueOperation: (projectId: string, abort: boolean): Promise<void> =>
+    gitCall(
+      "ContinueOperation",
+      [projectId, abort],
+      () => {
+        mockRepo.operation = "";
+      },
+      projectId,
+    ),
+  ResolveConflict: (projectId: string, path: string, side: string): Promise<void> =>
+    gitCall(
+      "ResolveConflict",
+      [projectId, path, side],
+      () => {
+        setStaged([path], true);
+        for (const e of mockRepo.entries)
+          if (e.path === path) Object.assign(e, mockEntry(path, "staged"));
+      },
+      projectId,
+    ),
+  Ignore: (projectId: string, pattern: string): Promise<void> =>
+    gitCall("Ignore", [projectId, pattern], () => undefined, projectId),
+  CompareBranches: (projectId: string, base: string, head: string): Promise<GitBranchComparison> =>
+    gitCall("CompareBranches", [projectId, base, head], () => ({
+      ahead: 1,
+      behind: 2,
+      commits: mockRepo.commits.slice(0, 1),
+      files: [sampleDiff("main.go", "modified")],
+    })),
+  LeftChanges: (projectId: string): Promise<number> =>
+    gitCall("LeftChanges", [projectId], () =>
+      mockRepo.stashes.findIndex((s) =>
+        s.message.endsWith(`NEXORA: changes left on ${mockRepo.branch}`),
+      ),
+    ),
   StashDrop: (projectId: string, index: number): Promise<void> =>
     gitCall(
       "StashDrop",
@@ -1111,6 +1202,190 @@ export const GitService = {
       },
       projectId,
     ),
+};
+
+// GitHub: a simulated account and the repositories linked to GitHub.
+
+export interface MockGitHub {
+  account: GitHubAccount | null;
+  deviceFlow: boolean;
+  online: boolean;
+  repos: GitHubRepo[];
+  localOnly: number;
+  userRepos: GitHubRemoteRepo[];
+  calls: { method: string; args: unknown[] }[];
+  failures: Record<string, { code: string; params?: Record<string, string> }>;
+}
+
+function emptyGitHub(): MockGitHub {
+  return {
+    account: null,
+    deviceFlow: true,
+    online: true,
+    repos: [],
+    localOnly: 0,
+    userRepos: [],
+    calls: [],
+    failures: {},
+  };
+}
+
+export const mockGitHub: MockGitHub = emptyGitHub();
+
+/** A GitHub repository linked to a local project. */
+export function mockGitHubRepo(overrides: Partial<GitHubRepo> = {}): GitHubRepo {
+  return {
+    projectId: "0190a000-0000-7000-8000-000000000001",
+    title: "nexora",
+    path: "C:\\code\\nexora",
+    volumeId: "vol-c",
+    projectStatus: "active",
+    owner: "me",
+    name: "nexora",
+    remote: "origin",
+    remoteUrl: "https://github.com/me/nexora.git",
+    level: 3,
+    access: "accessible",
+    fullName: "me/nexora",
+    description: "Developer control center",
+    visibility: "public",
+    defaultBranch: "main",
+    fork: false,
+    parent: "",
+    archived: false,
+    stars: 3,
+    canPush: true,
+    renamedTo: "",
+    htmlUrl: "https://github.com/me/nexora",
+    pushedAt: Date.UTC(2026, 11, 1),
+    checkedAt: Date.now(),
+    branch: "main",
+    upstream: "origin/main",
+    detached: false,
+    ahead: 0,
+    behind: 0,
+    hasAheadBehind: true,
+    changes: 0,
+    lastCommitAt: Date.UTC(2026, 11, 1),
+    lastCommitSubject: "Add the README",
+    fetchedAt: Date.now() - 60_000,
+    sync: "SYNCED",
+    syncSource: "github",
+    verifiedAt: Date.now() - 60_000,
+    remoteBehind: 0,
+    remoteChanged: false,
+    clones: 1,
+    ...overrides,
+  };
+}
+
+/** The account connected by the mock login. */
+export function mockGitHubAccount(): GitHubAccount {
+  return {
+    id: "7",
+    login: "ada",
+    name: "Ada",
+    avatarUrl: "",
+    scopes: ["repo", "read:org", "user:email"],
+    method: "device",
+    status: "connected",
+    checkedAt: Date.now(),
+  };
+}
+
+function ghCall<T>(method: string, args: unknown[], fn: () => T): Promise<T> {
+  mockGitHub.calls.push({ method, args });
+  const failure = mockGitHub.failures[method];
+  if (failure) {
+    Reflect.deleteProperty(mockGitHub.failures, method);
+    return reject(failure.code, failure.params);
+  }
+  return Promise.resolve(fn());
+}
+
+export const GitHubService = {
+  Status: (): Promise<GitHubStatus> =>
+    Promise.resolve({
+      account: mockGitHub.account,
+      deviceFlow: mockGitHub.deviceFlow,
+      online: mockGitHub.online,
+      rate: { limit: 5000, remaining: 4800, reset: Date.now() + 3_600_000, pausedUntil: 0 },
+      baseScopes: ["repo", "read:org", "user:email"],
+      extraScopes: ["workflow", "delete_repo", "gist", "notifications"],
+    }),
+  LoginWithToken: (token: string): Promise<GitHubAccount> => {
+    if (token !== "ghp-valid") {
+      mockGitHub.calls.push({ method: "LoginWithToken", args: ["***"] });
+      return reject("GITHUB_TOKEN_INVALID");
+    }
+    return ghCall("LoginWithToken", ["***"], () => {
+      mockGitHub.account = { ...mockGitHubAccount(), method: "pat" };
+      return mockGitHub.account;
+    });
+  },
+  DeviceStart: (extra: string[] | null): Promise<GitHubDevice> =>
+    ghCall("DeviceStart", [extra], () => ({
+      id: "device-1",
+      userCode: "ABCD-1234",
+      verificationUri: "https://github.com/login/device",
+      expiresAt: Date.now() + 900_000,
+    })),
+  DeviceWait: (id: string): Promise<GitHubAccount> =>
+    ghCall("DeviceWait", [id], () => {
+      mockGitHub.account = mockGitHubAccount();
+      return mockGitHub.account;
+    }),
+  DeviceCancel: (id: string): Promise<void> => ghCall("DeviceCancel", [id], () => undefined),
+  Logout: (): Promise<void> =>
+    ghCall("Logout", [], () => {
+      mockGitHub.account = null;
+    }),
+  Repositories: (): Promise<GitHubRepositories> =>
+    ghCall("Repositories", [], () => ({
+      items: mockGitHub.repos.map((r) => ({ ...r })),
+      localOnly: mockGitHub.localOnly,
+      connected: mockGitHub.account !== null,
+    })),
+  Project: (projectId: string): Promise<GitHubRepo> => {
+    const repo = mockGitHub.repos.find((r) => r.projectId === projectId);
+    return repo ? Promise.resolve({ ...repo }) : reject("NOT_FOUND");
+  },
+  Refresh: (projectId: string): Promise<GitHubRepo> =>
+    ghCall(
+      "Refresh",
+      [projectId],
+      () => mockGitHub.repos.find((r) => r.projectId === projectId) ?? mockGitHubRepo(),
+    ),
+  RefreshAll: (): Promise<string> => ghCall("RefreshAll", [], () => "job-github"),
+  UserRepositories: (force: boolean): Promise<GitHubRemoteRepo[]> =>
+    ghCall("UserRepositories", [force], () => mockGitHub.userRepos),
+  Organizations: (): Promise<GitHubOrg[]> =>
+    ghCall("Organizations", [], () => [{ login: "acme", avatarUrl: "" }]),
+  Clone: (url: string, parent: string, name: string): Promise<string> =>
+    ghCall("Clone", [url, parent, name], () => "cloned-id"),
+  CreateRepository: (req: GitHubCreateRequest): Promise<string> =>
+    ghCall("CreateRepository", [req], () => "created-id"),
+  Publish: (projectId: string, req: GitHubPublishRequest): Promise<void> =>
+    ghCall("Publish", [projectId, req], () => undefined),
+  Fork: (projectId: string, org: string): Promise<void> =>
+    ghCall("Fork", [projectId, org], () => undefined),
+  SyncFork: (projectId: string): Promise<void> => ghCall("SyncFork", [projectId], () => undefined),
+  UpdateRemoteURL: (projectId: string): Promise<void> =>
+    ghCall("UpdateRemoteURL", [projectId], () => undefined),
+  Collaborators: (projectId: string): Promise<GitHubCollaborator[]> =>
+    ghCall("Collaborators", [projectId], () => [
+      { login: "grace", email: "9+grace@users.noreply.github.com" },
+    ]),
+  Attribution: (projectId: string): Promise<GitHubAttribution> =>
+    ghCall("Attribution", [projectId], () => ({
+      connected: mockGitHub.account !== null,
+      identityEmail: mockRepo.identity.email,
+      accountEmails: ["ada@example.com"],
+      noReply: "7+ada@users.noreply.github.com",
+      matches: ["ada@example.com", "7+ada@users.noreply.github.com"].includes(
+        mockRepo.identity.email,
+      ),
+    })),
 };
 
 /** Native dialogs: the folder picker returns mockDiscovery.pickedFolder. */
@@ -1327,4 +1602,5 @@ export function resetMocks(): void {
   mockProjects.length = 0;
   mockGit.info = availableGit();
   Object.assign(mockRepo, emptyRepo());
+  Object.assign(mockGitHub, emptyGitHub());
 }

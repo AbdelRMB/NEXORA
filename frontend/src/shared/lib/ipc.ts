@@ -19,6 +19,7 @@ import {
   type ExclusionRule as RawExclusionRule,
   type ExclusionTest as RawExclusionTest,
   type GitBranch,
+  type GitBranchComparison,
   type GitCommit,
   type GitCommitDetail,
   type GitDetails,
@@ -27,6 +28,18 @@ import {
   type GitDiffRequest,
   type GitEntry,
   type GitFileDiff,
+  type GitHubAccount,
+  type GitHubAttribution,
+  type GitHubCollaborator,
+  type GitHubCreateRequest,
+  type GitHubDevice,
+  type GitHubOrg,
+  type GitHubPublishRequest,
+  type GitHubRemoteRepo,
+  type GitHubRepo,
+  type GitHubRepositories,
+  GitHubService,
+  type GitHubStatus,
   type GitHunk,
   type GitImages,
   type GitInfo,
@@ -82,6 +95,7 @@ export type {
   DiscoveryRun,
   DiscoveryVolume,
   GitBranch,
+  GitBranchComparison,
   GitCommit,
   GitCommitDetail,
   GitDetails,
@@ -90,6 +104,17 @@ export type {
   GitDiffRequest,
   GitEntry,
   GitFileDiff,
+  GitHubAccount,
+  GitHubAttribution,
+  GitHubCollaborator,
+  GitHubCreateRequest,
+  GitHubDevice,
+  GitHubOrg,
+  GitHubPublishRequest,
+  GitHubRemoteRepo,
+  GitHubRepo,
+  GitHubRepositories,
+  GitHubStatus,
   GitHunk,
   GitImages,
   GitInfo,
@@ -278,6 +303,9 @@ export const ipc = {
       call("ProjectsService.MergeTags", () => ProjectsService.MergeTags(source, target)),
     setTag: (ids: string[], tagId: string, add: boolean): Promise<void> =>
       call("ProjectsService.SetTag", () => ProjectsService.SetTag(ids, tagId, add)),
+    /** Opens a file of a project in its editor. */
+    openFile: (id: string, path: string): Promise<void> =>
+      call("ProjectsService.OpenFile", () => ProjectsService.OpenFile(id, path)),
   },
   git: {
     info: (): Promise<GitInfo> => call("GitService.Info", () => GitService.Info()),
@@ -367,6 +395,79 @@ export const ipc = {
       call("GitService.StashApply", () => GitService.StashApply(projectId, index, pop)),
     stashDrop: (projectId: string, index: number): Promise<void> =>
       call("GitService.StashDrop", () => GitService.StashDrop(projectId, index)),
+    /** Removes the last commit (its changes staged again); refused once pushed. */
+    undoCommit: (projectId: string): Promise<void> =>
+      call("GitService.UndoCommit", () => GitService.UndoCommit(projectId)),
+    cherryPick: (projectId: string, hash: string): Promise<void> =>
+      call("GitService.CherryPick", () => GitService.CherryPick(projectId, hash)),
+    revert: (projectId: string, hash: string): Promise<void> =>
+      call("GitService.Revert", () => GitService.Revert(projectId, hash)),
+    createTag: (projectId: string, name: string, hash: string, message: string): Promise<void> =>
+      call("GitService.CreateTag", () => GitService.CreateTag(projectId, name, hash, message)),
+    merge: (projectId: string, branch: string, squash: boolean): Promise<void> =>
+      call("GitService.Merge", () => GitService.Merge(projectId, branch, squash)),
+    rebase: (projectId: string, onto: string): Promise<void> =>
+      call("GitService.Rebase", () => GitService.Rebase(projectId, onto)),
+    /** Continues, or with abort abandons, the operation in progress. */
+    continueOperation: (projectId: string, abort: boolean): Promise<void> =>
+      call("GitService.ContinueOperation", () => GitService.ContinueOperation(projectId, abort)),
+    resolveConflict: (projectId: string, path: string, side: "ours" | "theirs"): Promise<void> =>
+      call("GitService.ResolveConflict", () => GitService.ResolveConflict(projectId, path, side)),
+    ignore: (projectId: string, pattern: string): Promise<void> =>
+      call("GitService.Ignore", () => GitService.Ignore(projectId, pattern)),
+    compareBranches: (
+      projectId: string,
+      base: string,
+      head: string,
+    ): Promise<GitBranchComparison> =>
+      call("GitService.CompareBranches", () => GitService.CompareBranches(projectId, base, head)),
+    /** The stash left on the current branch ("Leave my changes"), or -1. */
+    leftChanges: (projectId: string): Promise<number> =>
+      call("GitService.LeftChanges", () => GitService.LeftChanges(projectId)),
+  },
+  github: {
+    status: (): Promise<GitHubStatus> => call("GitHubService.Status", () => GitHubService.Status()),
+    /** Connects with a personal access token, kept in the system vault. */
+    loginWithToken: (token: string): Promise<GitHubAccount> =>
+      call("GitHubService.LoginWithToken", () => GitHubService.LoginWithToken(token)),
+    deviceStart: (extraScopes: string[]): Promise<GitHubDevice> =>
+      call("GitHubService.DeviceStart", () => GitHubService.DeviceStart(extraScopes)),
+    deviceWait: (id: string): Promise<GitHubAccount> =>
+      call("GitHubService.DeviceWait", () => GitHubService.DeviceWait(id)),
+    deviceCancel: (id: string): Promise<void> =>
+      call("GitHubService.DeviceCancel", () => GitHubService.DeviceCancel(id)),
+    logout: (): Promise<void> => call("GitHubService.Logout", () => GitHubService.Logout()),
+    repositories: (): Promise<GitHubRepositories> =>
+      call("GitHubService.Repositories", () => GitHubService.Repositories()),
+    project: (projectId: string): Promise<GitHubRepo> =>
+      call("GitHubService.Project", () => GitHubService.Project(projectId)),
+    refresh: (projectId: string): Promise<GitHubRepo> =>
+      call("GitHubService.Refresh", () => GitHubService.Refresh(projectId)),
+    /** Refreshes every repository in the background; returns the job ID. */
+    refreshAll: (): Promise<string> =>
+      call("GitHubService.RefreshAll", () => GitHubService.RefreshAll()),
+    userRepositories: async (force: boolean): Promise<GitHubRemoteRepo[]> =>
+      (await call("GitHubService.UserRepositories", () => GitHubService.UserRepositories(force))) ??
+      [],
+    organizations: async (): Promise<GitHubOrg[]> =>
+      (await call("GitHubService.Organizations", () => GitHubService.Organizations())) ?? [],
+    clone: (url: string, parent: string, name: string): Promise<string> =>
+      call("GitHubService.Clone", () => GitHubService.Clone(url, parent, name)),
+    createRepository: (req: GitHubCreateRequest): Promise<string> =>
+      call("GitHubService.CreateRepository", () => GitHubService.CreateRepository(req)),
+    publish: (projectId: string, req: GitHubPublishRequest): Promise<void> =>
+      call("GitHubService.Publish", () => GitHubService.Publish(projectId, req)),
+    fork: (projectId: string, org: string): Promise<void> =>
+      call("GitHubService.Fork", () => GitHubService.Fork(projectId, org)),
+    syncFork: (projectId: string): Promise<void> =>
+      call("GitHubService.SyncFork", () => GitHubService.SyncFork(projectId)),
+    updateRemoteURL: (projectId: string): Promise<void> =>
+      call("GitHubService.UpdateRemoteURL", () => GitHubService.UpdateRemoteURL(projectId)),
+    collaborators: async (projectId: string): Promise<GitHubCollaborator[]> =>
+      (await call("GitHubService.Collaborators", () => GitHubService.Collaborators(projectId))) ??
+      [],
+    attribution: (projectId: string): Promise<GitHubAttribution> =>
+      call("GitHubService.Attribution", () => GitHubService.Attribution(projectId)),
   },
   terminal: {
     shells: async (): Promise<TerminalShell[]> =>

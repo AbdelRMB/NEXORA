@@ -12,11 +12,12 @@ import { EmptyState, ErrorState, Skeleton, Tabs, TabsContent } from "@/shared/ui
 import { BranchesTab } from "./branches/BranchesTab";
 import { ChangesPanel } from "./changes/ChangesPanel";
 import type { ChangeItem } from "./changes/model";
-import { CommitBox } from "./commit/CommitBox";
+import { CommitBox, type CommitExtras } from "./commit/CommitBox";
 import { ChangeDiff } from "./diff/ChangeDiff";
 import { GitHeader } from "./header/GitHeader";
 import { HistoryTab } from "./history/HistoryTab";
 import { useGitDetails } from "./hooks";
+import { LeftChangesBanner, OperationBanner } from "./OperationBanners";
 import { StashTab } from "./stash/StashTab";
 
 type Tab = "changes" | "history" | "branches" | "stashes";
@@ -35,7 +36,13 @@ function Banner({ tone, children }: { tone: "warning" | "info"; children: React.
 }
 
 /** The Git tab of a project: header, then changes, history, branches, stashes. */
-export function GitView({ projectId }: { projectId: string }) {
+export function GitView({
+  projectId,
+  commitExtras,
+}: {
+  projectId: string;
+  commitExtras?: CommitExtras | undefined;
+}) {
   const { t } = useTranslation();
   const format = useFormat();
   const [tab, setTab] = useState<Tab>("changes");
@@ -90,8 +97,9 @@ export function GitView({ projectId }: { projectId: string }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <GitHeader projectId={projectId} details={d} />
-      {d.operation !== "" && (
-        <Banner tone="warning">{t(`git:view.operation.${d.operation}`)}</Banner>
+      <OperationBanner projectId={projectId} details={d} />
+      {d.status.head.branch !== "" && (
+        <LeftChangesBanner projectId={projectId} branch={d.status.head.branch} />
       )}
       {d.large && (
         <Banner tone="info">
@@ -126,7 +134,7 @@ export function GitView({ projectId }: { projectId: string }) {
                   setTab("history");
                 }}
               />
-              <CommitBox projectId={projectId} details={d} />
+              <CommitBox projectId={projectId} details={d} extras={commitExtras} />
             </div>
             <div className="min-w-0 flex-1">
               {current ? (

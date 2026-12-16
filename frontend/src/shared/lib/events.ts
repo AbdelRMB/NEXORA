@@ -10,6 +10,10 @@ import {
   type DiscoveryStarted,
   Events,
   type GitCommitCreated,
+  type GitHubAccountChanged,
+  type GitHubConnectionChanged,
+  type GitHubRateLimit,
+  type GitHubRepositoriesChanged,
   type GitOperationCompleted,
   type GitRemotesChanged,
   type GitStatusChanged,
@@ -49,6 +53,10 @@ export interface BackendEvents {
   "git.remotesChanged": GitRemotesChanged;
   "git.commitCreated": GitCommitCreated;
   "git.operationCompleted": GitOperationCompleted;
+  "github.accountChanged": GitHubAccountChanged;
+  "github.connectionChanged": GitHubConnectionChanged;
+  "github.rateLimited": GitHubRateLimit;
+  "github.repositoriesChanged": GitHubRepositoriesChanged;
 }
 
 export type BackendEventName = keyof BackendEvents;
@@ -109,6 +117,16 @@ export function bindBackendEvents(queryClient: QueryClient): () => void {
           void queryClient.invalidateQueries({ queryKey: queryKeys.git.project(projectId) });
           void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
         }),
+    ),
+    ...(["github.accountChanged", "github.repositoriesChanged"] as const).map((name) =>
+      onBackendEvent(name, () => {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.github.all });
+      }),
+    ),
+    ...(["github.connectionChanged", "github.rateLimited"] as const).map((name) =>
+      onBackendEvent(name, () => {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.github.status() });
+      }),
     ),
     onBackendEvent("jobs.progress", (progress) => {
       queryClient.setQueryData<Job[]>(queryKeys.jobs.all, (jobs) => upsertJob(jobs, progress));

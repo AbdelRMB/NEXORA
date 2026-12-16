@@ -7,6 +7,7 @@ import "@/bindings/events";
 export type {
   DatabaseDamaged,
   GitCommitCreated,
+  GitHubRepositoriesChanged,
   GitOperationCompleted,
   ProjectOpened,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app";
@@ -14,6 +15,7 @@ export {
   AppService,
   BackupService,
   DiscoveryService,
+  GitHubService,
   GitService,
   JobsService,
   ProjectsService,
@@ -30,6 +32,7 @@ export type {
   Editor,
   ExclusionTest,
   GitBranch,
+  GitBranchComparison,
   GitCommit,
   GitCommitDetail,
   GitDetails,
@@ -38,6 +41,17 @@ export type {
   GitDiffRequest,
   GitEntry,
   GitFileDiff,
+  GitHubAccount,
+  GitHubAttribution,
+  GitHubCollaborator,
+  GitHubCreateRequest,
+  GitHubDevice,
+  GitHubOrg,
+  GitHubPublishRequest,
+  GitHubRemoteRepo,
+  GitHubRepo,
+  GitHubRepositories,
+  GitHubStatus,
   GitHunk,
   GitImages,
   GitInfo,
@@ -81,4 +95,9 @@ export type {
   RootCompleted,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
 export type { StatusChanged as GitStatusChanged } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/git";
+export type {
+  AccountChanged as GitHubAccountChanged,
+  ConnectionChanged as GitHubConnectionChanged,
+  RateLimit as GitHubRateLimit,
+} from "@/bindings/github.com/AbdelRMB/NEXORA/internal/github";
 export { Browser, Clipboard, Dialogs, Events, Stream } from "@wailsio/runtime";

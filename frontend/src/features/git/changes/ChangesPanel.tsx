@@ -1,4 +1,14 @@
-import { FileCheck2, FolderTree, History, List, Minus, Plus, Undo2 } from "lucide-react";
+import {
+  Code,
+  EyeOff,
+  FileCheck2,
+  FolderTree,
+  History,
+  List,
+  Minus,
+  Plus,
+  Undo2,
+} from "lucide-react";
 import { type DragEvent, type KeyboardEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -11,6 +21,8 @@ import {
   IconButton,
   type MenuEntry,
   SearchInput,
+  toast,
+  useAppErrorHandler,
 } from "@/shared/ui";
 
 import { useGitMutation } from "../hooks";
@@ -66,6 +78,17 @@ export function ChangesPanel({
   const stage = useGitMutation(projectId, (paths: string[]) => ipc.git.stage(projectId, paths));
   const unstage = useGitMutation(projectId, (paths: string[]) => ipc.git.unstage(projectId, paths));
   const stageAll = useGitMutation(projectId, () => ipc.git.stageAll(projectId));
+  const onError = useAppErrorHandler();
+  const resolve = useGitMutation(projectId, (v: { path: string; side: "ours" | "theirs" }) =>
+    ipc.git.resolveConflict(projectId, v.path, v.side),
+  );
+  const ignore = useGitMutation(
+    projectId,
+    (pattern: string) => ipc.git.ignore(projectId, pattern),
+    {
+      onSuccess: (_, pattern) => toast.success(t("git:changes.ignored", { pattern })),
+    },
+  );
   const discard = useGitMutation(projectId, (list: ChangeItem[]) =>
     ipc.git.discard(
       projectId,
@@ -154,6 +177,59 @@ export function ChangesPanel({
           unstage.mutate(paths(list.filter((i) => i.section === "staged")));
         },
       });
+    }
+    if (item.section === "conflicts" && list.length === 1) {
+      entries.push(
+        {
+          kind: "item",
+          id: "ours",
+          label: t("git:conflicts.ours"),
+          onSelect: () => {
+            resolve.mutate({ path: item.entry.path, side: "ours" });
+          },
+        },
+        {
+          kind: "item",
+          id: "theirs",
+          label: t("git:conflicts.theirs"),
+          onSelect: () => {
+            resolve.mutate({ path: item.entry.path, side: "theirs" });
+          },
+        },
+      );
+    }
+    if (list.length === 1) {
+      entries.push({
+        kind: "item",
+        id: "editor",
+        icon: Code,
+        label: t("git:changes.openInEditor"),
+        onSelect: () => {
+          void ipc.projects.openFile(projectId, item.entry.path).catch(onError);
+        },
+      });
+    }
+    if (list.length === 1 && (item.section === "untracked" || item.section === "changes")) {
+      const ext = extensionPattern(item.entry.path);
+      entries.push({
+        kind: "item",
+        id: "ignore",
+        icon: EyeOff,
+        label: t("git:changes.ignoreFile"),
+        onSelect: () => {
+          ignore.mutate(item.entry.path);
+        },
+      });
+      if (ext) {
+        entries.push({
+          kind: "item",
+          id: "ignoreExt",
+          label: t("git:changes.ignoreExtension", { pattern: ext }),
+          onSelect: () => {
+            ignore.mutate(ext);
+          },
+        });
+      }
     }
     if (onHistory && list.length === 1 && item.section !== "untracked") {
       entries.push({
@@ -411,6 +487,13 @@ export function ChangesPanel({
       />
     </div>
   );
+}
+
+/** "*.log" for "logs/debug.log", null without extension. */
+export function extensionPattern(path: string): string | null {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && dot < name.length - 1 ? `*${name.slice(dot)}` : null;
 }
 
 function rowId(item: ChangeItem): string {

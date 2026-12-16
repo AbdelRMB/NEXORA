@@ -27,6 +27,7 @@ const BASE_NAMESPACES = [
   "terminal",
   "discovery",
   "git",
+  "github",
 ];
 /** "dev" holds the texts of the development tools (component gallery). */
 export const NAMESPACES: readonly string[] = import.meta.env.DEV

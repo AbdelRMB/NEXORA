@@ -64,11 +64,15 @@
     "stageEverything": "Stage every change",
     "dropHere": "Drag files here",
     "discard": "{count, plural, one {Discard the changes…} other {Discard the changes of # files…}}",
-    "history": "History of this file"
+    "history": "History of this file",
+    "openInEditor": "Open in the editor",
+    "ignoreFile": "Ignore this file",
+    "ignoreExtension": "Ignore every {pattern} file",
+    "ignored": "{pattern} added to .gitignore"
   },
   "discard": {
     "title": "{count, plural, one {Discard the changes of this file?} other {Discard the changes of # files?}}",
-    "description": "Changes of tracked files are lost for good: Git cannot restore them. Untracked files go to the recycle bin.",
+    "description": "Changes of tracked files are lost for Git; NEXORA keeps a copy in its data folder (discarded). Untracked files go to the recycle bin.",
     "tracked": "{path}: changes lost",
     "untracked": "{path}: moved to the recycle bin",
     "more": "{count, plural, one {and # more file} other {and # more files}}",
@@ -126,7 +130,12 @@
     "confirmTitle": "Commit anyway?",
     "protected": "{branch} is a protected branch: commits usually go through a pull request.",
     "confirm": "Commit",
-    "failedOutput": "What git printed:"
+    "failedOutput": "What git printed:",
+    "lastUnpushed": "Last commit, not pushed: {subject}",
+    "undo": "Undo",
+    "undoTitle": "Undo the last commit?",
+    "undoWhat": "“{subject}” is removed; its changes stay staged.",
+    "undone": "Commit undone: its changes are staged"
   },
   "identity": {
     "title": "Git identity",
@@ -194,7 +203,29 @@
     "renameTitle": "Rename {branch}",
     "newName": "New name",
     "publishRenamed": "Publish it under the new name",
-    "rename": "Rename"
+    "rename": "Rename",
+    "changesTitle": "You have local changes",
+    "changesDescription": "What happens to your changes on {branch}?",
+    "changesHelp": "Left changes are kept in a stash attached to this branch and offered back when you return to it.",
+    "leave": "Leave them on {branch}",
+    "bring": "Bring them along",
+    "mergeInto": "Merge {branch} into {current}",
+    "squashInto": "Squash and merge {branch} into {current}",
+    "rebaseOnto": "Rebase {current} on {branch}",
+    "compareWith": "Compare with {branch}",
+    "mergeTitle": "Merge {branch} into {current}?",
+    "mergeWhat": "The commits of the branch are joined to the current one with a merge commit (or a fast-forward).",
+    "squashTitle": "Squash {branch} into {current}?",
+    "squashWhat": "All the changes of the branch are staged on the current one; you then write a single commit.",
+    "rebaseTitle": "Rebase {current} on {branch}?",
+    "rebaseWhat": "Your commits are replayed after those of the branch: their hashes change.",
+    "rebasePushed": "If they were already pushed, a force push will be needed.",
+    "merge": "Merge",
+    "squash": "Squash and merge",
+    "rebase": "Rebase",
+    "merged": "{branch} merged",
+    "squashed": "Changes of {branch} staged: write the commit",
+    "rebased": "Rebased on {branch}"
   },
   "picker": {
     "label": "Switch branch",
@@ -217,7 +248,24 @@
     "copyHash": "Copy the hash",
     "hashCopied": "Hash copied",
     "merge": "Merge",
-    "truncated": "This commit is too large: its files are listed without their changes."
+    "truncated": "This commit is too large: its files are listed without their changes.",
+    "actions": "Actions of {hash}",
+    "cherryPick": "Cherry-pick on the current branch",
+    "revert": "Revert this commit",
+    "branchHere": "New branch from this commit…",
+    "tagHere": "Tag this commit…",
+    "cherryTitle": "Cherry-pick {hash}?",
+    "cherryWhat": "The changes of “{subject}” are applied on the current branch as a new commit.",
+    "revertTitle": "Revert {hash}?",
+    "revertWhat": "A new commit undoes the changes of “{subject}”.",
+    "cherryPicked": "{hash} applied",
+    "reverted": "{hash} reverted",
+    "branchTitle": "New branch from {hash}",
+    "tagTitle": "Tag {hash}",
+    "tagMessage": "Message",
+    "tagMessageHelp": "With a message, the tag is annotated.",
+    "createTag": "Create the tag",
+    "tagged": "Tag {tag} created"
   },
   "stash": {
     "label": "Stashes",
@@ -265,5 +313,32 @@
     "fetchStarted": "{count, plural, one {Fetching # repository} other {Fetching # repositories}}",
     "none": "No Git repository yet.",
     "noMatch": "No repository matches the filters."
+  },
+  "compare": {
+    "title": "{head} compared with {base}",
+    "summary": "{head} has {ahead, plural, =0 {no commit} one {# commit} other {# commits}} {base} has not, and lacks {behind, plural, =0 {none of its commits} one {# of its commits} other {# of its commits}}.",
+    "commits": "Commits",
+    "noCommit": "No commit."
+  },
+  "conflicts": {
+    "ours": "Keep my version",
+    "theirs": "Keep their version"
+  },
+  "operation": {
+    "continue": "Continue",
+    "abort": "Abort",
+    "abortTitle": "Abort the operation?",
+    "abortWhat": "The repository goes back to its state before the operation; resolutions in progress are lost.",
+    "aborted": "Operation aborted",
+    "continued": "Operation continued",
+    "conflictsLeft": "{count, plural, one {# file still in conflict.} other {# files still in conflict.}}"
+  },
+  "left": {
+    "message": "You left changes on {branch}.",
+    "restore": "Restore them",
+    "discard": "Discard",
+    "discardTitle": "Discard the left changes?",
+    "discardWhat": "The changes left on {branch} are lost.",
+    "restored": "Changes restored"
   }
 }

@@ -4,6 +4,7 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
 import { resetGitStores } from "@/features/git";
+import { resetGitHubStores } from "@/features/github";
 import { resetProjectList } from "@/features/projects";
 import { terminalController } from "@/features/terminal";
 import { resetMocks } from "@/mocks/bindings";
@@ -57,6 +58,7 @@ afterEach(() => {
   terminalController.reset();
   resetProjectList();
   resetGitStores();
+  resetGitHubStores();
   resetMocks();
   cleanup();
   localStorage.clear();

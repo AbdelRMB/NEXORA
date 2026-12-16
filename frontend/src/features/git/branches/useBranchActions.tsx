@@ -15,7 +15,8 @@ import {
   useErrorMessage,
 } from "@/shared/ui";
 
-import { useGitMutation } from "../hooks";
+import { useGitDetails, useGitMutation } from "../hooks";
+import { CompareDialog } from "./CompareDialog";
 
 type Pending =
   | { kind: "dirty"; branch: GitBranch }
@@ -23,6 +24,10 @@ type Pending =
   | { kind: "remoteDelete"; name: string }
   | { kind: "create"; start: string }
   | { kind: "rename"; branch: GitBranch }
+  | { kind: "leaveBring"; branch: GitBranch }
+  | { kind: "merge"; branch: string; squash: boolean }
+  | { kind: "rebase"; branch: string }
+  | { kind: "compare"; branch: string }
   | null;
 
 /** A valid branch name for the interface (git checks it again). */
@@ -142,8 +147,113 @@ export function useBranchActions(projectId: string, branches: readonly GitBranch
     ...branches.map((b) => ({ value: b.name, label: b.name })),
   ];
 
+  const details = useGitDetails(projectId);
+  const current = details.data?.status.head.branch ?? "";
+  const dirty =
+    (details.data?.status.staged ?? 0) +
+      (details.data?.status.unstaged ?? 0) +
+      (details.data?.status.untracked ?? 0) >
+    0;
+  const merge = useGitMutation(
+    projectId,
+    (v: { branch: string; squash: boolean }) => ipc.git.merge(projectId, v.branch, v.squash),
+    {
+      onSuccess: (_, v) =>
+        toast.success(
+          v.squash
+            ? t("git:branches.squashed", { branch: v.branch })
+            : t("git:branches.merged", { branch: v.branch }),
+        ),
+    },
+  );
+  const rebase = useGitMutation(projectId, (onto: string) => ipc.git.rebase(projectId, onto), {
+    onSuccess: (_, onto) => toast.success(t("git:branches.rebased", { branch: onto })),
+  });
+
   const dialogs = (
     <>
+      <Dialog
+        open={pending?.kind === "leaveBring"}
+        onOpenChange={(open) => {
+          if (!open) close();
+        }}
+        size="sm"
+        title={t("git:branches.changesTitle")}
+        description={t("git:branches.changesDescription", { branch: current })}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (pending?.kind === "leaveBring")
+                  switchTo.mutate({ branch: pending.branch, stash: true });
+                close();
+              }}
+            >
+              {t("git:branches.leave", { branch: current })}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                if (pending?.kind === "leaveBring")
+                  switchTo.mutate({ branch: pending.branch, stash: false });
+                close();
+              }}
+            >
+              {t("git:branches.bring")}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-muted text-sm">{t("git:branches.changesHelp")}</p>
+      </Dialog>
+      <ConfirmDialog
+        open={pending?.kind === "merge"}
+        onOpenChange={(open) => {
+          if (!open) close();
+        }}
+        danger={false}
+        title={
+          pending?.kind === "merge" && pending.squash
+            ? t("git:branches.squashTitle", { branch: pending.branch, current })
+            : t("git:branches.mergeTitle", {
+                branch: pending?.kind === "merge" ? pending.branch : "",
+                current,
+              })
+        }
+        consequences={[
+          pending?.kind === "merge" && pending.squash
+            ? t("git:branches.squashWhat")
+            : t("git:branches.mergeWhat"),
+        ]}
+        confirmLabel={
+          pending?.kind === "merge" && pending.squash
+            ? t("git:branches.squash")
+            : t("git:branches.merge")
+        }
+        onConfirm={async () => {
+          if (pending?.kind === "merge")
+            await merge.mutateAsync({ branch: pending.branch, squash: pending.squash });
+        }}
+      />
+      <ConfirmDialog
+        open={pending?.kind === "rebase"}
+        onOpenChange={(open) => {
+          if (!open) close();
+        }}
+        title={t("git:branches.rebaseTitle", {
+          branch: pending?.kind === "rebase" ? pending.branch : "",
+          current,
+        })}
+        consequences={[t("git:branches.rebaseWhat"), t("git:branches.rebasePushed")]}
+        confirmLabel={t("git:branches.rebase")}
+        onConfirm={async () => {
+          if (pending?.kind === "rebase") await rebase.mutateAsync(pending.branch);
+        }}
+      />
+      {pending?.kind === "compare" && (
+        <CompareDialog projectId={projectId} base={current} head={pending.branch} onClose={close} />
+      )}
       <ConfirmDialog
         open={pending?.kind === "dirty"}
         onOpenChange={(open) => {
@@ -187,6 +297,7 @@ export function useBranchActions(projectId: string, branches: readonly GitBranch
           branch: pending?.kind === "remoteDelete" ? pending.name : "",
         })}
         consequences={[t("git:branches.remoteDeleteEveryone")]}
+        confirmationText={pending?.kind === "remoteDelete" ? pending.name : ""}
         confirmLabel={t("git:branches.deleteOnRemote")}
         onConfirm={async () => {
           if (pending?.kind === "remoteDelete") await removeRemote.mutateAsync(pending.name);
@@ -322,8 +433,20 @@ export function useBranchActions(projectId: string, branches: readonly GitBranch
   return {
     dialogs,
     locals,
+    /** Checks a branch out; with local changes, asks to leave or bring them. */
     checkout: (branch: GitBranch) => {
-      switchTo.mutate({ branch, stash: false });
+      if (dirty) setPending({ kind: "leaveBring", branch });
+      else switchTo.mutate({ branch, stash: false });
+    },
+    current,
+    merge: (branch: string, squash: boolean) => {
+      setPending({ kind: "merge", branch, squash });
+    },
+    rebase: (branch: string) => {
+      setPending({ kind: "rebase", branch });
+    },
+    compare: (branch: string) => {
+      setPending({ kind: "compare", branch });
     },
     newBranch: (start = "", initialName = "") => {
       setName(initialName);

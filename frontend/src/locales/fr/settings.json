@@ -4,7 +4,8 @@
     "general": "Général",
     "appearance": "Apparence",
     "terminal": "Terminal",
-    "projects": "Projets"
+    "projects": "Projets",
+    "github": "GitHub"
   },
   "general": {
     "language": "Langue",
@@ -97,5 +98,18 @@
     "none": "Aucun éditeur n'a été trouvé sur cet ordinateur : indiquez une ligne de commande ci-dessous.",
     "custom": "Ligne de commande personnalisée",
     "customDescription": "Chemin complet du programme (.exe), puis ses arguments : '{path}' est le dossier du projet, '{file}', '{line}' et '{column}' le fichier cliqué. Exemple : \"C:\\Program Files\\Zed\\zed.exe\" '{path}'"
+  },
+  "github": {
+    "account": "Compte",
+    "accountDescription": "Le jeton reste dans le coffre du système ; NEXORA ne l'affiche plus jamais.",
+    "sync": "Rafraîchissement",
+    "syncDescription": "Lit les dépôts sur GitHub en arrière-plan. Il ne lance jamais git fetch : cette option se trouve dans les paramètres Git.",
+    "interval": "Rafraîchir les dépôts",
+    "intervals": {
+      "15": "Toutes les 15 minutes",
+      "60": "Toutes les heures",
+      "360": "Toutes les 6 heures",
+      "off": "Jamais"
+    }
   }
 }

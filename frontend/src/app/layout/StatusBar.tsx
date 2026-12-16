@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { JobsIndicator } from "@/app/layout/JobsIndicator";
 import { DiscoveryStatusItem } from "@/features/discovery";
+import { GitHubStatusItem } from "@/features/github";
 import { shortcuts } from "@/shared/shortcuts";
 import { useStatus } from "@/shared/state/status";
 import { cn, Icon, KbdSequence, type LucideIcon } from "@/shared/ui";
@@ -60,6 +61,7 @@ export function StatusBar() {
       <DiscoveryStatusItem />
       <JobsIndicator />
       <div className="flex-1" />
+      <GitHubStatusItem />
       <span className="px-2">
         <PendingChord />
       </span>

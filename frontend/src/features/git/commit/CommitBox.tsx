@@ -34,7 +34,23 @@ const EMPTY = { title: "", body: "" };
  * commit on a protected branch, or with likely secrets or large files
  * staged, asks for a confirmation.
  */
-export function CommitBox({ projectId, details }: { projectId: string; details: GitDetails }) {
+/** Extra controls of the commit form (GitHub co-authors and attribution). */
+export type CommitExtras = React.ComponentType<{
+  projectId: string;
+  identityEmail: string;
+  /** Lines added at the end of the message (trailers). */
+  onTrailers: (lines: string[]) => void;
+}>;
+
+export function CommitBox({
+  projectId,
+  details,
+  extras: Extras,
+}: {
+  projectId: string;
+  details: GitDetails;
+  extras?: CommitExtras | undefined;
+}) {
   const { t } = useTranslation();
   const format = useFormat();
   const draft = useCommitDrafts((s) => s.drafts[projectId] ?? EMPTY);
@@ -54,23 +70,28 @@ export function CommitBox({ projectId, details }: { projectId: string; details: 
     enabled: status.staged > 0,
   });
   const [output, setOutput] = useState("");
-  const commit = useGitMutation(
-    projectId,
-    () => ipc.git.commit(projectId, commitMessage(draft), amend),
-    {
-      onError: (error) => {
-        // Hooks (pre-commit, commit-msg) explain why they refused.
-        setOutput(gitOutput(error));
-        return false;
-      },
-      onSuccess: () => {
-        setOutput("");
-        clearDraft(projectId);
-        setAmend(false);
-        toast.success(t("git:commit.done", { branch }));
-      },
+  const [trailers, setTrailers] = useState<string[]>([]);
+  const [undoing, setUndoing] = useState(false);
+  const message = () => {
+    const base = commitMessage(draft);
+    return trailers.length === 0 ? base : `${base}\n\n${trailers.join("\n")}`;
+  };
+  const undo = useGitMutation(projectId, () => ipc.git.undoCommit(projectId), {
+    onSuccess: () => toast.success(t("git:commit.undone")),
+  });
+  const commit = useGitMutation(projectId, () => ipc.git.commit(projectId, message(), amend), {
+    onError: (error) => {
+      // Hooks (pre-commit, commit-msg) explain why they refused.
+      setOutput(gitOutput(error));
+      return false;
     },
-  );
+    onSuccess: () => {
+      setOutput("");
+      clearDraft(projectId);
+      setAmend(false);
+      toast.success(t("git:commit.done", { branch }));
+    },
+  });
   const noIdentity = details.identityName === "" || details.identityEmail === "";
   const title = draft.title;
   const canCommit =
@@ -141,6 +162,13 @@ export function CommitBox({ projectId, details }: { projectId: string; details: 
           setDraft(projectId, { ...draft, body: event.target.value });
         }}
       />
+      {Extras && (
+        <Extras
+          projectId={projectId}
+          identityEmail={details.identityEmail}
+          onTrailers={setTrailers}
+        />
+      )}
       <Checkbox
         checked={amend}
         disabled={details.lastCommit === null}
@@ -213,6 +241,33 @@ export function CommitBox({ projectId, details }: { projectId: string; details: 
         {amend ? t("git:commit.amendButton", { branch }) : t("git:commit.button", { branch })}
         <KbdSequence keys="Mod+Enter" className="ml-auto opacity-70" />
       </Button>
+      {details.lastCommit && (status.upstream === "" || status.ahead > 0) && (
+        <p className="text-faint flex items-center gap-1 truncate text-xs">
+          <span className="truncate">
+            {t("git:commit.lastUnpushed", { subject: details.lastCommit.subject })}
+          </span>
+          <button
+            type="button"
+            className="text-accent shrink-0 hover:underline"
+            onClick={() => {
+              setUndoing(true);
+            }}
+          >
+            {t("git:commit.undo")}
+          </button>
+        </p>
+      )}
+      <ConfirmDialog
+        open={undoing}
+        onOpenChange={setUndoing}
+        danger={false}
+        title={t("git:commit.undoTitle")}
+        consequences={[t("git:commit.undoWhat", { subject: details.lastCommit?.subject ?? "" })]}
+        confirmLabel={t("git:commit.undo")}
+        onConfirm={async () => {
+          await undo.mutateAsync();
+        }}
+      />
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(open) => {

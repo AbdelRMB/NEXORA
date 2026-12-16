@@ -4,7 +4,8 @@
     "general": "General",
     "appearance": "Appearance",
     "terminal": "Terminal",
-    "projects": "Projects"
+    "projects": "Projects",
+    "github": "GitHub"
   },
   "general": {
     "language": "Language",
@@ -97,5 +98,18 @@
     "none": "No editor was found on this computer: give a command line below.",
     "custom": "Custom command line",
     "customDescription": "Full path of the program (.exe), then its arguments: '{path}' is the project folder, '{file}', '{line}' and '{column}' the clicked file. Example: \"C:\\Program Files\\Zed\\zed.exe\" '{path}'"
+  },
+  "github": {
+    "account": "Account",
+    "accountDescription": "The token stays in the system vault; NEXORA never shows it again.",
+    "sync": "Refresh",
+    "syncDescription": "Reads the repositories on GitHub in the background. It never runs git fetch: that option is in the Git settings.",
+    "interval": "Refresh the repositories",
+    "intervals": {
+      "15": "Every 15 minutes",
+      "60": "Every hour",
+      "360": "Every 6 hours",
+      "off": "Never"
+    }
   }
 }

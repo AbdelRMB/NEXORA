@@ -14,10 +14,12 @@ import { ModuleView } from "@/app/views/ModuleView";
 import { RouteError } from "@/app/views/RouteError";
 import { AppearanceSettings } from "@/app/views/settings/AppearanceSettings";
 import { GeneralSettings } from "@/app/views/settings/GeneralSettings";
+import { GitHubSettings } from "@/app/views/settings/GitHubSettings";
 import { ProjectsSettings } from "@/app/views/settings/ProjectsSettings";
 import { SettingsLayout } from "@/app/views/settings/SettingsLayout";
 import { TerminalSettings } from "@/app/views/settings/TerminalSettings";
 import { AllRepositories, GitView } from "@/features/git";
+import { GitHubCommitExtras, GitHubPage, ProjectGitHubTab } from "@/features/github";
 import {
   ComingSoonTab,
   ProjectOverview,
@@ -25,6 +27,7 @@ import {
   ProjectsView,
   ProjectTerminalsTab,
   ProjectView,
+  useProject,
 } from "@/features/projects";
 
 declare module "@tanstack/react-router" {
@@ -72,8 +75,14 @@ const dashboardRoute = createRoute({
 });
 
 /** Modules built in later phases: one placeholder route each. */
+const githubRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/github",
+  staticData: { titleKey: "shell:nav.github" },
+  component: GitHubPage,
+});
+
 const moduleRoutes = [
-  "github",
   "terminals",
   "tasks",
   "notes",
@@ -127,9 +136,13 @@ const projectSections = [
   projectSection("files", () => <ComingSoonTab module="files" />),
   projectSection("git", function ProjectGitTab() {
     const { projectId } = projectRoute.useParams();
-    return <GitView projectId={projectId} />;
+    return <GitView projectId={projectId} commitExtras={GitHubCommitExtras} />;
   }),
-  projectSection("github", () => <ComingSoonTab module="github" />),
+  projectSection("github", function ProjectGitHub() {
+    const { projectId } = projectRoute.useParams();
+    const project = useProject(projectId);
+    return <ProjectGitHubTab projectId={projectId} title={project.data?.summary.title ?? ""} />;
+  }),
   projectSection("terminals", ProjectTerminalsTab),
   projectSection("tasks", () => <ComingSoonTab module="tasks" />),
   projectSection("notes", () => <ComingSoonTab module="notes" />),
@@ -179,6 +192,13 @@ const projectsSettingsRoute = createRoute({
   component: ProjectsSettings,
 });
 
+const githubSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "github",
+  staticData: { titleKey: "settings:sections.github" },
+  component: GitHubSettings,
+});
+
 const terminalSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "terminal",
@@ -206,6 +226,7 @@ const routeTree = rootRoute.addChildren([
     repositoriesRoute,
     projectRoute.addChildren([projectIndexRoute, ...projectSections]),
   ]),
+  githubRoute,
   ...moduleRoutes,
   settingsRoute.addChildren([
     settingsIndexRoute,
@@ -213,6 +234,7 @@ const routeTree = rootRoute.addChildren([
     appearanceSettingsRoute,
     projectsSettingsRoute,
     terminalSettingsRoute,
+    githubSettingsRoute,
   ]),
   ...devRoutes,
 ]);
