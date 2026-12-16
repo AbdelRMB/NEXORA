@@ -225,5 +225,69 @@ La SIL Open Font License autorise l'intégration et la redistribution des police
 Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xtask licenses` et vérifiés en CI.
 
 <!-- rust-crates:begin -->
-Aucun crate tiers n'est encore intégré à l'application Rust.
+| Crate | Version | Licence | Source |
+|---|---|---|---|
+| `aho-corasick` | 1.1.5 | Unlicense OR MIT | https://github.com/BurntSushi/aho-corasick |
+| `cfg-if` | 1.0.5 | MIT OR Apache-2.0 | https://github.com/rust-lang/cfg-if |
+| `crossbeam-channel` | 0.5.17 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
+| `crossbeam-utils` | 0.8.23 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
+| `deranged` | 0.5.9 | MIT OR Apache-2.0 | https://github.com/jhpratt/deranged |
+| `equivalent` | 1.0.3 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/equivalent |
+| `foldhash` | 0.2.0 | Zlib | https://github.com/orlp/foldhash |
+| `getrandom` | 0.4.4 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom |
+| `hashbrown` | 0.17.2 | MIT OR Apache-2.0 | https://github.com/rust-lang/hashbrown |
+| `indexmap` | 2.15.0 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/indexmap |
+| `itoa` | 1.0.19 | MIT OR Apache-2.0 | https://github.com/dtolnay/itoa |
+| `lazy_static` | 1.5.1 | MIT OR Apache-2.0 | https://github.com/rust-lang-nursery/lazy-static.rs |
+| `log` | 0.4.35 | MIT OR Apache-2.0 | https://github.com/rust-lang/log |
+| `memchr` | 2.8.4 | Unlicense OR MIT | https://github.com/BurntSushi/memchr |
+| `nu-ansi-term` | 0.50.3 | MIT | https://github.com/nushell/nu-ansi-term |
+| `num-conv` | 0.2.2 | MIT OR Apache-2.0 | https://github.com/jhpratt/num-conv |
+| `pin-project-lite` | 0.2.19 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project-lite |
+| `powerfmt` | 0.2.1 | MIT OR Apache-2.0 | https://github.com/jhpratt/powerfmt |
+| `proc-macro2` | 1.0.107 | MIT OR Apache-2.0 | https://github.com/dtolnay/proc-macro2 |
+| `quote` | 1.0.47 | MIT OR Apache-2.0 | https://github.com/dtolnay/quote |
+| `rand_core` | 0.10.1 | MIT OR Apache-2.0 | https://github.com/rust-random/rand_core |
+| `regex` | 1.13.2 | MIT OR Apache-2.0 | https://github.com/rust-lang/regex |
+| `regex-automata` | 0.4.19 | MIT OR Apache-2.0 | https://github.com/rust-lang/regex |
+| `regex-syntax` | 0.8.12 | MIT OR Apache-2.0 | https://github.com/rust-lang/regex |
+| `serde` | 1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
+| `serde_core` | 1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
+| `serde_derive` | 1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
+| `serde_json` | 1.0.157 | MIT OR Apache-2.0 | https://github.com/serde-rs/json |
+| `sha1_smol` | 1.0.1 | BSD-3-Clause | https://github.com/mitsuhiko/sha1-smol |
+| `sharded-slab` | 0.1.7 | MIT | https://github.com/hawkw/sharded-slab |
+| `symlink` | 0.1.0 | MIT/Apache-2.0 | https://gitlab.com/chris-morgan/symlink |
+| `syn` | 2.0.119 | MIT OR Apache-2.0 | https://github.com/dtolnay/syn |
+| `syn` | 3.0.10 | MIT OR Apache-2.0 | https://github.com/dtolnay/syn |
+| `thiserror` | 2.0.21 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror |
+| `thiserror-impl` | 2.0.21 | MIT OR Apache-2.0 | https://github.com/dtolnay/thiserror |
+| `thread_local` | 1.1.10 | MIT OR Apache-2.0 | https://github.com/Amanieu/thread_local-rs |
+| `time` | 0.3.55 | MIT OR Apache-2.0 | https://github.com/time-rs/time |
+| `time-core` | 0.1.9 | MIT OR Apache-2.0 | https://github.com/time-rs/time |
+| `time-macros` | 0.2.32 | MIT OR Apache-2.0 | https://github.com/time-rs/time |
+| `tracing` | 0.1.45 | MIT | https://github.com/tokio-rs/tracing |
+| `tracing-appender` | 0.2.6 | MIT | https://github.com/tokio-rs/tracing |
+| `tracing-attributes` | 0.1.32 | MIT | https://github.com/tokio-rs/tracing |
+| `tracing-core` | 0.1.37 | MIT | https://github.com/tokio-rs/tracing |
+| `tracing-serde` | 0.2.1 | MIT | https://github.com/tokio-rs/tracing |
+| `tracing-subscriber` | 0.3.24 | MIT | https://github.com/tokio-rs/tracing |
+| `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/dtolnay/unicode-ident |
+| `uuid` | 1.29.3 | Apache-2.0 OR MIT | https://github.com/uuid-rs/uuid |
+| `windows` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-collections` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-core` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-future` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-implement` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-interface` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-link` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-link` | 0.2.1 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-numerics` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-reference` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-result` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-strings` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-sys` | 0.61.2 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-threading` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-time` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `zmij` | 1.0.23 | MIT | https://github.com/dtolnay/zmij |
 <!-- rust-crates:end -->
