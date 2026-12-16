@@ -32,11 +32,53 @@ export interface DiscoveredRef {
 }
 
 /**
+ * Exclusion is a rule as listed to the user: built-in rules can be
+ * switched off, rules of the user removed.
+ */
+export interface Exclusion {
+    /**
+     * ID identifies a rule of the user; empty for built-in rules.
+     */
+    "id"?: string;
+    "kind": RuleKind;
+    "pattern": string;
+    "source": RuleSource;
+
+    /**
+     * Scope limits the rule to a folder (a volume root, a project…);
+     * empty applies everywhere.
+     */
+    "scope"?: string;
+    "enabled": boolean;
+}
+
+/**
  * Failed is the payload of EventFailed.
  */
 export interface Failed {
     "runId": string;
     "code": core$0.ErrorCode;
+}
+
+/**
+ * IgnoredPath is a folder hidden by the user: scans do not import it.
+ */
+export interface IgnoredPath {
+    "key": string;
+    "path": string;
+    "reason": string;
+
+    /**
+     * Unix milliseconds
+     */
+    "createdAt": number;
+}
+
+/**
+ * LanguagesDetected is the payload of EventLanguagesDetected.
+ */
+export interface LanguagesDetected {
+    "count": number;
 }
 
 /**
@@ -59,6 +101,12 @@ export enum Mode {
      * ModeSelectedRoots scans only the folders chosen by the user.
      */
     ModeSelectedRoots = "selected_roots",
+
+    /**
+     * ModeTargeted scans only Options.Targets (a drive, a folder), on
+     * demand.
+     */
+    ModeTargeted = "targeted",
 };
 
 /**
@@ -138,15 +186,31 @@ export enum RootState {
     RootRunning = "running",
     RootDone = "done",
     RootCancelled = "cancelled",
+
+    /**
+     * RootUnavailable: the drive disappeared (unplugged, network lost)
+     * during the walk. Its projects are not marked missing.
+     */
+    RootUnavailable = "unavailable",
 };
 
 /**
  * Rule is one exclusion.
  */
 export interface Rule {
+    /**
+     * ID identifies a rule of the user; empty for built-in rules.
+     */
+    "id"?: string;
     "kind": RuleKind;
     "pattern": string;
     "source": RuleSource;
+
+    /**
+     * Scope limits the rule to a folder (a volume root, a project…);
+     * empty applies everywhere.
+     */
+    "scope"?: string;
 }
 
 /**
@@ -174,6 +238,14 @@ export enum RuleKind {
      * any folder whose path ends with these components
      */
     RuleSuffix = "suffix",
+
+    /**
+     * RuleGlob matches the whole path of a folder with a glob: "*" and "?"
+     * within a name, "**" across folders. A relative glob matches at any
+     * level ("backup*" is "** /backup*"); a trailing "/**" is ignored, the
+     * folder being skipped with everything below.
+     */
+    RuleGlob = "glob",
 
     /**
      * RuleBuildOutput is a folder name skipped only inside a project:
@@ -257,4 +329,28 @@ export interface Totals {
      * projects without Git
      */
     "projects": number;
+}
+
+/**
+ * Verified is the payload of EventProjectsVerified and the result of
+ * Verify.
+ */
+export interface Verified {
+    "checked": number;
+
+    /**
+     * projects whose folder disappeared
+     */
+    "missing": string[] | null;
+
+    /**
+     * projects whose drive is not connected
+     */
+    "unavailable": string[] | null;
+
+    /**
+     * projects found again
+     */
+    "restored": string[] | null;
+    "durationMs": number;
 }

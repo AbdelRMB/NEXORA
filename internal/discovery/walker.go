@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/AbdelRMB/NEXORA/internal/core/pathguard"
 	"github.com/AbdelRMB/NEXORA/internal/platform"
@@ -103,6 +105,55 @@ type walker struct {
 	gate func(context.Context) error
 
 	visited sync.Map // FileID → struct{}: loop detection when following links
+
+	// readTimeout bounds one folder read on a network drive (0: none).
+	readTimeout time.Duration
+	// timeouts counts the reads in a row that timed out.
+	timeouts atomic.Int32
+	// lost is set when the drive of the root disappeared; abort then stops
+	// the walk.
+	lost  atomic.Bool
+	abort func()
+	// list reads a folder: os.ReadDir, replaced by tests.
+	list func(string) ([]fs.DirEntry, error)
+}
+
+// NetworkReadTimeout bounds one folder read on a network drive.
+const NetworkReadTimeout = 10 * time.Second
+
+// maxTimeouts is the number of reads in a row that may time out before the
+// drive is considered lost.
+const maxTimeouts = 3
+
+var errReadTimeout = errors.New("folder read timed out")
+
+// readDir lists a folder, with the timeout of the walker. A read that
+// times out keeps running in the background until the system answers.
+func (w *walker) readDir(path string) ([]fs.DirEntry, error) {
+	list := w.list
+	if list == nil {
+		list = os.ReadDir
+	}
+	if w.readTimeout <= 0 {
+		return list(path)
+	}
+	type result struct {
+		entries []fs.DirEntry
+		err     error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		entries, err := list(path)
+		ch <- result{entries, err}
+	}()
+	timer := time.NewTimer(w.readTimeout)
+	defer timer.Stop()
+	select {
+	case r := <-ch:
+		return r.entries, r.err
+	case <-timer.C:
+		return nil, errReadTimeout
+	}
 }
 
 // walk lists the root and everything below it. It returns the context
@@ -111,6 +162,7 @@ func (w *walker) walk(ctx context.Context) error {
 	q := newQueue(workItem{path: w.root.Path})
 	stop := context.AfterFunc(ctx, q.close)
 	defer stop()
+	w.abort = q.close
 	var wg sync.WaitGroup
 	for range max(1, w.root.Concurrency) {
 		wg.Go(func() {
@@ -143,11 +195,12 @@ func (w *walker) work(ctx context.Context, q *queue) {
 // visit lists one folder, reports what it is and queues its subfolders.
 func (w *walker) visit(it workItem, q *queue) {
 	w.stats.current.Store(&it.path)
-	entries, err := os.ReadDir(it.path)
+	entries, err := w.readDir(it.path)
 	if err != nil {
 		w.readError(it.path, err)
 		return
 	}
+	w.timeouts.Store(0)
 	w.stats.visited.Add(1)
 
 	byName := make(map[string]fs.DirEntry, len(entries))
@@ -254,9 +307,20 @@ func (w *walker) detect(it workItem, byName map[string]fs.DirEntry, files []fs.D
 		if info.IsGitHub() {
 			w.stats.github.Add(1)
 		}
-		// A repository is never descended into, kept or not.
+		// A repository is never descended into, kept or not. Its
+		// submodules, read from .gitmodules, come with it.
 		if !w.opts.GitHubOnly || info.IsGitHub() {
 			w.emit(c)
+			if byName[".gitmodules"] != nil && kind != KindBare {
+				for _, sub := range submodules(it.path) {
+					sub.VolumeID = w.root.VolumeID
+					if !w.opts.SubmodulesAsProjects {
+						sub.Parent = it.path
+					}
+					w.stats.repos.Add(1)
+					w.emit(sub)
+				}
+			}
 		}
 		return true, false
 	}
@@ -279,7 +343,7 @@ func (w *walker) candidate(path string, kind Kind, files []fs.DirEntry) Candidat
 	}
 	return Candidate{
 		Path: path, Name: name, Kind: kind, VolumeID: w.root.VolumeID,
-		Technologies: technologies(path, files),
+		Technologies: technologies(path, files), Workspace: workspaceOf(path, files),
 	}
 }
 
@@ -297,4 +361,13 @@ func (w *walker) readError(path string, err error) {
 		w.stats.errors.Add(1)
 	}
 	w.stats.sample(path)
+	// The drive may have gone: unplugged, or network lost.
+	lost := errors.Is(err, errReadTimeout) && w.timeouts.Add(1) >= maxTimeouts
+	if !lost && !errors.Is(err, fs.ErrPermission) {
+		_, statErr := os.Stat(w.root.Path)
+		lost = statErr != nil
+	}
+	if lost && w.lost.CompareAndSwap(false, true) && w.abort != nil {
+		w.abort()
+	}
 }

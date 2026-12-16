@@ -29,6 +29,9 @@ const (
 	RootRunning   RootState = "running"
 	RootDone      RootState = "done"
 	RootCancelled RootState = "cancelled"
+	// RootUnavailable: the drive disappeared (unplugged, network lost)
+	// during the walk. Its projects are not marked missing.
+	RootUnavailable RootState = "unavailable"
 )
 
 // RootProgress is the progress of one root.

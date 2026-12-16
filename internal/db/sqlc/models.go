@@ -22,13 +22,14 @@ type DiscoveryCheckpoint struct {
 }
 
 type DiscoveryExclusion struct {
-	ID            string
-	Kind          string
-	Pattern       string
-	ScopeVolumeID sql.NullString
-	IsDefault     int64
-	Enabled       int64
-	CreatedAt     int64
+	ID        string
+	Kind      string
+	Pattern   string
+	ScopePath sql.NullString
+	ScopeKey  string
+	IsDefault int64
+	Enabled   int64
+	CreatedAt int64
 }
 
 type DiscoveryRoot struct {
@@ -112,28 +113,36 @@ type IgnoredPath struct {
 }
 
 type Project struct {
-	ID              string
-	Name            string
-	DisplayName     sql.NullString
-	Path            string
-	PathKey         string
-	Description     sql.NullString
-	PrimaryLanguage sql.NullString
-	Source          string
-	Status          string
-	IsFavorite      int64
-	IsGit           int64
-	ParentProjectID sql.NullString
-	EditorOverride  sql.NullString
-	Color           sql.NullString
-	Icon            sql.NullString
-	LastOpenedAt    sql.NullInt64
-	LastModifiedAt  sql.NullInt64
-	LastSeenAt      sql.NullInt64
-	CreatedAt       int64
-	UpdatedAt       int64
-	VolumeID        sql.NullString
-	LastSeenRunID   sql.NullString
+	ID                string
+	Name              string
+	DisplayName       sql.NullString
+	Path              string
+	PathKey           string
+	Description       sql.NullString
+	PrimaryLanguage   sql.NullString
+	Source            string
+	Status            string
+	IsFavorite        int64
+	IsGit             int64
+	ParentProjectID   sql.NullString
+	EditorOverride    sql.NullString
+	Color             sql.NullString
+	Icon              sql.NullString
+	LastOpenedAt      sql.NullInt64
+	LastModifiedAt    sql.NullInt64
+	LastSeenAt        sql.NullInt64
+	CreatedAt         int64
+	UpdatedAt         int64
+	VolumeID          sql.NullString
+	LastSeenRunID     sql.NullString
+	DetectedLanguage  sql.NullString
+	LanguageCheckedAt sql.NullInt64
+	WorkspaceKind     sql.NullString
+}
+
+type ProjectModule struct {
+	ProjectID string
+	Path      string
 }
 
 type ProjectTag struct {

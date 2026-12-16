@@ -37,16 +37,26 @@ DELETE FROM discovery_roots WHERE id = ?;
 -- Exclusions ---------------------------------------------------------------
 
 -- name: ListExclusions :many
-SELECT id, kind, pattern, scope_volume_id, is_default, enabled, created_at
+SELECT id, kind, pattern, scope_path, is_default, enabled, created_at
 FROM discovery_exclusions ORDER BY kind, pattern;
 
 -- name: InsertExclusion :exec
-INSERT INTO discovery_exclusions (id, kind, pattern, scope_volume_id, is_default, enabled, created_at)
-VALUES (?, ?, ?, ?, 0, 1, ?)
+INSERT INTO discovery_exclusions (id, kind, pattern, scope_path, scope_key, is_default, enabled, created_at)
+VALUES (?, ?, ?, ?, ?, 0, 1, ?)
 ON CONFLICT DO NOTHING;
 
+-- name: SetDefaultExclusion :exec
+-- Switches a built-in rule on or off. Only disabled built-in rules are
+-- kept: enabling one deletes its row.
+INSERT INTO discovery_exclusions (id, kind, pattern, scope_key, is_default, enabled, created_at)
+VALUES (?, ?, ?, '', 1, 0, ?)
+ON CONFLICT (kind, pattern, scope_key) DO UPDATE SET enabled = 0;
+
+-- name: DeleteDefaultExclusion :exec
+DELETE FROM discovery_exclusions WHERE is_default = 1 AND kind = ? AND pattern = ?;
+
 -- name: DeleteExclusion :execrows
-DELETE FROM discovery_exclusions WHERE id = ?;
+DELETE FROM discovery_exclusions WHERE id = ? AND is_default = 0;
 
 -- Runs ---------------------------------------------------------------------
 
@@ -75,6 +85,12 @@ FROM discovery_runs ORDER BY started_at DESC LIMIT ?;
 
 -- name: ListIgnoredPathKeys :many
 SELECT path_key FROM ignored_paths;
+
+-- name: ListIgnoredPaths :many
+SELECT path_key, path, reason, created_at FROM ignored_paths ORDER BY path;
+
+-- name: GetIgnoredPath :one
+SELECT path_key, path, reason, created_at FROM ignored_paths WHERE path_key = ?;
 
 -- name: DeleteIgnoredPath :exec
 DELETE FROM ignored_paths WHERE path_key = ?;
@@ -108,6 +124,15 @@ UPDATE projects SET
     updated_at       = ?
 WHERE id = ?;
 
+-- name: SetWorkspaceKind :exec
+UPDATE projects SET workspace_kind = sqlc.narg(kind) WHERE id = sqlc.arg(id);
+
+-- name: DeleteProjectModules :exec
+DELETE FROM project_modules WHERE project_id = ?;
+
+-- name: InsertProjectModule :exec
+INSERT INTO project_modules (project_id, path) VALUES (?, ?) ON CONFLICT DO NOTHING;
+
 -- name: DeleteProjectTechnologies :exec
 DELETE FROM project_technologies WHERE project_id = ?;
 
@@ -119,6 +144,34 @@ ON CONFLICT DO NOTHING;
 SELECT id, path, path_key, volume_id FROM projects
 WHERE source = 'discovered' AND status = 'active'
   AND (last_seen_run_id IS NULL OR last_seen_run_id != ?);
+
+-- name: ListProjectsToVerify :many
+SELECT id, path, path_key, source, status FROM projects
+WHERE status IN ('active', 'missing', 'volume_unavailable') ORDER BY path_key;
+
+-- name: GetProjectToVerify :one
+SELECT id, path, path_key, source, status FROM projects WHERE id = ?;
+
+-- name: SetProjectParent :exec
+-- Links a submodule to its repository (NULL parent_key: independent).
+UPDATE projects
+SET parent_project_id = (SELECT parent.id FROM projects AS parent WHERE parent.path_key = sqlc.narg(parent_key))
+WHERE projects.id = sqlc.arg(id);
+
+-- name: ListLanguageCandidates :many
+-- Projects whose language was never computed, or long ago: favourites and
+-- recently opened ones first.
+SELECT p.id, p.path,
+       CAST((SELECT json_group_array(t.technology) FROM project_technologies t
+             WHERE t.project_id = p.id) AS TEXT) AS technologies_json
+FROM projects p
+WHERE p.status = 'active' AND (p.language_checked_at IS NULL OR p.language_checked_at < sqlc.arg(before))
+ORDER BY p.is_favorite DESC, p.last_opened_at DESC, p.language_checked_at IS NOT NULL, p.path_key
+LIMIT sqlc.arg(max);
+
+-- name: SetDetectedLanguage :exec
+UPDATE projects SET detected_language = sqlc.narg(language), language_checked_at = sqlc.arg(checked_at)
+WHERE id = sqlc.arg(id);
 
 -- name: SetProjectStatus :exec
 UPDATE projects SET status = ?, updated_at = ? WHERE id = ?;

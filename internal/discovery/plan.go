@@ -35,6 +35,8 @@ type Root struct {
 	// user profile on the system volume).
 	Skip        []string
 	Concurrency int
+	// Network is true on a network drive: each folder read has a timeout.
+	Network bool
 }
 
 // Plan is the ordered list of folders a scan walks. Roots that share a
@@ -77,7 +79,7 @@ func BuildPlan(in PlanInput) (Plan, error) {
 	switch in.Options.Mode {
 	case ModeFullComputer:
 		plan.Roots = fullComputerRoots(in)
-	case ModeSelectedRoots:
+	case ModeSelectedRoots, ModeTargeted:
 		plan.Roots = selectedRoots(in)
 	default:
 		return Plan{}, core.E(core.CodeInvalidArgument, nil, "field", "discovery.mode")
@@ -86,7 +88,9 @@ func BuildPlan(in PlanInput) (Plan, error) {
 		return Plan{}, core.E(core.CodeDiscoveryNoRoots, nil)
 	}
 	for i := range plan.Roots {
-		plan.Roots[i].Concurrency = concurrencyFor(in.Options.Concurrency, volumeOf(in.Volumes, plan.Roots[i].VolumeID))
+		v := volumeOf(in.Volumes, plan.Roots[i].VolumeID)
+		plan.Roots[i].Concurrency = concurrencyFor(in.Options.Concurrency, v)
+		plan.Roots[i].Network = v != nil && v.Volume.Kind == platform.VolumeNetwork
 	}
 	return plan, nil
 }

@@ -21,13 +21,16 @@ import type * as git$0 from "../../../../AbdelRMB/NEXORA/internal/git/models.js"
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "app.databaseDamaged": app$0.DatabaseDamaged;
             "app.ready": core$0.AppReady;
             "app.resync": app$0.Resync;
             "discovery.completed": discovery$0.Completed;
             "discovery.failed": discovery$0.Failed;
+            "discovery.languagesDetected": discovery$0.LanguagesDetected;
             "discovery.progress": discovery$0.Progress;
             "discovery.projectsDiscovered": discovery$0.ProjectsDiscovered;
             "discovery.projectsMissing": discovery$0.ProjectsMissing;
+            "discovery.projectsVerified": discovery$0.Verified;
             "discovery.rootCompleted": discovery$0.RootCompleted;
             "discovery.started": discovery$0.Started;
             "git.statusChanged": git$0.StatusChanged;

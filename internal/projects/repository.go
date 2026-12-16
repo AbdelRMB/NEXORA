@@ -123,7 +123,14 @@ func fromRow(row sqlc.ListProjectsRow) (Project, error) {
 		return Project{}, core.E(core.CodeInternal, err)
 	}
 	slices.Sort(p.Technologies)
-	p.Language = MainLanguage(p.PrimaryLanguage, p.Technologies)
+	p.Language = MainLanguage(p.PrimaryLanguage, row.DetectedLanguage.String, p.Technologies)
+	p.Submodules = int(row.Submodules)
+	if row.WorkspaceKind != "" {
+		p.Workspace.Kind = row.WorkspaceKind
+		if err := json.Unmarshal([]byte(row.ModulesJson), &p.Workspace.Modules); err != nil {
+			return Project{}, core.E(core.CodeInternal, err)
+		}
+	}
 	if row.RepoKind != "" {
 		p.Git = &GitSummary{
 			Kind: row.RepoKind, Branch: row.HeadBranch.String, Commit: row.HeadCommit.String,

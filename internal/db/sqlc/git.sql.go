@@ -70,6 +70,52 @@ func (q *Queries) ListStatusRepositories(ctx context.Context) ([]ListStatusRepos
 	return items, nil
 }
 
+const listWatchTargets = `-- name: ListWatchTargets :many
+SELECT p.id, p.path, r.git_dir, r.common_dir
+FROM projects p
+JOIN git_repositories r ON r.project_id = p.id
+WHERE p.status = 'active' AND r.kind != 'bare' AND (p.is_favorite = 1 OR p.last_opened_at IS NOT NULL)
+ORDER BY p.is_favorite DESC, p.last_opened_at DESC, p.path_key
+LIMIT ?
+`
+
+type ListWatchTargetsRow struct {
+	ID        string
+	Path      string
+	GitDir    string
+	CommonDir sql.NullString
+}
+
+// Repositories watched for changes: favourites first, then the ones opened
+// most recently.
+func (q *Queries) ListWatchTargets(ctx context.Context, limit int64) ([]ListWatchTargetsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listWatchTargets, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWatchTargetsRow
+	for rows.Next() {
+		var i ListWatchTargetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Path,
+			&i.GitDir,
+			&i.CommonDir,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setGitStatusError = `-- name: SetGitStatusError :execrows
 UPDATE git_repositories SET status_error = ?, status_checked_at = ? WHERE project_id = ?
 `

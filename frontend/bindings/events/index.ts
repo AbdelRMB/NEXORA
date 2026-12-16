@@ -9,6 +9,11 @@ import type {} from "../github.com/wailsapp/wails/v3/internal/eventdata.js";
 import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 
 /**
+ * Name of the custom event "app.databaseDamaged".
+ */
+export const AppDatabaseDamaged = "app.databaseDamaged";
+
+/**
  * Name of the custom event "app.ready".
  */
 export const AppReady = "app.ready";
@@ -29,6 +34,11 @@ export const DiscoveryCompleted = "discovery.completed";
 export const DiscoveryFailed = "discovery.failed";
 
 /**
+ * Name of the custom event "discovery.languagesDetected".
+ */
+export const DiscoveryLanguagesDetected = "discovery.languagesDetected";
+
+/**
  * Name of the custom event "discovery.progress".
  */
 export const DiscoveryProgress = "discovery.progress";
@@ -42,6 +52,11 @@ export const DiscoveryProjectsDiscovered = "discovery.projectsDiscovered";
  * Name of the custom event "discovery.projectsMissing".
  */
 export const DiscoveryProjectsMissing = "discovery.projectsMissing";
+
+/**
+ * Name of the custom event "discovery.projectsVerified".
+ */
+export const DiscoveryProjectsVerified = "discovery.projectsVerified";
 
 /**
  * Name of the custom event "discovery.rootCompleted".

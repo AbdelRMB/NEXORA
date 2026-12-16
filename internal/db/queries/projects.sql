@@ -4,7 +4,7 @@
 -- bound, never concatenated.
 
 -- name: ListProjects :many
-SELECT p.id, p.name, p.display_name, p.path, p.description, p.primary_language, p.source, p.status,
+SELECT p.id, p.name, p.display_name, p.path, p.description, p.primary_language, p.detected_language, p.source, p.status,
        p.is_favorite, p.is_git, p.volume_id, p.last_opened_at, p.last_modified_at, p.created_at,
        CAST(COALESCE(r.kind, '') AS TEXT) AS repo_kind,
        r.head_branch, r.head_commit,
@@ -27,11 +27,17 @@ SELECT p.id, p.name, p.display_name, p.path, p.description, p.primary_language, 
        CAST((SELECT json_group_array(json_object('id', g.id, 'name', g.name, 'color', COALESCE(g.color, '')))
              FROM project_tags pt JOIN tags g ON g.id = pt.tag_id
              WHERE pt.project_id = p.id) AS TEXT) AS tags_json,
+       CAST((SELECT COUNT(*) FROM projects c WHERE c.parent_project_id = p.id) AS INTEGER) AS submodules,
+       CAST(COALESCE(p.workspace_kind, '') AS TEXT) AS workspace_kind,
+       CAST((SELECT json_group_array(pm.path) FROM (SELECT path FROM project_modules
+             WHERE project_id = p.id ORDER BY path) pm) AS TEXT) AS modules_json,
        CAST(COUNT(*) OVER () AS INTEGER) AS total
 FROM projects p
 LEFT JOIN git_repositories r ON r.project_id = p.id
 LEFT JOIN git_remotes m ON m.repository_id = r.id AND m.is_primary = 1
 WHERE (sqlc.arg(id) = '' OR p.id = sqlc.arg(id))
+  -- Submodules are listed under their repository, not as projects.
+  AND (sqlc.arg(id) != '' OR p.parent_project_id IS NULL)
   AND (sqlc.arg(statuses) = '[]' OR p.status IN (SELECT value FROM json_each(sqlc.arg(statuses))))
   AND (sqlc.arg(text) = ''
        OR instr(lower(p.name), lower(sqlc.arg(text))) > 0

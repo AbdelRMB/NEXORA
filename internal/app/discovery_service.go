@@ -3,10 +3,14 @@ package app
 import (
 	"context"
 	"log/slog"
+	"os"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/AbdelRMB/NEXORA/internal/app/dto"
 	"github.com/AbdelRMB/NEXORA/internal/core"
+	"github.com/AbdelRMB/NEXORA/internal/core/pathguard"
 	"github.com/AbdelRMB/NEXORA/internal/discovery"
 	"github.com/AbdelRMB/NEXORA/internal/jobs"
 	"github.com/AbdelRMB/NEXORA/internal/settings"
@@ -27,6 +31,26 @@ type DiscoveryService struct {
 
 	mu    sync.Mutex
 	jobID core.ID
+	// slow is set while the computer is busy: the scan then waits a little
+	// at each folder.
+	slow atomic.Bool
+}
+
+func (s *DiscoveryService) setSlow(slow bool) { s.slow.Store(slow) }
+
+// gate is called by the scan workers at each folder: it slows the scan
+// down on a busy computer, then waits while the job is paused.
+func (s *DiscoveryService) gate(j *jobs.Job) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if s.slow.Load() {
+			select {
+			case <-ctx.Done():
+				return core.AsAppError(ctx.Err())
+			case <-time.After(busyPause):
+			}
+		}
+		return j.Checkpoint(ctx)
+	}
 }
 
 // NewDiscoveryService returns a ready-to-bind DiscoveryService.
@@ -131,12 +155,13 @@ func (s *DiscoveryService) options() discovery.Options {
 	return discovery.Options{
 		Mode: discovery.Mode(settings.Get[string](r, settings.KeyDiscoveryMode)),
 		// NEXORA lists the GitHub repositories of the computer only.
-		GitHubOnly:         true,
-		NestedRepositories: settings.Get[bool](r, settings.KeyDiscoveryNested),
-		FollowSymlinks:     settings.Get[bool](r, settings.KeyDiscoveryFollowLinks),
-		IncludeBare:        settings.Get[bool](r, settings.KeyDiscoveryBare),
-		Concurrency:        int(settings.Get[int64](r, settings.KeyDiscoveryConcurrency)),
-		MaxDepth:           int(settings.Get[int64](r, settings.KeyDiscoveryMaxDepth)),
+		GitHubOnly:           true,
+		NestedRepositories:   settings.Get[bool](r, settings.KeyDiscoveryNested),
+		FollowSymlinks:       settings.Get[bool](r, settings.KeyDiscoveryFollowLinks),
+		IncludeBare:          settings.Get[bool](r, settings.KeyDiscoveryBare),
+		Concurrency:          int(settings.Get[int64](r, settings.KeyDiscoveryConcurrency)),
+		MaxDepth:             int(settings.Get[int64](r, settings.KeyDiscoveryMaxDepth)),
+		SubmodulesAsProjects: settings.Get[bool](r, settings.KeyDiscoverySubmodules),
 	}
 }
 
@@ -144,25 +169,47 @@ func (s *DiscoveryService) options() discovery.Options {
 // returns the ID of its job.
 func (s *DiscoveryService) Start(ctx context.Context) (string, error) {
 	return invoke(ctx, s.logger, "DiscoveryService.Start", func(context.Context) (string, error) {
-		opts := s.options()
-		// The scan outlives this call: the job manager gives it its own context.
-		id, err := s.jobs.Submit(jobs.Spec{ //nolint:contextcheck // background job
-			Kind: JobKindDiscovery, Target: "computer", Priority: jobs.PriorityLow,
-			Run: func(ctx context.Context, j *jobs.Job) error {
-				return s.svc.Run(ctx, opts, j.Checkpoint, func(visited int64) { j.Progress(visited, 0, "", "") })
-			},
-		})
-		if core.CodeOf(err) == core.CodeJobAlreadyRunning {
-			return "", core.E(core.CodeDiscoveryAlreadyRunning, err)
-		}
+		return s.submit(s.options(), "computer") //nolint:contextcheck // background job
+	})
+}
+
+// ScanFolder searches one drive or folder now (for example after copying
+// projects to it) and returns the ID of the job. The other settings of the
+// search apply.
+func (s *DiscoveryService) ScanFolder(ctx context.Context, path string) (string, error) {
+	return invoke(ctx, s.logger, "DiscoveryService.ScanFolder", func(context.Context) (string, error) {
+		clean, err := pathguard.Clean(path)
 		if err != nil {
 			return "", err
 		}
-		s.mu.Lock()
-		s.jobID = id
-		s.mu.Unlock()
-		return id.String(), nil
+		if info, err := os.Stat(clean); err != nil || !info.IsDir() {
+			return "", core.E(core.CodePathNotFound, err, "path", clean)
+		}
+		opts := s.options()
+		opts.Mode, opts.Targets = discovery.ModeTargeted, []string{clean}
+		return s.submit(opts, clean) //nolint:contextcheck // background job
 	})
+}
+
+// submit runs a scan as a background job.
+func (s *DiscoveryService) submit(opts discovery.Options, target string) (string, error) {
+	// The scan outlives the call: the job manager gives it its own context.
+	id, err := s.jobs.Submit(jobs.Spec{
+		Kind: JobKindDiscovery, Target: target, Priority: jobs.PriorityLow,
+		Run: func(ctx context.Context, j *jobs.Job) error {
+			return s.svc.Run(ctx, opts, s.gate(j), func(visited int64) { j.Progress(visited, 0, "", "") })
+		},
+	})
+	if core.CodeOf(err) == core.CodeJobAlreadyRunning {
+		return "", core.E(core.CodeDiscoveryAlreadyRunning, err)
+	}
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	s.jobID = id
+	s.mu.Unlock()
+	return id.String(), nil
 }
 
 func (s *DiscoveryService) control(ctx context.Context, name string, fn func(core.ID) error) error {
@@ -257,14 +304,52 @@ func (s *DiscoveryService) TestExclusion(ctx context.Context, path string) (dto.
 	})
 }
 
-// Exclusions lists the exclusions applied to scans: built-in ones first,
-// then the user's.
-func (s *DiscoveryService) Exclusions(ctx context.Context) ([]discovery.Rule, error) {
-	return invoke(ctx, s.logger, "DiscoveryService.Exclusions", func(ctx context.Context) ([]discovery.Rule, error) {
-		volumes, err := s.svc.Volumes(ctx)
-		if err != nil {
-			return nil, err
+// Exclusions lists the exclusions: built-in ones first (with whether they
+// are on), then the user's.
+func (s *DiscoveryService) Exclusions(ctx context.Context) ([]discovery.Exclusion, error) {
+	return invoke(ctx, s.logger, "DiscoveryService.Exclusions", s.svc.Exclusions)
+}
+
+// AddExclusion adds an exclusion of the user: kind "path", "name" or
+// "glob", optionally limited to the folder scope. It returns its ID.
+func (s *DiscoveryService) AddExclusion(ctx context.Context, kind, pattern, scope string) (string, error) {
+	return invoke(ctx, s.logger, "DiscoveryService.AddExclusion", func(ctx context.Context) (string, error) {
+		return s.svc.AddExclusion(ctx, discovery.Rule{Kind: discovery.RuleKind(kind), Pattern: pattern, Scope: scope})
+	})
+}
+
+// RemoveExclusion deletes an exclusion of the user.
+func (s *DiscoveryService) RemoveExclusion(ctx context.Context, id string) error {
+	return invokeErr(ctx, s.logger, "DiscoveryService.RemoveExclusion", func(ctx context.Context) error {
+		if id == "" || len(id) > 128 {
+			return core.E(core.CodeInvalidArgument, nil, "field", "id")
 		}
-		return s.svc.Rules(ctx, volumes)
+		return s.svc.RemoveExclusion(ctx, id)
+	})
+}
+
+// SetDefaultExclusion switches a built-in exclusion on or off.
+func (s *DiscoveryService) SetDefaultExclusion(ctx context.Context, kind, pattern string, enabled bool) error {
+	return invokeErr(ctx, s.logger, "DiscoveryService.SetDefaultExclusion", func(ctx context.Context) error {
+		if len(pattern) > discovery.MaxPatternLength {
+			return core.E(core.CodeInvalidArgument, nil, "field", "pattern")
+		}
+		return s.svc.SetDefaultExclusion(ctx, discovery.RuleKind(kind), pattern, enabled)
+	})
+}
+
+// IgnoredPaths lists the folders hidden by the user ("Hide in NEXORA").
+func (s *DiscoveryService) IgnoredPaths(ctx context.Context) ([]discovery.IgnoredPath, error) {
+	return invoke(ctx, s.logger, "DiscoveryService.IgnoredPaths", s.svc.IgnoredPaths)
+}
+
+// RestoreIgnored shows a hidden folder again and returns its project ID
+// ("" when the folder no longer exists).
+func (s *DiscoveryService) RestoreIgnored(ctx context.Context, key string) (string, error) {
+	return invoke(ctx, s.logger, "DiscoveryService.RestoreIgnored", func(ctx context.Context) (string, error) {
+		if key == "" || len(key) > 32767 {
+			return "", core.E(core.CodeInvalidArgument, nil, "field", "key")
+		}
+		return s.svc.RestoreIgnored(ctx, key)
 	})
 }

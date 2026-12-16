@@ -21,6 +21,7 @@ export type {
     ProjectRemote,
     ProjectSummary,
     ProjectTag,
+    ProjectWorkspace,
     SettingDefinition,
     TerminalSession,
     TerminalShell

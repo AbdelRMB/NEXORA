@@ -473,3 +473,167 @@ func BenchmarkScanGeneratedTree(b *testing.B) {
 		}
 	}
 }
+
+func TestGlobAndScopedRules(t *testing.T) {
+	base := t.TempDir()
+	join := func(parts ...string) string { return filepath.Join(append([]string{base}, parts...)...) }
+	m := NewMatcher([]Rule{
+		{Kind: RuleGlob, Pattern: "**/backup*/**", Source: SourceUser},
+		{Kind: RuleGlob, Pattern: "tmp-??", Source: SourceUser},
+		{Kind: RuleGlob, Pattern: filepath.ToSlash(join("data")) + "/*/cache", Source: SourceUser},
+		{Kind: RuleName, Pattern: "fixtures", Scope: join("code"), Source: SourceUser},
+		{Kind: RuleGlob, Pattern: "gen-*", Scope: join("code"), Source: SourceUser},
+	})
+	cases := map[string]bool{
+		join("a", "Backup-2024"):            true,  // case ignored on Windows and macOS
+		join("a", "backups", "x"):           false, // the folder itself is matched, not its children here
+		join("tmp-01"):                      true,
+		join("tmp-001"):                     false,
+		join("data", "one", "cache"):        true,
+		join("data", "one", "two", "cache"): false,
+		join("code", "app", "fixtures"):     true,
+		join("other", "fixtures"):           false,
+		join("code", "gen-api"):             true,
+		join("other", "gen-api"):            false,
+	}
+	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
+		delete(cases, join("a", "Backup-2024"))
+	}
+	for path, want := range cases {
+		if _, got := m.MatchDir(path, filepath.Base(path), false); got != want {
+			t.Errorf("%s: excluded = %v, want %v", path, got, want)
+		}
+	}
+	// A child of a matched folder is excluded through its parent.
+	if _, ok := m.Explain(join("a", "backup", "deep", "x")); !ok {
+		t.Error("child of an excluded folder not excluded")
+	}
+}
+
+func TestRuleValidate(t *testing.T) {
+	base := t.TempDir()
+	valid := []Rule{
+		{Kind: RulePath, Pattern: base},
+		{Kind: RuleName, Pattern: " target-cache "},
+		{Kind: RuleGlob, Pattern: "**/backup*/**"},
+		{Kind: RuleName, Pattern: "x", Scope: base},
+	}
+	for _, r := range valid {
+		got, err := r.Validate()
+		if err != nil {
+			t.Errorf("%+v: %v", r, err)
+		}
+		if got.Pattern != strings.TrimSpace(got.Pattern) {
+			t.Errorf("pattern not trimmed: %q", got.Pattern)
+		}
+	}
+	invalid := []Rule{
+		{Kind: RulePath, Pattern: "relative"},
+		{Kind: RuleName, Pattern: "a/b"},
+		{Kind: RuleName, Pattern: ".."},
+		{Kind: RuleName, Pattern: ""},
+		{Kind: RuleSuffix, Pattern: "x"},
+		{Kind: "other", Pattern: "x"},
+		{Kind: RuleName, Pattern: strings.Repeat("x", MaxPatternLength+1)},
+		{Kind: RuleName, Pattern: "x", Scope: "relative"},
+	}
+	for _, r := range invalid {
+		if _, err := r.Validate(); err == nil {
+			t.Errorf("%+v accepted", r)
+		}
+	}
+}
+
+func TestUserAndDefaultExclusions(t *testing.T) {
+	tr := fstree.New(t)
+	tr.Repo("code/app", fstree.RepoOptions{}).
+		Repo("code/old-backup/app", fstree.RepoOptions{}).
+		Repo("code/node_modules/lib", fstree.RepoOptions{}).
+		Repo("work/fixtures/sample", fstree.RepoOptions{}).
+		Repo("code/fixtures/sample", fstree.RepoOptions{})
+	f := newFixture(t, tr.Root)
+	ctx := context.Background()
+
+	glob, err := f.svc.AddExclusion(ctx, Rule{Kind: RuleGlob, Pattern: "*-backup"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.AddExclusion(ctx, Rule{Kind: RuleName, Pattern: "fixtures", Scope: tr.Path("code")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SetDefaultExclusion(ctx, RuleName, "node_modules", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Run(ctx, defaultOptions(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := found(t, f, tr.Root)
+	for path, want := range map[string]bool{
+		"code/app": true, "code/old-backup/app": false, "code/node_modules/lib": true,
+		"work/fixtures/sample": true, "code/fixtures/sample": false,
+	} {
+		if (got[path] != "") != want {
+			t.Errorf("%s found = %v, want %v (%v)", path, got[path] != "", want, got)
+		}
+	}
+
+	list, err := f.svc.Exclusions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var users int
+	for _, e := range list {
+		if e.Kind == RuleName && e.Pattern == "node_modules" && e.Enabled {
+			t.Error("disabled built-in rule listed as enabled")
+		}
+		if e.Source == SourceUser {
+			users++
+		}
+	}
+	if users != 2 {
+		t.Errorf("%d rules of the user, want 2", users)
+	}
+
+	// Removing and switching back.
+	if err := f.svc.RemoveExclusion(ctx, glob); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.RemoveExclusion(ctx, glob); core.CodeOf(err) != core.CodeNotFound {
+		t.Errorf("second removal: %v", err)
+	}
+	if err := f.svc.SetDefaultExclusion(ctx, RuleName, "node_modules", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SetDefaultExclusion(ctx, RuleName, "not-a-default", false); core.CodeOf(err) != core.CodeNotFound {
+		t.Errorf("unknown built-in rule: %v", err)
+	}
+	rules, err := f.svc.Rules(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewMatcher(rules)
+	if _, ok := m.MatchDir(tr.Path("x/node_modules"), "node_modules", false); !ok {
+		t.Error("built-in rule not back")
+	}
+	if _, ok := m.MatchDir(tr.Path("x/old-backup"), "old-backup", false); ok {
+		t.Error("removed rule still applied")
+	}
+}
+
+func TestTargetedScan(t *testing.T) {
+	root := tree(t)
+	f := newFixture(t) // no chosen folder: only the target is walked
+	opts := defaultOptions()
+	opts.Mode, opts.Targets = ModeTargeted, []string{filepath.Join(root, "code")}
+	if err := f.svc.Run(context.Background(), opts, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := found(t, f, root)
+	if got["code/app"] == "" || got["dup/app-copy"] != "" || got["web"] != "" {
+		t.Errorf("targeted scan found %v", got)
+	}
+	runs, err := f.svc.Runs(context.Background(), 1)
+	if err != nil || len(runs) != 1 || runs[0].Mode != "targeted" {
+		t.Fatalf("runs = %+v, %v", runs, err)
+	}
+}

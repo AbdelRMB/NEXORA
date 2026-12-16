@@ -48,6 +48,8 @@ type Service struct {
 	mu      sync.Mutex
 	current *runState
 	running atomic.Bool
+	// readTimeout bounds a folder read on a network drive.
+	readTimeout time.Duration
 }
 
 // NewService creates the discovery service.
@@ -61,7 +63,7 @@ func NewService(cfg Config) *Service {
 	if cfg.Getenv == nil {
 		cfg.Getenv = os.Getenv
 	}
-	return &Service{cfg: cfg, logger: core.ModuleLogger(cfg.Logger, "discovery")}
+	return &Service{cfg: cfg, logger: core.ModuleLogger(cfg.Logger, "discovery"), readTimeout: NetworkReadTimeout}
 }
 
 // CloseInterrupted marks the scans left running by a previous session (the
@@ -159,23 +161,151 @@ func (s *Service) SetVolumeIncluded(ctx context.Context, id string, included boo
 	return nil
 }
 
-// Rules returns the built-in exclusions followed by the user's.
-func (s *Service) Rules(ctx context.Context, volumes []VolumeState) ([]Rule, error) {
+// Exclusion is a rule as listed to the user: built-in rules can be
+// switched off, rules of the user removed.
+type Exclusion struct {
+	Rule
+	Enabled bool `json:"enabled"`
+}
+
+// Exclusions lists the built-in exclusions (with their state) followed by
+// the user's.
+func (s *Service) Exclusions(ctx context.Context) ([]Exclusion, error) {
+	volumes, err := s.Volumes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.cfg.DB.Read().ListExclusions(ctx)
+	if err != nil {
+		return nil, db.Err(err)
+	}
+	disabled := map[ruleKey]bool{}
+	var out []Exclusion
+	for _, row := range rows {
+		if row.IsDefault == 1 {
+			disabled[ruleKey{RuleKind(row.Kind), row.Pattern}] = row.Enabled == 0
+		}
+	}
+	for _, r := range s.defaultRules(volumes) {
+		out = append(out, Exclusion{Rule: r, Enabled: !disabled[ruleKey{r.Kind, r.Pattern}]})
+	}
+	for _, row := range rows {
+		if row.IsDefault == 1 {
+			continue
+		}
+		out = append(out, Exclusion{
+			Rule: Rule{
+				ID: row.ID, Kind: RuleKind(row.Kind), Pattern: row.Pattern, Source: SourceUser,
+				Scope: row.ScopePath.String,
+			},
+			Enabled: row.Enabled == 1,
+		})
+	}
+	return out, nil
+}
+
+type ruleKey struct {
+	kind    RuleKind
+	pattern string
+}
+
+func (s *Service) defaultRules(volumes []VolumeState) []Rule {
 	roots := make([]string, 0, len(volumes))
 	for _, v := range volumes {
 		roots = append(roots, v.Volume.Root)
 	}
-	rules := DefaultRules(Environment{GOOS: runtime.GOOS, Getenv: s.cfg.Getenv, VolumeRoots: roots, AppDirs: s.cfg.AppDirs})
-	user, err := s.cfg.DB.Read().ListExclusions(ctx)
+	return DefaultRules(Environment{GOOS: runtime.GOOS, Getenv: s.cfg.Getenv, VolumeRoots: roots, AppDirs: s.cfg.AppDirs})
+}
+
+// Rules returns the exclusions applied to scans: the enabled built-in
+// rules followed by the user's.
+func (s *Service) Rules(ctx context.Context, volumes []VolumeState) ([]Rule, error) {
+	rows, err := s.cfg.DB.Read().ListExclusions(ctx)
 	if err != nil {
 		return nil, db.Err(err)
 	}
-	for _, e := range user {
-		if e.Enabled == 1 {
-			rules = append(rules, Rule{Kind: RuleKind(e.Kind), Pattern: e.Pattern, Source: SourceUser})
+	disabled := map[ruleKey]bool{}
+	for _, row := range rows {
+		if row.IsDefault == 1 && row.Enabled == 0 {
+			disabled[ruleKey{RuleKind(row.Kind), row.Pattern}] = true
+		}
+	}
+	var rules []Rule
+	for _, r := range s.defaultRules(volumes) {
+		if !disabled[ruleKey{r.Kind, r.Pattern}] {
+			rules = append(rules, r)
+		}
+	}
+	for _, row := range rows {
+		if row.IsDefault == 0 && row.Enabled == 1 {
+			rules = append(rules, Rule{
+				ID: row.ID, Kind: RuleKind(row.Kind), Pattern: row.Pattern, Source: SourceUser,
+				Scope: row.ScopePath.String,
+			})
 		}
 	}
 	return rules, nil
+}
+
+// AddExclusion adds a rule of the user (path, name or glob, optionally
+// limited to a folder) and returns its ID. Projects already found are
+// kept.
+func (s *Service) AddExclusion(ctx context.Context, rule Rule) (string, error) {
+	r, err := rule.Validate()
+	if err != nil {
+		return "", err
+	}
+	id := string(core.NewID())
+	scopeKey := ""
+	if r.Scope != "" {
+		scopeKey = pathguard.Key(r.Scope)
+	}
+	now := s.cfg.Clock.Now().UnixMilli()
+	err = s.cfg.DB.Tx(ctx, func(q *sqlc.Queries) error {
+		return q.InsertExclusion(ctx, sqlc.InsertExclusionParams{
+			ID: id, Kind: string(r.Kind), Pattern: r.Pattern, ScopePath: nullString(r.Scope), ScopeKey: scopeKey,
+			CreatedAt: now,
+		})
+	})
+	return id, db.Err(err)
+}
+
+// RemoveExclusion deletes a rule of the user.
+func (s *Service) RemoveExclusion(ctx context.Context, id string) error {
+	return db.Err(s.cfg.DB.Tx(ctx, func(q *sqlc.Queries) error {
+		n, err := q.DeleteExclusion(ctx, id)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return core.E(core.CodeNotFound, nil, "exclusion", id)
+		}
+		return nil
+	}))
+}
+
+// SetDefaultExclusion switches a built-in rule on or off.
+func (s *Service) SetDefaultExclusion(ctx context.Context, kind RuleKind, pattern string, enabled bool) error {
+	volumes, err := s.Volumes(ctx)
+	if err != nil {
+		return err
+	}
+	known := false
+	for _, r := range s.defaultRules(volumes) {
+		known = known || r.Kind == kind && r.Pattern == pattern
+	}
+	if !known {
+		return core.E(core.CodeNotFound, nil, "exclusion", pattern)
+	}
+	now := s.cfg.Clock.Now().UnixMilli()
+	return db.Err(s.cfg.DB.Tx(ctx, func(q *sqlc.Queries) error {
+		if enabled {
+			return q.DeleteDefaultExclusion(ctx, sqlc.DeleteDefaultExclusionParams{Kind: string(kind), Pattern: pattern})
+		}
+		return q.SetDefaultExclusion(ctx, sqlc.SetDefaultExclusionParams{
+			ID: string(core.NewID()), Kind: string(kind), Pattern: pattern, CreatedAt: now,
+		})
+	}))
 }
 
 // TestExclusion tells whether a folder would be skipped, and by which rule.
@@ -199,16 +329,8 @@ func (s *Service) TestExclusion(ctx context.Context, path string) (Rule, bool, e
 // ExcludePath excludes a folder from the next scans. Projects already found
 // inside it are kept.
 func (s *Service) ExcludePath(ctx context.Context, path string) error {
-	clean, err := pathguard.Clean(path)
-	if err != nil {
-		return err
-	}
-	now := s.cfg.Clock.Now().UnixMilli()
-	return db.Err(s.cfg.DB.Tx(ctx, func(q *sqlc.Queries) error {
-		return q.InsertExclusion(ctx, sqlc.InsertExclusionParams{
-			ID: string(core.NewID()), Kind: string(RulePath), Pattern: clean, CreatedAt: now,
-		})
-	}))
+	_, err := s.AddExclusion(ctx, Rule{Kind: RulePath, Pattern: path})
+	return err
 }
 
 // IgnoreProject removes a project from the catalogue and records its path
@@ -349,6 +471,8 @@ func (s *Service) Run(ctx context.Context, opts Options, gate func(context.Conte
 	if dev := s.cfg.Getenv(EnvRoots); platform.DevBuild && dev != "" {
 		opts.Mode = ModeSelectedRoots
 		selected = filepath.SplitList(dev)
+	} else if opts.Mode == ModeTargeted {
+		selected = opts.Targets
 	} else if opts.Mode == ModeSelectedRoots {
 		roots, err := s.Roots(ctx)
 		if err != nil {
@@ -569,10 +693,17 @@ func (s *Service) walkRoot(ctx context.Context, run *runState, r *rootRun, opts 
 	if gate == nil {
 		w.gate = func(c context.Context) error { return c.Err() }
 	}
+	if r.root.Network {
+		w.readTimeout = s.readTimeout
+	}
 	err := w.walk(ctx)
 	state := RootDone
-	if err != nil {
+	switch {
+	case err != nil:
 		state = RootCancelled
+	case w.lost.Load():
+		state = RootUnavailable
+		s.logger.Info("drive lost during the scan", slog.String("root", r.root.Path))
 	}
 	r.state.Store(state)
 	totals := r.stats.snapshot()

@@ -11,39 +11,49 @@ import (
 
 type Querier interface {
 	CloseInterruptedRuns(ctx context.Context, finishedAt sql.NullInt64) error
+	DeleteDefaultExclusion(ctx context.Context, arg DeleteDefaultExclusionParams) error
 	DeleteExclusion(ctx context.Context, id string) (int64, error)
 	DeleteGitRemotes(ctx context.Context, repositoryID string) error
 	DeleteGitRepository(ctx context.Context, projectID string) error
 	DeleteIgnoredPath(ctx context.Context, pathKey string) error
 	DeleteProject(ctx context.Context, id string) error
+	DeleteProjectModules(ctx context.Context, projectID string) error
 	DeleteProjectTechnologies(ctx context.Context, projectID string) error
 	DeleteRoot(ctx context.Context, id string) (int64, error)
 	DeleteSetting(ctx context.Context, key string) error
 	FinishRun(ctx context.Context, arg FinishRunParams) error
+	GetIgnoredPath(ctx context.Context, pathKey string) (IgnoredPath, error)
 	GetMeta(ctx context.Context, key string) (string, error)
 	// Projects -----------------------------------------------------------------
 	GetProjectByPathKey(ctx context.Context, pathKey string) (GetProjectByPathKeyRow, error)
 	GetProjectPath(ctx context.Context, id string) (GetProjectPathRow, error)
+	GetProjectToVerify(ctx context.Context, id string) (GetProjectToVerifyRow, error)
 	GetStatusRepository(ctx context.Context, id string) (GetStatusRepositoryRow, error)
 	InsertDiscoveredProject(ctx context.Context, arg InsertDiscoveredProjectParams) error
 	InsertExclusion(ctx context.Context, arg InsertExclusionParams) error
 	InsertGitRemote(ctx context.Context, arg InsertGitRemoteParams) error
 	InsertIgnoredPath(ctx context.Context, arg InsertIgnoredPathParams) error
 	InsertProject(ctx context.Context, arg InsertProjectParams) error
+	InsertProjectModule(ctx context.Context, arg InsertProjectModuleParams) error
 	InsertProjectTechnology(ctx context.Context, arg InsertProjectTechnologyParams) error
 	InsertRoot(ctx context.Context, arg InsertRootParams) error
 	// Runs ---------------------------------------------------------------------
 	InsertRun(ctx context.Context, arg InsertRunParams) error
 	ListDiscoveredProjects(ctx context.Context, limit int64) ([]ListDiscoveredProjectsRow, error)
 	// Exclusions ---------------------------------------------------------------
-	ListExclusions(ctx context.Context) ([]DiscoveryExclusion, error)
+	ListExclusions(ctx context.Context) ([]ListExclusionsRow, error)
 	// Ignored paths ------------------------------------------------------------
 	ListIgnoredPathKeys(ctx context.Context) ([]string, error)
+	ListIgnoredPaths(ctx context.Context) ([]IgnoredPath, error)
+	// Projects whose language was never computed, or long ago: favourites and
+	// recently opened ones first.
+	ListLanguageCandidates(ctx context.Context, arg ListLanguageCandidatesParams) ([]ListLanguageCandidatesRow, error)
 	// Project catalogue ---------------------------------------------------------
 	// List filters are optional: an empty JSON list, an empty text or a negative
 	// number means "any". JSON lists are read with json_each, so every value is
 	// bound, never concatenated.
 	ListProjects(ctx context.Context, arg ListProjectsParams) ([]ListProjectsRow, error)
+	ListProjectsToVerify(ctx context.Context) ([]ListProjectsToVerifyRow, error)
 	// Chosen folders -----------------------------------------------------------
 	ListRoots(ctx context.Context) ([]DiscoveryRoot, error)
 	ListRuns(ctx context.Context, limit int64) ([]DiscoveryRun, error)
@@ -54,11 +64,20 @@ type Querier interface {
 	ListStatusRepositories(ctx context.Context) ([]ListStatusRepositoriesRow, error)
 	ListUnseenActiveProjects(ctx context.Context, lastSeenRunID sql.NullString) ([]ListUnseenActiveProjectsRow, error)
 	ListVolumes(ctx context.Context) ([]DiscoveryVolume, error)
+	// Repositories watched for changes: favourites first, then the ones opened
+	// most recently.
+	ListWatchTargets(ctx context.Context, limit int64) ([]ListWatchTargetsRow, error)
 	MarkVolumeProjectsUnavailable(ctx context.Context, arg MarkVolumeProjectsUnavailableParams) (int64, error)
 	RemoveProject(ctx context.Context, id string) (int64, error)
+	// Switches a built-in rule on or off. Only disabled built-in rules are
+	// kept: enabling one deletes its row.
+	SetDefaultExclusion(ctx context.Context, arg SetDefaultExclusionParams) error
+	SetDetectedLanguage(ctx context.Context, arg SetDetectedLanguageParams) error
 	SetGitStatusError(ctx context.Context, arg SetGitStatusErrorParams) (int64, error)
 	SetMeta(ctx context.Context, arg SetMetaParams) error
 	SetProjectFavorite(ctx context.Context, arg SetProjectFavoriteParams) (int64, error)
+	// Links a submodule to its repository (NULL parent_key: independent).
+	SetProjectParent(ctx context.Context, arg SetProjectParentParams) error
 	SetProjectStatus(ctx context.Context, arg SetProjectStatusParams) error
 	// Archives, hides or restores a project. Projects that are missing or on an
 	// unplugged drive keep the status given by discovery.
@@ -66,6 +85,7 @@ type Querier interface {
 	SetRunStatus(ctx context.Context, arg SetRunStatusParams) error
 	SetVolumeIncluded(ctx context.Context, arg SetVolumeIncludedParams) (int64, error)
 	SetVolumeScanned(ctx context.Context, arg SetVolumeScannedParams) error
+	SetWorkspaceKind(ctx context.Context, arg SetWorkspaceKindParams) error
 	UpdateDiscoveredProject(ctx context.Context, arg UpdateDiscoveredProjectParams) error
 	UpdateGitStatus(ctx context.Context, arg UpdateGitStatusParams) (int64, error)
 	UpdateProjectMetadata(ctx context.Context, arg UpdateProjectMetadataParams) (int64, error)

@@ -11,7 +11,10 @@ export {
 export type {
     Completed,
     DiscoveredRef,
+    Exclusion,
     Failed,
+    IgnoredPath,
+    LanguagesDetected,
     Progress,
     ProjectsDiscovered,
     ProjectsMissing,
@@ -19,5 +22,6 @@ export type {
     RootProgress,
     Rule,
     Started,
-    Totals
+    Totals,
+    Verified
 } from "./models.js";

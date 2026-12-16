@@ -18,6 +18,14 @@ import * as dto$0 from "./dto/models.js";
 import * as discovery$0 from "../discovery/models.js";
 
 /**
+ * AddExclusion adds an exclusion of the user: kind "path", "name" or
+ * "glob", optionally limited to the folder scope. It returns its ID.
+ */
+export function AddExclusion(kind: string, pattern: string, scope: string): $CancellablePromise<string> {
+    return $Call.ByID(472915961, kind, pattern, scope);
+}
+
+/**
  * AddProject adds a folder chosen by the user (any folder, GitHub or not)
  * and returns its project ID.
  */
@@ -55,10 +63,10 @@ export function ExcludePath(path: string): $CancellablePromise<void> {
 }
 
 /**
- * Exclusions lists the exclusions applied to scans: built-in ones first,
- * then the user's.
+ * Exclusions lists the exclusions: built-in ones first (with whether they
+ * are on), then the user's.
  */
-export function Exclusions(): $CancellablePromise<discovery$0.Rule[] | null> {
+export function Exclusions(): $CancellablePromise<discovery$0.Exclusion[] | null> {
     return $Call.ByID(1024356297);
 }
 
@@ -71,6 +79,13 @@ export function IgnoreProject(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * IgnoredPaths lists the folders hidden by the user ("Hide in NEXORA").
+ */
+export function IgnoredPaths(): $CancellablePromise<discovery$0.IgnoredPath[] | null> {
+    return $Call.ByID(2260836642);
+}
+
+/**
  * Pause suspends the running scan.
  */
 export function Pause(): $CancellablePromise<void> {
@@ -78,10 +93,25 @@ export function Pause(): $CancellablePromise<void> {
 }
 
 /**
+ * RemoveExclusion deletes an exclusion of the user.
+ */
+export function RemoveExclusion(id: string): $CancellablePromise<void> {
+    return $Call.ByID(1313941232, id);
+}
+
+/**
  * RemoveRoot removes a folder of the "selected folders" mode.
  */
 export function RemoveRoot(id: string): $CancellablePromise<void> {
     return $Call.ByID(280053260, id);
+}
+
+/**
+ * RestoreIgnored shows a hidden folder again and returns its project ID
+ * ("" when the folder no longer exists).
+ */
+export function RestoreIgnored(key: string): $CancellablePromise<string> {
+    return $Call.ByID(2378717268, key);
 }
 
 /**
@@ -103,6 +133,22 @@ export function Roots(): $CancellablePromise<dto$0.DiscoveryRoot[] | null> {
  */
 export function Runs(): $CancellablePromise<dto$0.DiscoveryRun[] | null> {
     return $Call.ByID(275319790);
+}
+
+/**
+ * ScanFolder searches one drive or folder now (for example after copying
+ * projects to it) and returns the ID of the job. The other settings of the
+ * search apply.
+ */
+export function ScanFolder(path: string): $CancellablePromise<string> {
+    return $Call.ByID(2239792677, path);
+}
+
+/**
+ * SetDefaultExclusion switches a built-in exclusion on or off.
+ */
+export function SetDefaultExclusion(kind: string, pattern: string, enabled: boolean): $CancellablePromise<void> {
+    return $Call.ByID(248080063, kind, pattern, enabled);
 }
 
 /**

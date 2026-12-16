@@ -20,8 +20,22 @@ func (q *Queries) CloseInterruptedRuns(ctx context.Context, finishedAt sql.NullI
 	return err
 }
 
+const deleteDefaultExclusion = `-- name: DeleteDefaultExclusion :exec
+DELETE FROM discovery_exclusions WHERE is_default = 1 AND kind = ? AND pattern = ?
+`
+
+type DeleteDefaultExclusionParams struct {
+	Kind    string
+	Pattern string
+}
+
+func (q *Queries) DeleteDefaultExclusion(ctx context.Context, arg DeleteDefaultExclusionParams) error {
+	_, err := q.db.ExecContext(ctx, deleteDefaultExclusion, arg.Kind, arg.Pattern)
+	return err
+}
+
 const deleteExclusion = `-- name: DeleteExclusion :execrows
-DELETE FROM discovery_exclusions WHERE id = ?
+DELETE FROM discovery_exclusions WHERE id = ? AND is_default = 0
 `
 
 func (q *Queries) DeleteExclusion(ctx context.Context, id string) (int64, error) {
@@ -65,6 +79,15 @@ DELETE FROM projects WHERE id = ?
 
 func (q *Queries) DeleteProject(ctx context.Context, id string) error {
 	_, err := q.db.ExecContext(ctx, deleteProject, id)
+	return err
+}
+
+const deleteProjectModules = `-- name: DeleteProjectModules :exec
+DELETE FROM project_modules WHERE project_id = ?
+`
+
+func (q *Queries) DeleteProjectModules(ctx context.Context, projectID string) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectModules, projectID)
 	return err
 }
 
@@ -125,6 +148,22 @@ func (q *Queries) FinishRun(ctx context.Context, arg FinishRunParams) error {
 	return err
 }
 
+const getIgnoredPath = `-- name: GetIgnoredPath :one
+SELECT path_key, path, reason, created_at FROM ignored_paths WHERE path_key = ?
+`
+
+func (q *Queries) GetIgnoredPath(ctx context.Context, pathKey string) (IgnoredPath, error) {
+	row := q.db.QueryRowContext(ctx, getIgnoredPath, pathKey)
+	var i IgnoredPath
+	err := row.Scan(
+		&i.PathKey,
+		&i.Path,
+		&i.Reason,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getProjectByPathKey = `-- name: GetProjectByPathKey :one
 
 SELECT id, status FROM projects WHERE path_key = ?
@@ -157,6 +196,31 @@ func (q *Queries) GetProjectPath(ctx context.Context, id string) (GetProjectPath
 	row := q.db.QueryRowContext(ctx, getProjectPath, id)
 	var i GetProjectPathRow
 	err := row.Scan(&i.Path, &i.PathKey, &i.Source)
+	return i, err
+}
+
+const getProjectToVerify = `-- name: GetProjectToVerify :one
+SELECT id, path, path_key, source, status FROM projects WHERE id = ?
+`
+
+type GetProjectToVerifyRow struct {
+	ID      string
+	Path    string
+	PathKey string
+	Source  string
+	Status  string
+}
+
+func (q *Queries) GetProjectToVerify(ctx context.Context, id string) (GetProjectToVerifyRow, error) {
+	row := q.db.QueryRowContext(ctx, getProjectToVerify, id)
+	var i GetProjectToVerifyRow
+	err := row.Scan(
+		&i.ID,
+		&i.Path,
+		&i.PathKey,
+		&i.Source,
+		&i.Status,
+	)
 	return i, err
 }
 
@@ -200,17 +264,18 @@ func (q *Queries) InsertDiscoveredProject(ctx context.Context, arg InsertDiscove
 }
 
 const insertExclusion = `-- name: InsertExclusion :exec
-INSERT INTO discovery_exclusions (id, kind, pattern, scope_volume_id, is_default, enabled, created_at)
-VALUES (?, ?, ?, ?, 0, 1, ?)
+INSERT INTO discovery_exclusions (id, kind, pattern, scope_path, scope_key, is_default, enabled, created_at)
+VALUES (?, ?, ?, ?, ?, 0, 1, ?)
 ON CONFLICT DO NOTHING
 `
 
 type InsertExclusionParams struct {
-	ID            string
-	Kind          string
-	Pattern       string
-	ScopeVolumeID sql.NullString
-	CreatedAt     int64
+	ID        string
+	Kind      string
+	Pattern   string
+	ScopePath sql.NullString
+	ScopeKey  string
+	CreatedAt int64
 }
 
 func (q *Queries) InsertExclusion(ctx context.Context, arg InsertExclusionParams) error {
@@ -218,7 +283,8 @@ func (q *Queries) InsertExclusion(ctx context.Context, arg InsertExclusionParams
 		arg.ID,
 		arg.Kind,
 		arg.Pattern,
-		arg.ScopeVolumeID,
+		arg.ScopePath,
+		arg.ScopeKey,
 		arg.CreatedAt,
 	)
 	return err
@@ -280,6 +346,20 @@ func (q *Queries) InsertIgnoredPath(ctx context.Context, arg InsertIgnoredPathPa
 		arg.Reason,
 		arg.CreatedAt,
 	)
+	return err
+}
+
+const insertProjectModule = `-- name: InsertProjectModule :exec
+INSERT INTO project_modules (project_id, path) VALUES (?, ?) ON CONFLICT DO NOTHING
+`
+
+type InsertProjectModuleParams struct {
+	ProjectID string
+	Path      string
+}
+
+func (q *Queries) InsertProjectModule(ctx context.Context, arg InsertProjectModuleParams) error {
+	_, err := q.db.ExecContext(ctx, insertProjectModule, arg.ProjectID, arg.Path)
 	return err
 }
 
@@ -427,25 +507,35 @@ func (q *Queries) ListDiscoveredProjects(ctx context.Context, limit int64) ([]Li
 
 const listExclusions = `-- name: ListExclusions :many
 
-SELECT id, kind, pattern, scope_volume_id, is_default, enabled, created_at
+SELECT id, kind, pattern, scope_path, is_default, enabled, created_at
 FROM discovery_exclusions ORDER BY kind, pattern
 `
 
+type ListExclusionsRow struct {
+	ID        string
+	Kind      string
+	Pattern   string
+	ScopePath sql.NullString
+	IsDefault int64
+	Enabled   int64
+	CreatedAt int64
+}
+
 // Exclusions ---------------------------------------------------------------
-func (q *Queries) ListExclusions(ctx context.Context) ([]DiscoveryExclusion, error) {
+func (q *Queries) ListExclusions(ctx context.Context) ([]ListExclusionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listExclusions)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []DiscoveryExclusion
+	var items []ListExclusionsRow
 	for rows.Next() {
-		var i DiscoveryExclusion
+		var i ListExclusionsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Kind,
 			&i.Pattern,
-			&i.ScopeVolumeID,
+			&i.ScopePath,
 			&i.IsDefault,
 			&i.Enabled,
 			&i.CreatedAt,
@@ -482,6 +572,126 @@ func (q *Queries) ListIgnoredPathKeys(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 		items = append(items, path_key)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIgnoredPaths = `-- name: ListIgnoredPaths :many
+SELECT path_key, path, reason, created_at FROM ignored_paths ORDER BY path
+`
+
+func (q *Queries) ListIgnoredPaths(ctx context.Context) ([]IgnoredPath, error) {
+	rows, err := q.db.QueryContext(ctx, listIgnoredPaths)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IgnoredPath
+	for rows.Next() {
+		var i IgnoredPath
+		if err := rows.Scan(
+			&i.PathKey,
+			&i.Path,
+			&i.Reason,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLanguageCandidates = `-- name: ListLanguageCandidates :many
+SELECT p.id, p.path,
+       CAST((SELECT json_group_array(t.technology) FROM project_technologies t
+             WHERE t.project_id = p.id) AS TEXT) AS technologies_json
+FROM projects p
+WHERE p.status = 'active' AND (p.language_checked_at IS NULL OR p.language_checked_at < ?1)
+ORDER BY p.is_favorite DESC, p.last_opened_at DESC, p.language_checked_at IS NOT NULL, p.path_key
+LIMIT ?2
+`
+
+type ListLanguageCandidatesParams struct {
+	Before sql.NullInt64
+	Max    int64
+}
+
+type ListLanguageCandidatesRow struct {
+	ID               string
+	Path             string
+	TechnologiesJson string
+}
+
+// Projects whose language was never computed, or long ago: favourites and
+// recently opened ones first.
+func (q *Queries) ListLanguageCandidates(ctx context.Context, arg ListLanguageCandidatesParams) ([]ListLanguageCandidatesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLanguageCandidates, arg.Before, arg.Max)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLanguageCandidatesRow
+	for rows.Next() {
+		var i ListLanguageCandidatesRow
+		if err := rows.Scan(&i.ID, &i.Path, &i.TechnologiesJson); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectsToVerify = `-- name: ListProjectsToVerify :many
+SELECT id, path, path_key, source, status FROM projects
+WHERE status IN ('active', 'missing', 'volume_unavailable') ORDER BY path_key
+`
+
+type ListProjectsToVerifyRow struct {
+	ID      string
+	Path    string
+	PathKey string
+	Source  string
+	Status  string
+}
+
+func (q *Queries) ListProjectsToVerify(ctx context.Context) ([]ListProjectsToVerifyRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProjectsToVerify)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProjectsToVerifyRow
+	for rows.Next() {
+		var i ListProjectsToVerifyRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Path,
+			&i.PathKey,
+			&i.Source,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -667,6 +877,64 @@ func (q *Queries) MarkVolumeProjectsUnavailable(ctx context.Context, arg MarkVol
 	return result.RowsAffected()
 }
 
+const setDefaultExclusion = `-- name: SetDefaultExclusion :exec
+INSERT INTO discovery_exclusions (id, kind, pattern, scope_key, is_default, enabled, created_at)
+VALUES (?, ?, ?, '', 1, 0, ?)
+ON CONFLICT (kind, pattern, scope_key) DO UPDATE SET enabled = 0
+`
+
+type SetDefaultExclusionParams struct {
+	ID        string
+	Kind      string
+	Pattern   string
+	CreatedAt int64
+}
+
+// Switches a built-in rule on or off. Only disabled built-in rules are
+// kept: enabling one deletes its row.
+func (q *Queries) SetDefaultExclusion(ctx context.Context, arg SetDefaultExclusionParams) error {
+	_, err := q.db.ExecContext(ctx, setDefaultExclusion,
+		arg.ID,
+		arg.Kind,
+		arg.Pattern,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const setDetectedLanguage = `-- name: SetDetectedLanguage :exec
+UPDATE projects SET detected_language = ?1, language_checked_at = ?2
+WHERE id = ?3
+`
+
+type SetDetectedLanguageParams struct {
+	Language  sql.NullString
+	CheckedAt sql.NullInt64
+	ID        string
+}
+
+func (q *Queries) SetDetectedLanguage(ctx context.Context, arg SetDetectedLanguageParams) error {
+	_, err := q.db.ExecContext(ctx, setDetectedLanguage, arg.Language, arg.CheckedAt, arg.ID)
+	return err
+}
+
+const setProjectParent = `-- name: SetProjectParent :exec
+UPDATE projects
+SET parent_project_id = (SELECT parent.id FROM projects AS parent WHERE parent.path_key = ?1)
+WHERE projects.id = ?2
+`
+
+type SetProjectParentParams struct {
+	ParentKey sql.NullString
+	ID        string
+}
+
+// Links a submodule to its repository (NULL parent_key: independent).
+func (q *Queries) SetProjectParent(ctx context.Context, arg SetProjectParentParams) error {
+	_, err := q.db.ExecContext(ctx, setProjectParent, arg.ParentKey, arg.ID)
+	return err
+}
+
 const setProjectStatus = `-- name: SetProjectStatus :exec
 UPDATE projects SET status = ?, updated_at = ? WHERE id = ?
 `
@@ -724,6 +992,20 @@ type SetVolumeScannedParams struct {
 
 func (q *Queries) SetVolumeScanned(ctx context.Context, arg SetVolumeScannedParams) error {
 	_, err := q.db.ExecContext(ctx, setVolumeScanned, arg.LastScannedAt, arg.ID)
+	return err
+}
+
+const setWorkspaceKind = `-- name: SetWorkspaceKind :exec
+UPDATE projects SET workspace_kind = ?1 WHERE id = ?2
+`
+
+type SetWorkspaceKindParams struct {
+	Kind sql.NullString
+	ID   string
+}
+
+func (q *Queries) SetWorkspaceKind(ctx context.Context, arg SetWorkspaceKindParams) error {
+	_, err := q.db.ExecContext(ctx, setWorkspaceKind, arg.Kind, arg.ID)
 	return err
 }
 

@@ -157,6 +157,28 @@ func (r *reconciler) upsert(ctx context.Context, q *sqlc.Queries, c Candidate, k
 			return "", false, err
 		}
 	}
+	if err := q.SetWorkspaceKind(ctx, sqlc.SetWorkspaceKindParams{Kind: nullString(c.Workspace.Kind), ID: id}); err != nil {
+		return "", false, err
+	}
+	if err := q.DeleteProjectModules(ctx, id); err != nil {
+		return "", false, err
+	}
+	for _, m := range c.Workspace.Modules {
+		if err := q.InsertProjectModule(ctx, sqlc.InsertProjectModuleParams{ProjectID: id, Path: m}); err != nil {
+			return "", false, err
+		}
+	}
+	if c.Parent != "" {
+		parent, err := pathguard.Clean(c.Parent)
+		if err != nil {
+			return "", false, err
+		}
+		if err := q.SetProjectParent(ctx, sqlc.SetProjectParentParams{
+			ParentKey: sql.NullString{String: pathguard.Key(parent), Valid: true}, ID: id,
+		}); err != nil {
+			return "", false, err
+		}
+	}
 	if c.Git == nil {
 		return id, isNew, q.DeleteGitRepository(ctx, id)
 	}

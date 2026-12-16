@@ -34,3 +34,13 @@ WHERE project_id = sqlc.arg(project_id);
 
 -- name: SetGitStatusError :execrows
 UPDATE git_repositories SET status_error = ?, status_checked_at = ? WHERE project_id = ?;
+
+-- name: ListWatchTargets :many
+-- Repositories watched for changes: favourites first, then the ones opened
+-- most recently.
+SELECT p.id, p.path, r.git_dir, r.common_dir
+FROM projects p
+JOIN git_repositories r ON r.project_id = p.id
+WHERE p.status = 'active' AND r.kind != 'bare' AND (p.is_favorite = 1 OR p.last_opened_at IS NOT NULL)
+ORDER BY p.is_favorite DESC, p.last_opened_at DESC, p.path_key
+LIMIT ?;

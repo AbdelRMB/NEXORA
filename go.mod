@@ -5,6 +5,7 @@ go 1.26.0
 toolchain go1.27.5
 
 require (
+	github.com/fsnotify/fsnotify v1.9.0
 	github.com/google/uuid v1.6.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/wailsapp/wails/v3 v3.1.0

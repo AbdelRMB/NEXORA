@@ -116,8 +116,12 @@ type Project struct {
 	CreatedAt       int64 // milliseconds since the epoch
 	LastOpenedAt    int64 // 0: never
 	LastModifiedAt  int64 // 0: unknown
-	Git             *GitSummary
-	Remote          *Remote
+	// Submodules counts the submodules listed under this repository.
+	Submodules int
+	// Workspace is the monorepo layout; Kind is empty when none.
+	Workspace Workspace
+	Git       *GitSummary
+	Remote    *Remote
 }
 
 // Title returns the name to show: the display name, or the folder name.
@@ -213,11 +217,15 @@ var languagePriority = []string{
 	"dart", "swift", "elixir", "deno", "node", "dotnet", "cmake",
 }
 
-// MainLanguage returns primary when it is set, or else the language among
+// MainLanguage returns primary (chosen by the user) when it is set, else
+// detected (from a sample of the files), else the language among
 // technologies that best describes the project.
-func MainLanguage(primary string, technologies []string) string {
+func MainLanguage(primary, detected string, technologies []string) string {
 	if primary != "" {
 		return primary
+	}
+	if detected != "" {
+		return detected
 	}
 	for _, language := range languagePriority {
 		if slices.Contains(technologies, language) {

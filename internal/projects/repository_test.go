@@ -278,18 +278,20 @@ func TestChanges(t *testing.T) {
 
 func TestMainLanguage(t *testing.T) {
 	tests := []struct {
-		primary string
-		techs   []string
-		want    string
+		primary, detected string
+		techs             []string
+		want              string
 	}{
-		{"", []string{"docker", "node", "typescript"}, "typescript"},
-		{"", []string{"gradle", "kotlin"}, "kotlin"},
-		{"", []string{"docker", "make"}, ""},
-		{"go", []string{"rust"}, "go"},
+		{"", "", []string{"docker", "node", "typescript"}, "typescript"},
+		{"", "", []string{"gradle", "kotlin"}, "kotlin"},
+		{"", "", []string{"docker", "make"}, ""},
+		{"go", "", []string{"rust"}, "go"},
+		{"", "python", []string{"node"}, "python"},   // the sample wins over the markers
+		{"rust", "python", []string{"node"}, "rust"}, // the user's choice wins
 	}
 	for _, tt := range tests {
-		if got := MainLanguage(tt.primary, tt.techs); got != tt.want {
-			t.Errorf("MainLanguage(%q, %v) = %q, want %q", tt.primary, tt.techs, got, tt.want)
+		if got := MainLanguage(tt.primary, tt.detected, tt.techs); got != tt.want {
+			t.Errorf("MainLanguage(%q, %q, %v) = %q, want %q", tt.primary, tt.detected, tt.techs, got, tt.want)
 		}
 	}
 }

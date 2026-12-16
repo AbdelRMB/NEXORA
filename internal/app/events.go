@@ -29,6 +29,7 @@ type uiEvent struct {
 // uiEvents is the whitelist of events sent to the frontend.
 var uiEvents = map[core.EventName]uiEvent{
 	core.EventAppReady:        {},
+	EventDatabaseDamaged:      {},
 	core.EventSettingsChanged: {},
 	core.EventJobFinished:     {},
 	core.EventJobProgress: {
@@ -44,6 +45,8 @@ var uiEvents = map[core.EventName]uiEvent{
 	discovery.EventRootCompleted:      {},
 	discovery.EventProjectsDiscovered: {},
 	discovery.EventProjectsMissing:    {},
+	discovery.EventProjectsVerified:   {},
+	discovery.EventLanguagesDetected:  {},
 	discovery.EventCompleted:          {},
 	discovery.EventFailed:             {},
 	git.EventStatusChanged:            {},

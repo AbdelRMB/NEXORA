@@ -183,6 +183,23 @@ func lastActivity(info *GitInfo) time.Time {
 
 // technologies detects the technologies of a folder from its file names,
 // and the frameworks listed in its package.json.
+// workspaceFiles are the files that may declare a monorepo.
+var workspaceFiles = map[string]bool{
+	"pnpm-workspace.yaml": true, "package.json": true, "go.work": true, "cargo.toml": true,
+	"settings.gradle": true, "settings.gradle.kts": true,
+}
+
+// workspaceOf detects the monorepo layout of dir, only when one of its
+// files may declare it.
+func workspaceOf(dir string, files []fs.DirEntry) projects.Workspace {
+	for _, f := range files {
+		if workspaceFiles[strings.ToLower(f.Name())] {
+			return projects.DetectWorkspace(dir)
+		}
+	}
+	return projects.Workspace{}
+}
+
 func technologies(dir string, files []fs.DirEntry) []projects.Detection {
 	names := make([]string, 0, len(files))
 	var manifest fs.DirEntry

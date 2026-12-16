@@ -15,6 +15,8 @@ import (
 	"log/slog"
 	"os"
 	"slices"
+	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -58,6 +60,11 @@ func run() error {
 	if err := platform.LoadDevEnv(); err != nil {
 		return fmt.Errorf("load .env: %w", err)
 	}
+	// Restarted by the previous instance (restore of a backup): wait for it
+	// to end, so that the single-instance lock and the database are free.
+	if pid := afterPID(os.Args[1:]); pid > 0 {
+		platform.WaitProcessExit(pid, 15*time.Second)
+	}
 	paths, err := platform.ResolvePaths(os.Getenv)
 	if err != nil {
 		return err
@@ -75,6 +82,12 @@ func run() error {
 
 	ctx, cancel := context.WithTimeout(context.Background(), startupTimeout)
 	defer cancel()
+	restored, err := db.ApplyPendingRestore(paths.DatabaseFile(), paths.Backups, clock)
+	if err != nil {
+		logger.Error("cannot restore the backup", slog.Any("error", err))
+	} else if restored != "" {
+		logger.Info("backup restored", slog.String("backup", restored))
+	}
 	database, err := db.Open(ctx, paths.DatabaseFile())
 	if err != nil {
 		logger.Error("cannot open the database", slog.Any("error", err))
@@ -93,7 +106,7 @@ func run() error {
 
 	bus := core.NewBus(clock)
 	registry := settings.NewRegistry(database, bus, clock)
-	definitions := slices.Concat(settings.CoreDefinitions(), settings.DiscoveryDefinitions(), settings.GitDefinitions(), settings.TerminalDefinitions())
+	definitions := slices.Concat(settings.CoreDefinitions(), settings.DiscoveryDefinitions(), settings.GitDefinitions(), settings.TerminalDefinitions(), settings.BackupDefinitions())
 	if err := registry.Define(definitions...); err != nil {
 		return err
 	}
@@ -132,6 +145,23 @@ func run() error {
 		Projects:  projects.NewRepository(database, clock),
 		Git:       git.NewStatuses(git.New(runner, logger), database, bus, clock, logger),
 		Terminal:  terminals,
+		Backups:   db.NewBackups(database, paths.Backups, clock),
+		Relaunch: func() error {
+			exe, err := os.Executable()
+			if err != nil {
+				return core.E(core.CodeInternal, err)
+			}
+			if err := runner.Launch(process.LaunchCmd{
+				Program: exe, Args: []string{"--after-pid", strconv.Itoa(os.Getpid())},
+			}); err != nil {
+				return err
+			}
+			if quit := quitApp.Load(); quit != nil {
+				(*quit)()
+			}
+			return nil
+		},
+		Restored: restored,
 		// Every launch looks for the GitHub repositories of the computer.
 		ScanOnStartup: true,
 	})
@@ -152,6 +182,7 @@ func run() error {
 			application.NewService(runtime.Projects),
 			application.NewService(runtime.Git),
 			application.NewService(runtime.Terminal),
+			application.NewService(runtime.Backup),
 		},
 		MarshalError: app.MarshalError,
 		Assets: application.AssetOptions{
@@ -173,6 +204,8 @@ func run() error {
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
 	})
+	quit := wailsApp.Quit
+	quitApp.Store(&quit)
 	runtime.Start(wailsApp.Event)
 	// Terminal input and output: binary, ordered frames with backpressure,
 	// reachable only from the application window.
@@ -187,6 +220,22 @@ func run() error {
 	// hooks (they only run on Quit): stop the background work here too.
 	runtime.Shutdown()
 	return err
+}
+
+// quitApp ends the application; set once the Wails application exists.
+var quitApp atomic.Pointer[func()]
+
+// afterPID reads "--after-pid <pid>" from the arguments: the instance that
+// asked for this restart.
+func afterPID(args []string) int {
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "--after-pid" {
+			if pid, err := strconv.Atoi(args[i+1]); err == nil && pid > 0 {
+				return pid
+			}
+		}
+	}
+	return 0
 }
 
 // showStartupError tells the user why the application cannot start, in their

@@ -77,9 +77,13 @@ type ProjectSummary struct {
 	CreatedAt    int64        `json:"createdAt"`    // milliseconds since the epoch
 	LastOpenedAt int64        `json:"lastOpenedAt"` // 0: never
 	// LastModifiedAt is the latest activity detected, 0 when unknown.
-	LastModifiedAt int64          `json:"lastModifiedAt"`
-	Git            *ProjectGit    `json:"git"`
-	Remote         *ProjectRemote `json:"remote"`
+	LastModifiedAt int64 `json:"lastModifiedAt"`
+	// Submodules counts the submodules of the repository, listed under it.
+	Submodules int `json:"submodules"`
+	// Workspace is the monorepo layout, nil when the project has none.
+	Workspace *ProjectWorkspace `json:"workspace"`
+	Git       *ProjectGit       `json:"git"`
+	Remote    *ProjectRemote    `json:"remote"`
 }
 
 // ProjectPage is one page of projects.
@@ -98,4 +102,10 @@ type Project struct {
 	Description     string         `json:"description"`
 	PrimaryLanguage string         `json:"primaryLanguage"`
 	VolumeID        string         `json:"volumeId"`
+}
+
+// ProjectWorkspace is the monorepo layout of a project.
+type ProjectWorkspace struct {
+	Kind    string   `json:"kind"`    // pnpm, npm, go, cargo, gradle
+	Modules []string `json:"modules"` // folders relative to the project, with "/"
 }

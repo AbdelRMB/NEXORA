@@ -396,6 +396,16 @@ export interface ProjectSummary {
      * LastModifiedAt is the latest activity detected, 0 when unknown.
      */
     "lastModifiedAt": number;
+
+    /**
+     * Submodules counts the submodules of the repository, listed under it.
+     */
+    "submodules": number;
+
+    /**
+     * Workspace is the monorepo layout, nil when the project has none.
+     */
+    "workspace": ProjectWorkspace | null;
     "git": ProjectGit | null;
     "remote": ProjectRemote | null;
 }
@@ -411,6 +421,21 @@ export interface ProjectTag {
      * #rrggbb, empty when none
      */
     "color": string;
+}
+
+/**
+ * ProjectWorkspace is the monorepo layout of a project.
+ */
+export interface ProjectWorkspace {
+    /**
+     * pnpm, npm, go, cargo, gradle
+     */
+    "kind": string;
+
+    /**
+     * folders relative to the project, with "/"
+     */
+    "modules": string[] | null;
 }
 
 /**

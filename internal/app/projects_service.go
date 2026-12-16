@@ -13,6 +13,8 @@ import (
 type ProjectsService struct {
 	repo   *projects.Repository
 	logger *slog.Logger
+	// onFavoriteChanged is called after a favourite was added or removed.
+	onFavoriteChanged func()
 }
 
 // NewProjectsService returns a ready-to-bind ProjectsService.
@@ -77,7 +79,13 @@ func (s *ProjectsService) SetFavorite(ctx context.Context, id string, favorite b
 		if _, err := core.ParseID(id); err != nil {
 			return err
 		}
-		return s.repo.SetFavorite(ctx, id, favorite)
+		if err := s.repo.SetFavorite(ctx, id, favorite); err != nil {
+			return err
+		}
+		if s.onFavoriteChanged != nil {
+			s.onFavoriteChanged() // favourite repositories are watched
+		}
+		return nil
 	})
 }
 
@@ -87,6 +95,10 @@ func toSummary(p projects.Project) dto.ProjectSummary {
 		Technologies: p.Technologies, Tags: make([]dto.ProjectTag, 0, len(p.Tags)),
 		Source: string(p.Source), Status: string(p.Status), Favorite: p.Favorite, IsGit: p.IsGit,
 		CreatedAt: p.CreatedAt, LastOpenedAt: p.LastOpenedAt, LastModifiedAt: p.LastModifiedAt,
+		Submodules: p.Submodules,
+	}
+	if p.Workspace.Kind != "" {
+		out.Workspace = &dto.ProjectWorkspace{Kind: p.Workspace.Kind, Modules: p.Workspace.Modules}
 	}
 	for _, t := range p.Tags {
 		out.Tags = append(out.Tags, dto.ProjectTag{ID: t.ID, Name: t.Name, Color: t.Color})

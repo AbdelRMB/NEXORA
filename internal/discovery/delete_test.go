@@ -157,6 +157,22 @@ func TestAddProjectManually(t *testing.T) {
 	if found(t, f, root)["scripts"] == "" {
 		t.Error("hidden project not restored")
 	}
+	// A folder added by hand stays after a scan, even inside an excluded
+	// folder and without GitHub remote.
+	private := filepath.Join(root, "private", "secret")
+	if _, err := f.svc.AddProject(ctx, private); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.ExcludePath(ctx, filepath.Join(root, "scripts")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Run(ctx, defaultOptions(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	after := found(t, f, root)
+	if after["scripts"] != "active " || after["private/secret"] != "active repository" || after["code/lab"] == "" {
+		t.Errorf("manual projects after a scan: %v", after)
+	}
 	// A manual folder without Git can be deleted from the disk.
 	trash = os.RemoveAll
 	t.Cleanup(func() { trash = platform.MoveToTrash })
@@ -165,5 +181,46 @@ func TestAddProjectManually(t *testing.T) {
 	}
 	if _, err := f.svc.AddProject(ctx, filepath.Join(root, "nope")); core.CodeOf(err) != core.CodePathNotFound {
 		t.Errorf("missing folder: err = %v", err)
+	}
+}
+
+func TestIgnoredPathsAndRestore(t *testing.T) {
+	root := tree(t)
+	f := newFixture(t, root)
+	ctx := context.Background()
+	if err := f.svc.Run(ctx, defaultOptions(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	app := filepath.Join(root, "code", "app")
+	gone := filepath.Join(root, "code", "local")
+	for _, p := range []string{app, gone} {
+		if err := f.svc.IgnoreProject(ctx, projectID(t, f, p)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+	list, err := f.svc.IgnoredPaths(ctx)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("ignored = %+v, %v", list, err)
+	}
+	for _, ig := range list {
+		id, err := f.svc.RestoreIgnored(ctx, ig.Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (id != "") != (ig.Path == app) {
+			t.Errorf("%s restored as %q", ig.Path, id)
+		}
+	}
+	if got := found(t, f, root)["code/app"]; got != "active repository github:Owner/App" {
+		t.Errorf("restored project = %q", got)
+	}
+	if list, _ := f.svc.IgnoredPaths(ctx); len(list) != 0 {
+		t.Errorf("still ignored: %+v", list)
+	}
+	if _, err := f.svc.RestoreIgnored(ctx, "unknown"); core.CodeOf(err) != core.CodeNotFound {
+		t.Errorf("unknown key: %v", err)
 	}
 }

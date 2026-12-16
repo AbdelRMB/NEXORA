@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/AbdelRMB/NEXORA/internal/core"
@@ -35,6 +36,7 @@ func BoundServiceTypes() []reflect.Type {
 		reflect.TypeFor[*ProjectsService](),
 		reflect.TypeFor[*GitService](),
 		reflect.TypeFor[*TerminalService](),
+		reflect.TypeFor[*BackupService](),
 	}
 }
 
@@ -53,6 +55,13 @@ type Deps struct {
 	Projects  *projects.Repository
 	Git       *git.Statuses
 	Terminal  *terminal.Manager
+	Backups   *db.Backups
+	// Relaunch starts the application again and quits this instance
+	// (restoring a backup).
+	Relaunch func() error
+	// Restored is the backup applied at this start, empty when none: the
+	// database is checked at once.
+	Restored string
 	// ScanOnStartup starts a discovery scan once the window is shown.
 	ScanOnStartup bool
 }
@@ -67,6 +76,7 @@ type Runtime struct {
 	Projects  *ProjectsService
 	Git       *GitService
 	Terminal  *TerminalService
+	Backup    *BackupService
 
 	deps     Deps
 	logger   *slog.Logger
@@ -75,6 +85,8 @@ type Runtime struct {
 	// stopWatch ends the goroutine that follows the scans.
 	stopWatch func()
 	watching  sync.WaitGroup
+	// bg runs the periodic work once the window is shown.
+	bg atomic.Pointer[background]
 }
 
 // NewRuntime builds the bound services from deps and applies the settings
@@ -89,6 +101,13 @@ func NewRuntime(deps Deps) *Runtime {
 	r.Projects = NewProjectsService(deps.Projects, logger)
 	r.Git = NewGitService(deps.Git, deps.Jobs, logger)
 	r.Terminal = NewTerminalService(deps.Terminal, deps.Projects, logger)
+	r.Backup = NewBackupService(deps.Backups, deps.Paths.Data, deps.Relaunch, logger)
+	// Favourite repositories are watched: follow the changes at once.
+	r.Projects.onFavoriteChanged = func() {
+		if bg := r.bg.Load(); bg != nil {
+			go bg.syncWatch(context.Background())
+		}
+	}
 	deps.Logging.SetLevel(settings.Get[string](deps.Settings, settings.KeyLogLevel))
 	gitPath := func() string { return settings.Get[string](deps.Settings, settings.KeyGitPath) }
 	if deps.Git != nil {
@@ -107,7 +126,7 @@ func NewRuntime(deps Deps) *Runtime {
 
 // Services returns the bound services, in BoundServiceTypes order.
 func (r *Runtime) Services() []any {
-	return []any{r.App, r.Settings, r.Jobs, r.Discovery, r.Projects, r.Git, r.Terminal}
+	return []any{r.App, r.Settings, r.Jobs, r.Discovery, r.Projects, r.Git, r.Terminal, r.Backup}
 }
 
 // Start forwards events to the frontend. It is called once Wails runs.
@@ -137,6 +156,10 @@ func (r *Runtime) Ready(ctx context.Context) {
 	if !scanning {
 		r.refreshGitStatuses() //nolint:contextcheck // background job
 	}
+	// Periodic work outlives this call: it gets its own context.
+	bg := newBackground(r)
+	bg.start(context.Background(), scanning) //nolint:contextcheck // runs until shutdown
+	r.bg.Store(bg)
 	publishReady(ctx, r.deps.Bus)
 	r.logger.Info("application ready", slog.String("version", core.Version))
 }
@@ -176,6 +199,9 @@ func (r *Runtime) refreshGitStatuses() {
 func (r *Runtime) stop() {
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
+	if bg := r.bg.Load(); bg != nil {
+		bg.stop()
+	}
 	if r.stopWatch != nil {
 		r.stopWatch()
 		r.watching.Wait()

@@ -19,6 +19,9 @@ const (
 	ModeFullComputer Mode = "full_computer"
 	// ModeSelectedRoots scans only the folders chosen by the user.
 	ModeSelectedRoots Mode = "selected_roots"
+	// ModeTargeted scans only Options.Targets (a drive, a folder), on
+	// demand.
+	ModeTargeted Mode = "targeted"
 )
 
 // MaxDepthLimit is the protective depth limit of the walker.
@@ -34,6 +37,11 @@ type Options struct {
 	IncludeBare        bool // recognise bare repositories
 	Concurrency        int  // workers per volume, 0 = automatic
 	MaxDepth           int  // 0 = MaxDepthLimit
+	// SubmodulesAsProjects lists submodules as independent projects
+	// instead of under their repository.
+	SubmodulesAsProjects bool
+	// Targets are the folders of a ModeTargeted scan.
+	Targets []string
 }
 
 func (o Options) maxDepth() int {
@@ -100,6 +108,10 @@ type Candidate struct {
 	Technologies []projects.Detection
 	LastActivity time.Time // latest change seen in the Git metadata, zero if unknown
 	VolumeID     string
+	// Parent is the repository of a submodule; empty for a project.
+	Parent string
+	// Workspace is the monorepo layout, when the project declares one.
+	Workspace projects.Workspace
 }
 
 // Totals are the counters of a scan or of one of its roots.
