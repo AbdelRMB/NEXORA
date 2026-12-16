@@ -53,15 +53,18 @@ Détail : [DISCOVERY.md](./DISCOVERY.md), [ADR-0006](./adr/0006-walker-maison.md
 ## Statut Git
 
 ```
-fin d'une recherche (discovery.completed ou discovery.failed), ou démarrage sans recherche
-  └─ GitService.Refresh ─► tâche git.status
-       git.Statuses.RefreshAll : 4 dépôts à la fois
-         git.Git.Status ─► process.Runner (git status --porcelain=v2 -z, lecture seule)
-         ParseStatus ─► UpdateGitStatus (ou SetGitStatusError) ─► SQLite
-       git.statusChanged par lots de 25 ─► invalidation des projets dans le frontend
+démarrage sans recherche ─► git.Queue.RequestAll (favoris, puis le reste, étalé)
+dépôt surveillé modifié ─► git.Queue.Request (priorité favori)
+lignes visibles ─► GitService.RequestStatuses ─► git.Queue.Request (priorité visible)
+  └─ git.Queue : 4 lectures à la fois, la plus urgente d'abord
+       git.Git.Status ─► process.Runner (git status --porcelain=v2 -z, lecture seule)
+       ParseStatus ─► UpdateGitStatus (+ dernier commit si HEAD a bougé) ─► SQLite
+       git.statusChanged, groupés sur 300 ms ─► invalidation dans le frontend
+
+fin d'une recherche, bouton « Refresh » ─► GitService.Refresh ─► tâche git.status (RefreshAll)
 ```
 
-`GitService.Status(projectId)` lit un seul dépôt (ajout d'un dossier, vue d'un projet).
+`GitService.Details(projectId)` lit un seul dépôt (vue Git d'un projet). Les écritures (`Stage`, `Commit`, `Push`…) sont sérialisées par dépôt, publient `git.operationCompleted` et relisent le statut. Détail : [GIT.md](./GIT.md), [ADR-0007](./adr/0007-git-cli-uniquement.md).
 
 ## Terminal
 

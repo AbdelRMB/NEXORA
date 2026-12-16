@@ -39,6 +39,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Projets archivés et masqués, tags, nom affiché, description et notes, retrait de NEXORA sans toucher aux fichiers, projet déplacé à retrouver.
 - « Open in the editor » : VS Code, Cursor, IDE JetBrains, Visual Studio, Sublime Text ou une ligne de commande personnalisée ; éditeur par défaut et par projet.
 - Vue d'un projet : en-tête, vue d'ensemble, terminal, paramètres, activité récente ; le dernier onglet est rouvert.
+- Onglet Git d'un projet : modifications par section, diff coloré unifié ou côte à côte, stage et unstage (Espace, glisser-déposer), annulation confirmée, zone de commit (brouillon, amend, Ctrl+Entrée, avertissements), fetch, pull, push, historique avec recherche, branches et stashes.
+- `Ctrl+Maj+B` pour changer de branche ; tableau de tous les dépôts Git avec fetch groupé ; fetch automatique optionnel.
 
 ### Corrigé
 

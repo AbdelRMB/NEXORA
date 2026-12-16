@@ -67,9 +67,37 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `ProjectsService` | `Tags` | `context.Context` | `[]dto.Tag`, `error` |
 | `ProjectsService` | `Update` | `context.Context`, `string`, `dto.ProjectMetadata` | `error` |
 | `ProjectsService` | `UpdateTag` | `context.Context`, `string`, `string`, `string` | `error` |
+| `GitService` | `Branches` | `context.Context`, `string` | `[]dto.GitBranch`, `error` |
+| `GitService` | `Commit` | `context.Context`, `string`, `string`, `bool` | `string`, `error` |
+| `GitService` | `CommitDetail` | `context.Context`, `string`, `string` | `dto.GitCommitDetail`, `error` |
+| `GitService` | `CommitWarnings` | `context.Context`, `string` | `[]dto.GitWarning`, `error` |
+| `GitService` | `CreateBranch` | `context.Context`, `string`, `string`, `string`, `bool` | `error` |
+| `GitService` | `DeleteBranch` | `context.Context`, `string`, `string`, `bool` | `error` |
+| `GitService` | `DeleteRemoteBranch` | `context.Context`, `string`, `string` | `error` |
+| `GitService` | `Details` | `context.Context`, `string` | `dto.GitDetails`, `error` |
+| `GitService` | `Diff` | `context.Context`, `string`, `dto.GitDiffRequest` | `dto.GitDiff`, `error` |
+| `GitService` | `Discard` | `context.Context`, `string`, `[]string`, `[]string`, `bool` | `error` |
+| `GitService` | `Fetch` | `context.Context`, `string`, `string` | `error` |
+| `GitService` | `FetchMany` | `context.Context`, `[]string` | `string`, `error` |
+| `GitService` | `Images` | `context.Context`, `string`, `string`, `bool` | `dto.GitImages`, `error` |
 | `GitService` | `Info` | `context.Context` | `dto.GitInfo` |
+| `GitService` | `Log` | `context.Context`, `string`, `dto.GitLogRequest` | `[]dto.GitCommit`, `error` |
+| `GitService` | `Pull` | `context.Context`, `string`, `bool` | `error` |
+| `GitService` | `Push` | `context.Context`, `string`, `dto.GitPushRequest` | `error` |
 | `GitService` | `Refresh` | `context.Context` | `string`, `error` |
+| `GitService` | `RenameBranch` | `context.Context`, `string`, `string`, `string` | `error` |
+| `GitService` | `RequestStatuses` | `context.Context`, `[]string` | `error` |
+| `GitService` | `SetIdentity` | `context.Context`, `string`, `string`, `string`, `bool` | `error` |
+| `GitService` | `Stage` | `context.Context`, `string`, `[]string` | `error` |
+| `GitService` | `StageAll` | `context.Context`, `string` | `error` |
+| `GitService` | `StashApply` | `context.Context`, `string`, `int`, `bool` | `error` |
+| `GitService` | `StashDiff` | `context.Context`, `string`, `int` | `[]dto.GitFileDiff`, `error` |
+| `GitService` | `StashDrop` | `context.Context`, `string`, `int` | `error` |
+| `GitService` | `StashPush` | `context.Context`, `string`, `dto.GitStashRequest` | `error` |
+| `GitService` | `Stashes` | `context.Context`, `string` | `[]dto.GitStash`, `error` |
 | `GitService` | `Status` | `context.Context`, `string` | `dto.GitStatus`, `error` |
+| `GitService` | `Switch` | `context.Context`, `string`, `string`, `bool`, `bool` | `error` |
+| `GitService` | `Unstage` | `context.Context`, `string`, `[]string` | `error` |
 | `TerminalService` | `Close` | `context.Context`, `string` | `error` |
 | `TerminalService` | `OpenPath` | `context.Context`, `string`, `string`, `int`, `int` | `error` |
 | `TerminalService` | `Resize` | `context.Context`, `string`, `int`, `int` | `error` |
@@ -104,6 +132,10 @@ Le terminal est le seul endroit où l'utilisateur fait exécuter ce qu'il veut, 
 - les liens de la sortie ne s'ouvrent que s'ils sont en `http` ou `https` ; un collage de plusieurs lignes demande une confirmation (option activée par défaut) ;
 - `TerminalService.Start` n'accepte comme dossier que celui d'un projet du catalogue, désigné par son identifiant ;
 - `TerminalService.OpenPath` (chemin cliqué dans la sortie) exige une session ouverte et un chemin existant (`pathguard`) ; il n'exécute jamais rien : un fichier s'ouvre dans Visual Studio Code (`Code.exe`, jamais le script `code.cmd`, que `cmd.exe` interpréterait), sinon le fichier ou le dossier est montré dans l'Explorateur par l'API du shell (`SHOpenFolderAndSelectItems`).
+
+### Opérations Git
+
+Les chemins reçus de l'interface sont relatifs au dépôt (refus des chemins absolus et de `..`), passés après `--` ou par l'entrée standard avec `GIT_LITERAL_PATHSPECS=1`. Les noms de branches, de remotes et de références sont validés avant Git ; le message de commit passe par l'entrée standard. Les écritures d'un dépôt sont sérialisées. Les opérations destructrices (annulation des modifications, suppression d'une branche non fusionnée ou distante, push forcé, suppression d'un stash) demandent une confirmation qui en décrit les conséquences ; le push forcé n'existe qu'en `--force-with-lease` et exige de taper le nom de la branche. Les fichiers non suivis annulés vont à la corbeille. Aucune demande d'identifiants dans un terminal invisible ; les identifiants écrits dans les URL sont masqués dans les messages et les logs. Les images d'un diff ne sont rendues qu'après reconnaissance de leur format (SVG exclu).
 
 ### Éditeurs
 

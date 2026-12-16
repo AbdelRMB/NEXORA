@@ -1,0 +1,69 @@
+# Git
+
+Le module Git (Phase 05) : l'état des dépôts, la vue Git d'un projet et les opérations quotidiennes, sans terminal externe. NEXORA exécute uniquement le Git installé sur l'ordinateur ([ADR-0007](./adr/0007-git-cli-uniquement.md)) : hooks, signature, Git Credential Manager et configuration de l'utilisateur sont respectés.
+
+## Exécution sûre
+
+Toutes les commandes passent par `internal/git/exec.go`, puis par `process.Runner` :
+
+- arguments séparés, jamais de shell ; `-C <dossier>` validé par `pathguard` ;
+- chemins des fichiers après `--`, ou par l'entrée standard (`--pathspec-from-file=- --pathspec-file-nul`) pour les listes longues, avec `GIT_LITERAL_PATHSPECS=1` : `*`, `[ab]` ou `:(exclude)` restent des noms de fichiers ;
+- noms de branches et de références validés (`ValidateRef`, règles de `git check-ref-format`, refus d'un `-` initial) ; messages de commit transmis par l'entrée standard (`git commit -F -`) ;
+- aucune demande d'identifiants dans un terminal invisible : `GIT_TERMINAL_PROMPT=0`, `GIT_ASKPASS` et `SSH_ASKPASS` vides. Les opérations réseau laissent le Git Credential Manager afficher sa propre fenêtre (`GCM_INTERACTIVE=auto`) ;
+- lectures sans verrou (`--no-optional-locks`) ; écritures sérialisées par dépôt ; un `index.lock` laissé par un autre programme donne `GIT_LOCKED` avant même de lancer Git ;
+- identifiants des URL masqués (`https://***@hôte`) dans les messages, la progression et les logs.
+
+Les échecs sont convertis en codes : `GIT_DIRTY`, `GIT_NOTHING_TO_COMMIT`, `GIT_IDENTITY_MISSING`, `GIT_NO_UPSTREAM`, `GIT_DIVERGED`, `GIT_NON_FAST_FORWARD`, `GIT_AUTH_REQUIRED`, `GIT_NETWORK`, `GIT_CONFLICT`, `GIT_BRANCH_NOT_MERGED`, `GIT_BRANCH_EXISTS`… Les autres échecs donnent `GIT_FAILED`, avec la sortie de Git et des hooks (paramètre `output`).
+
+## Statuts en arrière-plan
+
+Une file à priorités lit le statut des dépôts, 4 à la fois. L'ordre des priorités : projet affiché, puis projets visibles à l'écran (`GitService.RequestStatuses`), puis favoris et dépôts surveillés, puis le reste.
+
+- Une demande déjà en attente n'est pas dupliquée. Un dépôt redemandé pendant sa lecture est relu ensuite.
+- Au démarrage, tous les dépôts sont mis en file, la lecture étalée dans le temps (150 ms de pause entre deux dépôts de priorité basse).
+- Les changements sont annoncés par lots (`git.statusChanged`).
+
+Le dernier commit est relu seulement quand HEAD a bougé et enregistré avec le statut (migration 00009). Les remotes vus par Git (`insteadOf` appliqué) sont synchronisés à l'ouverture de la vue et après chaque fetch (`git.remotesChanged`).
+
+## Vue Git d'un projet
+
+Onglet *Git* de la vue projet :
+
+| Zone | Contenu |
+|---|---|
+| En-tête | Branche (ouvre le sélecteur), upstream, avance et retard, date du dernier fetch, dernier commit (auteur, date relative), boutons Fetch, Pull, Push ou Publish |
+| Bannières | Opération en cours (merge, rebase, cherry-pick, revert, bisect), gros dépôt (50 000 fichiers suivis ou 2 Go d'objets), liste tronquée |
+| *Changes* | Sections Conflits, Indexés, Modifications, Non suivis avec compteurs ; liste ou arborescence ; renommages `ancien → nouveau` ; filtre ; sélection multiple (Ctrl, Maj) ; `Espace` (stage ou unstage), `Suppr` (annuler, confirmé) ; glisser vers « Indexés » ; menu contextuel (historique du fichier) |
+| Diff | Unifié ou côte à côte, coloration syntaxique selon l'extension, numéros de ligne, option « ignorer les espaces », renommages et changements de mode affichés, aperçu avant et après des images, diff de plus de 1 Mo chargé à la demande |
+| Commit | Titre (compteur 50/72), description, auteur effectif, case *amend*, bouton « Commit sur `<branche>` », `Ctrl+Entrée`, brouillon gardé par projet (`nexora.git.drafts`) |
+| *History* | Historique paginé (500 commits par page, liste virtualisée), branche courante ou toutes, recherche (message, auteur, hash), historique d'un fichier (`--follow`), détail d'un commit (fichiers et diff) |
+| *Branches* | Récentes, locales, distantes ; checkout, création (depuis HEAD, une branche), renommage, suppression locale ou distante |
+| *Stashes* | Stash (message, non suivis, seulement l'index), liste, contenu, apply, pop, drop |
+
+## Opérations
+
+| Opération | Détail |
+|---|---|
+| Stage, unstage | `git add -A` ; `git restore --staged` (ou `git rm --cached` sans commit) |
+| Annuler | `git restore --worktree` pour les fichiers suivis ; fichiers non suivis mis à la corbeille. La confirmation liste les fichiers et précise que les modifications des fichiers suivis sont perdues |
+| Commit | Hooks exécutés, sortie affichée en cas d'échec ; signature selon la configuration de l'utilisateur ; événement `git.commitCreated`, activité du projet |
+| Avertissements | Identité absente (dialogue pour la définir, dépôt ou global) ; branche protégée (`git.protectedBranches`, `main, master` par défaut) ; fichier indexé probablement secret (`.env`, `.pem`, `.key`, `id_rsa`…) ou de plus de 5 Mo : confirmation |
+| Fetch | `git fetch --prune` d'un remote ou de tous, progression dans une tâche annulable. Fetch automatique optionnel (`git.autoFetch`, toutes les 15 min par défaut, 5 min au moins) des dépôts favoris et ouverts |
+| Pull | Stratégie `git.pullStrategy` : `ff-only` (défaut), `rebase` ou `merge`. Modifications locales : stash automatique proposé (`--autostash`). Branches divergentes : `GIT_DIVERGED` |
+| Push | Branche courante. Premier push : confirmation de publication (`--set-upstream`). Refus *non fast-forward* : explication, puis « Pull, puis push ». Push forcé uniquement en `--force-with-lease`, dans le menu, après avoir tapé le nom de la branche. Option « avec les tags » (`--follow-tags`) |
+| Branches | `git switch` ; une branche distante crée une branche de suivi. Si des modifications gênent : stash puis bascule. Suppression avec `-d` ; si des commits n'existent nulle part ailleurs, leur nombre est affiché et une confirmation « danger » est demandée. Suppression distante confirmée à part |
+| Sélecteur | `Ctrl+Maj+B` : recherche floue dans les branches du projet affiché, création d'une branche du nom tapé |
+
+Les opérations écrivent dans le dépôt, puis publient `git.operationCompleted` (projet, opération, succès ou code d'erreur) et relisent le statut.
+
+## Tous les dépôts
+
+*Projects › Git repositories* (`/projects/git`, commande « Show every Git repository ») : un tableau de tous les dépôts. Colonnes : nom, branche, modifications, avance et retard, dernier commit.
+
+- Filtres combinables : modifiés, non poussés, en retard, conflits, HEAD détaché.
+- Recherche, sélection multiple et « Fetch » de la sélection (tâche `git.fetchMany`, 4 dépôts à la fois).
+- Les 200 premières lignes affichées sont lues en priorité.
+
+## Limites actuelles
+
+Stage par bloc ou par ligne, amend avec contrôle du push, merge, rebase, assistant de conflits, comparaison de branches, tags, reset, `git init`, clonage, graphe des branches et blame arriveront en Bêta. En cas de conflit, la bannière l'indique et les fichiers apparaissent dans la section Conflits ; la résolution se fait dans l'éditeur, puis par un stage de chaque fichier résolu.

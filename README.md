@@ -144,7 +144,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Langues | Interface en anglais, traduction française complète, changement à chaud, aucun texte en dur (vérifié en CI) | ✅ |
 | Découverte | Recherche automatique des dépôts GitHub de tout l'ordinateur à chaque lancement (lecture seule, priorité basse), bouton pour relancer la recherche, ajout manuel d'un dossier, suppression d'un projet de l'ordinateur (Corbeille, confirmation), clones multiples, projets disparus ; exclusions personnalisées, vérification et surveillance des dépôts en arrière-plan, scan planifié et régulé, sous-modules, monorepos, langage principal | ✅ |
 | Projets | Liste des projets avec recherche floue, filtres, tris, regroupements, cartes et vues sauvegardées ; tags, archivage, ouverture dans l'éditeur ou l'Explorateur, vue projet ; liste des projets (langage, branche, état Git, dépôt GitHub, clones), favoris épinglés dans la barre latérale | 🚧 |
-| Git | Détection de Git, lecture du statut de chaque dépôt (fichiers modifiés, indexés, non suivis, conflits, avance et retard) après chaque recherche | 🚧 |
+| Git | Onglet Git d'un projet : modifications, diff coloré, stage, commit (brouillon, amend, avertissements), fetch, pull, push, historique avec recherche, branches (Ctrl+Maj+B), stashes ; tableau de tous les dépôts avec fetch groupé ; statuts lus en arrière-plan par ordre de priorité | 🚧 |
 | Terminal | Un terminal dans le panneau inférieur (PowerShell, invite de commandes, Git Bash, WSL, shell personnalisé), copier-coller, liens, couleurs du thème ; processus nettoyés à la fermeture | 🚧 |
 | Recherche | Palette de commandes (Ctrl+K) : commandes de navigation, de disposition, d'apparence et de découverte | 🚧 |
 
@@ -162,8 +162,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Module | Fonctionnalité | Statut | Jalon | Priorité |
 |---|---|---|---|---|
 | Découverte | Vérification et surveillance des dépôts connus, scan planifié, exclusions modifiables dans les paramètres | ✅ | MVP | Essentielle |
-| Projets | Inventaire, fiche projet, favoris, tags, filtres | 📋 | MVP | Essentielle |
-| Git | Status, diff, stage, commit, push, pull, fetch, branches, stash, historique | 📋 | MVP | Essentielle |
+| Projets | Inventaire, fiche projet, favoris, tags, filtres | ✅ | MVP | Essentielle |
+| Git | Status, diff, stage, commit, push, pull, fetch, branches, stash, historique | ✅ | MVP | Essentielle |
 | Git | Merge, rebase, assistant de conflits, comparaison de branches | 📋 | Beta | Importante |
 | GitHub | Connexion (Device Flow), page GitHub globale, état de synchronisation | 📋 | MVP | Essentielle |
 | GitHub | Commits distants, Pull Requests, Issues, Actions | 📋 | Beta | Importante |
@@ -471,7 +471,7 @@ Pour éviter les fonctionnalités redondantes, ces règles s'appliquent à toute
 | Requêtes | **sqlc** (SQL → code Go typé) | Requêtes vérifiées à la génération, sans ORM |
 | Erreurs | type `AppError` + `errors.Is/As`, codes stables exposés au frontend | Erreurs typées et stables pour l'UI |
 | Logs | `log/slog` (JSON) + handler de masquage + rotation (`lumberjack`) | Logs structurés, sans secrets |
-| Git | **Git CLI** (porcelaine v2, `-z`) ; `go-git` étudié pour certaines lectures rapides | Compatibilité maximale (hooks, credentials, config de l'utilisateur) |
+| Git | **Git CLI** uniquement (porcelaine v2, `-z`), lectures comprises ([ADR-0007](./docs/adr/0007-git-cli-uniquement.md)) | Compatibilité maximale (hooks, credentials, config de l'utilisateur) |
 | HTTP | `net/http` + transport de cache ETag ; `google/go-github` envisagé pour les modèles | Contrôle fin du cache, du rate limit et des en-têtes |
 | Secrets | `zalando/go-keyring` | Coffre natif multiplateforme |
 | PTY | `aymanbagabas/go-pty` (ConPTY + Unix), à valider en ADR | Abstraction multiplateforme |
