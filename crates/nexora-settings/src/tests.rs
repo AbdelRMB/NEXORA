@@ -190,3 +190,37 @@ fn keys_match_the_go_version() {
         definitions::all().iter().map(|d| d.key.to_string()).collect();
     assert_eq!(rust_keys, go_keys);
 }
+
+#[test]
+fn values_persist_in_the_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("nexora.db");
+    let open = || {
+        let db = Arc::new(nexora_db::Db::open(&file).unwrap());
+        nexora_db::migrate::migrate(&db, &dir.path().join("backups"), std::time::SystemTime::now()).unwrap();
+        let r = Registry::new(
+            definitions::all(),
+            Box::new(DbStore::new(db)),
+            None,
+            Arc::new(SystemClock),
+        )
+        .unwrap();
+        r.load().unwrap();
+        r
+    };
+    let r = open();
+    r.set(&[
+        (definitions::THEME, json!("dark")),
+        (definitions::TERMINAL_FONT_SIZE, json!(15)),
+    ])
+    .unwrap();
+    r.set(&[(definitions::TERMINAL_FONT_SIZE, json!(13))]).unwrap();
+    drop(r);
+    let r = open();
+    assert_eq!(r.string(definitions::THEME), "dark");
+    assert_eq!(
+        r.int(definitions::TERMINAL_FONT_SIZE),
+        13,
+        "the default was removed from the table"
+    );
+}

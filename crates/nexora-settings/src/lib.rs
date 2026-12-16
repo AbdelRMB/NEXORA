@@ -209,6 +209,51 @@ impl SettingsStore for MemoryStore {
     }
 }
 
+/// The `settings` table of the application database.
+#[derive(Debug)]
+pub struct DbStore {
+    db: Arc<nexora_db::Db>,
+}
+
+impl DbStore {
+    /// A store in `db`, which must be migrated.
+    #[must_use]
+    pub fn new(db: Arc<nexora_db::Db>) -> Self {
+        Self { db }
+    }
+}
+
+impl SettingsStore for DbStore {
+    fn load(&self) -> Result<Vec<(String, String)>, AppError> {
+        use nexora_db::DbResultExt;
+        let rows = self
+            .db
+            .read(|c| nexora_db::queries::settings::list_settings(c).db())?;
+        Ok(rows.into_iter().map(|row| (row.key, row.value_json)).collect())
+    }
+
+    fn save(&self, changes: &[(String, Option<String>)], now_millis: i64) -> Result<(), AppError> {
+        use nexora_db::DbResultExt;
+        use nexora_db::queries::settings::{UpsertSettingParams, delete_setting, upsert_setting};
+        self.db.write(|tx| {
+            for (key, value) in changes {
+                match value {
+                    Some(json) => {
+                        let row = UpsertSettingParams {
+                            key: key.clone(),
+                            value_json: json.clone(),
+                            updated_at: now_millis,
+                        };
+                        upsert_setting(tx, &row).db()?;
+                    }
+                    None => delete_setting(tx, key).db()?,
+                }
+            }
+            Ok(())
+        })
+    }
+}
+
 type Listener = Box<dyn Fn(&[String]) + Send + Sync>;
 
 /// The setting definitions and their current values.
