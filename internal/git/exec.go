@@ -101,6 +101,14 @@ func globalArgs(kind opKind, dir string) []string {
 func environment(kind opKind) map[string]string {
 	env := map[string]string{
 		"GIT_TERMINAL_PROMPT": "0",
+		// No program may ask for credentials either: an inherited
+		// GIT_ASKPASS (VS Code sets one in its terminals) or SSH_ASKPASS
+		// would wait for an answer typed elsewhere. An empty value turns
+		// them off, and also wins over core.askPass. Credentials come from
+		// the credential helper (Git Credential Manager) only.
+		"GIT_ASKPASS":         "",
+		"SSH_ASKPASS":         "",
+		"SSH_ASKPASS_REQUIRE": "never",
 		// Messages are parsed: they must not be translated.
 		"LC_ALL": "C",
 	}
