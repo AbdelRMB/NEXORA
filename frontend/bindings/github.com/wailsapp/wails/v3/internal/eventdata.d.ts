@@ -36,6 +36,7 @@ declare module "@wailsio/runtime" {
             "git.statusChanged": git$0.StatusChanged;
             "jobs.finished": core$0.JobFinished;
             "jobs.progress": core$0.JobProgress;
+            "projects.opened": app$0.ProjectOpened;
             "settings.changed": core$0.SettingsChanged;
         }
     }

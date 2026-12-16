@@ -22,5 +22,6 @@ export {
 
 export type {
     DatabaseDamaged,
+    ProjectOpened,
     Resync
 } from "./models.js";

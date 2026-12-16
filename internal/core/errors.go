@@ -73,6 +73,8 @@ const (
 	// CodeProjectDeleteRefused: the folder cannot be deleted from the disk
 	// (parameter "reason": volumeRoot, protectedFolder, notRepository, link).
 	CodeProjectDeleteRefused ErrorCode = "PROJECT_DELETE_REFUSED"
+	CodeTagNameTaken         ErrorCode = "TAG_NAME_TAKEN"
+	CodeEditorNotFound       ErrorCode = "EDITOR_NOT_FOUND"
 	// CodeTrashFailed: the system could not move the folder to the recycle bin.
 	CodeTrashFailed ErrorCode = "TRASH_FAILED"
 )
@@ -118,7 +120,7 @@ var Codes = []ErrorCode{
 	CodeProcessNotFound, CodeProcessFailed, CodeProcessTimeout, CodeProcessOutputTooLarge,
 	CodeSecretStoreUnavailable, CodeSecretNotFound, CodeSecretTooLarge,
 	CodeJobAlreadyRunning,
-	CodeDiscoveryAlreadyRunning, CodeDiscoveryNoRoots, CodeProjectDeleteRefused, CodeTrashFailed,
+	CodeDiscoveryAlreadyRunning, CodeDiscoveryNoRoots, CodeProjectDeleteRefused, CodeTrashFailed, CodeTagNameTaken, CodeEditorNotFound,
 	CodeGitNotInstalled, CodeGitVersionUnsupported, CodeGitNotARepo, CodeGitDubiousOwnership, CodeGitLocked,
 	CodeGitConflict, CodeGitAuthRequired, CodeGitNonFastForward, CodeGitNetwork, CodeGitRefInvalid,
 	CodeTerminalLimitReached,

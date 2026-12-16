@@ -6,6 +6,21 @@
 import * as discovery$0 from "../../discovery/models.js";
 
 /**
+ * Activity is one event of a project. Kind and Params are translated by
+ * the interface.
+ */
+export interface Activity {
+    "id": string;
+
+    /**
+     * opened, terminal, commit
+     */
+    "kind": string;
+    "params": { [_ in string]?: string } | null;
+    "occurredAt": number;
+}
+
+/**
  * AppInfo describes the running application.
  */
 export interface AppInfo {
@@ -118,6 +133,20 @@ export interface DiscoveryVolume {
      * LastScannedAt is in milliseconds since the epoch, 0 if never scanned.
      */
     "lastScannedAt": number;
+}
+
+/**
+ * Editor is an editor installed on the computer.
+ */
+export interface Editor {
+    "id": string;
+    "name": string;
+    "kind": string;
+
+    /**
+     * Default is true for the editor used when the project has none.
+     */
+    "default": boolean;
 }
 
 /**
@@ -239,8 +268,21 @@ export interface Project {
     "summary": ProjectSummary;
     "displayName": string;
     "description": string;
+    "notes": string;
+
+    /**
+     * editor ID, empty: the default one
+     */
+    "editor": string;
+    "color": string;
+    "icon": string;
     "primaryLanguage": string;
     "volumeId": string;
+
+    /**
+     * ParentID is the repository of a submodule, empty otherwise.
+     */
+    "parentId": string;
 }
 
 /**
@@ -320,6 +362,22 @@ export interface ProjectGit {
 }
 
 /**
+ * ProjectMetadata are the fields of a project the user edits.
+ */
+export interface ProjectMetadata {
+    "displayName": string;
+    "description": string;
+    "notes": string;
+    "editor": string;
+
+    /**
+     * #rrggbb or empty
+     */
+    "color": string;
+    "icon": string;
+}
+
+/**
  * ProjectPage is one page of projects.
  */
 export interface ProjectPage {
@@ -366,6 +424,16 @@ export interface ProjectSummary {
     "name": string;
     "title": string;
     "path": string;
+
+    /**
+     * Description is written by the user (searched by the list).
+     */
+    "description": string;
+
+    /**
+     * VolumeID is the drive of the project, empty when unknown.
+     */
+    "volumeId": string;
 
     /**
      * empty when unknown
@@ -451,6 +519,16 @@ export interface SettingDefinition {
     "category": string;
     "hidden"?: boolean;
     "requiresRestart"?: boolean;
+}
+
+/**
+ * Tag is a tag with the number of its projects.
+ */
+export interface Tag {
+    "id": string;
+    "name": string;
+    "color": string;
+    "projects": number;
 }
 
 /**

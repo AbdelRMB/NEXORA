@@ -85,6 +85,8 @@ export enum ErrorCode {
      * (parameter "reason": volumeRoot, protectedFolder, notRepository, link).
      */
     CodeProjectDeleteRefused = "PROJECT_DELETE_REFUSED",
+    CodeTagNameTaken = "TAG_NAME_TAKEN",
+    CodeEditorNotFound = "EDITOR_NOT_FOUND",
 
     /**
      * CodeTrashFailed: the system could not move the folder to the recycle bin.

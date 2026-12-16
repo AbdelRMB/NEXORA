@@ -9,12 +9,15 @@ import (
 	"github.com/AbdelRMB/NEXORA/internal/projects"
 )
 
-// ProjectsService reads the project catalogue.
+// ProjectsService reads and changes the project catalogue, and opens
+// projects in an editor or the file explorer.
 type ProjectsService struct {
 	repo   *projects.Repository
 	logger *slog.Logger
 	// onFavoriteChanged is called after a favourite was added or removed.
 	onFavoriteChanged func()
+	// actions are the dependencies of the changes (nil in read-only tests).
+	actions *projectActions
 }
 
 // NewProjectsService returns a ready-to-bind ProjectsService.
@@ -67,8 +70,9 @@ func (s *ProjectsService) Get(ctx context.Context, id string) (dto.Project, erro
 			return dto.Project{}, err
 		}
 		return dto.Project{
-			Summary: toSummary(p), DisplayName: p.DisplayName, Description: p.Description,
-			PrimaryLanguage: p.PrimaryLanguage, VolumeID: p.VolumeID,
+			Summary: toSummary(p), DisplayName: p.DisplayName, Description: p.Description, Notes: p.Notes,
+			Editor: p.Editor, Color: p.Color, Icon: p.Icon,
+			PrimaryLanguage: p.PrimaryLanguage, VolumeID: p.VolumeID, ParentID: p.ParentID,
 		}, nil
 	})
 }
@@ -95,7 +99,7 @@ func toSummary(p projects.Project) dto.ProjectSummary {
 		Technologies: p.Technologies, Tags: make([]dto.ProjectTag, 0, len(p.Tags)),
 		Source: string(p.Source), Status: string(p.Status), Favorite: p.Favorite, IsGit: p.IsGit,
 		CreatedAt: p.CreatedAt, LastOpenedAt: p.LastOpenedAt, LastModifiedAt: p.LastModifiedAt,
-		Submodules: p.Submodules,
+		Submodules: p.Submodules, Description: p.Description, VolumeID: p.VolumeID,
 	}
 	if p.Workspace.Kind != "" {
 		out.Workspace = &dto.ProjectWorkspace{Kind: p.Workspace.Kind, Modules: p.Workspace.Modules}

@@ -112,3 +112,34 @@ func candidateAt(clean string) (Candidate, error) {
 	}
 	return c, nil
 }
+
+// Relocate points a project whose folder moved to its new folder, which
+// must exist and not be another project, then detects it again.
+func (s *Service) Relocate(ctx context.Context, id, path string) error {
+	clean, err := pathguard.Clean(path)
+	if err != nil {
+		return err
+	}
+	if info, err := os.Stat(clean); err != nil || !info.IsDir() {
+		return core.E(core.CodePathNotFound, err, "path", clean)
+	}
+	key := pathguard.Key(clean)
+	now := s.cfg.Clock.Now().UnixMilli()
+	err = s.cfg.DB.Tx(ctx, func(q *sqlc.Queries) error {
+		if other, err := q.GetProjectByPathKey(ctx, key); err == nil && other.ID != id {
+			return core.E(core.CodeConflict, nil, "path", clean)
+		}
+		n, err := q.UpdateProjectPath(ctx, sqlc.UpdateProjectPathParams{Path: clean, PathKey: key, UpdatedAt: now, ID: id})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return core.E(core.CodeNotFound, nil, "project", id)
+		}
+		return nil
+	})
+	if err != nil {
+		return db.Err(err)
+	}
+	return s.VerifyProject(ctx, id)
+}

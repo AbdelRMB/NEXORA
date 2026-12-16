@@ -125,6 +125,8 @@ func fromRow(row sqlc.ListProjectsRow) (Project, error) {
 	slices.Sort(p.Technologies)
 	p.Language = MainLanguage(p.PrimaryLanguage, row.DetectedLanguage.String, p.Technologies)
 	p.Submodules = int(row.Submodules)
+	p.Notes, p.Editor, p.Color, p.Icon = row.ShortNotes.String, row.EditorOverride.String, row.Color.String, row.Icon.String
+	p.ParentID = row.ParentProjectID.String
 	if row.WorkspaceKind != "" {
 		p.Workspace.Kind = row.WorkspaceKind
 		if err := json.Unmarshal([]byte(row.ModulesJson), &p.Workspace.Modules); err != nil {
@@ -209,7 +211,8 @@ func (r *Repository) Create(ctx context.Context, n NewProject) (Project, error) 
 type Metadata struct {
 	DisplayName string
 	Description string
-	Editor      string // editor command for this project, empty: the default one
+	Notes       string // short notes shown on the overview
+	Editor      string // editor of this project (editors.Editor ID), empty: the default one
 	Color       string // #rrggbb, empty: none
 	Icon        string // icon name, empty: the language icon
 }
@@ -218,6 +221,7 @@ type Metadata struct {
 const (
 	maxDisplayName = 120
 	maxDescription = 2000
+	maxNotes       = 2000
 	maxEditor      = 500
 	maxIcon        = 64
 )
@@ -247,6 +251,7 @@ func (m Metadata) validate() error {
 	}{
 		{"displayName", m.DisplayName, maxDisplayName},
 		{"description", m.Description, maxDescription},
+		{"notes", m.Notes, maxNotes},
 		{"editor", m.Editor, maxEditor},
 		{"icon", m.Icon, maxIcon},
 	}
@@ -270,7 +275,8 @@ func (r *Repository) Update(ctx context.Context, id string, m Metadata) error {
 		return q.UpdateProjectMetadata(ctx, sqlc.UpdateProjectMetadataParams{
 			DisplayName: optional(m.DisplayName), Description: optional(m.Description),
 			EditorOverride: optional(m.Editor), Color: optional(strings.ToLower(m.Color)), Icon: optional(m.Icon),
-			UpdatedAt: r.now(), ID: id,
+			ShortNotes: optional(m.Notes),
+			UpdatedAt:  r.now(), ID: id,
 		})
 	})
 }

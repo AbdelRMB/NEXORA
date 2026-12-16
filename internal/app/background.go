@@ -150,6 +150,17 @@ func (b *background) start(ctx context.Context, scannedAtStartup bool) {
 			},
 		})
 	}
+	if d.Projects != nil {
+		b.scheduler.Add(jobs.Task{
+			Name:       "projects.activity",
+			Interval:   func() time.Duration { return 24 * time.Hour },
+			FirstDelay: 10 * time.Minute,
+			Run: func(ctx context.Context) error {
+				_, err := d.Projects.PurgeActivity(ctx)
+				return err
+			},
+		})
+	}
 	b.scheduler.Add(jobs.Task{
 		Name:       "discovery.languages",
 		Interval:   func() time.Duration { return languageInterval },

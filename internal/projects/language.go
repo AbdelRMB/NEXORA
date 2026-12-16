@@ -47,6 +47,9 @@ type LanguageSample struct {
 	Language string         // "" when no source file was seen
 	Files    int            // files whose name was read
 	Counts   map[string]int // source files per language
+	// Modified is the latest modification time among the sampled files
+	// (Unix milliseconds, 0 when unknown).
+	Modified int64
 }
 
 // SampleLanguage guesses the main language of the project at dir from the
@@ -92,6 +95,10 @@ func SampleLanguage(dir string, technologies []string, limits SampleLimits) Lang
 				continue
 			}
 			res.Files++
+			// Read from the folder listing: no file is opened.
+			if info, err := e.Info(); err == nil {
+				res.Modified = max(res.Modified, info.ModTime().UnixMilli())
+			}
 			if lang, ok := extensionLanguages[strings.ToLower(filepath.Ext(name))]; ok {
 				res.Counts[lang]++
 			}

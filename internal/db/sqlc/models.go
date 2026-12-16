@@ -138,6 +138,7 @@ type Project struct {
 	DetectedLanguage  sql.NullString
 	LanguageCheckedAt sql.NullInt64
 	WorkspaceKind     sql.NullString
+	ShortNotes        sql.NullString
 }
 
 type ProjectModule struct {

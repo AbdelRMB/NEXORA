@@ -10,6 +10,7 @@ import (
 )
 
 type Querier interface {
+	AddProjectTag(ctx context.Context, arg AddProjectTagParams) error
 	CloseInterruptedRuns(ctx context.Context, finishedAt sql.NullInt64) error
 	DeleteDefaultExclusion(ctx context.Context, arg DeleteDefaultExclusionParams) error
 	DeleteExclusion(ctx context.Context, id string) (int64, error)
@@ -21,6 +22,7 @@ type Querier interface {
 	DeleteProjectTechnologies(ctx context.Context, projectID string) error
 	DeleteRoot(ctx context.Context, id string) (int64, error)
 	DeleteSetting(ctx context.Context, key string) error
+	DeleteTag(ctx context.Context, id string) (int64, error)
 	FinishRun(ctx context.Context, arg FinishRunParams) error
 	GetIgnoredPath(ctx context.Context, pathKey string) (IgnoredPath, error)
 	GetMeta(ctx context.Context, key string) (string, error)
@@ -29,6 +31,9 @@ type Querier interface {
 	GetProjectPath(ctx context.Context, id string) (GetProjectPathRow, error)
 	GetProjectToVerify(ctx context.Context, id string) (GetProjectToVerifyRow, error)
 	GetStatusRepository(ctx context.Context, id string) (GetStatusRepositoryRow, error)
+	GetTagIDByName(ctx context.Context, name string) (string, error)
+	// Activity -------------------------------------------------------------------
+	InsertActivity(ctx context.Context, arg InsertActivityParams) error
 	InsertDiscoveredProject(ctx context.Context, arg InsertDiscoveredProjectParams) error
 	InsertExclusion(ctx context.Context, arg InsertExclusionParams) error
 	InsertGitRemote(ctx context.Context, arg InsertGitRemoteParams) error
@@ -39,6 +44,7 @@ type Querier interface {
 	InsertRoot(ctx context.Context, arg InsertRootParams) error
 	// Runs ---------------------------------------------------------------------
 	InsertRun(ctx context.Context, arg InsertRunParams) error
+	InsertTag(ctx context.Context, arg InsertTagParams) error
 	ListDiscoveredProjects(ctx context.Context, limit int64) ([]ListDiscoveredProjectsRow, error)
 	// Exclusions ---------------------------------------------------------------
 	ListExclusions(ctx context.Context) ([]ListExclusionsRow, error)
@@ -48,6 +54,7 @@ type Querier interface {
 	// Projects whose language was never computed, or long ago: favourites and
 	// recently opened ones first.
 	ListLanguageCandidates(ctx context.Context, arg ListLanguageCandidatesParams) ([]ListLanguageCandidatesRow, error)
+	ListProjectActivity(ctx context.Context, arg ListProjectActivityParams) ([]ListProjectActivityRow, error)
 	// Project catalogue ---------------------------------------------------------
 	// List filters are optional: an empty JSON list, an empty text or a negative
 	// number means "any". JSON lists are read with json_each, so every value is
@@ -62,13 +69,19 @@ type Querier interface {
 	// Repositories whose status can be read: present on the disk, with a
 	// working tree.
 	ListStatusRepositories(ctx context.Context) ([]ListStatusRepositoriesRow, error)
+	// Tags -----------------------------------------------------------------------
+	ListTags(ctx context.Context) ([]ListTagsRow, error)
 	ListUnseenActiveProjects(ctx context.Context, lastSeenRunID sql.NullString) ([]ListUnseenActiveProjectsRow, error)
 	ListVolumes(ctx context.Context) ([]DiscoveryVolume, error)
 	// Repositories watched for changes: favourites first, then the ones opened
 	// most recently.
 	ListWatchTargets(ctx context.Context, limit int64) ([]ListWatchTargetsRow, error)
 	MarkVolumeProjectsUnavailable(ctx context.Context, arg MarkVolumeProjectsUnavailableParams) (int64, error)
+	// Gives the projects of tag source the tag target (merge).
+	MoveTagProjects(ctx context.Context, arg MoveTagProjectsParams) error
+	PurgeActivity(ctx context.Context, occurredAt int64) (int64, error)
 	RemoveProject(ctx context.Context, id string) (int64, error)
+	RemoveProjectTag(ctx context.Context, arg RemoveProjectTagParams) error
 	// Switches a built-in rule on or off. Only disabled built-in rules are
 	// kept: enabling one deletes its row.
 	SetDefaultExclusion(ctx context.Context, arg SetDefaultExclusionParams) error
@@ -76,6 +89,9 @@ type Querier interface {
 	SetGitStatusError(ctx context.Context, arg SetGitStatusErrorParams) (int64, error)
 	SetMeta(ctx context.Context, arg SetMetaParams) error
 	SetProjectFavorite(ctx context.Context, arg SetProjectFavoriteParams) (int64, error)
+	// Keeps the latest change seen.
+	SetProjectModified(ctx context.Context, arg SetProjectModifiedParams) error
+	SetProjectOpened(ctx context.Context, arg SetProjectOpenedParams) (int64, error)
 	// Links a submodule to its repository (NULL parent_key: independent).
 	SetProjectParent(ctx context.Context, arg SetProjectParentParams) error
 	SetProjectStatus(ctx context.Context, arg SetProjectStatusParams) error
@@ -89,6 +105,9 @@ type Querier interface {
 	UpdateDiscoveredProject(ctx context.Context, arg UpdateDiscoveredProjectParams) error
 	UpdateGitStatus(ctx context.Context, arg UpdateGitStatusParams) (int64, error)
 	UpdateProjectMetadata(ctx context.Context, arg UpdateProjectMetadataParams) (int64, error)
+	// Points a project to the folder it moved to.
+	UpdateProjectPath(ctx context.Context, arg UpdateProjectPathParams) (int64, error)
+	UpdateTag(ctx context.Context, arg UpdateTagParams) (int64, error)
 	// Git identity -------------------------------------------------------------
 	UpsertGitRepository(ctx context.Context, arg UpsertGitRepositoryParams) (string, error)
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) error

@@ -13,6 +13,13 @@ export interface DatabaseDamaged {
 }
 
 /**
+ * ProjectOpened is the payload of EventProjectOpened.
+ */
+export interface ProjectOpened {
+    "projectId": string;
+}
+
+/**
  * Resync is the payload of EventResync.
  */
 export interface Resync {

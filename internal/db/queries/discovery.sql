@@ -173,6 +173,10 @@ LIMIT sqlc.arg(max);
 UPDATE projects SET detected_language = sqlc.narg(language), language_checked_at = sqlc.arg(checked_at)
 WHERE id = sqlc.arg(id);
 
+-- name: UpdateProjectPath :execrows
+-- Points a project to the folder it moved to.
+UPDATE projects SET path = ?, path_key = ?, updated_at = ? WHERE id = ?;
+
 -- name: SetProjectStatus :exec
 UPDATE projects SET status = ?, updated_at = ? WHERE id = ?;
 

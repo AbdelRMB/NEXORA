@@ -84,6 +84,11 @@ export const JobsFinished = "jobs.finished";
 export const JobsProgress = "jobs.progress";
 
 /**
+ * Name of the custom event "projects.opened".
+ */
+export const ProjectsOpened = "projects.opened";
+
+/**
  * Name of the custom event "settings.changed".
  */
 export const SettingsChanged = "settings.changed";

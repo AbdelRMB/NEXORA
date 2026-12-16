@@ -80,6 +80,9 @@ func (s *TerminalService) Start(ctx context.Context, shellID, projectID string, 
 			dir = p.Path
 		}
 		sess, err := s.manager.Start(ctx, shellID, dir, cols, rows)
+		if err == nil && projectID != "" {
+			_ = s.projects.RecordActivity(ctx, projectID, projects.ActivityTerminal, map[string]string{"shell": string(sess.Shell.Kind)})
+		}
 		if err != nil {
 			return dto.TerminalSession{}, err
 		}

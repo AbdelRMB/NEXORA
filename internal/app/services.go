@@ -12,6 +12,7 @@ import (
 	"github.com/AbdelRMB/NEXORA/internal/core"
 	"github.com/AbdelRMB/NEXORA/internal/db"
 	"github.com/AbdelRMB/NEXORA/internal/discovery"
+	"github.com/AbdelRMB/NEXORA/internal/editors"
 	"github.com/AbdelRMB/NEXORA/internal/git"
 	"github.com/AbdelRMB/NEXORA/internal/jobs"
 	"github.com/AbdelRMB/NEXORA/internal/platform"
@@ -56,6 +57,9 @@ type Deps struct {
 	Git       *git.Statuses
 	Terminal  *terminal.Manager
 	Backups   *db.Backups
+	// Editors lists the installed editors and the ID of the default one
+	// (settings).
+	Editors func() ([]editors.Editor, string)
 	// Relaunch starts the application again and quits this instance
 	// (restoring a backup).
 	Relaunch func() error
@@ -99,6 +103,12 @@ func NewRuntime(deps Deps) *Runtime {
 	r.Jobs = NewJobsService(deps.Jobs, logger)
 	r.Discovery = NewDiscoveryService(deps.Discovery, deps.Jobs, deps.Settings, logger)
 	r.Projects = NewProjectsService(deps.Projects, logger)
+	if deps.Discovery != nil && deps.Runner != nil {
+		r.Projects.actions = &projectActions{
+			discovery: deps.Discovery, bus: deps.Bus, editors: deps.Editors, launch: deps.Runner.Launch,
+			reveal: platform.Reveal,
+		}
+	}
 	r.Git = NewGitService(deps.Git, deps.Jobs, logger)
 	r.Terminal = NewTerminalService(deps.Terminal, deps.Projects, logger)
 	r.Backup = NewBackupService(deps.Backups, deps.Paths.Data, deps.Relaunch, logger)

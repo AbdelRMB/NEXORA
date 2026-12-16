@@ -5,6 +5,7 @@
 
 -- name: ListProjects :many
 SELECT p.id, p.name, p.display_name, p.path, p.description, p.primary_language, p.detected_language, p.source, p.status,
+       p.short_notes, p.editor_override, p.color, p.icon, p.parent_project_id,
        p.is_favorite, p.is_git, p.volume_id, p.last_opened_at, p.last_modified_at, p.created_at,
        CAST(COALESCE(r.kind, '') AS TEXT) AS repo_kind,
        r.head_branch, r.head_commit,
@@ -85,6 +86,7 @@ UPDATE projects SET
     editor_override = ?,
     color           = ?,
     icon            = ?,
+    short_notes     = ?,
     updated_at      = ?
 WHERE id = ?;
 
@@ -99,3 +101,58 @@ WHERE id = ? AND status IN ('active', 'archived', 'hidden');
 
 -- name: RemoveProject :execrows
 DELETE FROM projects WHERE id = ?;
+
+-- name: SetProjectOpened :execrows
+UPDATE projects SET last_opened_at = ? WHERE id = ?;
+
+-- name: SetProjectModified :exec
+-- Keeps the latest change seen.
+UPDATE projects SET last_modified_at = MAX(COALESCE(last_modified_at, 0), sqlc.arg(modified_at))
+WHERE id = sqlc.arg(id);
+
+-- Tags -----------------------------------------------------------------------
+
+-- name: ListTags :many
+SELECT t.id, t.name, CAST(COALESCE(t.color, '') AS TEXT) AS color,
+       CAST((SELECT COUNT(*) FROM project_tags pt WHERE pt.tag_id = t.id) AS INTEGER) AS projects
+FROM tags t
+ORDER BY t.name COLLATE NOCASE;
+
+-- name: GetTagIDByName :one
+SELECT id FROM tags WHERE name = ?;
+
+-- name: InsertTag :exec
+INSERT INTO tags (id, name, color) VALUES (?, ?, ?);
+
+-- name: UpdateTag :execrows
+UPDATE tags SET name = ?, color = ? WHERE id = ?;
+
+-- name: DeleteTag :execrows
+DELETE FROM tags WHERE id = ?;
+
+-- name: AddProjectTag :exec
+INSERT INTO project_tags (project_id, tag_id)
+SELECT p.id, t.id FROM projects p, tags t WHERE p.id = sqlc.arg(project_id) AND t.id = sqlc.arg(tag_id)
+ON CONFLICT DO NOTHING;
+
+-- name: RemoveProjectTag :exec
+DELETE FROM project_tags WHERE project_id = ? AND tag_id = ?;
+
+-- name: MoveTagProjects :exec
+-- Gives the projects of tag source the tag target (merge).
+INSERT INTO project_tags (project_id, tag_id)
+SELECT src.project_id, sqlc.arg(target) FROM project_tags AS src WHERE src.tag_id = sqlc.arg(source)
+ON CONFLICT DO NOTHING;
+
+-- Activity -------------------------------------------------------------------
+
+-- name: InsertActivity :exec
+INSERT INTO recent_activity (id, kind, project_id, summary, metadata_json, occurred_at)
+VALUES (?, ?, ?, ?, ?, ?);
+
+-- name: ListProjectActivity :many
+SELECT id, kind, CAST(COALESCE(metadata_json, '{}') AS TEXT) AS metadata_json, occurred_at
+FROM recent_activity WHERE project_id = ? ORDER BY occurred_at DESC LIMIT ?;
+
+-- name: PurgeActivity :execrows
+DELETE FROM recent_activity WHERE occurred_at < ?;

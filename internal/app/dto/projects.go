@@ -64,9 +64,13 @@ type ProjectRemote struct {
 type ProjectSummary struct {
 	ID string `json:"id"`
 	// Name is the folder name; Title is the display name, or Name.
-	Name         string       `json:"name"`
-	Title        string       `json:"title"`
-	Path         string       `json:"path"`
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	Path  string `json:"path"`
+	// Description is written by the user (searched by the list).
+	Description string `json:"description"`
+	// VolumeID is the drive of the project, empty when unknown.
+	VolumeID     string       `json:"volumeId"`
 	Language     string       `json:"language"` // empty when unknown
 	Technologies []string     `json:"technologies"`
 	Tags         []ProjectTag `json:"tags"`
@@ -100,8 +104,50 @@ type Project struct {
 	Summary         ProjectSummary `json:"summary"`
 	DisplayName     string         `json:"displayName"`
 	Description     string         `json:"description"`
+	Notes           string         `json:"notes"`
+	Editor          string         `json:"editor"` // editor ID, empty: the default one
+	Color           string         `json:"color"`
+	Icon            string         `json:"icon"`
 	PrimaryLanguage string         `json:"primaryLanguage"`
 	VolumeID        string         `json:"volumeId"`
+	// ParentID is the repository of a submodule, empty otherwise.
+	ParentID string `json:"parentId"`
+}
+
+// ProjectMetadata are the fields of a project the user edits.
+type ProjectMetadata struct {
+	DisplayName string `json:"displayName"`
+	Description string `json:"description"`
+	Notes       string `json:"notes"`
+	Editor      string `json:"editor"`
+	Color       string `json:"color"` // #rrggbb or empty
+	Icon        string `json:"icon"`
+}
+
+// Tag is a tag with the number of its projects.
+type Tag struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Color    string `json:"color"`
+	Projects int    `json:"projects"`
+}
+
+// Editor is an editor installed on the computer.
+type Editor struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	// Default is true for the editor used when the project has none.
+	Default bool `json:"default"`
+}
+
+// Activity is one event of a project. Kind and Params are translated by
+// the interface.
+type Activity struct {
+	ID         string            `json:"id"`
+	Kind       string            `json:"kind"` // opened, terminal, commit
+	Params     map[string]string `json:"params"`
+	OccurredAt int64             `json:"occurredAt"`
 }
 
 // ProjectWorkspace is the monorepo layout of a project.

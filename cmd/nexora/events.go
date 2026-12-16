@@ -13,7 +13,7 @@ import (
 // app.UIEventNames (tested).
 var registeredUIEvents = []core.EventName{
 	core.EventAppReady, core.EventSettingsChanged, core.EventJobProgress, core.EventJobFinished, app.EventResync,
-	app.EventDatabaseDamaged,
+	app.EventDatabaseDamaged, app.EventProjectOpened,
 	discovery.EventStarted, discovery.EventProgress, discovery.EventRootCompleted, discovery.EventProjectsDiscovered,
 	discovery.EventProjectsMissing, discovery.EventProjectsVerified, discovery.EventLanguagesDetected,
 	discovery.EventCompleted, discovery.EventFailed,
@@ -31,6 +31,7 @@ func registerUIEvents() {
 	application.RegisterEvent[core.JobFinished](string(core.EventJobFinished))
 	application.RegisterEvent[app.Resync](string(app.EventResync))
 	application.RegisterEvent[app.DatabaseDamaged](string(app.EventDatabaseDamaged))
+	application.RegisterEvent[app.ProjectOpened](string(app.EventProjectOpened))
 	application.RegisterEvent[discovery.Started](string(discovery.EventStarted))
 	application.RegisterEvent[discovery.Progress](string(discovery.EventProgress))
 	application.RegisterEvent[discovery.RootCompleted](string(discovery.EventRootCompleted))

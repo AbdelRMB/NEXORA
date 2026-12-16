@@ -10,6 +10,73 @@ import (
 	"database/sql"
 )
 
+const addProjectTag = `-- name: AddProjectTag :exec
+INSERT INTO project_tags (project_id, tag_id)
+SELECT p.id, t.id FROM projects p, tags t WHERE p.id = ?1 AND t.id = ?2
+ON CONFLICT DO NOTHING
+`
+
+type AddProjectTagParams struct {
+	ProjectID string
+	TagID     string
+}
+
+func (q *Queries) AddProjectTag(ctx context.Context, arg AddProjectTagParams) error {
+	_, err := q.db.ExecContext(ctx, addProjectTag, arg.ProjectID, arg.TagID)
+	return err
+}
+
+const deleteTag = `-- name: DeleteTag :execrows
+DELETE FROM tags WHERE id = ?
+`
+
+func (q *Queries) DeleteTag(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteTag, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const getTagIDByName = `-- name: GetTagIDByName :one
+SELECT id FROM tags WHERE name = ?
+`
+
+func (q *Queries) GetTagIDByName(ctx context.Context, name string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getTagIDByName, name)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertActivity = `-- name: InsertActivity :exec
+
+INSERT INTO recent_activity (id, kind, project_id, summary, metadata_json, occurred_at)
+VALUES (?, ?, ?, ?, ?, ?)
+`
+
+type InsertActivityParams struct {
+	ID           string
+	Kind         string
+	ProjectID    sql.NullString
+	Summary      string
+	MetadataJson sql.NullString
+	OccurredAt   int64
+}
+
+// Activity -------------------------------------------------------------------
+func (q *Queries) InsertActivity(ctx context.Context, arg InsertActivityParams) error {
+	_, err := q.db.ExecContext(ctx, insertActivity,
+		arg.ID,
+		arg.Kind,
+		arg.ProjectID,
+		arg.Summary,
+		arg.MetadataJson,
+		arg.OccurredAt,
+	)
+	return err
+}
+
 const insertProject = `-- name: InsertProject :exec
 INSERT INTO projects (id, name, path, path_key, source, status, is_git, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)
@@ -40,9 +107,70 @@ func (q *Queries) InsertProject(ctx context.Context, arg InsertProjectParams) er
 	return err
 }
 
+const insertTag = `-- name: InsertTag :exec
+INSERT INTO tags (id, name, color) VALUES (?, ?, ?)
+`
+
+type InsertTagParams struct {
+	ID    string
+	Name  string
+	Color sql.NullString
+}
+
+func (q *Queries) InsertTag(ctx context.Context, arg InsertTagParams) error {
+	_, err := q.db.ExecContext(ctx, insertTag, arg.ID, arg.Name, arg.Color)
+	return err
+}
+
+const listProjectActivity = `-- name: ListProjectActivity :many
+SELECT id, kind, CAST(COALESCE(metadata_json, '{}') AS TEXT) AS metadata_json, occurred_at
+FROM recent_activity WHERE project_id = ? ORDER BY occurred_at DESC LIMIT ?
+`
+
+type ListProjectActivityParams struct {
+	ProjectID sql.NullString
+	Limit     int64
+}
+
+type ListProjectActivityRow struct {
+	ID           string
+	Kind         string
+	MetadataJson string
+	OccurredAt   int64
+}
+
+func (q *Queries) ListProjectActivity(ctx context.Context, arg ListProjectActivityParams) ([]ListProjectActivityRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProjectActivity, arg.ProjectID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProjectActivityRow
+	for rows.Next() {
+		var i ListProjectActivityRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.MetadataJson,
+			&i.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjects = `-- name: ListProjects :many
 
 SELECT p.id, p.name, p.display_name, p.path, p.description, p.primary_language, p.detected_language, p.source, p.status,
+       p.short_notes, p.editor_override, p.color, p.icon, p.parent_project_id,
        p.is_favorite, p.is_git, p.volume_id, p.last_opened_at, p.last_modified_at, p.created_at,
        CAST(COALESCE(r.kind, '') AS TEXT) AS repo_kind,
        r.head_branch, r.head_commit,
@@ -139,6 +267,11 @@ type ListProjectsRow struct {
 	DetectedLanguage sql.NullString
 	Source           string
 	Status           string
+	ShortNotes       sql.NullString
+	EditorOverride   sql.NullString
+	Color            sql.NullString
+	Icon             sql.NullString
+	ParentProjectID  sql.NullString
 	IsFavorite       int64
 	IsGit            int64
 	VolumeID         sql.NullString
@@ -209,6 +342,11 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]L
 			&i.DetectedLanguage,
 			&i.Source,
 			&i.Status,
+			&i.ShortNotes,
+			&i.EditorOverride,
+			&i.Color,
+			&i.Icon,
+			&i.ParentProjectID,
 			&i.IsFavorite,
 			&i.IsGit,
 			&i.VolumeID,
@@ -254,6 +392,79 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]L
 	return items, nil
 }
 
+const listTags = `-- name: ListTags :many
+
+SELECT t.id, t.name, CAST(COALESCE(t.color, '') AS TEXT) AS color,
+       CAST((SELECT COUNT(*) FROM project_tags pt WHERE pt.tag_id = t.id) AS INTEGER) AS projects
+FROM tags t
+ORDER BY t.name COLLATE NOCASE
+`
+
+type ListTagsRow struct {
+	ID       string
+	Name     string
+	Color    string
+	Projects int64
+}
+
+// Tags -----------------------------------------------------------------------
+func (q *Queries) ListTags(ctx context.Context) ([]ListTagsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTags)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTagsRow
+	for rows.Next() {
+		var i ListTagsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Color,
+			&i.Projects,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const moveTagProjects = `-- name: MoveTagProjects :exec
+INSERT INTO project_tags (project_id, tag_id)
+SELECT src.project_id, ?1 FROM project_tags AS src WHERE src.tag_id = ?2
+ON CONFLICT DO NOTHING
+`
+
+type MoveTagProjectsParams struct {
+	Target string
+	Source string
+}
+
+// Gives the projects of tag source the tag target (merge).
+func (q *Queries) MoveTagProjects(ctx context.Context, arg MoveTagProjectsParams) error {
+	_, err := q.db.ExecContext(ctx, moveTagProjects, arg.Target, arg.Source)
+	return err
+}
+
+const purgeActivity = `-- name: PurgeActivity :execrows
+DELETE FROM recent_activity WHERE occurred_at < ?
+`
+
+func (q *Queries) PurgeActivity(ctx context.Context, occurredAt int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, purgeActivity, occurredAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const removeProject = `-- name: RemoveProject :execrows
 DELETE FROM projects WHERE id = ?
 `
@@ -264,6 +475,20 @@ func (q *Queries) RemoveProject(ctx context.Context, id string) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const removeProjectTag = `-- name: RemoveProjectTag :exec
+DELETE FROM project_tags WHERE project_id = ? AND tag_id = ?
+`
+
+type RemoveProjectTagParams struct {
+	ProjectID string
+	TagID     string
+}
+
+func (q *Queries) RemoveProjectTag(ctx context.Context, arg RemoveProjectTagParams) error {
+	_, err := q.db.ExecContext(ctx, removeProjectTag, arg.ProjectID, arg.TagID)
+	return err
 }
 
 const setProjectFavorite = `-- name: SetProjectFavorite :execrows
@@ -278,6 +503,39 @@ type SetProjectFavoriteParams struct {
 
 func (q *Queries) SetProjectFavorite(ctx context.Context, arg SetProjectFavoriteParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setProjectFavorite, arg.IsFavorite, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setProjectModified = `-- name: SetProjectModified :exec
+UPDATE projects SET last_modified_at = MAX(COALESCE(last_modified_at, 0), ?1)
+WHERE id = ?2
+`
+
+type SetProjectModifiedParams struct {
+	ModifiedAt interface{}
+	ID         string
+}
+
+// Keeps the latest change seen.
+func (q *Queries) SetProjectModified(ctx context.Context, arg SetProjectModifiedParams) error {
+	_, err := q.db.ExecContext(ctx, setProjectModified, arg.ModifiedAt, arg.ID)
+	return err
+}
+
+const setProjectOpened = `-- name: SetProjectOpened :execrows
+UPDATE projects SET last_opened_at = ? WHERE id = ?
+`
+
+type SetProjectOpenedParams struct {
+	LastOpenedAt sql.NullInt64
+	ID           string
+}
+
+func (q *Queries) SetProjectOpened(ctx context.Context, arg SetProjectOpenedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setProjectOpened, arg.LastOpenedAt, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -312,6 +570,7 @@ UPDATE projects SET
     editor_override = ?,
     color           = ?,
     icon            = ?,
+    short_notes     = ?,
     updated_at      = ?
 WHERE id = ?
 `
@@ -322,6 +581,7 @@ type UpdateProjectMetadataParams struct {
 	EditorOverride sql.NullString
 	Color          sql.NullString
 	Icon           sql.NullString
+	ShortNotes     sql.NullString
 	UpdatedAt      int64
 	ID             string
 }
@@ -333,9 +593,28 @@ func (q *Queries) UpdateProjectMetadata(ctx context.Context, arg UpdateProjectMe
 		arg.EditorOverride,
 		arg.Color,
 		arg.Icon,
+		arg.ShortNotes,
 		arg.UpdatedAt,
 		arg.ID,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateTag = `-- name: UpdateTag :execrows
+UPDATE tags SET name = ?, color = ? WHERE id = ?
+`
+
+type UpdateTagParams struct {
+	Name  string
+	Color sql.NullString
+	ID    string
+}
+
+func (q *Queries) UpdateTag(ctx context.Context, arg UpdateTagParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateTag, arg.Name, arg.Color, arg.ID)
 	if err != nil {
 		return 0, err
 	}

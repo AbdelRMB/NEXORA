@@ -118,6 +118,10 @@ type Project struct {
 	LastModifiedAt  int64 // 0: unknown
 	// Submodules counts the submodules listed under this repository.
 	Submodules int
+	// Notes, Editor, Color and Icon are edited by the user (Metadata).
+	Notes, Editor, Color, Icon string
+	// ParentID is the repository of a submodule.
+	ParentID string
 	// Workspace is the monorepo layout; Kind is empty when none.
 	Workspace Workspace
 	Git       *GitSummary

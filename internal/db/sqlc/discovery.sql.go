@@ -1047,6 +1047,31 @@ func (q *Queries) UpdateDiscoveredProject(ctx context.Context, arg UpdateDiscove
 	return err
 }
 
+const updateProjectPath = `-- name: UpdateProjectPath :execrows
+UPDATE projects SET path = ?, path_key = ?, updated_at = ? WHERE id = ?
+`
+
+type UpdateProjectPathParams struct {
+	Path      string
+	PathKey   string
+	UpdatedAt int64
+	ID        string
+}
+
+// Points a project to the folder it moved to.
+func (q *Queries) UpdateProjectPath(ctx context.Context, arg UpdateProjectPathParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateProjectPath,
+		arg.Path,
+		arg.PathKey,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const upsertGitRepository = `-- name: UpsertGitRepository :one
 
 INSERT INTO git_repositories (id, project_id, kind, git_dir, common_dir, head_branch, head_commit,

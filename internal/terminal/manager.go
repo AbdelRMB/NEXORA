@@ -55,8 +55,6 @@ func NewManager(detector *Detector, clock core.Clock, logger *slog.Logger, custo
 		start: func(c process.PTYCmd) (ptyProcess, error) { return process.StartPTY(c) },
 		home:  os.UserHomeDir,
 		opener: opener{
-			getenv: os.Getenv,
-			isFile: isFile,
 			launch: detector.runner.Launch,
 			reveal: platform.Reveal,
 		},

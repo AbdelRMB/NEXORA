@@ -30,6 +30,7 @@ type uiEvent struct {
 var uiEvents = map[core.EventName]uiEvent{
 	core.EventAppReady:        {},
 	EventDatabaseDamaged:      {},
+	EventProjectOpened:        {},
 	core.EventSettingsChanged: {},
 	core.EventJobFinished:     {},
 	core.EventJobProgress: {

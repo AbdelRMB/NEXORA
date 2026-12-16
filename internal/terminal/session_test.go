@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/AbdelRMB/NEXORA/internal/core"
+	"github.com/AbdelRMB/NEXORA/internal/editors"
 	"github.com/AbdelRMB/NEXORA/internal/process"
 )
 
@@ -456,17 +457,15 @@ func TestOpenPath(t *testing.T) {
 	if err := os.WriteFile(file, []byte("package main"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	editor := filepath.Join(t.TempDir(), "Code.exe")
 	var launched []process.LaunchCmd
 	var revealed []string
 	m.opener = opener{
-		getenv: func(string) string { return "" },
-		isFile: func(p string) bool { return p == editor },
 		launch: func(c process.LaunchCmd) error { launched = append(launched, c); return nil },
 		reveal: func(p string) error { revealed = append(revealed, p); return nil },
 	}
 
 	// Without an editor, files and folders are shown in the explorer.
+	m.SetEditor(func() (editors.Editor, bool) { return editors.Editor{}, false })
 	if err := m.OpenPath(ctx, s.ID, "src/main.go", 3, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -477,24 +476,17 @@ func TestOpenPath(t *testing.T) {
 		t.Errorf("revealed %v, launched %v", revealed, launched)
 	}
 
-	// With Visual Studio Code, a file opens at its line.
-	if isWindows {
-		m.opener.getenv = func(k string) string {
-			if k == "LOCALAPPDATA" {
-				return filepath.Dir(filepath.Dir(filepath.Dir(editor)))
-			}
-			return ""
-		}
-		m.opener.isFile = func(p string) bool {
-			return strings.EqualFold(filepath.Base(p), "Code.exe") && strings.Contains(p, "Microsoft VS Code")
-		}
-		if err := m.OpenPath(ctx, s.ID, file, 12, 5); err != nil {
-			t.Fatal(err)
-		}
-		if len(launched) != 1 || strings.Join(launched[0].Args, " ") != "--goto "+file+":12:5" ||
-			!strings.HasSuffix(launched[0].Program, `Microsoft VS Code\Code.exe`) {
-			t.Errorf("launched %+v", launched)
-		}
+	// With an editor, a file opens at its line, in the folder of the terminal.
+	code := filepath.Join(t.TempDir(), "Code.exe")
+	m.SetEditor(func() (editors.Editor, bool) {
+		return editors.Editor{ID: "vscode", Kind: editors.KindVSCode, Path: code}, true
+	})
+	if err := m.OpenPath(ctx, s.ID, file, 12, 5); err != nil {
+		t.Fatal(err)
+	}
+	if len(launched) != 1 || launched[0].Program != code ||
+		strings.Join(launched[0].Args, " ") != dir+" --goto "+file+":12:5" {
+		t.Errorf("launched %+v", launched)
 	}
 
 	for name, path := range map[string]string{

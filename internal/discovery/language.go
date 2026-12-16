@@ -55,6 +55,13 @@ func (s *Service) DetectLanguages(ctx context.Context, limit int) (int, error) {
 		if err != nil {
 			return done, db.Err(err)
 		}
+		if sample.Modified > 0 {
+			if err := s.cfg.DB.Tx(ctx, func(q *sqlc.Queries) error {
+				return q.SetProjectModified(ctx, sqlc.SetProjectModifiedParams{ModifiedAt: sample.Modified, ID: row.ID})
+			}); err != nil {
+				return done, db.Err(err)
+			}
+		}
 		done++
 	}
 	if done > 0 {

@@ -27,6 +27,7 @@ import (
 	"github.com/AbdelRMB/NEXORA/internal/core"
 	"github.com/AbdelRMB/NEXORA/internal/db"
 	"github.com/AbdelRMB/NEXORA/internal/discovery"
+	"github.com/AbdelRMB/NEXORA/internal/editors"
 	"github.com/AbdelRMB/NEXORA/internal/git"
 	"github.com/AbdelRMB/NEXORA/internal/i18n"
 	"github.com/AbdelRMB/NEXORA/internal/jobs"
@@ -106,7 +107,7 @@ func run() error {
 
 	bus := core.NewBus(clock)
 	registry := settings.NewRegistry(database, bus, clock)
-	definitions := slices.Concat(settings.CoreDefinitions(), settings.DiscoveryDefinitions(), settings.GitDefinitions(), settings.TerminalDefinitions(), settings.BackupDefinitions())
+	definitions := slices.Concat(settings.CoreDefinitions(), settings.DiscoveryDefinitions(), settings.GitDefinitions(), settings.TerminalDefinitions(), settings.BackupDefinitions(), settings.EditorDefinitions())
 	if err := registry.Define(definitions...); err != nil {
 		return err
 	}
@@ -123,6 +124,17 @@ func run() error {
 			Path: settings.Get[string](registry, settings.KeyTerminalCustomShellPath),
 			Args: settings.Get[string](registry, settings.KeyTerminalCustomShellArgs),
 		}
+	})
+
+	// The editors are detected again at each use: installing one needs no
+	// restart.
+	installedEditors := func() ([]editors.Editor, string) {
+		return editors.Detect(editors.DefaultSystem(), settings.Get[string](registry, settings.KeyEditorCustom)),
+			settings.Get[string](registry, settings.KeyEditorDefault)
+	}
+	terminals.SetEditor(func() (editors.Editor, bool) {
+		list, preferred := installedEditors()
+		return editors.Pick(list, preferred)
 	})
 
 	home, _ := os.UserHomeDir()
@@ -146,6 +158,7 @@ func run() error {
 		Git:       git.NewStatuses(git.New(runner, logger), database, bus, clock, logger),
 		Terminal:  terminals,
 		Backups:   db.NewBackups(database, paths.Backups, clock),
+		Editors:   installedEditors,
 		Relaunch: func() error {
 			exe, err := os.Executable()
 			if err != nil {
