@@ -1,6 +1,6 @@
 # Documentation — NEXORA
 
-> **Version documentée** : `0.0.0` (fondations, design system, cœur de l'application, découverte des projets, liste des projets et lecture du statut Git : phases 00 à 03, début des phases 04 et 05)
+> **Version documentée** : `0.0.0` (fondations, design system, cœur de l'application, découverte des projets, liste des projets, lecture du statut Git et terminal : phases 00 à 03, début des phases 04, 05 et 07)
 > **Dernière mise à jour** : 2026-12-16
 
 Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à jour à chaque changement de comportement, d'architecture, de commande, de configuration, de schéma de base, d'API interne ou de procédure.
@@ -35,7 +35,7 @@ Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à j
 
 ## 1. État du projet
 
-Les fondations techniques, le design system et le cœur de l'application (erreurs, événements, logs, base de données, processus, secrets, tâches de fond, paramètres) sont en place. La **découverte des projets** (Phase 03) parcourt les disques et range les dépôts GitHub trouvés. La **liste des projets** (début de la Phase 04) affiche leur langage, leur branche et leur **statut Git**, lu par `git` (début de la Phase 05) ; les projets favoris sont épinglés dans la barre latérale. Les autres modules (fiche projet, opérations Git, GitHub, terminal…) ne sont pas encore implémentés : leurs vues indiquent qu'ils ne sont pas disponibles.
+Les fondations techniques, le design system et le cœur de l'application (erreurs, événements, logs, base de données, processus, secrets, tâches de fond, paramètres) sont en place. La **découverte des projets** (Phase 03) parcourt les disques et range les dépôts GitHub trouvés. La **liste des projets** (début de la Phase 04) affiche leur langage, leur branche et leur **statut Git**, lu par `git` (début de la Phase 05) ; les projets favoris sont épinglés dans la barre latérale. Un **terminal** (prototype de la Phase 07) s'ouvre dans le panneau inférieur. Les autres modules (fiche projet, opérations Git, GitHub, terminaux multiples…) ne sont pas encore implémentés : leurs vues indiquent qu'ils ne sont pas disponibles.
 
 | Élément | État |
 |---|---|
@@ -48,7 +48,8 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 | Découverte des projets | Recherche automatique des dépôts GitHub de tout l'ordinateur à chaque lancement (lecture seule, priorité basse, pause et annulation), relançable sans redémarrer ; exclusions système, par défaut et de l'utilisateur ; branche et remotes lus sans lancer `git` ; clones d'un même dépôt ; projets disparus ; ajout manuel d'un dossier ; suppression d'un projet de l'ordinateur (Corbeille, confirmation). Indicateur dans la barre de statut. Voir [docs/DISCOVERY.md](./docs/DISCOVERY.md) |
 | Projets | Domaine `projects` (catalogue filtrable et paginé, favoris, statuts, retrait du catalogue) ; vue *Projects* : liste virtualisée avec favori, nom, chemin raccourci, langage (logo), branche, état Git, dépôt GitHub et clones, tags, dernière ouverture ; filtres Tous, Favoris, Disparus ; chargement par pages de 1 000 ; favoris épinglés dans la barre latérale |
 | Git | Détection de `git` (version 2.30 minimum, chemin réglable), exécuteur sécurisé, lecture du statut (porcelaine v2) de chaque dépôt après chaque recherche et à l'ajout d'un dossier ; résultat enregistré en base et diffusé (`git.statusChanged`) |
-| Paquets Go des domaines | `discovery`, `git`, `git/config`, `github/remoteurl` et `projects` sont implémentés ; les autres sont vides, avec leurs règles de dépendances |
+| Terminal | Un terminal dans le panneau inférieur : PowerShell 7, Windows PowerShell, invite de commandes, Git Bash, distributions WSL et shell personnalisé détectés ; pseudo-terminal ConPTY dont tous les processus meurent avec le terminal ou NEXORA ; xterm.js (couleurs du thème, liens, Unicode, rendu WebGL quand il est visible) ; copier-coller avec confirmation des collages de plusieurs lignes ; police, curseur et clic droit réglables. Voir [docs/TERMINAL.md](./docs/TERMINAL.md) |
+| Paquets Go des domaines | `discovery`, `git`, `git/config`, `github/remoteurl`, `projects` et `terminal` sont implémentés ; les autres sont vides, avec leurs règles de dépendances |
 | Qualité | golangci-lint (dont gosec), contrôle des couches, ESLint (dont textes en dur), Prettier, tests Go et Vitest |
 | CI | GitHub Actions : lint, tests, fichiers générés, build Windows, analyse de secrets ; audit hebdomadaire ; Dependabot |
 | Licence | PolyForm Strict 1.0.0 ; autorisation de contribution dans `CONTRIBUTING.md` |
@@ -74,6 +75,7 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 │       ├── features/
 │       │   ├── discovery/  # Boutons de recherche et d'ajout d'un dossier, indicateur de statut
 │       │   ├── projects/   # Vue Projects (liste, actions), favoris de la barre latérale
+│       │   ├── terminal/   # Terminal du panneau inférieur (xterm.js, protocole du stream)
 │       │   └── search/     # Palette de commandes
 │       ├── locales/en|fr/  # Traductions, un fichier par espace de noms
 │       ├── mocks/          # Backend simulé (tests et mode dev:web)
@@ -103,6 +105,7 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 │   ├── projects/           # Catalogue des projets (filtres, pages, favoris), marqueurs de projets
 │   ├── secrets/            # Coffre de secrets du système, masquage dans les logs
 │   ├── settings/           # Registre des paramètres
+│   ├── terminal/           # Shells détectés, sessions de terminal, protocole du stream
 │   └── …                   # Paquets des domaines, vides (doc.go)
 ├── scripts/
 │   ├── checklayers/        # Vérifie les dépendances entre paquets
@@ -144,7 +147,8 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 | Projets | `projects` | `Repository` : `List(filter)` (texte, statuts, tags, langages, technologies, favoris, volume, remote GitHub, états Git ; favoris d'abord puis par nom ; pages de 1 000 au plus avec le total), `Get`, `Create`, `Update` (métadonnées validées), `SetFavorite`, `SetStatus`, `Remove` (retire du catalogue sans toucher au dossier). `MainLanguage` choisit le langage principal parmi les technologies détectées |
 | Configuration Git | `git/config` | `Parse` (syntaxe INI de Git : sous-sections, guillemets, échappements, continuation, 1 Mo au plus), `Remotes` (avec `insteadOf` et `pushInsteadOf`), `ParseHead`, `ParseGitFile` |
 | URL de remotes | `github/remoteurl` | `Parse` : https, ssh, git, forme `user@hôte:chemin`, chemins locaux ; hébergeur, propriétaire, nom ; identifiants retirés de l'URL conservée |
-| Processus | `process` | `Runner.Run` : programme résolu en chemin absolu (refus d'un programme trouvé seulement dans le dossier courant), arguments séparés sans shell, aucune fenêtre console, délai (2 min par défaut), sortie limitée (16 Mo par flux), lecture ligne par ligne, décodage UTF-8 ou UTF-16LE, environnement hérité ou minimal. Sous Windows, le programme démarre suspendu dans un Job Object : l'annulation et la fin du programme tuent tout son arbre. Limites de concurrence par catégorie (`git` : 4, `tools` : 2) |
+| Processus | `process` | `Runner.Run` : programme résolu en chemin absolu (refus d'un programme trouvé seulement dans le dossier courant), arguments séparés sans shell, aucune fenêtre console, délai (2 min par défaut), sortie limitée (16 Mo par flux), lecture ligne par ligne, décodage UTF-8 ou UTF-16LE, environnement hérité ou minimal. Sous Windows, le programme démarre suspendu dans un Job Object : l'annulation et la fin du programme tuent tout son arbre. Limites de concurrence par catégorie (`git` : 4, `tools` : 2). `StartPTY` : programme dans une pseudo-console ConPTY, démarré suspendu dans un Job Object `KILL_ON_JOB_CLOSE` ; fermeture : `CTRL_CLOSE_EVENT`, puis arbre tué après 2 s ([ADR-0010](./docs/adr/0010-pty-et-transport-du-terminal.md)) |
+| Terminal | `terminal` | `Detector` (shells installés), `Manager` (sessions, 50 au plus, toutes fermées à l'arrêt), `Session` (lecture par blocs de 32 Ko, regroupement de la sortie massive, contrôle de flux par accusés de réception), `Manager.Serve` (protocole du stream `terminal`). Détail : [docs/TERMINAL.md](./docs/TERMINAL.md) |
 | Secrets | `secrets` | `secrets.Store` sur le coffre du système (Gestionnaire d'identifiants Windows), service `NEXORA`, références `github:<id>`, `env:<profil>:<variable>`, 2 560 octets au plus. Jamais de repli en clair. Type `secrets.Secret` affiché `***` partout (texte, JSON, logs) sauf `Reveal()` |
 | Masquage | `secrets` | `RedactingHandler` remplace dans les logs les tokens GitHub (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`), les en-têtes `Authorization`, les jetons `Bearer`, les clés privées et les identifiants dans les URL |
 | Tâches de fond | `jobs` | `Manager.Submit` : 4 tâches à la fois, priorités, une seule tâche par couple type et cible (`JOB_ALREADY_RUNNING`), progression publiée au plus toutes les 100 ms, pause et reprise aux points de contrôle (`Checkpoint`), annulation, panique convertie en échec `INTERNAL` avec la pile dans le log |
@@ -153,9 +157,11 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 
 ### Socle frontend
 
-- **Requêtes** : clés par domaine dans `shared/lib/query-keys.ts` (`queryKeys.app.info()`, `queryKeys.settings.all`, `queryKeys.jobs.all`, `queryKeys.discovery.*`, `queryKeys.projects.*`, `queryKeys.git.*`).
-- **Événements** : `bindBackendEvents` (monté par `App`) : `settings.changed` invalide les paramètres, `jobs.progress` et `jobs.finished` mettent à jour la liste des tâches, `discovery.progress` met à jour l'état du scan, les autres événements de découverte et `git.statusChanged` invalident les projets, un changement de `git.path` invalide l'état de Git, `app.resync` invalide toutes les requêtes.
+- **Requêtes** : clés par domaine dans `shared/lib/query-keys.ts` (`queryKeys.app.info()`, `queryKeys.settings.all`, `queryKeys.jobs.all`, `queryKeys.discovery.*`, `queryKeys.projects.*`, `queryKeys.git.*`, `queryKeys.terminal.*`).
+- **Événements** : `bindBackendEvents` (monté par `App`) : `settings.changed` invalide les paramètres, `jobs.progress` et `jobs.finished` mettent à jour la liste des tâches, `discovery.progress` met à jour l'état du scan, les autres événements de découverte et `git.statusChanged` invalident les projets, un changement de `git.path` invalide l'état de Git, un changement du shell personnalisé invalide la liste des shells, `app.resync` invalide toutes les requêtes.
 - **Sélecteur de dossier** : `ipc.dialogs.chooseFolder` ouvre le dialogue natif du système (dossiers uniquement).
+- **Presse-papiers et liens** : `ipc.clipboard.readText` et `writeText` (presse-papiers du système) ; `ipc.browser.openURL` ouvre un lien `http` ou `https` dans le navigateur et refuse les autres schémas.
+- **Streams** : `ipc.terminal.connect` ouvre le stream binaire `terminal` (voir section 7).
 - **Préférences** : lues au démarrage (`loadPreferences`, avant le premier rendu), enregistrées 300 ms après la dernière modification (`bindPreferences`), réappliquées quand elles changent ailleurs.
 - **Erreurs** : `useAppErrorHandler` (notification d'erreur traduite, sauf annulation), `ErrorState` pour les erreurs affichées dans une vue, composant d'erreur de route (`RouteError`) : une vue qui plante n'emporte pas la fenêtre et propose de réessayer. Les erreurs non gérées et les erreurs de rendu sont écrites dans le log de l'application (`AppService.LogFrontend`).
 - **Tâches de fond** : indicateur dans la barre de statut, visible quand une tâche existe ; sa fenêtre liste les tâches avec leur progression et permet de les mettre en pause, de les reprendre ou de les annuler.
@@ -173,9 +179,9 @@ Détails : [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md).
 
 ### Shell de l'application
 
-- **Disposition** : barre du haut (espace de travail provisoire, fil d'Ariane, déclencheur de la palette, boutons des panneaux, état GitHub, notifications), barre latérale, zone centrale, panneau inférieur (terminaux, Phase 05) et panneau de détails à droite, barre de statut (projet actif et branche, terminaux, état de la découverte avec lien vers sa vue, tâches de fond, zone réservée aux extensions). Les panneaux sont redimensionnables et repliables ; la barre latérale se replie en icônes. Les valeurs affichées dans la barre de statut viennent de `shared/state/status.ts`, alimenté par les modules à venir.
+- **Disposition** : barre du haut (espace de travail provisoire, fil d'Ariane, déclencheur de la palette, boutons des panneaux, état GitHub, notifications), barre latérale, zone centrale, panneau inférieur (terminal) et panneau de détails à droite, barre de statut (projet actif et branche, terminaux, état de la découverte avec lien vers sa vue, tâches de fond, zone réservée aux extensions). Les panneaux sont redimensionnables et repliables ; la barre latérale se replie en icônes. Les valeurs affichées dans la barre de statut viennent de `shared/state/status.ts`, alimenté par les modules à venir.
 - **Barre latérale** : Dashboard, Projects, GitHub, Terminals, Tasks, Notes, Snippets, Environments, Search, Extensions, Settings. L'ordre et les entrées masquées se règlent dans « Personnaliser la barre latérale » (glisser-déposer ou clavier) ou par clic droit. Settings ne peut pas être masqué. Sous les entrées, la section *Favorites* liste les projets favoris (15 au plus, logo de leur langage ; nom en info-bulle quand la barre est repliée) ; l'étoile de la liste des projets les épingle ou les retire.
-- **Routage** (TanStack Router, historique par `#`) : `/dashboard`, `/projects` (projets GitHub et dossiers ajoutés ; double-clic ou Entrée ouvre un projet), `/projects/$projectId` (titre et chemin du projet) et ses sections (`git`, `github`, `terminals`, `tasks`, `notes`), `/github`, `/terminals`, `/tasks`, `/notes`, `/snippets`, `/environments`, `/search`, `/extensions`, `/settings/general`, `/settings/appearance`. La dernière route est rouverte au lancement. Fondu de 150 ms entre les vues.
+- **Routage** (TanStack Router, historique par `#`) : `/dashboard`, `/projects` (projets GitHub et dossiers ajoutés ; double-clic ou Entrée ouvre un projet), `/projects/$projectId` (titre et chemin du projet) et ses sections (`git`, `github`, `terminals`, `tasks`, `notes`), `/github`, `/terminals`, `/tasks`, `/notes`, `/snippets`, `/environments`, `/search`, `/extensions`, `/settings/general`, `/settings/appearance`, `/settings/terminal`. La dernière route est rouverte au lancement. Fondu de 150 ms entre les vues.
 - **Raccourcis** (`shared/shortcuts`) : registre central avec portées (`global`, `view`, `dialog`, `terminal`), combinaisons à accords (`Ctrl+K Ctrl+S`), détection des conflits, touches physiques (indépendantes de la disposition AZERTY ou QWERTY). Dans un terminal, seules la palette, l'aide et le panneau inférieur restent actifs. Les raccourcis s'affichent dans les menus et les info-bulles.
 
 | Raccourci | Action |
@@ -260,6 +266,13 @@ Stockés dans la table `settings` de la base (valeurs différentes du défaut un
 | `discovery.concurrency` | Entier | 0 à 16 (0 : selon le type de disque) | `0` |
 | `discovery.maxDepth` | Entier | 1 à 64 | `64` |
 | `git.path` | Texte | Chemin de l'exécutable `git` (1 024 caractères au plus) ; vide : `git` du `PATH` | vide ; appliqué sans redémarrage |
+| `terminal.customShellPath` · `terminal.customShellArgs` | Texte | Shell proposé en plus des shells détectés : chemin absolu d'un `.exe` ou `.com`, arguments (1 024 caractères au plus) | vide |
+| `terminal.fontFamily` | Texte | Police du terminal (sans `;`, `{`, `}`, `<`, `>`, `\`) ; vide : police de l'interface | vide |
+| `terminal.fontSize` · `terminal.lineHeight` | Entier | 8 à 32 · 100 à 200 (% de la taille) | `13` · `120` |
+| `terminal.cursorStyle` · `terminal.cursorBlink` | Liste · Booléen | `block`, `bar`, `underline` | `block` · `true` |
+| `terminal.copyOnSelect` | Booléen | Copier la sélection automatiquement | `false` |
+| `terminal.rightClick` | Liste | `copyPaste`, `paste`, `none` | `copyPaste` |
+| `terminal.warnMultilinePaste` | Booléen | Confirmer un collage de plusieurs lignes | `true` |
 
 ### Préférences locales de l'interface
 
@@ -342,11 +355,21 @@ Enregistrées par la WebView dans son stockage local (conservé entre les lancem
 | `ProjectsService` | `SetFavorite(id, favorite)` | — | Épingle ou retire un projet des favoris |
 | `GitService` | `Info()` | `dto.GitInfo` | `git` utilisable ou non, version trouvée, version minimale, code d'erreur ; n'échoue jamais |
 | `GitService` | `Status(projectId)` | `dto.GitStatus` | Lit le statut Git du projet (5 000 fichiers au plus, `truncated` sinon), l'enregistre et publie `git.statusChanged` ; `GIT_NOT_A_REPO` pour un dossier sans dépôt, un dépôt nu ou un projet disparu |
+| `TerminalService` | `Shells()` | `dto.TerminalShell[]` | Shells détectés (type, chemin, version de PowerShell 7, distribution WSL, défaut, code d'erreur du shell personnalisé) ; détection relancée à chaque appel |
+| `TerminalService` | `Start(shellId, cols, rows)` | `dto.TerminalSession` | Ouvre un terminal avec un shell détecté, dans le dossier personnel ; aucun argument ne vient du frontend. `NOT_FOUND` pour un shell inconnu, `TERMINAL_LIMIT_REACHED` au-delà de 50 terminaux, taille de 1 à 1 000 |
+| `TerminalService` | `Sessions()` | `dto.TerminalSession[]` | Terminaux ouverts, du plus ancien au plus récent |
+| `TerminalService` | `Resize(id, cols, rows)` · `Close(id)` | — | Redimensionne un terminal ; le ferme avec tous ses processus |
 | `GitService` | `Refresh()` | identifiant de tâche | Relit le statut de tous les dépôts (tâche `git.status`, 4 à la fois) ; renvoie la tâche en cours s'il y en a une. Lancé aussi après chaque recherche de projets |
 
 `dto.AppInfo` : `version`, `commit`, `os`, `arch`, `goVersion`, `paths` (`data`, `logs`, `cache`).
 
 La liste de référence est générée dans [docs/SECURITY.md](./docs/SECURITY.md#surface-ipc).
+
+### Streams
+
+| Stream | Contenu |
+|---|---|
+| `terminal` | Une connexion par terminal affiché : saisie clavier et accusés de réception vers Go, sortie et code de sortie vers le frontend, en trames binaires. Protocole : [docs/TERMINAL.md](./docs/TERMINAL.md#protocole-du-stream-terminal) |
 
 ### Événements
 
@@ -381,6 +404,7 @@ Une méthode liée en échec renvoie `{"code": "...", "params": {...}, "retryabl
 | Processus | `PROCESS_NOT_FOUND`, `PROCESS_FAILED` (`exitCode`), `PROCESS_TIMEOUT` (relançable), `PROCESS_OUTPUT_TOO_LARGE` (paramètre `program`) |
 | Secrets | `SECRET_STORE_UNAVAILABLE`, `SECRET_NOT_FOUND`, `SECRET_TOO_LARGE` (paramètre `ref`) |
 | Tâches de fond | `JOB_ALREADY_RUNNING` (`kind`) |
+| Terminal | `TERMINAL_LIMIT_REACHED` (`limit`) |
 | Git | `GIT_NOT_INSTALLED` (`minimum`), `GIT_VERSION_UNSUPPORTED` (`version`, `minimum`), `GIT_NOT_A_REPO`, `GIT_DUBIOUS_OWNERSHIP`, `GIT_LOCKED`, `GIT_CONFLICT`, `GIT_AUTH_REQUIRED`, `GIT_NON_FAST_FORWARD`, `GIT_NETWORK` (relançable), `GIT_REF_INVALID` (`ref`) |
 | Découverte | `DISCOVERY_ALREADY_RUNNING`, `DISCOVERY_NO_ROOTS` (rien à parcourir), `PROJECT_DELETE_REFUSED` (`reason` : `volumeRoot`, `protectedFolder`, `notRepository`, `link`), `TRASH_FAILED` |
 
@@ -388,7 +412,7 @@ Une méthode liée en échec renvoie `{"code": "...", "params": {...}, "retryabl
 
 Résumé ; détail dans [docs/SECURITY.md](./docs/SECURITY.md).
 
-- Six services liés (application, paramètres, tâches de fond, découverte, projets, Git) ; aucun ne renvoie le contenu d'un fichier. Seul `GitService` lance un programme : `git status` en lecture seule, sur le dossier d'un projet connu, désigné par son identifiant. Une seule méthode supprime des fichiers (`DeleteFromDisk`) : elle n'accepte qu'un identifiant de projet connu, envoie le dossier à la Corbeille et refuse les disques, le dossier utilisateur, les dossiers de NEXORA et les liens ; le frontend exige de taper le nom du projet. Chaque méthode valide ses entrées ; la liste des méthodes liées est vérifiée en CI.
+- Sept services liés (application, paramètres, tâches de fond, découverte, projets, Git, terminal) ; aucun ne renvoie le contenu d'un fichier. `GitService` lance `git status` en lecture seule, sur le dossier d'un projet connu, désigné par son identifiant. `TerminalService` ne lance que les shells détectés (ou le shell personnalisé des paramètres), sans argument venant du frontend ; la saisie passe par le stream `terminal`, joignable seulement depuis la fenêtre de l'application (aucun port réseau). Tous les processus d'un terminal meurent avec lui ou avec NEXORA. Une seule méthode supprime des fichiers (`DeleteFromDisk`) : elle n'accepte qu'un identifiant de projet connu, envoie le dossier à la Corbeille et refuse les disques, le dossier utilisateur, les dossiers de NEXORA et les liens ; le frontend exige de taper le nom du projet. Chaque méthode valide ses entrées ; la liste des méthodes liées est vérifiée en CI.
 - La découverte ne fait que lire : elle n'écrit dans aucun dossier parcouru, ne lit jamais un fichier à la demande (OneDrive), ne suit pas les liens par défaut et ne demande jamais d'élévation. Les URL de remotes sont enregistrées sans identifiants.
 - Programmes externes : uniquement par `process.Runner` (pas de shell, arguments séparés, programme résolu en chemin absolu, arbre de processus confiné et tué à l'annulation).
 - Chemins venant de l'extérieur : `pathguard` (syntaxe, liens résolus, confinement dans une racine).
@@ -403,10 +427,10 @@ Résumé ; détail dans [docs/SECURITY.md](./docs/SECURITY.md).
 
 | Commande | Portée |
 |---|---|
-| `go test ./...` | Erreurs et identifiants ; bus (abonné lent, arrêt, accès concurrents) ; `pathguard` (traversées, liens, noms de périphériques, fuzzing `FuzzPathGuard`) ; plateforme (volumes, priorité basse, identifiant de fichier, attributs depuis une liste de dossier) ; configuration Git (syntaxe, remotes, `insteadOf`, `HEAD`, fuzzing `FuzzParse`) ; Git (statut sur des sorties réelles enregistrées, fuzzing `FuzzParseStatus` et `FuzzValidateRef`, arguments et environnement, erreurs reconnues, dépôts réels sans commit, modifiés, HEAD détaché, dossier sans dépôt, `git` absent, enregistrement en base) ; catalogue des projets (filtres, pagination, favoris, retrait sans toucher au disque, langage principal) ; URL de remotes (45 formes, identifiants retirés, fuzzing) ; marqueurs de projets ; découverte sur des arborescences synthétiques (exclusions, `.nexora-ignore`, worktree, sous-module, dépôt nu, dépôts imbriqués, boucle de jonction, projets disparus, annulation, plan de scan) ; processus (sortie, code de sortie, délai, sortie trop grande, UTF-16, arbre tué à l'annulation, programme du dossier courant refusé) ; secrets (affichage masqué, coffre, coffre indisponible, corpus de tokens masqués) ; base (connexions, transactions, mise à niveau depuis chaque version précédente avec sauvegarde, base plus récente intacte) ; paramètres ; tâches de fond (priorités, déduplication, pause, annulation, panique, arrêt borné) ; services liés et pont d'événements ; traduction de chaque code d'erreur ; catalogue de traductions Go ; dossiers et `.env` ; état de la fenêtre ; contrôle des couches ; rapport de surface IPC |
+| `go test ./...` | Erreurs et identifiants ; bus (abonné lent, arrêt, accès concurrents) ; `pathguard` (traversées, liens, noms de périphériques, fuzzing `FuzzPathGuard`) ; plateforme (volumes, priorité basse, identifiant de fichier, attributs depuis une liste de dossier) ; configuration Git (syntaxe, remotes, `insteadOf`, `HEAD`, fuzzing `FuzzParse`) ; Git (statut sur des sorties réelles enregistrées, fuzzing `FuzzParseStatus` et `FuzzValidateRef`, arguments et environnement, erreurs reconnues, dépôts réels sans commit, modifiés, HEAD détaché, dossier sans dépôt, `git` absent, enregistrement en base) ; catalogue des projets (filtres, pagination, favoris, retrait sans toucher au disque, langage principal) ; pseudo-terminal ConPTY (sortie, saisie, code de sortie, redimensionnement, arbre de processus tué, débit mesuré) ; terminal (détection des shells sur une installation simulée, alias du Store, liste WSL, shell personnalisé, regroupement de la sortie, contrôle de flux, reconnexion, protocole du stream, session réelle avec `cmd.exe`) ; URL de remotes (45 formes, identifiants retirés, fuzzing) ; marqueurs de projets ; découverte sur des arborescences synthétiques (exclusions, `.nexora-ignore`, worktree, sous-module, dépôt nu, dépôts imbriqués, boucle de jonction, projets disparus, annulation, plan de scan) ; processus (sortie, code de sortie, délai, sortie trop grande, UTF-16, arbre tué à l'annulation, programme du dossier courant refusé) ; secrets (affichage masqué, coffre, coffre indisponible, corpus de tokens masqués) ; base (connexions, transactions, mise à niveau depuis chaque version précédente avec sauvegarde, base plus récente intacte) ; paramètres ; tâches de fond (priorités, déduplication, pause, annulation, panique, arrêt borné) ; services liés et pont d'événements ; traduction de chaque code d'erreur ; catalogue de traductions Go ; dossiers et `.env` ; état de la fenêtre ; contrôle des couches ; rapport de surface IPC |
 | `go test -bench . ./internal/db` | Insertion (~830 ns par ligne) et recherche FTS5 (~0,3 ms sur 10 000 documents) |
 | `go test -bench . ./internal/projects` | Liste de 5 000 projets (~11 ms par page) |
-| `pnpm --dir frontend test` | Shell (navigation, version, palette, raccourcis, dernière route, routes de projet, barre latérale) ; composants (clavier, focus, accessibilité axe-core) ; registre des raccourcis (portées, accords, conflits) ; persistance de la barre latérale ; événements du backend et cache de requêtes ; projets (liste et état Git, filtres côté backend, page suivante, favoris et barre latérale, ouverture au clavier, Git absent, suppression après saisie du nom, ajout d'un dossier et lecture de son statut, rafraîchissement, recherche en cours, barre de statut) ; logos des technologies ; synchronisation des préférences ; tâches de fond dans la barre de statut ; erreur de route et remontée des erreurs ; contraste AA des tokens ; formats `Intl` ; parité des traductions et pseudo-localisation ; erreurs et relances |
+| `pnpm --dir frontend test` | Shell (navigation, version, palette, raccourcis, dernière route, routes de projet, barre latérale) ; composants (clavier, focus, accessibilité axe-core) ; registre des raccourcis (portées, accords, conflits) ; persistance de la barre latérale ; événements du backend et cache de requêtes ; projets (liste et état Git, filtres côté backend, page suivante, favoris et barre latérale, ouverture au clavier, Git absent, suppression après saisie du nom, ajout d'un dossier et lecture de son statut, rafraîchissement, recherche en cours, barre de statut) ; logos des technologies ; terminal (protocole, démarrage du shell par défaut, collage avec confirmation, clic droit, code de sortie et redémarrage avec un autre shell, session perdue, rattachement après rechargement, aucun shell, paramètres) ; synchronisation des préférences ; tâches de fond dans la barre de statut ; erreur de route et remontée des erreurs ; contraste AA des tokens ; formats `Intl` ; parité des traductions et pseudo-localisation ; erreurs et relances |
 | `task lint` | golangci-lint (gosec, depguard, revive…), `checklayers`, ESLint (`i18next/no-literal-string`, import des bindings, imports entre features), Prettier, TypeScript, `task i18n:check` |
 
 ## 10. Intégration continue
@@ -458,3 +482,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-15 | 0.0.0 | Phase 03 : découverte des projets (plan de scan, exclusions, parcours parallèle, détection des dépôts et projets, rapprochement, projets disparus), lecture de la configuration Git et des URL de remotes, migration `00003_discovery.sql`, `DiscoveryService` et événements `discovery.*`, assistant de premier lancement, vue Découverte, `docs/DISCOVERY.md`, ADR-0006 |
 | 2026-12-15 | 0.0.0 | Découverte limitée aux dépôts GitHub et lancée à chaque démarrage, bouton de rafraîchissement, ajout manuel d'un dossier, suppression d'un projet de l'ordinateur (Corbeille) ; assistant de premier lancement et vue Découverte retirés ; codes `PROJECT_DELETE_REFUSED` et `TRASH_FAILED` |
 | 2026-12-16 | 0.0.0 | Domaine `projects` et `ProjectsService` ; détection et exécuteur Git, statut porcelaine v2, `GitService`, migration `00004_git_status.sql`, événement `git.statusChanged`, codes `GIT_*`, paramètre `git.path` ; vue *Projects* réécrite (état Git, logos, pages) et favoris dans la barre latérale ; `TechIcon` ; console colorée en développement ; `DiscoveryService.Projects` retiré |
+| 2026-12-16 | 0.0.0 | Phase 07, prototype : terminal du panneau inférieur (pseudo-terminal ConPTY dans `internal/process`, paquet `terminal`, `TerminalService`, stream `terminal`, détection des shells, paramètres `terminal.*`, page *Settings › Terminal*), code `TERMINAL_LIMIT_REACHED`, `docs/TERMINAL.md`, ADR-0010 |

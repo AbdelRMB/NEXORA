@@ -144,6 +144,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Découverte | Recherche automatique des dépôts GitHub de tout l'ordinateur à chaque lancement (lecture seule, priorité basse), bouton pour relancer la recherche, ajout manuel d'un dossier, suppression d'un projet de l'ordinateur (Corbeille, confirmation), clones multiples, projets disparus | ✅ |
 | Projets | Liste des projets (langage, branche, état Git, dépôt GitHub, clones), filtres Tous, Favoris, Disparus, favoris épinglés dans la barre latérale | 🚧 |
 | Git | Détection de Git, lecture du statut de chaque dépôt (fichiers modifiés, indexés, non suivis, conflits, avance et retard) après chaque recherche | 🚧 |
+| Terminal | Un terminal dans le panneau inférieur (PowerShell, invite de commandes, Git Bash, WSL, shell personnalisé), copier-coller, liens, couleurs du thème ; processus nettoyés à la fermeture | 🚧 |
 | Recherche | Palette de commandes (Ctrl+K) : commandes de navigation, de disposition, d'apparence et de découverte | 🚧 |
 
 ### Fonctionnalités expérimentales

@@ -63,6 +63,15 @@ fin d'une recherche (discovery.completed ou discovery.failed), ou démarrage san
 
 `GitService.Status(projectId)` lit un seul dépôt (ajout d'un dossier, vue d'un projet).
 
+## Terminal
+
+```
+TerminalPanel ─► TerminalService.Start ─► terminal.Manager ─► process.StartPTY (ConPTY, Job Object)
+xterm.js ◄─► stream « terminal » (trames binaires) ◄─► Manager.Serve ◄─► Session (lecture, regroupement, accusés de réception)
+```
+
+La sortie ne passe ni par le bus d'événements ni par le pont : le stream garde l'ordre, ne perd rien et ralentit le programme quand l'interface est en retard. Détail : [TERMINAL.md](./TERMINAL.md), [ADR-0010](./adr/0010-pty-et-transport-du-terminal.md).
+
 ## Flux des événements
 
 1. Un paquet Go publie sur `core.Bus` (jamais bloquant).

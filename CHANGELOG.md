@@ -26,4 +26,5 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Liste des projets plus complète : logo du langage, chemin raccourci, tags, dernière ouverture, filtre des favoris ; double-clic ou Entrée ouvre un projet ; au-delà de 1 000 projets, « Load more » affiche la suite.
 - Projets favoris épinglés dans la barre latérale (étoile dans la liste).
 - En développement, logs colorés dans la console.
+- Terminal intégré dans le panneau inférieur (Ctrl+J) : PowerShell 7, Windows PowerShell, invite de commandes, Git Bash, distributions WSL ou un shell personnalisé. Couleurs du thème, liens cliquables, emojis et caractères CJK, copier-coller (Ctrl+Shift+C / Ctrl+Shift+V, clic droit), confirmation avant de coller plusieurs lignes. Le shell et les programmes lancés depuis le terminal s'arrêtent avec lui, même si NEXORA plante. Police, curseur et clic droit se règlent dans *Settings › Terminal*.
 - Outillage de développement : commandes Task, lint, tests, intégration continue.
