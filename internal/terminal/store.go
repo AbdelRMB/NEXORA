@@ -121,7 +121,10 @@ func checkRelativeDir(dir string) error {
 	if dir == "" {
 		return nil
 	}
-	if filepath.IsAbs(dir) || filepath.VolumeName(dir) != "" || !filepath.IsLocal(dir) || len(dir) > 1024 {
+	// Windows-shaped absolute paths are refused on every system: a drive
+	// ("C:") or a leading separator is never relative to the project.
+	windowsAbs := strings.Contains(dir, ":") || strings.HasPrefix(dir, "\\") || strings.HasPrefix(dir, "/")
+	if windowsAbs || filepath.IsAbs(dir) || filepath.VolumeName(dir) != "" || !filepath.IsLocal(dir) || len(dir) > 1024 {
 		return invalid("dir")
 	}
 	return nil
