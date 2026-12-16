@@ -82,16 +82,26 @@ type GitRemote struct {
 }
 
 type GitRepository struct {
-	ID             string
-	ProjectID      string
-	Kind           string
-	GitDir         string
-	CommonDir      sql.NullString
-	HeadBranch     sql.NullString
-	HeadCommit     sql.NullString
-	IsDetached     int64
-	ConfigIncludes int64
-	LastActivityAt sql.NullInt64
+	ID              string
+	ProjectID       string
+	Kind            string
+	GitDir          string
+	CommonDir       sql.NullString
+	HeadBranch      sql.NullString
+	HeadCommit      sql.NullString
+	IsDetached      int64
+	ConfigIncludes  int64
+	LastActivityAt  sql.NullInt64
+	IsUnborn        int64
+	Upstream        sql.NullString
+	Ahead           sql.NullInt64
+	Behind          sql.NullInt64
+	StagedCount     int64
+	UnstagedCount   int64
+	UntrackedCount  int64
+	ConflictCount   int64
+	StatusCheckedAt sql.NullInt64
+	StatusError     sql.NullString
 }
 
 type IgnoredPath struct {

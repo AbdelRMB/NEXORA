@@ -1,0 +1,36 @@
+-- Git status ---------------------------------------------------------------
+
+-- name: ListStatusRepositories :many
+-- Repositories whose status can be read: present on the disk, with a
+-- working tree.
+SELECT p.id, p.path
+FROM projects p
+JOIN git_repositories r ON r.project_id = p.id
+WHERE p.status IN ('active', 'archived', 'hidden') AND r.kind != 'bare'
+ORDER BY p.is_favorite DESC, p.last_opened_at DESC, p.path_key;
+
+-- name: GetStatusRepository :one
+SELECT p.path, p.status, r.kind
+FROM projects p
+JOIN git_repositories r ON r.project_id = p.id
+WHERE p.id = ?;
+
+-- name: UpdateGitStatus :execrows
+UPDATE git_repositories SET
+    head_branch       = sqlc.narg(head_branch),
+    head_commit       = sqlc.narg(head_commit),
+    is_detached       = sqlc.arg(is_detached),
+    is_unborn         = sqlc.arg(is_unborn),
+    upstream          = sqlc.narg(upstream),
+    ahead             = sqlc.narg(ahead),
+    behind            = sqlc.narg(behind),
+    staged_count      = sqlc.arg(staged_count),
+    unstaged_count    = sqlc.arg(unstaged_count),
+    untracked_count   = sqlc.arg(untracked_count),
+    conflict_count    = sqlc.arg(conflict_count),
+    status_checked_at = sqlc.arg(checked_at),
+    status_error      = NULL
+WHERE project_id = sqlc.arg(project_id);
+
+-- name: SetGitStatusError :execrows
+UPDATE git_repositories SET status_error = ?, status_checked_at = ? WHERE project_id = ?;

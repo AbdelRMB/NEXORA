@@ -24,10 +24,12 @@ type Querier interface {
 	// Projects -----------------------------------------------------------------
 	GetProjectByPathKey(ctx context.Context, pathKey string) (GetProjectByPathKeyRow, error)
 	GetProjectPath(ctx context.Context, id string) (GetProjectPathRow, error)
+	GetStatusRepository(ctx context.Context, id string) (GetStatusRepositoryRow, error)
 	InsertDiscoveredProject(ctx context.Context, arg InsertDiscoveredProjectParams) error
 	InsertExclusion(ctx context.Context, arg InsertExclusionParams) error
 	InsertGitRemote(ctx context.Context, arg InsertGitRemoteParams) error
 	InsertIgnoredPath(ctx context.Context, arg InsertIgnoredPathParams) error
+	InsertProject(ctx context.Context, arg InsertProjectParams) error
 	InsertProjectTechnology(ctx context.Context, arg InsertProjectTechnologyParams) error
 	InsertRoot(ctx context.Context, arg InsertRootParams) error
 	// Runs ---------------------------------------------------------------------
@@ -37,19 +39,36 @@ type Querier interface {
 	ListExclusions(ctx context.Context) ([]DiscoveryExclusion, error)
 	// Ignored paths ------------------------------------------------------------
 	ListIgnoredPathKeys(ctx context.Context) ([]string, error)
+	// Project catalogue ---------------------------------------------------------
+	// List filters are optional: an empty JSON list, an empty text or a negative
+	// number means "any". JSON lists are read with json_each, so every value is
+	// bound, never concatenated.
+	ListProjects(ctx context.Context, arg ListProjectsParams) ([]ListProjectsRow, error)
 	// Chosen folders -----------------------------------------------------------
 	ListRoots(ctx context.Context) ([]DiscoveryRoot, error)
 	ListRuns(ctx context.Context, limit int64) ([]DiscoveryRun, error)
 	ListSettings(ctx context.Context) ([]Setting, error)
+	// Git status ---------------------------------------------------------------
+	// Repositories whose status can be read: present on the disk, with a
+	// working tree.
+	ListStatusRepositories(ctx context.Context) ([]ListStatusRepositoriesRow, error)
 	ListUnseenActiveProjects(ctx context.Context, lastSeenRunID sql.NullString) ([]ListUnseenActiveProjectsRow, error)
 	ListVolumes(ctx context.Context) ([]DiscoveryVolume, error)
 	MarkVolumeProjectsUnavailable(ctx context.Context, arg MarkVolumeProjectsUnavailableParams) (int64, error)
+	RemoveProject(ctx context.Context, id string) (int64, error)
+	SetGitStatusError(ctx context.Context, arg SetGitStatusErrorParams) (int64, error)
 	SetMeta(ctx context.Context, arg SetMetaParams) error
+	SetProjectFavorite(ctx context.Context, arg SetProjectFavoriteParams) (int64, error)
 	SetProjectStatus(ctx context.Context, arg SetProjectStatusParams) error
+	// Archives, hides or restores a project. Projects that are missing or on an
+	// unplugged drive keep the status given by discovery.
+	SetProjectUserStatus(ctx context.Context, arg SetProjectUserStatusParams) (int64, error)
 	SetRunStatus(ctx context.Context, arg SetRunStatusParams) error
 	SetVolumeIncluded(ctx context.Context, arg SetVolumeIncludedParams) (int64, error)
 	SetVolumeScanned(ctx context.Context, arg SetVolumeScannedParams) error
 	UpdateDiscoveredProject(ctx context.Context, arg UpdateDiscoveredProjectParams) error
+	UpdateGitStatus(ctx context.Context, arg UpdateGitStatusParams) (int64, error)
+	UpdateProjectMetadata(ctx context.Context, arg UpdateProjectMetadataParams) (int64, error)
 	// Git identity -------------------------------------------------------------
 	UpsertGitRepository(ctx context.Context, arg UpsertGitRepositoryParams) (string, error)
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) error
