@@ -17,6 +17,7 @@ import { Sidebar } from "@/app/layout/Sidebar";
 import { BottomPanel, RightPanel } from "@/app/layout/SidePanels";
 import { StatusBar } from "@/app/layout/StatusBar";
 import { Topbar } from "@/app/layout/Topbar";
+import { BranchPicker } from "@/features/git";
 import { GoToProject } from "@/features/projects";
 import { CommandPalette } from "@/features/search";
 import { useKeyboardShortcuts } from "@/shared/shortcuts";
@@ -121,6 +122,7 @@ export function AppShell() {
       <Toaster />
       <CommandPalette />
       <GoToProject />
+      <BranchPicker />
       <ShortcutsHelp />
       <CustomizeSidebarDialog />
     </div>

@@ -71,7 +71,7 @@ describe("project view", () => {
     await user.click(await screen.findByRole("button", { name: "Open in the editor" }));
     expect(open).toHaveBeenCalledWith(ID, "editor");
     await user.click(screen.getByRole("link", { name: "Git" }));
-    expect(await screen.findByText("Git: coming soon")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Fetch" })).toBeInTheDocument();
     expect(useProjectTabs.getState().tabs[ID]).toBe("git");
   });
 

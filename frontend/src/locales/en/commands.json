@@ -11,7 +11,8 @@
     "layout": "Layout",
     "appearance": "Appearance",
     "developer": "Developer",
-    "projects": "Projects"
+    "projects": "Projects",
+    "git": "Git"
   },
   "shortcuts": {
     "help": "Show keyboard shortcuts"
@@ -39,5 +40,9 @@
   "navigation": {
     "back": "Go back",
     "forward": "Go forward"
+  },
+  "git": {
+    "switchBranch": "Switch branch…",
+    "repositories": "Show every Git repository"
   }
 }

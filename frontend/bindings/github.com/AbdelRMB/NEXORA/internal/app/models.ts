@@ -13,6 +13,34 @@ export interface DatabaseDamaged {
 }
 
 /**
+ * GitCommitCreated is the payload of EventGitCommitCreated.
+ */
+export interface GitCommitCreated {
+    "projectId": string;
+    "hash": string;
+    "subject": string;
+}
+
+/**
+ * GitOperationCompleted is the payload of EventGitOperationCompleted.
+ */
+export interface GitOperationCompleted {
+    "projectId": string;
+
+    /**
+     * Operation: stage, unstage, discard, commit, fetch, pull, push,
+     * switch, branch, stash…
+     */
+    "operation": string;
+    "ok": boolean;
+
+    /**
+     * error code when OK is false
+     */
+    "code": string;
+}
+
+/**
  * ProjectOpened is the payload of EventProjectOpened.
  */
 export interface ProjectOpened {

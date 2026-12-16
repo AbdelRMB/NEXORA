@@ -165,6 +165,7 @@ export function ProjectOverview() {
                     target: a.params?.target ?? "",
                     editor: a.params?.editor ?? "",
                     shell: a.params?.shell ?? "",
+                    subject: a.params?.subject ?? "",
                   })}
                 </span>
                 <span className="text-faint text-xs">{format.relative(a.occurredAt)}</span>

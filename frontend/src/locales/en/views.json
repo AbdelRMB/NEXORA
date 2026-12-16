@@ -59,7 +59,7 @@
     "activityKinds": {
       "opened": "{target, select, editor {Opened in {editor}} other {Shown in the file explorer}}",
       "terminal": "Terminal opened",
-      "commit": "Commit"
+      "commit": "Commit {subject}"
     },
     "soonShort": "{module} arrives in a next version.",
     "soonTitle": "{module}: coming soon",

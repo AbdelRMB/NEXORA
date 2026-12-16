@@ -199,5 +199,6 @@
   "goTo": {
     "label": "Aller à un projet",
     "placeholder": "Nom ou dossier du projet"
-  }
+  },
+  "gitOverview": "Dépôts Git"
 }

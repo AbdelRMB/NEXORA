@@ -158,6 +158,130 @@ export interface ExclusionTest {
 }
 
 /**
+ * GitBranch is a local or remote branch.
+ */
+export interface GitBranch {
+    "name": string;
+    "remote": boolean;
+    "current": boolean;
+    "commit": string;
+    "upstream": string;
+    "upstreamGone": boolean;
+    "hasAheadBehind": boolean;
+    "ahead": number;
+    "behind": number;
+    "date": number;
+    "author": string;
+    "subject": string;
+}
+
+/**
+ * GitCommit is a commit of the history.
+ */
+export interface GitCommit {
+    "hash": string;
+    "parents": string[] | null;
+    "authorName": string;
+    "authorEmail": string;
+
+    /**
+     * milliseconds since the epoch
+     */
+    "authorTime": number;
+    "subject": string;
+    "refs": string[] | null;
+}
+
+/**
+ * GitCommitDetail is a commit with its changed files.
+ */
+export interface GitCommitDetail {
+    "commit": GitCommit;
+    "files": GitFileDiff[] | null;
+
+    /**
+     * Truncated: the patch was too large, files have no hunk.
+     */
+    "truncated": boolean;
+}
+
+/**
+ * GitDetails is everything the Git view of a project shows besides the
+ * changed files.
+ */
+export interface GitDetails {
+    "status": GitStatus;
+
+    /**
+     * Operation in progress: "", merge, rebase, cherry-pick, revert, bisect.
+     */
+    "operation": string;
+
+    /**
+     * FetchedAt is the time of the last fetch in milliseconds, 0 if never.
+     */
+    "fetchedAt": number;
+    "lastCommit": GitCommit | null;
+    "identityName": string;
+    "identityEmail": string;
+    "remotes": GitRemote[] | null;
+
+    /**
+     * Protected is true when the current branch is in git.protectedBranches.
+     */
+    "protected": boolean;
+
+    /**
+     * TrackedFiles and GitBytes describe the size; Large is true above the
+     * thresholds (the interface warns).
+     */
+    "trackedFiles": number;
+    "gitBytes": number;
+    "large": boolean;
+}
+
+/**
+ * GitDiff is the diff of a changed file.
+ */
+export interface GitDiff {
+    "file": GitFileDiff;
+
+    /**
+     * TooLarge: the diff was not read (Size bytes); ask again with full.
+     */
+    "tooLarge": boolean;
+    "size": number;
+}
+
+/**
+ * GitDiffLine is a line of a hunk.
+ */
+export interface GitDiffLine {
+    /**
+     * context, added, deleted
+     */
+    "kind": string;
+    "text": string;
+    "old": number;
+    "new": number;
+    "noNewline": boolean;
+}
+
+/**
+ * GitDiffRequest selects the diff of a changed file.
+ */
+export interface GitDiffRequest {
+    "path": string;
+
+    /**
+     * Side: unstaged, staged or untracked.
+     */
+    "side": string;
+    "ignoreWhitespace": boolean;
+    "full": boolean;
+}
+
+/**
  * GitEntry is a changed path.
  */
 export interface GitEntry {
@@ -184,6 +308,26 @@ export interface GitEntry {
 }
 
 /**
+ * GitFileDiff is the diff of one file.
+ */
+export interface GitFileDiff {
+    "path": string;
+    "oldPath": string;
+
+    /**
+     * modified, added, deleted, renamed, copied
+     */
+    "status": string;
+    "oldMode": string;
+    "newMode": string;
+    "binary": boolean;
+    "similarity": number;
+    "additions": number;
+    "deletions": number;
+    "hunks": GitHunk[] | null;
+}
+
+/**
  * GitHead is the position of a repository.
  */
 export interface GitHead {
@@ -198,6 +342,25 @@ export interface GitHead {
     "commit": string;
     "detached": boolean;
     "unborn": boolean;
+}
+
+/**
+ * GitHunk is a block of changes.
+ */
+export interface GitHunk {
+    "header": string;
+    "oldStart": number;
+    "newStart": number;
+    "lines": GitDiffLine[] | null;
+}
+
+/**
+ * GitImages are the two versions of an image, as data URLs ("" when the
+ * side does not exist or is not an image).
+ */
+export interface GitImages {
+    "before": string;
+    "after": string;
 }
 
 /**
@@ -223,6 +386,60 @@ export interface GitInfo {
 }
 
 /**
+ * GitLogRequest selects a page of history.
+ */
+export interface GitLogRequest {
+    "ref": string;
+    "all": boolean;
+    "path": string;
+    "search": string;
+    "skip": number;
+    "max": number;
+}
+
+/**
+ * GitPushRequest selects how to push.
+ */
+export interface GitPushRequest {
+    "setUpstream": boolean;
+    "remote": string;
+    "forceWithLease": boolean;
+    "tags": boolean;
+}
+
+/**
+ * GitRemote is a remote of a repository (credentials removed).
+ */
+export interface GitRemote {
+    "name": string;
+    "fetchUrl": string;
+
+    /**
+     * empty when it is the fetch URL
+     */
+    "pushUrl": string;
+}
+
+/**
+ * GitStash is an entry of the stash list.
+ */
+export interface GitStash {
+    "index": number;
+    "commit": string;
+    "date": number;
+    "message": string;
+}
+
+/**
+ * GitStashRequest selects what a stash keeps.
+ */
+export interface GitStashRequest {
+    "message": string;
+    "untracked": boolean;
+    "stagedOnly": boolean;
+}
+
+/**
  * GitStatus is the state of a repository.
  */
 export interface GitStatus {
@@ -241,6 +458,19 @@ export interface GitStatus {
      * Truncated is true when Entries holds only the first paths.
      */
     "truncated": boolean;
+}
+
+/**
+ * GitWarning is a staged file worth a second look before a commit.
+ */
+export interface GitWarning {
+    "path": string;
+
+    /**
+     * Reason: secret (likely credentials) or large.
+     */
+    "reason": string;
+    "size": number;
 }
 
 /**
@@ -359,6 +589,13 @@ export interface ProjectGit {
      */
     "checkedAt": number;
     "errorCode": string;
+
+    /**
+     * LastCommitAt is in milliseconds since the epoch, 0 when unknown.
+     */
+    "lastCommitAt": number;
+    "lastCommitSubject": string;
+    "lastCommitAuthor": string;
 }
 
 /**

@@ -9,6 +9,9 @@ import {
   type DiscoveryFailed,
   type DiscoveryStarted,
   Events,
+  type GitCommitCreated,
+  type GitOperationCompleted,
+  type GitRemotesChanged,
   type GitStatusChanged,
   type Job,
   type JobFinished,
@@ -43,6 +46,9 @@ export interface BackendEvents {
   "discovery.completed": DiscoveryCompleted;
   "discovery.failed": DiscoveryFailed;
   "git.statusChanged": GitStatusChanged;
+  "git.remotesChanged": GitRemotesChanged;
+  "git.commitCreated": GitCommitCreated;
+  "git.operationCompleted": GitOperationCompleted;
 }
 
 export type BackendEventName = keyof BackendEvents;
@@ -91,6 +97,19 @@ export function bindBackendEvents(queryClient: QueryClient): () => void {
         void queryClient.invalidateQueries({ queryKey: queryKeys.projects.editors() });
       }
     }),
+    onBackendEvent("git.statusChanged", ({ projectIds }) => {
+      for (const id of projectIds ?? []) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.git.details(id) });
+        void queryClient.invalidateQueries({ queryKey: [...queryKeys.git.project(id), "diff"] });
+      }
+    }),
+    ...(["git.operationCompleted", "git.commitCreated", "git.remotesChanged"] as const).map(
+      (name) =>
+        onBackendEvent(name, ({ projectId }) => {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.git.project(projectId) });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
+        }),
+    ),
     onBackendEvent("jobs.progress", (progress) => {
       queryClient.setQueryData<Job[]>(queryKeys.jobs.all, (jobs) => upsertJob(jobs, progress));
     }),

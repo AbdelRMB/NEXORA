@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { FolderGit2, SearchX, TriangleAlert, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { FolderGit2, GitBranch, SearchX, TriangleAlert, X } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AddFolderButton, RefreshButton, useDiscoveryStatus } from "@/features/discovery";
@@ -26,7 +27,7 @@ import { useProjectCommands } from "../actions/commands";
 import { useProjectMenu } from "../actions/menu";
 import { ProjectDialogs } from "../actions/ProjectDialogs";
 import { activeFilters, filterProjects, groupOf, type Row, sortRows } from "../catalog";
-import { useGitInfo, useProjectPages } from "../hooks";
+import { useCatalogue, useGitInfo } from "../hooks";
 import { useProjectList } from "../list-store";
 import { shortPath } from "../path";
 import {
@@ -60,17 +61,6 @@ function GitUnavailable() {
       <span>{message}</span>
     </div>
   );
-}
-
-/** The whole catalogue, every status: the list filters it in the page. */
-function useCatalogue() {
-  const pages = useProjectPages({ allStatuses: true });
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
-  useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-  const projects = useMemo(() => pages.data?.pages.flatMap((p) => p.items) ?? [], [pages.data]);
-  return { pages, projects };
 }
 
 /** Actions on the selected projects. */
@@ -288,6 +278,9 @@ export function ProjectsView() {
                 {t("projects:scanning", { folders: status.progress?.totals.visited ?? 0 })}
               </span>
             )}
+            <Button size="sm" variant="ghost" icon={GitBranch} asChild>
+              <Link to="/projects/git">{t("projects:gitOverview")}</Link>
+            </Button>
             <RefreshButton />
             <AddFolderButton />
           </div>

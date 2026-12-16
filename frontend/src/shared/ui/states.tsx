@@ -32,6 +32,18 @@ export function EmptyState({ icon, title, description, action, className }: Empt
   );
 }
 
+/** Parameters the backend sends as text but the messages count (plurals). */
+const NUMERIC_PARAMS = ["commits", "count", "limit"];
+
+function numericParams(params: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...params };
+  for (const key of NUMERIC_PARAMS) {
+    const value = params[key];
+    if (typeof value === "string" && /^\d+$/.test(value)) out[key] = Number(value);
+  }
+  return out;
+}
+
 /** Translated message of any error: backend errors carry a code. */
 export function useErrorMessage() {
   const { t } = useTranslation();
@@ -40,7 +52,7 @@ export function useErrorMessage() {
       const appError = toAppError(error);
       try {
         return t(`common:errors.${appError.code}`, {
-          ...appError.params,
+          ...numericParams(appError.params),
           defaultValue: t("common:errors.UNKNOWN"),
         });
       } catch {

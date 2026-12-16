@@ -9,8 +9,22 @@ import type {
   DiscoveryVolume,
   Editor,
   ExclusionTest,
+  GitBranch,
+  GitCommit,
+  GitCommitDetail,
+  GitDetails,
+  GitDiff,
+  GitDiffRequest,
+  GitEntry,
+  GitFileDiff,
+  GitImages,
   GitInfo,
+  GitLogRequest,
+  GitPushRequest,
+  GitStash,
+  GitStashRequest,
   GitStatus,
+  GitWarning,
   Job,
   Project,
   ProjectFilter,
@@ -31,6 +45,8 @@ import {
 
 export type {
   DatabaseDamaged,
+  GitCommitCreated,
+  GitOperationCompleted,
   ProjectOpened,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app";
 export type {
@@ -42,8 +58,24 @@ export type {
   DiscoveryVolume,
   Editor,
   ExclusionTest,
+  GitBranch,
+  GitCommit,
+  GitCommitDetail,
+  GitDetails,
+  GitDiff,
+  GitDiffLine,
+  GitDiffRequest,
+  GitEntry,
+  GitFileDiff,
+  GitHunk,
+  GitImages,
   GitInfo,
+  GitLogRequest,
+  GitPushRequest,
+  GitStash,
+  GitStashRequest,
   GitStatus,
+  GitWarning,
   Job,
   Project,
   Activity as ProjectActivity,
@@ -68,6 +100,7 @@ export type {
   Started as DiscoveryStarted,
   Exclusion,
   Rule as ExclusionRule,
+  RemotesChanged as GitRemotesChanged,
   IgnoredPath,
   LanguagesDetected,
   ProjectsDiscovered,
@@ -405,6 +438,9 @@ export function mockProject(overrides: Partial<ProjectSummary> = {}): ProjectSum
       conflicts: 0,
       checkedAt: Date.now(),
       errorCode: "",
+      lastCommitAt: 0,
+      lastCommitSubject: "",
+      lastCommitAuthor: "",
     },
     remote: {
       provider: "github",
@@ -637,23 +673,444 @@ function availableGit(): GitInfo {
   return { available: true, version: "2.52.0", minimum: "2.30.0", errorCode: "" };
 }
 
+/** A simulated repository: the same one answers for every project. */
+export interface MockRepo {
+  branch: string;
+  upstream: string;
+  ahead: number;
+  behind: number;
+  entries: GitEntry[];
+  commits: GitCommit[];
+  branches: GitBranch[];
+  stashes: GitStash[];
+  identity: { name: string; email: string };
+  fetchedAt: number;
+  operation: string;
+  remotes: { name: string; fetchUrl: string; pushUrl: string }[];
+  /** Codes returned by the next calls of a method (tests). */
+  failures: Record<string, { code: string; params?: Record<string, string> }>;
+  calls: { method: string; args: unknown[] }[];
+}
+
+function mockCommit(n: number, subject: string): GitCommit {
+  return {
+    hash: n.toString(16).padStart(40, "a"),
+    parents: n > 1 ? [(n - 1).toString(16).padStart(40, "a")] : [],
+    authorName: "Ada",
+    authorEmail: "ada@example.com",
+    authorTime: Date.UTC(2026, 11, 1) + n * 3_600_000,
+    subject,
+    refs: [],
+  };
+}
+
+function emptyRepo(): MockRepo {
+  return {
+    branch: "main",
+    upstream: "origin/main",
+    ahead: 0,
+    behind: 0,
+    entries: [],
+    commits: [mockCommit(2, "Add the README"), mockCommit(1, "Initial commit")],
+    branches: [
+      {
+        name: "main",
+        remote: false,
+        current: true,
+        commit: "",
+        upstream: "origin/main",
+        upstreamGone: false,
+        hasAheadBehind: true,
+        ahead: 0,
+        behind: 0,
+        date: Date.UTC(2026, 11, 1),
+        author: "Ada",
+        subject: "Add the README",
+      },
+      {
+        name: "origin/main",
+        remote: true,
+        current: false,
+        commit: "",
+        upstream: "",
+        upstreamGone: false,
+        hasAheadBehind: false,
+        ahead: 0,
+        behind: 0,
+        date: Date.UTC(2026, 11, 1),
+        author: "Ada",
+        subject: "Add the README",
+      },
+    ],
+    stashes: [],
+    identity: { name: "Ada", email: "ada@example.com" },
+    fetchedAt: 0,
+    operation: "",
+    remotes: [{ name: "origin", fetchUrl: "https://github.com/me/nexora.git", pushUrl: "" }],
+    failures: {},
+    calls: [],
+  };
+}
+
+export const mockRepo: MockRepo = emptyRepo();
+
+/** A branch to copy from (the first one, or the default main). */
+function baseBranch(): GitBranch {
+  const [first] = mockRepo.branches.length > 0 ? mockRepo.branches : emptyRepo().branches;
+  if (!first) throw new Error("no branch");
+  return first;
+}
+
+/** A changed file of the simulated repository. */
+export function mockEntry(
+  path: string,
+  side: "staged" | "unstaged" | "untracked" | "conflict" = "unstaged",
+): GitEntry {
+  const staged = side === "staged";
+  const untracked = side === "untracked";
+  const conflict = side === "conflict";
+  return {
+    kind: untracked ? "untracked" : conflict ? "unmerged" : "changed",
+    path,
+    origPath: "",
+    index: staged ? "M" : conflict ? "U" : ".",
+    worktree: staged ? "." : conflict ? "U" : untracked ? "." : "M",
+    staged,
+    unstaged: !staged && !untracked,
+    submodule: false,
+  };
+}
+
+function gitStatus(): GitStatus {
+  const r = mockRepo;
+  const count = (f: (e: GitEntry) => boolean) => r.entries.filter(f).length;
+  return {
+    head: {
+      branch: r.branch,
+      commit: r.commits[0]?.hash ?? "",
+      detached: false,
+      unborn: r.commits.length === 0,
+    },
+    upstream: r.upstream,
+    hasAheadBehind: r.upstream !== "",
+    ahead: r.ahead,
+    behind: r.behind,
+    staged: count((e) => e.staged),
+    unstaged: count((e) => e.unstaged && e.kind !== "unmerged"),
+    untracked: count((e) => e.kind === "untracked"),
+    conflicts: count((e) => e.kind === "unmerged"),
+    entries: r.entries.map((e) => ({ ...e })),
+    truncated: false,
+  };
+}
+
+/** Records the call and fails when a failure was planned for method. */
+function gitCall<T>(method: string, args: unknown[], fn: () => T, projectId = ""): Promise<T> {
+  mockRepo.calls.push({ method, args });
+  const failure = mockRepo.failures[method];
+  if (failure) {
+    Reflect.deleteProperty(mockRepo.failures, method);
+    return reject(failure.code, failure.params);
+  }
+  const result = fn();
+  if (projectId !== "") {
+    mockEmit("git.operationCompleted", { projectId, operation: method, ok: true, code: "" });
+  }
+  return Promise.resolve(result);
+}
+
+function setStaged(paths: string[], staged: boolean) {
+  for (const e of mockRepo.entries) {
+    if (!paths.includes(e.path) || e.kind === "unmerged") continue;
+    if (staged) {
+      e.staged = true;
+      e.unstaged = false;
+      e.index = e.kind === "untracked" ? "A" : "M";
+      e.worktree = ".";
+      e.kind = "changed";
+    } else if (e.index === "A") {
+      Object.assign(e, mockEntry(e.path, "untracked"));
+    } else {
+      Object.assign(e, mockEntry(e.path, "unstaged"));
+    }
+  }
+}
+
+const sampleDiff = (path: string, status: string): GitFileDiff => ({
+  path,
+  oldPath: path,
+  status,
+  oldMode: "",
+  newMode: "",
+  binary: path.endsWith(".png"),
+  similarity: 0,
+  additions: 1,
+  deletions: 1,
+  hunks: path.endsWith(".png")
+    ? []
+    : [
+        {
+          header: "@@ -1,2 +1,2 @@",
+          oldStart: 1,
+          newStart: 1,
+          lines: [
+            { kind: "context", text: "package main", old: 1, new: 1, noNewline: false },
+            { kind: "deleted", text: "const a = 1", old: 2, new: 0, noNewline: false },
+            { kind: "added", text: "const a = 2", old: 0, new: 2, noNewline: false },
+          ],
+        },
+      ],
+});
+
 export const GitService = {
   Info: (): Promise<GitInfo> => Promise.resolve({ ...mockGit.info }),
-  Status: (): Promise<GitStatus> =>
-    Promise.resolve({
-      head: { branch: "main", commit: "", detached: false, unborn: false },
-      upstream: "",
-      hasAheadBehind: false,
-      ahead: 0,
-      behind: 0,
-      staged: 0,
-      unstaged: 0,
-      untracked: 0,
-      conflicts: 0,
-      entries: [],
-      truncated: false,
-    }),
+  Status: (): Promise<GitStatus> => Promise.resolve(gitStatus()),
   Refresh: (): Promise<string> => Promise.resolve("job-git"),
+  RequestStatuses: (ids: string[] | null): Promise<void> =>
+    gitCall("RequestStatuses", [ids], () => undefined),
+  Details: (projectId: string): Promise<GitDetails> =>
+    gitCall("Details", [projectId], () => ({
+      status: gitStatus(),
+      operation: mockRepo.operation,
+      fetchedAt: mockRepo.fetchedAt,
+      lastCommit: mockRepo.commits[0] ?? null,
+      identityName: mockRepo.identity.name,
+      identityEmail: mockRepo.identity.email,
+      remotes: mockRepo.remotes,
+      protected: mockRepo.branch === "main",
+      trackedFiles: 120,
+      gitBytes: 1_048_576,
+      large: false,
+    })),
+  Diff: (projectId: string, req: GitDiffRequest): Promise<GitDiff> =>
+    gitCall("Diff", [projectId, req], () => ({
+      file: sampleDiff(req.path, req.side === "untracked" ? "added" : "modified"),
+      tooLarge: false,
+      size: 120,
+    })),
+  Images: (): Promise<GitImages> => Promise.resolve({ before: "", after: "" }),
+  Stage: (projectId: string, paths: string[] | null): Promise<void> =>
+    gitCall(
+      "Stage",
+      [projectId, paths],
+      () => {
+        setStaged(paths ?? [], true);
+      },
+      projectId,
+    ),
+  StageAll: (projectId: string): Promise<void> =>
+    gitCall(
+      "StageAll",
+      [projectId],
+      () => {
+        setStaged(
+          mockRepo.entries.map((e) => e.path),
+          true,
+        );
+      },
+      projectId,
+    ),
+  Unstage: (projectId: string, paths: string[] | null): Promise<void> =>
+    gitCall(
+      "Unstage",
+      [projectId, paths],
+      () => {
+        setStaged(paths ?? [], false);
+      },
+      projectId,
+    ),
+  Discard: (
+    projectId: string,
+    tracked: string[] | null,
+    untracked: string[] | null,
+    permanent: boolean,
+  ): Promise<void> =>
+    gitCall(
+      "Discard",
+      [projectId, tracked, untracked, permanent],
+      () => {
+        const gone = [...(tracked ?? []), ...(untracked ?? [])];
+        mockRepo.entries = mockRepo.entries.filter((e) => !gone.includes(e.path) || e.staged);
+      },
+      projectId,
+    ),
+  Commit: (projectId: string, message: string, amend: boolean): Promise<string> =>
+    gitCall(
+      "Commit",
+      [projectId, message, amend],
+      () => {
+        if (!amend && !mockRepo.entries.some((e) => e.staged)) return "";
+        const commit = mockCommit(mockRepo.commits.length + 1, message.split("\n")[0] ?? "");
+        if (amend) mockRepo.commits.shift();
+        mockRepo.commits.unshift(commit);
+        mockRepo.entries = mockRepo.entries.filter((e) => !e.staged);
+        mockRepo.ahead += 1;
+        return commit.hash;
+      },
+      projectId,
+    ),
+  CommitWarnings: (): Promise<GitWarning[]> =>
+    Promise.resolve(
+      mockRepo.entries
+        .filter((e) => e.staged && (e.path.endsWith(".env") || e.path.endsWith(".pem")))
+        .map((e) => ({ path: e.path, reason: "secret", size: 0 })),
+    ),
+  SetIdentity: (projectId: string, name: string, email: string, global: boolean): Promise<void> =>
+    gitCall(
+      "SetIdentity",
+      [projectId, name, email, global],
+      () => {
+        mockRepo.identity = { name, email };
+      },
+      projectId,
+    ),
+  Fetch: (projectId: string, remote: string): Promise<void> =>
+    gitCall(
+      "Fetch",
+      [projectId, remote],
+      () => {
+        mockRepo.fetchedAt = Date.now();
+      },
+      projectId,
+    ),
+  FetchMany: (ids: string[] | null): Promise<string> =>
+    gitCall("FetchMany", [ids], () => "job-fetch"),
+  Pull: (projectId: string, autostash: boolean): Promise<void> =>
+    gitCall(
+      "Pull",
+      [projectId, autostash],
+      () => {
+        mockRepo.behind = 0;
+      },
+      projectId,
+    ),
+  Push: (projectId: string, req: GitPushRequest): Promise<void> =>
+    gitCall(
+      "Push",
+      [projectId, req],
+      () => {
+        if (req.setUpstream) mockRepo.upstream = `origin/${mockRepo.branch}`;
+        mockRepo.ahead = 0;
+      },
+      projectId,
+    ),
+  Branches: (projectId: string): Promise<GitBranch[]> =>
+    gitCall("Branches", [projectId], () =>
+      mockRepo.branches.map((b) => ({ ...b, current: !b.remote && b.name === mockRepo.branch })),
+    ),
+  Switch: (projectId: string, branch: string, remote: boolean, stash: boolean): Promise<void> =>
+    gitCall(
+      "Switch",
+      [projectId, branch, remote, stash],
+      () => {
+        const name = remote ? branch.slice(branch.indexOf("/") + 1) : branch;
+        if (remote && !mockRepo.branches.some((b) => !b.remote && b.name === name)) {
+          mockRepo.branches.push({ ...baseBranch(), name, upstream: branch });
+        }
+        mockRepo.branch = name;
+      },
+      projectId,
+    ),
+  CreateBranch: (
+    projectId: string,
+    name: string,
+    start: string,
+    checkout: boolean,
+  ): Promise<void> =>
+    gitCall(
+      "CreateBranch",
+      [projectId, name, start, checkout],
+      () => {
+        mockRepo.branches.push({
+          ...baseBranch(),
+          name,
+          upstream: "",
+          hasAheadBehind: false,
+        });
+        if (checkout) mockRepo.branch = name;
+      },
+      projectId,
+    ),
+  DeleteBranch: (projectId: string, name: string, force: boolean): Promise<void> =>
+    gitCall(
+      "DeleteBranch",
+      [projectId, name, force],
+      () => {
+        mockRepo.branches = mockRepo.branches.filter((b) => b.remote || b.name !== name);
+      },
+      projectId,
+    ),
+  DeleteRemoteBranch: (projectId: string, remoteBranch: string): Promise<void> =>
+    gitCall(
+      "DeleteRemoteBranch",
+      [projectId, remoteBranch],
+      () => {
+        mockRepo.branches = mockRepo.branches.filter((b) => !b.remote || b.name !== remoteBranch);
+      },
+      projectId,
+    ),
+  RenameBranch: (projectId: string, from: string, to: string): Promise<void> =>
+    gitCall(
+      "RenameBranch",
+      [projectId, from, to],
+      () => {
+        for (const b of mockRepo.branches) if (!b.remote && b.name === from) b.name = to;
+        if (mockRepo.branch === from) mockRepo.branch = to;
+      },
+      projectId,
+    ),
+  Log: (projectId: string, req: GitLogRequest): Promise<GitCommit[]> =>
+    gitCall("Log", [projectId, req], () => {
+      const search = req.search.toLowerCase();
+      const list = mockRepo.commits.filter(
+        (c) =>
+          search === "" || c.subject.toLowerCase().includes(search) || c.hash.startsWith(search),
+      );
+      return list.slice(req.skip, req.skip + (req.max || 500));
+    }),
+  CommitDetail: (projectId: string, hash: string): Promise<GitCommitDetail> =>
+    gitCall("CommitDetail", [projectId, hash], () => ({
+      commit: mockRepo.commits.find((c) => c.hash === hash) ?? mockCommit(1, "?"),
+      files: [sampleDiff("main.go", "modified")],
+      truncated: false,
+    })),
+  Stashes: (projectId: string): Promise<GitStash[]> =>
+    gitCall("Stashes", [projectId], () => mockRepo.stashes.map((s, index) => ({ ...s, index }))),
+  StashPush: (projectId: string, req: GitStashRequest): Promise<void> =>
+    gitCall(
+      "StashPush",
+      [projectId, req],
+      () => {
+        mockRepo.stashes.unshift({
+          index: 0,
+          commit: "f".repeat(40),
+          date: Date.now(),
+          message: `On ${mockRepo.branch}: ${req.message}`,
+        });
+        mockRepo.entries = [];
+      },
+      projectId,
+    ),
+  StashDiff: (projectId: string, index: number): Promise<GitFileDiff[]> =>
+    gitCall("StashDiff", [projectId, index], () => [sampleDiff("main.go", "modified")]),
+  StashApply: (projectId: string, index: number, pop: boolean): Promise<void> =>
+    gitCall(
+      "StashApply",
+      [projectId, index, pop],
+      () => {
+        if (pop) mockRepo.stashes.splice(index, 1);
+      },
+      projectId,
+    ),
+  StashDrop: (projectId: string, index: number): Promise<void> =>
+    gitCall(
+      "StashDrop",
+      [projectId, index],
+      () => {
+        mockRepo.stashes.splice(index, 1);
+      },
+      projectId,
+    ),
 };
 
 /** Native dialogs: the folder picker returns mockDiscovery.pickedFolder. */
@@ -869,4 +1326,5 @@ export function resetMocks(): void {
   Object.assign(mockDiscovery, emptyDiscovery());
   mockProjects.length = 0;
   mockGit.info = availableGit();
+  Object.assign(mockRepo, emptyRepo());
 }

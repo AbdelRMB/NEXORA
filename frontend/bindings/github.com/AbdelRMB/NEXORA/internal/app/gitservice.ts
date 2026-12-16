@@ -15,11 +15,130 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as dto$0 from "./dto/models.js";
 
 /**
+ * Branches lists the local and remote branches.
+ */
+export function Branches(projectID: string): $CancellablePromise<dto$0.GitBranch[] | null> {
+    return $Call.ByID(1526901534, projectID);
+}
+
+/**
+ * Commit records the staged changes and returns the new commit.
+ */
+export function Commit(projectID: string, message: string, amend: boolean): $CancellablePromise<string> {
+    return $Call.ByID(2411075587, projectID, message, amend);
+}
+
+/**
+ * CommitDetail reads a commit and the files it changed.
+ */
+export function CommitDetail(projectID: string, hash: string): $CancellablePromise<dto$0.GitCommitDetail> {
+    return $Call.ByID(3096504914, projectID, hash);
+}
+
+/**
+ * CommitWarnings lists the staged files worth a second look: likely
+ * credentials and large files.
+ */
+export function CommitWarnings(projectID: string): $CancellablePromise<dto$0.GitWarning[] | null> {
+    return $Call.ByID(1613858, projectID);
+}
+
+/**
+ * CreateBranch creates a branch at start (empty: HEAD) and checks it out
+ * when checkout is true.
+ */
+export function CreateBranch(projectID: string, name: string, start: string, checkout: boolean): $CancellablePromise<void> {
+    return $Call.ByID(786988154, projectID, name, start, checkout);
+}
+
+/**
+ * DeleteBranch deletes a local branch. Without force, a branch with
+ * commits found nowhere else is kept (GIT_BRANCH_NOT_MERGED).
+ */
+export function DeleteBranch(projectID: string, name: string, force: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3631152185, projectID, name, force);
+}
+
+/**
+ * DeleteRemoteBranch deletes a branch on its remote ("origin/x").
+ */
+export function DeleteRemoteBranch(projectID: string, remoteBranch: string): $CancellablePromise<void> {
+    return $Call.ByID(3837289623, projectID, remoteBranch);
+}
+
+/**
+ * Details reads what the Git view shows besides the changed files.
+ */
+export function Details(projectID: string): $CancellablePromise<dto$0.GitDetails> {
+    return $Call.ByID(311418476, projectID);
+}
+
+/**
+ * Diff reads the diff of a changed file.
+ */
+export function Diff(projectID: string, req: dto$0.GitDiffRequest): $CancellablePromise<dto$0.GitDiff> {
+    return $Call.ByID(1386614837, projectID, req);
+}
+
+/**
+ * Discard throws away the changes of tracked files and moves untracked
+ * files to the recycle bin (deleted only with permanent, when there is no
+ * recycle bin). The interface asks for a confirmation first.
+ */
+export function Discard(projectID: string, tracked: string[] | null, untracked: string[] | null, permanent: boolean): $CancellablePromise<void> {
+    return $Call.ByID(541042960, projectID, tracked, untracked, permanent);
+}
+
+/**
+ * Fetch downloads the commits of a remote ("" for every remote).
+ */
+export function Fetch(projectID: string, remote: string): $CancellablePromise<void> {
+    return $Call.ByID(1862242602, projectID, remote);
+}
+
+/**
+ * FetchMany fetches several repositories in a background job, a few at a
+ * time, and returns the ID of the job. Failures do not stop the others.
+ */
+export function FetchMany(projectIDs: string[] | null): $CancellablePromise<string> {
+    return $Call.ByID(3443116845, projectIDs);
+}
+
+/**
+ * Images reads the two versions of a changed image.
+ */
+export function Images(projectID: string, filePath: string, staged: boolean): $CancellablePromise<dto$0.GitImages> {
+    return $Call.ByID(2150326776, projectID, filePath, staged);
+}
+
+/**
  * Info tells whether git is installed and recent enough. It never fails:
  * an unusable git is described by ErrorCode.
  */
 export function Info(): $CancellablePromise<dto$0.GitInfo> {
     return $Call.ByID(2533245958);
+}
+
+/**
+ * Log reads a page of history.
+ */
+export function Log(projectID: string, req: dto$0.GitLogRequest): $CancellablePromise<dto$0.GitCommit[] | null> {
+    return $Call.ByID(1971664380, projectID, req);
+}
+
+/**
+ * Pull joins the commits of the upstream branch, with the strategy of the
+ * settings. With autostash, local changes are put aside and restored.
+ */
+export function Pull(projectID: string, autostash: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3306426437, projectID, autostash);
+}
+
+/**
+ * Push sends the current branch.
+ */
+export function Push(projectID: string, req: dto$0.GitPushRequest): $CancellablePromise<void> {
+    return $Call.ByID(3207879294, projectID, req);
 }
 
 /**
@@ -31,9 +150,96 @@ export function Refresh(): $CancellablePromise<string> {
 }
 
 /**
+ * RenameBranch renames a local branch.
+ */
+export function RenameBranch(projectID: string, $from: string, to: string): $CancellablePromise<void> {
+    return $Call.ByID(3917444928, projectID, $from, to);
+}
+
+/**
+ * RequestStatuses asks for the status of the projects shown on the screen,
+ * before the others.
+ */
+export function RequestStatuses(projectIDs: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(176432177, projectIDs);
+}
+
+/**
+ * SetIdentity writes user.name and user.email for the repository, or for
+ * every repository of the user (global).
+ */
+export function SetIdentity(projectID: string, name: string, email: string, global: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3163009068, projectID, name, email, global);
+}
+
+/**
+ * Stage adds files to the index.
+ */
+export function Stage(projectID: string, paths: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(3849457872, projectID, paths);
+}
+
+/**
+ * StageAll adds every change to the index.
+ */
+export function StageAll(projectID: string): $CancellablePromise<void> {
+    return $Call.ByID(2517893955, projectID);
+}
+
+/**
+ * StashApply restores a stash entry; pop also removes it.
+ */
+export function StashApply(projectID: string, index: number, pop: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3932157045, projectID, index, pop);
+}
+
+/**
+ * StashDiff reads the changes kept in a stash entry.
+ */
+export function StashDiff(projectID: string, index: number): $CancellablePromise<dto$0.GitFileDiff[] | null> {
+    return $Call.ByID(2353219264, projectID, index);
+}
+
+/**
+ * StashDrop deletes a stash entry. The interface asks for a confirmation.
+ */
+export function StashDrop(projectID: string, index: number): $CancellablePromise<void> {
+    return $Call.ByID(1635494650, projectID, index);
+}
+
+/**
+ * StashPush puts the local changes aside.
+ */
+export function StashPush(projectID: string, req: dto$0.GitStashRequest): $CancellablePromise<void> {
+    return $Call.ByID(2797121047, projectID, req);
+}
+
+/**
+ * Stashes lists the stash entries.
+ */
+export function Stashes(projectID: string): $CancellablePromise<dto$0.GitStash[] | null> {
+    return $Call.ByID(962319379, projectID);
+}
+
+/**
  * Status reads the status of a project's repository now, saves its summary
  * and returns it.
  */
 export function Status(projectID: string): $CancellablePromise<dto$0.GitStatus> {
     return $Call.ByID(3489637176, projectID);
+}
+
+/**
+ * Switch checks a branch out. A remote branch ("origin/x") gets a local
+ * tracking branch. With stash, local changes are stashed first.
+ */
+export function Switch(projectID: string, branch: string, remote: boolean, stash: boolean): $CancellablePromise<void> {
+    return $Call.ByID(2903038334, projectID, branch, remote, stash);
+}
+
+/**
+ * Unstage removes files from the index.
+ */
+export function Unstage(projectID: string, paths: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(1761825437, projectID, paths);
 }

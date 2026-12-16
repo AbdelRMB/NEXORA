@@ -69,6 +69,21 @@ export const DiscoveryRootCompleted = "discovery.rootCompleted";
 export const DiscoveryStarted = "discovery.started";
 
 /**
+ * Name of the custom event "git.commitCreated".
+ */
+export const GitCommitCreated = "git.commitCreated";
+
+/**
+ * Name of the custom event "git.operationCompleted".
+ */
+export const GitOperationCompleted = "git.operationCompleted";
+
+/**
+ * Name of the custom event "git.remotesChanged".
+ */
+export const GitRemotesChanged = "git.remotesChanged";
+
+/**
  * Name of the custom event "git.statusChanged".
  */
 export const GitStatusChanged = "git.statusChanged";

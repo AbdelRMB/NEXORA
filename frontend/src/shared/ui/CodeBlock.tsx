@@ -20,7 +20,8 @@ export interface CodeBlockProps {
 }
 
 /** Colours a token in both themes; the stylesheet picks the active one. */
-function tokenStyle(token: CodeToken): CSSProperties | undefined {
+/** Colours of a highlighted token, read by the .nx-code styles. */
+export function tokenStyle(token: CodeToken): CSSProperties | undefined {
   if (!token.light && !token.dark) return undefined;
   return { "--nx-code-light": token.light, "--nx-code-dark": token.dark } as CSSProperties;
 }

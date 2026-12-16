@@ -22,6 +22,8 @@ export {
 
 export type {
     DatabaseDamaged,
+    GitCommitCreated,
+    GitOperationCompleted,
     ProjectOpened,
     Resync
 } from "./models.js";

@@ -18,9 +18,25 @@ import {
   type Exclusion as RawExclusion,
   type ExclusionRule as RawExclusionRule,
   type ExclusionTest as RawExclusionTest,
+  type GitBranch,
+  type GitCommit,
+  type GitCommitDetail,
+  type GitDetails,
+  type GitDiff,
+  type GitDiffLine,
+  type GitDiffRequest,
+  type GitEntry,
+  type GitFileDiff,
+  type GitHunk,
+  type GitImages,
   type GitInfo,
+  type GitLogRequest,
+  type GitPushRequest,
   GitService,
+  type GitStash,
+  type GitStashRequest,
   type GitStatus,
+  type GitWarning,
   type IgnoredPath,
   type Job,
   JobsService,
@@ -65,8 +81,24 @@ export type {
   DiscoveryRoot,
   DiscoveryRun,
   DiscoveryVolume,
+  GitBranch,
+  GitCommit,
+  GitCommitDetail,
+  GitDetails,
+  GitDiff,
+  GitDiffLine,
+  GitDiffRequest,
+  GitEntry,
+  GitFileDiff,
+  GitHunk,
+  GitImages,
   GitInfo,
+  GitLogRequest,
+  GitPushRequest,
+  GitStash,
+  GitStashRequest,
   GitStatus,
+  GitWarning,
   Job,
   Project,
   ProjectSummary,
@@ -254,6 +286,87 @@ export const ipc = {
       call("GitService.Status", () => GitService.Status(projectId)),
     /** Reads the status of every repository in the background; returns the job ID. */
     refresh: (): Promise<string> => call("GitService.Refresh", () => GitService.Refresh()),
+    /** Reads the status of the projects shown on the screen first. */
+    requestStatuses: (ids: string[]): Promise<void> =>
+      call("GitService.RequestStatuses", () => GitService.RequestStatuses(ids)),
+    details: (projectId: string): Promise<GitDetails> =>
+      call("GitService.Details", () => GitService.Details(projectId)),
+    diff: (projectId: string, req: GitDiffRequest): Promise<GitDiff> =>
+      call("GitService.Diff", () => GitService.Diff(projectId, req)),
+    images: (projectId: string, path: string, staged: boolean): Promise<GitImages> =>
+      call("GitService.Images", () => GitService.Images(projectId, path, staged)),
+    stage: (projectId: string, paths: string[]): Promise<void> =>
+      call("GitService.Stage", () => GitService.Stage(projectId, paths)),
+    stageAll: (projectId: string): Promise<void> =>
+      call("GitService.StageAll", () => GitService.StageAll(projectId)),
+    unstage: (projectId: string, paths: string[]): Promise<void> =>
+      call("GitService.Unstage", () => GitService.Unstage(projectId, paths)),
+    /** Throws away changes; untracked files go to the recycle bin. */
+    discard: (
+      projectId: string,
+      tracked: string[],
+      untracked: string[],
+      permanent: boolean,
+    ): Promise<void> =>
+      call("GitService.Discard", () =>
+        GitService.Discard(projectId, tracked, untracked, permanent),
+      ),
+    commit: (projectId: string, message: string, amend: boolean): Promise<string> =>
+      call("GitService.Commit", () => GitService.Commit(projectId, message, amend)),
+    commitWarnings: async (projectId: string): Promise<GitWarning[]> =>
+      (await call("GitService.CommitWarnings", () => GitService.CommitWarnings(projectId))) ?? [],
+    setIdentity: (projectId: string, name: string, email: string, global: boolean): Promise<void> =>
+      call("GitService.SetIdentity", () => GitService.SetIdentity(projectId, name, email, global)),
+    fetch: (projectId: string, remote = ""): Promise<void> =>
+      call("GitService.Fetch", () => GitService.Fetch(projectId, remote)),
+    /** Fetches several repositories in a background job; returns its ID. */
+    fetchMany: (ids: string[]): Promise<string> =>
+      call("GitService.FetchMany", () => GitService.FetchMany(ids)),
+    pull: (projectId: string, autostash: boolean): Promise<void> =>
+      call("GitService.Pull", () => GitService.Pull(projectId, autostash)),
+    push: (projectId: string, req: GitPushRequest): Promise<void> =>
+      call("GitService.Push", () => GitService.Push(projectId, req)),
+    branches: async (projectId: string): Promise<GitBranch[]> =>
+      (await call("GitService.Branches", () => GitService.Branches(projectId))) ?? [],
+    /** Checks a branch out; a remote branch gets a local tracking branch. */
+    switchBranch: (
+      projectId: string,
+      branch: string,
+      remote: boolean,
+      stash: boolean,
+    ): Promise<void> =>
+      call("GitService.Switch", () => GitService.Switch(projectId, branch, remote, stash)),
+    createBranch: (
+      projectId: string,
+      name: string,
+      start: string,
+      checkout: boolean,
+    ): Promise<void> =>
+      call("GitService.CreateBranch", () =>
+        GitService.CreateBranch(projectId, name, start, checkout),
+      ),
+    deleteBranch: (projectId: string, name: string, force: boolean): Promise<void> =>
+      call("GitService.DeleteBranch", () => GitService.DeleteBranch(projectId, name, force)),
+    deleteRemoteBranch: (projectId: string, remoteBranch: string): Promise<void> =>
+      call("GitService.DeleteRemoteBranch", () =>
+        GitService.DeleteRemoteBranch(projectId, remoteBranch),
+      ),
+    renameBranch: (projectId: string, from: string, to: string): Promise<void> =>
+      call("GitService.RenameBranch", () => GitService.RenameBranch(projectId, from, to)),
+    log: async (projectId: string, req: GitLogRequest): Promise<GitCommit[]> =>
+      (await call("GitService.Log", () => GitService.Log(projectId, req))) ?? [],
+    commitDetail: (projectId: string, hash: string): Promise<GitCommitDetail> =>
+      call("GitService.CommitDetail", () => GitService.CommitDetail(projectId, hash)),
+    stashes: async (projectId: string): Promise<GitStash[]> =>
+      (await call("GitService.Stashes", () => GitService.Stashes(projectId))) ?? [],
+    stashPush: (projectId: string, req: GitStashRequest): Promise<void> =>
+      call("GitService.StashPush", () => GitService.StashPush(projectId, req)),
+    stashDiff: async (projectId: string, index: number): Promise<GitFileDiff[]> =>
+      (await call("GitService.StashDiff", () => GitService.StashDiff(projectId, index))) ?? [],
+    stashApply: (projectId: string, index: number, pop: boolean): Promise<void> =>
+      call("GitService.StashApply", () => GitService.StashApply(projectId, index, pop)),
+    stashDrop: (projectId: string, index: number): Promise<void> =>
+      call("GitService.StashDrop", () => GitService.StashDrop(projectId, index)),
   },
   terminal: {
     shells: async (): Promise<TerminalShell[]> =>

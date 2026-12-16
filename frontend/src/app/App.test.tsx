@@ -66,7 +66,7 @@ describe("App shell", () => {
     mockProjects.push(mockProject({ id: "nexora", title: "nexora" }));
     renderApp("/projects/nexora/git");
     expect(await screen.findByRole("link", { name: "Git", current: "page" })).toBeInTheDocument();
-    expect(screen.getByText("Git: coming soon")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Fetch" })).toBeInTheDocument();
   });
 
   it("opens the command palette with Ctrl+K and runs a command", async () => {

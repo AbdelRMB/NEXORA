@@ -199,5 +199,6 @@
   "goTo": {
     "label": "Go to a project",
     "placeholder": "Project name or folder"
-  }
+  },
+  "gitOverview": "Git repositories"
 }

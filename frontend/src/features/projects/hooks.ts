@@ -5,6 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
 
 import { ipc, type ProjectQuery } from "@/shared/lib/ipc";
 import { queryKeys } from "@/shared/lib/query-keys";
@@ -53,4 +54,15 @@ export function useSetFavorite() {
     onError,
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.projects.all }),
   });
+}
+
+/** The whole catalogue, every status: lists filter it in the page. */
+export function useCatalogue() {
+  const pages = useProjectPages({ allStatuses: true });
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = pages;
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const projects = useMemo(() => pages.data?.pages.flatMap((p) => p.items) ?? [], [pages.data]);
+  return { pages, projects };
 }

@@ -33,6 +33,9 @@ declare module "@wailsio/runtime" {
             "discovery.projectsVerified": discovery$0.Verified;
             "discovery.rootCompleted": discovery$0.RootCompleted;
             "discovery.started": discovery$0.Started;
+            "git.commitCreated": app$0.GitCommitCreated;
+            "git.operationCompleted": app$0.GitOperationCompleted;
+            "git.remotesChanged": discovery$0.RemotesChanged;
             "git.statusChanged": git$0.StatusChanged;
             "jobs.finished": core$0.JobFinished;
             "jobs.progress": core$0.JobProgress;

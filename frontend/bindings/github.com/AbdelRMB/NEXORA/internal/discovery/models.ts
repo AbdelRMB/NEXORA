@@ -142,6 +142,13 @@ export interface ProjectsMissing {
 }
 
 /**
+ * RemotesChanged is the payload of EventRemotesChanged.
+ */
+export interface RemotesChanged {
+    "projectId": string;
+}
+
+/**
  * RootCompleted is the payload of EventRootCompleted.
  */
 export interface RootCompleted {

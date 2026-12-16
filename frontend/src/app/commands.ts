@@ -5,6 +5,7 @@ import {
   Command,
   FolderGit2,
   FolderSearch,
+  GitBranch,
   Keyboard,
   Monitor,
   Moon,
@@ -21,6 +22,7 @@ import { useEffect, useMemo } from "react";
 import { useShellDialog } from "@/app/layout/layout-store";
 import { NAV_ITEMS } from "@/app/layout/nav";
 import { togglePanel } from "@/app/layout/panels";
+import { useBranchPicker } from "@/features/git";
 import { useGoToProject } from "@/features/projects";
 import { usePalette } from "@/features/search";
 import { type Command as AppCommand, commands } from "@/shared/commands";
@@ -28,7 +30,7 @@ import i18n from "@/shared/i18n";
 import { ipc } from "@/shared/lib/ipc";
 import { type ShortcutDefinition, shortcuts } from "@/shared/shortcuts";
 import { useAppearance } from "@/shared/theme/appearance";
-import { useAppErrorHandler } from "@/shared/ui";
+import { toast, useAppErrorHandler } from "@/shared/ui";
 
 /** Default shortcuts of the shell. "Mod" is Ctrl on Windows and Linux. */
 const NAV_SHORTCUTS: Record<string, string> = {
@@ -158,6 +160,31 @@ export function useAppCommands() {
         run: () => {
           useGoToProject.getState().setOpen(true);
         },
+      },
+      {
+        id: "git.switchBranch",
+        titleKey: "commands:git.switchBranch",
+        groupKey: "commands:groups.git",
+        icon: GitBranch,
+        keys: "Mod+Shift+B",
+        keywords: ["branch", "checkout", "switch"],
+        run: () => {
+          const match = /^\/projects\/([^/]+)/.exec(router.state.location.pathname);
+          const projectId = match?.[1];
+          if (projectId === undefined || projectId === "git") {
+            toast.info(i18n.t("git:picker.noProject"));
+            return;
+          }
+          useBranchPicker.getState().show(projectId);
+        },
+      },
+      {
+        id: "git.repositories",
+        titleKey: "commands:git.repositories",
+        groupKey: "commands:groups.git",
+        icon: FolderGit2,
+        keywords: ["git", "repositories", "status"],
+        run: go("/projects/git"),
       },
       {
         id: "navigation.back",

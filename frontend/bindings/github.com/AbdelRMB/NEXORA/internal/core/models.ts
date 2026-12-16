@@ -131,6 +131,49 @@ export enum ErrorCode {
     CodeGitRefInvalid = "GIT_REF_INVALID",
 
     /**
+     * CodeGitFailed: git failed for another reason (parameter "output":
+     * what git and the hooks printed, credentials of URLs removed).
+     */
+    CodeGitFailed = "GIT_FAILED",
+
+    /**
+     * CodeGitDirty: local changes prevent the operation (checkout, pull).
+     */
+    CodeGitDirty = "GIT_DIRTY",
+
+    /**
+     * CodeGitNothingToCommit: no staged change.
+     */
+    CodeGitNothingToCommit = "GIT_NOTHING_TO_COMMIT",
+
+    /**
+     * CodeGitIdentityMissing: user.name or user.email is not configured.
+     */
+    CodeGitIdentityMissing = "GIT_IDENTITY_MISSING",
+
+    /**
+     * CodeGitNoUpstream: the branch has no upstream branch.
+     */
+    CodeGitNoUpstream = "GIT_NO_UPSTREAM",
+
+    /**
+     * CodeGitDiverged: the branch and its upstream both have new commits and
+     * a fast-forward pull is not possible.
+     */
+    CodeGitDiverged = "GIT_DIVERGED",
+
+    /**
+     * CodeGitBranchNotMerged: the branch has commits found nowhere else
+     * (parameters "branch" and "commits").
+     */
+    CodeGitBranchNotMerged = "GIT_BRANCH_NOT_MERGED",
+
+    /**
+     * CodeGitBranchExists: a branch of that name exists (parameter "branch").
+     */
+    CodeGitBranchExists = "GIT_BRANCH_EXISTS",
+
+    /**
      * CodeTerminalLimitReached: too many terminals are open (parameter
      * "limit").
      */

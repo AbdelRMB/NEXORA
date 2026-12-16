@@ -18,6 +18,7 @@ export type {
     Progress,
     ProjectsDiscovered,
     ProjectsMissing,
+    RemotesChanged,
     RootCompleted,
     RootProgress,
     Rule,

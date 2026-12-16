@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
+import { resetGitStores } from "@/features/git";
 import { resetProjectList } from "@/features/projects";
 import { terminalController } from "@/features/terminal";
 import { resetMocks } from "@/mocks/bindings";
@@ -55,6 +56,7 @@ for (const method of [
 afterEach(() => {
   terminalController.reset();
   resetProjectList();
+  resetGitStores();
   resetMocks();
   cleanup();
   localStorage.clear();

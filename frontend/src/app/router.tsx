@@ -17,6 +17,7 @@ import { GeneralSettings } from "@/app/views/settings/GeneralSettings";
 import { ProjectsSettings } from "@/app/views/settings/ProjectsSettings";
 import { SettingsLayout } from "@/app/views/settings/SettingsLayout";
 import { TerminalSettings } from "@/app/views/settings/TerminalSettings";
+import { AllRepositories, GitView } from "@/features/git";
 import {
   ComingSoonTab,
   ProjectOverview,
@@ -103,6 +104,13 @@ const projectsIndexRoute = createRoute({
   component: ProjectsView,
 });
 
+/** Projects › Git: every repository. */
+const repositoriesRoute = createRoute({
+  getParentRoute: () => projectsRoute,
+  path: "git",
+  component: AllRepositories,
+});
+
 const projectRoute = createRoute({
   getParentRoute: () => projectsRoute,
   path: "$projectId",
@@ -117,7 +125,10 @@ const projectSection = <P extends string>(path: P, component: () => React.ReactN
 
 const projectSections = [
   projectSection("files", () => <ComingSoonTab module="files" />),
-  projectSection("git", () => <ComingSoonTab module="git" />),
+  projectSection("git", function ProjectGitTab() {
+    const { projectId } = projectRoute.useParams();
+    return <GitView projectId={projectId} />;
+  }),
   projectSection("github", () => <ComingSoonTab module="github" />),
   projectSection("terminals", ProjectTerminalsTab),
   projectSection("tasks", () => <ComingSoonTab module="tasks" />),
@@ -192,6 +203,7 @@ const routeTree = rootRoute.addChildren([
   dashboardRoute,
   projectsRoute.addChildren([
     projectsIndexRoute,
+    repositoriesRoute,
     projectRoute.addChildren([projectIndexRoute, ...projectSections]),
   ]),
   ...moduleRoutes,

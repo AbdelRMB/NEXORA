@@ -40,5 +40,19 @@ export const queryKeys = {
     all: ["git"] as const,
     info: () => ["git", "info"] as const,
     status: (projectId: string) => ["git", "status", projectId] as const,
+    /** Everything read from one repository. */
+    project: (projectId: string) => ["git", "project", projectId] as const,
+    details: (projectId: string) => ["git", "project", projectId, "details"] as const,
+    diff: (projectId: string, req: object) => ["git", "project", projectId, "diff", req] as const,
+    images: (projectId: string, path: string, staged: boolean) =>
+      ["git", "project", projectId, "images", path, staged] as const,
+    warnings: (projectId: string) => ["git", "project", projectId, "warnings"] as const,
+    branches: (projectId: string) => ["git", "project", projectId, "branches"] as const,
+    log: (projectId: string, req: object) => ["git", "project", projectId, "log", req] as const,
+    commit: (projectId: string, hash: string) =>
+      ["git", "project", projectId, "commit", hash] as const,
+    stashes: (projectId: string) => ["git", "project", projectId, "stashes"] as const,
+    stash: (projectId: string, index: number) =>
+      ["git", "project", projectId, "stash", index] as const,
   },
 };
