@@ -11,10 +11,14 @@ license = "LicenseRef-PolyForm-Strict-1.0.0"
 publish = false
 
 [workspace.dependencies]
+nexora-core = { path = "crates/nexora-core" }
 crossbeam-channel = "0.5"
+proptest = "1"
+tempfile = "3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v7", "std"] }
+windows = "0.101"
 
 [workspace.lints.rust]
 # Only nexora-platform may allow it, at its crate root (checked by `cargo xtask check-layers`).
