@@ -44,6 +44,7 @@
     "GIT_AUTH_REQUIRED": "Git could not authenticate with the remote. Check Git Credential Manager or your SSH key.",
     "GIT_NON_FAST_FORWARD": "The remote has commits that you do not have locally. Pull them first.",
     "GIT_NETWORK": "Git could not reach the remote. Check your connection.",
-    "GIT_REF_INVALID": "“{ref}” is not a valid branch or reference name."
+    "GIT_REF_INVALID": "“{ref}” is not a valid branch or reference name.",
+    "TERMINAL_LIMIT_REACHED": "{limit, number} terminals are already open. Close one to open another."
   }
 }

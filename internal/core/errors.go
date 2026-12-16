@@ -99,6 +99,12 @@ const (
 	// CodeGitRefInvalid: a branch or reference name is refused before git
 	// runs (parameter "ref").
 	CodeGitRefInvalid ErrorCode = "GIT_REF_INVALID"
+
+	// Terminal.
+
+	// CodeTerminalLimitReached: too many terminals are open (parameter
+	// "limit").
+	CodeTerminalLimitReached ErrorCode = "TERMINAL_LIMIT_REACHED"
 )
 
 // Codes lists every defined code. The frontend must translate each of them
@@ -115,6 +121,7 @@ var Codes = []ErrorCode{
 	CodeDiscoveryAlreadyRunning, CodeDiscoveryNoRoots, CodeProjectDeleteRefused, CodeTrashFailed,
 	CodeGitNotInstalled, CodeGitVersionUnsupported, CodeGitNotARepo, CodeGitDubiousOwnership, CodeGitLocked,
 	CodeGitConflict, CodeGitAuthRequired, CodeGitNonFastForward, CodeGitNetwork, CodeGitRefInvalid,
+	CodeTerminalLimitReached,
 }
 
 var retryableCodes = []ErrorCode{CodeTimeout, CodeDBBusy, CodeProcessTimeout}
