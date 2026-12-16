@@ -1,0 +1,206 @@
+//! Layers above the views: menus and popovers, modal dialogs, toasts and
+//! tooltips. They are drawn after the rest of the window (`deferred`), in the
+//! order of the Go version's z-index tokens, and placed next to their anchor,
+//! switching side when they would leave the window (`anchored`).
+
+use gpui::{
+    Anchor, AnyElement, App, FocusHandle, Global, InteractiveElement, IntoElement, ParentElement, Pixels,
+    Point, Styled, Window, anchored, deferred, div, px,
+};
+
+/// Layers, from the lowest to the highest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Layer {
+    /// Menus, selects, popovers (`--nx-z-dropdown`).
+    Dropdown = 50,
+    /// Panels drawn above the content (`--nx-z-overlay`).
+    Overlay = 60,
+    /// Modal dialogs (`--nx-z-modal`).
+    Modal = 70,
+    /// Notifications (`--nx-z-toast`).
+    Toast = 80,
+    /// Tooltips (`--nx-z-tooltip`).
+    Tooltip = 90,
+}
+
+/// Space kept between a floating element and the window edge.
+const EDGE_MARGIN: f32 = 8.0;
+
+/// `content` floating at `position` (window coordinates), attached by its
+/// `corner`; it switches corner when it would leave the window.
+pub fn floating(
+    layer: Layer,
+    position: Point<Pixels>,
+    corner: Anchor,
+    content: impl IntoElement,
+) -> impl IntoElement {
+    deferred(anchored().position(position).anchor(corner).child(content)).with_priority(layer as usize)
+}
+
+/// `content` centred on a scrim that covers the window and blocks the
+/// pointer: the rest of the window is inert while it is open.
+pub fn modal(scrim: impl Into<gpui::Fill>, content: impl IntoElement) -> impl IntoElement {
+    deferred(
+        div()
+            .id("nexora-modal-scrim")
+            .occlude()
+            .absolute()
+            .inset_0()
+            .size_full()
+            .bg(scrim)
+            .flex()
+            .items_center()
+            .justify_center()
+            .p(px(EDGE_MARGIN * 4.0))
+            .child(content),
+    )
+    .with_priority(Layer::Modal as usize)
+}
+
+/// The open modal dialogs: while one is open, only the shortcuts of the
+/// `dialog` scope apply and the focus stays inside it.
+#[derive(Debug, Default)]
+pub struct Modals {
+    open: Vec<FocusTrap>,
+}
+
+impl Global for Modals {}
+
+impl Modals {
+    /// Whether a modal dialog is open.
+    #[must_use]
+    pub fn any_open(&self) -> bool {
+        !self.open.is_empty()
+    }
+
+    /// The topmost dialog.
+    #[must_use]
+    pub fn top(&self) -> Option<&FocusTrap> {
+        self.open.last()
+    }
+
+    /// Opens a dialog whose focusable elements are `trap`, focusing the
+    /// first one. `restore` gets the focus back when it closes.
+    pub fn push(trap: FocusTrap, window: &mut Window, cx: &mut App) {
+        if let Some(first) = trap.handles.first() {
+            window.focus(first, cx);
+        }
+        cx.default_global::<Modals>().open.push(trap);
+    }
+
+    /// Closes the topmost dialog and gives the focus back.
+    pub fn pop(window: &mut Window, cx: &mut App) {
+        let closed = cx.default_global::<Modals>().open.pop();
+        if let Some(restore) = closed.and_then(|t| t.restore) {
+            window.focus(&restore, cx);
+        }
+    }
+}
+
+/// The focusable elements of a dialog, in Tab order: Tab and Shift+Tab cycle
+/// among them and never leave the dialog.
+#[derive(Debug, Default)]
+pub struct FocusTrap {
+    handles: Vec<FocusHandle>,
+    restore: Option<FocusHandle>,
+}
+
+impl FocusTrap {
+    /// A trap over `handles`; `restore` is focused again when it closes
+    /// (usually the element that opened it).
+    #[must_use]
+    pub fn new(handles: Vec<FocusHandle>, restore: Option<FocusHandle>) -> Self {
+        Self { handles, restore }
+    }
+
+    /// The element to focus after the focused one (or the first).
+    #[must_use]
+    pub fn next(&self, window: &Window, forward: bool) -> Option<&FocusHandle> {
+        let count = self.handles.len();
+        if count == 0 {
+            return None;
+        }
+        let current = self.handles.iter().position(|h| h.is_focused(window));
+        let index = match (current, forward) {
+            (None, true) => 0,
+            (None, false) => count - 1,
+            (Some(i), true) => (i + 1) % count,
+            (Some(i), false) => (i + count - 1) % count,
+        };
+        self.handles.get(index)
+    }
+}
+
+/// Moves the focus inside the topmost dialog; returns `false` when no dialog
+/// is open (the key then follows the normal Tab order).
+pub fn cycle_focus(forward: bool, window: &mut Window, cx: &mut App) -> bool {
+    let next = cx
+        .try_global::<Modals>()
+        .and_then(|m| m.top())
+        .and_then(|t| t.next(window, forward))
+        .cloned();
+    match next {
+        Some(handle) => {
+            window.focus(&handle, cx);
+            true
+        }
+        None => false,
+    }
+}
+
+/// Erases the type of a layer, to choose between several at runtime.
+pub fn any(element: impl IntoElement) -> AnyElement {
+    element.into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Context, Focusable, Render, TestAppContext};
+
+    struct Dialog {
+        fields: Vec<FocusHandle>,
+    }
+
+    impl Render for Dialog {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().children(
+                self.fields
+                    .iter()
+                    .enumerate()
+                    .map(|(i, h)| div().id(i).track_focus(h).w_4().h_4()),
+            )
+        }
+    }
+
+    impl Focusable for Dialog {
+        fn focus_handle(&self, _: &App) -> FocusHandle {
+            self.fields[0].clone()
+        }
+    }
+
+    #[gpui::test]
+    fn the_focus_cycles_inside_the_dialog_and_comes_back(cx: &mut TestAppContext) {
+        let (view, cx) = cx.add_window_view(|_, cx| Dialog {
+            fields: (0..4).map(|_| cx.focus_handle()).collect(),
+        });
+        let opener = view.read_with(cx, |v, _| v.fields[3].clone());
+        let fields = view.read_with(cx, |v, _| v.fields[..3].to_vec());
+        cx.update(|window, cx| {
+            window.focus(&opener, cx);
+            Modals::push(FocusTrap::new(fields.clone(), Some(opener.clone())), window, cx);
+        });
+        cx.run_until_parked();
+        let focused =
+            |cx: &mut gpui::VisualTestContext, h: &FocusHandle| cx.update(|window, _| h.is_focused(window));
+        assert!(focused(cx, &fields[0]));
+        cx.update(|window, cx| assert!(cycle_focus(false, window, cx)));
+        assert!(focused(cx, &fields[2]), "Shift+Tab on the first goes to the last");
+        cx.update(|window, cx| assert!(cycle_focus(true, window, cx)));
+        assert!(focused(cx, &fields[0]), "Tab on the last goes to the first");
+        assert!(cx.update(|_, cx| cx.global::<Modals>().any_open()));
+        cx.update(Modals::pop);
+        assert!(focused(cx, &opener), "the opener gets the focus back");
+        cx.update(|window, cx| assert!(!cycle_focus(true, window, cx)));
+    }
+}

@@ -11,3 +11,20 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+nexora-core.workspace = true
+nexora-platform.workspace = true
+accesskit.workspace = true
+futures.workspace = true
+gpui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+unicode-segmentation.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+
+[features]
+# Helpers for interface tests (accessibility tree, clicks by role and name).
+test-support = ["gpui/test-support"]

@@ -15,8 +15,15 @@ nexora-core = { path = "crates/nexora-core" }
 nexora-platform = { path = "crates/nexora-platform" }
 nexora-secrets = { path = "crates/nexora-secrets" }
 nexora-db = { path = "crates/nexora-db" }
+nexora-settings = { path = "crates/nexora-settings" }
+nexora-ui = { path = "crates/nexora-ui" }
 crossbeam-channel = "0.5"
 proptest = "1"
+accesskit = "0.24"
+futures = "0.3"
+gpui = "0.3"
+unicode-segmentation = "1"
+gpui_platform = "0.3"
 regex = "1"
 rusqlite = { version = "0.44", features = ["bundled"] }
 tempfile = "3"
@@ -47,7 +54,7 @@ print_stderr = "deny"
 undocumented_unsafe_blocks = "deny"
 
 [profile.dev]
-# Dependencies are optimised: Skia and the terminal stay fluid in development.
+# Dependencies are optimised: GPUI and the terminal stay fluid in development.
 package."*" = { opt-level = 2 }
 
 [profile.release]
