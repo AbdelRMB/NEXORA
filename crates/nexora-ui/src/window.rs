@@ -127,6 +127,39 @@ impl CloseGuard {
     }
 }
 
+/// Size of a secondary window (a project or a terminal opened apart).
+pub const SECONDARY_SIZE: (i32, i32) = (960, 640);
+
+/// Opens a secondary window showing the view `build` makes. It shares the
+/// globals of the application (theme, shortcuts, event bridge): a domain
+/// event reaches its views like those of the main window. Closing it leaves
+/// the application running.
+pub fn open_secondary<V: gpui::Render + 'static>(
+    title: impl Into<gpui::SharedString>,
+    cx: &mut gpui::App,
+    build: impl FnOnce(&mut gpui::Window, &mut gpui::App) -> gpui::Entity<V> + 'static,
+) -> gpui::Task<Option<gpui::WindowHandle<V>>> {
+    let (w, h) = SECONDARY_SIZE;
+    #[allow(clippy::cast_precision_loss)]
+    let bounds = gpui::Bounds::centered(None, gpui::size(gpui::px(w as f32), gpui::px(h as f32)), cx);
+    let options = gpui::WindowOptions {
+        window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
+        titlebar: Some(gpui::TitlebarOptions {
+            title: Some(title.into()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let opening = cx.open_window(options, build);
+    cx.spawn(async move |_| match opening.await {
+        Ok(handle) => Some(handle),
+        Err(e) => {
+            tracing::warn!(error = %e, "secondary window not opened");
+            None
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,6 +190,46 @@ mod tests {
         assert!(cx.update(|cx| cx.global::<CloseGuard>().may_close(cx)));
         running.set(true);
         assert!(!cx.update(|cx| cx.global::<CloseGuard>().may_close(cx)));
+    }
+
+    struct Pane {
+        pings: usize,
+    }
+
+    impl gpui::Render for Pane {
+        fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+            gpui::div()
+        }
+    }
+
+    const PING: nexora_core::EventName = nexora_core::EventName::new("test.ping");
+
+    fn pane(cx: &mut gpui::Context<Pane>) -> Pane {
+        crate::state::observe_events(cx, &[PING], |p: &mut Pane, _, _| p.pings += 1);
+        Pane { pings: 0 }
+    }
+
+    #[gpui::test]
+    fn secondary_windows_share_events_and_close_alone(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext;
+        let bus = nexora_core::Bus::default();
+        cx.update(|cx| crate::state::BusBridge::install(&bus, cx));
+        let main = cx.add_window(|_, cx| pane(cx));
+        let opening = cx.update(|cx| open_secondary("Project", cx, |_, cx| cx.new(pane)));
+        cx.run_until_parked();
+        let second = cx.foreground_executor().block_test(opening).unwrap();
+        assert_eq!(cx.update(|cx| cx.windows().len()), 2);
+        bus.notify(PING);
+        cx.run_until_parked();
+        cx.executor().advance_clock(std::time::Duration::from_millis(50));
+        cx.run_until_parked();
+        let pings = |cx: &mut gpui::TestAppContext, w: gpui::WindowHandle<Pane>| {
+            w.update(cx, |p, _, _| p.pings).unwrap()
+        };
+        assert_eq!((pings(cx, main), pings(cx, second)), (1, 1));
+        second.update(cx, |_, window, _| window.remove_window()).unwrap();
+        cx.run_until_parked();
+        assert_eq!(cx.update(|cx| cx.windows().len()), 1, "the main window stays");
     }
 
     #[test]
