@@ -13,6 +13,7 @@ type Querier interface {
 	AddProjectTag(ctx context.Context, arg AddProjectTagParams) error
 	ClearGitHubCache(ctx context.Context) error
 	ClearGitHubRepositories(ctx context.Context) error
+	ClearTerminalSessions(ctx context.Context) error
 	CloseInterruptedRuns(ctx context.Context, finishedAt sql.NullInt64) error
 	// Git repositories with no GitHub remote (level 1).
 	CountLocalOnlyRepositories(ctx context.Context) (int64, error)
@@ -26,8 +27,10 @@ type Querier interface {
 	DeleteProjectModules(ctx context.Context, projectID string) error
 	DeleteProjectTechnologies(ctx context.Context, projectID string) error
 	DeleteRoot(ctx context.Context, id string) (int64, error)
+	DeleteSavedCommand(ctx context.Context, id string) error
 	DeleteSetting(ctx context.Context, key string) error
 	DeleteTag(ctx context.Context, id string) (int64, error)
+	DeleteTerminalProfile(ctx context.Context, id string) error
 	FinishRun(ctx context.Context, arg FinishRunParams) error
 	// Accounts -----------------------------------------------------------------
 	GetGitHubAccount(ctx context.Context) (GithubAccount, error)
@@ -43,10 +46,15 @@ type Querier interface {
 	GetProjectByPathKey(ctx context.Context, pathKey string) (GetProjectByPathKeyRow, error)
 	GetProjectPath(ctx context.Context, id string) (GetProjectPathRow, error)
 	GetProjectToVerify(ctx context.Context, id string) (GetProjectToVerifyRow, error)
+	GetSavedCommand(ctx context.Context, id string) (SavedCommand, error)
 	GetStatusRepository(ctx context.Context, id string) (GetStatusRepositoryRow, error)
 	GetTagIDByName(ctx context.Context, name string) (string, error)
+	GetTerminalLayout(ctx context.Context) (string, error)
+	GetTerminalProfile(ctx context.Context, id string) (TerminalProfile, error)
 	// Activity -------------------------------------------------------------------
 	InsertActivity(ctx context.Context, arg InsertActivityParams) error
+	// History --------------------------------------------------------------------
+	InsertCommandHistory(ctx context.Context, arg InsertCommandHistoryParams) error
 	InsertDiscoveredProject(ctx context.Context, arg InsertDiscoveredProjectParams) error
 	InsertExclusion(ctx context.Context, arg InsertExclusionParams) error
 	InsertGitRemote(ctx context.Context, arg InsertGitRemoteParams) error
@@ -58,6 +66,9 @@ type Querier interface {
 	// Runs ---------------------------------------------------------------------
 	InsertRun(ctx context.Context, arg InsertRunParams) error
 	InsertTag(ctx context.Context, arg InsertTagParams) error
+	InsertTerminalSession(ctx context.Context, arg InsertTerminalSessionParams) error
+	// All the projects when project_id is NULL.
+	ListCommandHistory(ctx context.Context, arg ListCommandHistoryParams) ([]CommandHistory, error)
 	ListDiscoveredProjects(ctx context.Context, limit int64) ([]ListDiscoveredProjectsRow, error)
 	// Exclusions ---------------------------------------------------------------
 	ListExclusions(ctx context.Context) ([]ListExclusionsRow, error)
@@ -85,6 +96,8 @@ type Querier interface {
 	ListRuns(ctx context.Context, limit int64) ([]DiscoveryRun, error)
 	// Hosts without a dot (SSH aliases) of remotes, not resolved recently.
 	ListSSHAliasCandidates(ctx context.Context, checkedAt int64) ([]sql.NullString, error)
+	// Saved commands -------------------------------------------------------------
+	ListSavedCommands(ctx context.Context, projectID sql.NullString) ([]SavedCommand, error)
 	ListSettings(ctx context.Context) ([]Setting, error)
 	// Git status ---------------------------------------------------------------
 	// Repositories whose status can be read: present on the disk, with a
@@ -92,19 +105,30 @@ type Querier interface {
 	ListStatusRepositories(ctx context.Context) ([]ListStatusRepositoriesRow, error)
 	// Tags -----------------------------------------------------------------------
 	ListTags(ctx context.Context) ([]ListTagsRow, error)
+	// Profiles -------------------------------------------------------------------
+	// Global profiles, and those of a project when project_id is given.
+	ListTerminalProfiles(ctx context.Context, projectID sql.NullString) ([]TerminalProfile, error)
+	// Saved layout ---------------------------------------------------------------
+	ListTerminalSessions(ctx context.Context) ([]TerminalSession, error)
 	ListUnseenActiveProjects(ctx context.Context, lastSeenRunID sql.NullString) ([]ListUnseenActiveProjectsRow, error)
 	ListVolumes(ctx context.Context) ([]DiscoveryVolume, error)
 	// Repositories watched for changes: favourites first, then the ones opened
 	// most recently.
 	ListWatchTargets(ctx context.Context, limit int64) ([]ListWatchTargetsRow, error)
+	MarkSavedCommandRun(ctx context.Context, arg MarkSavedCommandRunParams) error
 	MarkVolumeProjectsUnavailable(ctx context.Context, arg MarkVolumeProjectsUnavailableParams) (int64, error)
 	// Gives the projects of tag source the tag target (merge).
 	MoveTagProjects(ctx context.Context, arg MoveTagProjectsParams) error
+	NextSavedCommandPosition(ctx context.Context, projectID sql.NullString) (int64, error)
+	NextTerminalProfilePosition(ctx context.Context, projectID sql.NullString) (int64, error)
 	PurgeActivity(ctx context.Context, occurredAt int64) (int64, error)
+	// Keeps the most recent entries.
+	PurgeCommandHistory(ctx context.Context, limit int64) error
 	PurgeGitHubCache(ctx context.Context, expiresAt int64) (int64, error)
 	PutGitHubCache(ctx context.Context, arg PutGitHubCacheParams) error
 	RemoveProject(ctx context.Context, id string) (int64, error)
 	RemoveProjectTag(ctx context.Context, arg RemoveProjectTagParams) error
+	SetCommandHistoryExit(ctx context.Context, arg SetCommandHistoryExitParams) error
 	// Switches a built-in rule on or off. Only disabled built-in rules are
 	// kept: enabling one deletes its row.
 	SetDefaultExclusion(ctx context.Context, arg SetDefaultExclusionParams) error
@@ -126,6 +150,10 @@ type Querier interface {
 	// unplugged drive keep the status given by discovery.
 	SetProjectUserStatus(ctx context.Context, arg SetProjectUserStatusParams) (int64, error)
 	SetRunStatus(ctx context.Context, arg SetRunStatusParams) error
+	SetSavedCommandApproval(ctx context.Context, arg SetSavedCommandApprovalParams) error
+	SetTerminalLayout(ctx context.Context, arg SetTerminalLayoutParams) error
+	SetTerminalProfilePosition(ctx context.Context, arg SetTerminalProfilePositionParams) error
+	SetTerminalProfileStartupHash(ctx context.Context, arg SetTerminalProfileStartupHashParams) error
 	SetVolumeIncluded(ctx context.Context, arg SetVolumeIncludedParams) (int64, error)
 	SetVolumeScanned(ctx context.Context, arg SetVolumeScannedParams) error
 	SetWorkspaceKind(ctx context.Context, arg SetWorkspaceKindParams) error
@@ -143,7 +171,9 @@ type Querier interface {
 	UpsertGitRepository(ctx context.Context, arg UpsertGitRepositoryParams) (string, error)
 	// SSH aliases ----------------------------------------------------------------
 	UpsertSSHAlias(ctx context.Context, arg UpsertSSHAliasParams) error
+	UpsertSavedCommand(ctx context.Context, arg UpsertSavedCommandParams) error
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) error
+	UpsertTerminalProfile(ctx context.Context, arg UpsertTerminalProfileParams) error
 	// Volumes ------------------------------------------------------------------
 	UpsertVolume(ctx context.Context, arg UpsertVolumeParams) (UpsertVolumeRow, error)
 }

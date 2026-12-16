@@ -4,10 +4,12 @@ import (
 	"encoding/binary"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/AbdelRMB/NEXORA/internal/core"
+	"github.com/AbdelRMB/NEXORA/internal/process"
 )
 
 // Frames sent to the frontend start with a kind byte.
@@ -25,6 +27,9 @@ const (
 const (
 	// FrameOpen is followed by the session ID; it must be the first frame.
 	FrameOpen byte = 'o'
+	// FrameOpenReplay opens like FrameOpen and first receives the output
+	// kept by the session (a new, empty view).
+	FrameOpenReplay byte = 'r'
 	// FrameInput is followed by keyboard input, written as is.
 	FrameInput byte = 'i'
 	// FrameAck is followed by the number of output bytes displayed (uint32,
@@ -53,6 +58,7 @@ const (
 type ptyProcess interface {
 	io.ReadWriter
 	Resize(cols, rows int) error
+	Pid() int
 	Done() <-chan struct{}
 	ExitCode() int
 	Close() error
@@ -71,6 +77,12 @@ type Session struct {
 	Shell     Shell
 	Dir       string
 	CreatedAt time.Time
+	ProjectID string // "" when not opened from a project
+	ProfileID string // "" without a profile
+	CommandID string // the saved command it runs, if any
+	// RunsCommand is true when the shell runs a command given as an
+	// argument: its exit code is the one of the command.
+	RunsCommand bool
 
 	pty    ptyProcess
 	logger *slog.Logger
@@ -85,11 +97,21 @@ type Session struct {
 	exited    bool
 	exitCode  int
 	exitFrame []byte // sent again to connections attached after the end
+	title     string
+	history   *ring // the last output, redrawn in a new view
+	onExit    func(*Session, int)
 }
 
 func newSession(id core.ID, shell Shell, dir string, now time.Time, pty ptyProcess, logger *slog.Logger) *Session {
+	return newSessionWith(id, shell, dir, now, pty, logger, DefaultScrollback)
+}
+
+// DefaultScrollback is the output kept per session to redraw it (2 MB).
+const DefaultScrollback = 2 << 20
+
+func newSessionWith(id core.ID, shell Shell, dir string, now time.Time, pty ptyProcess, logger *slog.Logger, scrollback int) *Session {
 	s := &Session{
-		ID: id, Shell: shell, Dir: dir, CreatedAt: now,
+		ID: id, Shell: shell, Dir: dir, CreatedAt: now, history: newRing(scrollback),
 		pty: pty, logger: logger,
 		chunks: make(chan []byte, 8),
 		done:   make(chan struct{}),
@@ -135,6 +157,12 @@ func (s *Session) pump() {
 	s.exited, s.exitCode = true, code
 	s.mu.Unlock()
 	s.logger.Info("terminal ended", slog.String("session", s.ID.String()), slog.Int("exitCode", code))
+	s.mu.Lock()
+	onExit := s.onExit
+	s.mu.Unlock()
+	if onExit != nil {
+		onExit(s, code)
+	}
 	s.deliver(exit, 0)
 	s.mu.Lock()
 	s.exitFrame = exit
@@ -192,6 +220,11 @@ func (s *Session) deliver(frame []byte, size int) {
 		s.unacked += size
 		s.mu.Unlock()
 		if err := out.Send(frame); err == nil {
+			if size > 0 && frame[0] == FrameData {
+				s.mu.Lock()
+				s.history.write(frame[1:])
+				s.mu.Unlock()
+			}
 			return
 		}
 		s.detach(out)
@@ -199,14 +232,59 @@ func (s *Session) deliver(frame []byte, size int) {
 }
 
 // attach displays the session on out, which replaces any previous
-// connection. It returns the exit frame when the session already ended.
-func (s *Session) attach(out Output) []byte {
+// connection. With replay, the output kept is sent first, so that a new
+// view shows what the terminal displayed; nothing is sent in between. It
+// returns the exit frame when the session already ended.
+func (s *Session) attach(out Output, replay bool) []byte {
+	s.mu.Lock()
+	// No frame goes out while the history is sent.
+	s.out = nil
+	var history []byte
+	if replay {
+		history = s.history.bytes()
+	}
+	s.mu.Unlock()
+	sent := 0
+	if len(history) > 0 && out.Send(append([]byte{FrameData}, history...)) == nil {
+		sent = len(history)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.out, s.unacked = out, 0
+	s.out, s.unacked = out, sent
 	s.cond.Broadcast()
 	return s.exitFrame
 }
+
+// Title is the name shown in the tab; empty uses the shell.
+func (s *Session) Title() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.title
+}
+
+// SetTitle renames the session.
+func (s *Session) SetTitle(title string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.title = title
+}
+
+// Activity tells whether a program runs in the shell, and the name of the
+// most recently started one (approximation of the foreground program).
+func (s *Session) Activity() (busy bool, program string) {
+	if s.Exited() {
+		return false, ""
+	}
+	list, err := descendants(s.pty.Pid())
+	if err != nil || len(list) == 0 {
+		return false, ""
+	}
+	last := list[len(list)-1]
+	return true, strings.TrimSuffix(strings.TrimSuffix(last.Name, ".exe"), ".EXE")
+}
+
+// descendants lists the programs started from a process (replaced in tests).
+var descendants = process.Descendants
 
 func (s *Session) detach(out Output) {
 	s.mu.Lock()

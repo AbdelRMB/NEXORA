@@ -59,3 +59,10 @@ export interface ProjectOpened {
  */
 export interface Resync {
 }
+
+/**
+ * TerminalCloseRequested is the payload of EventTerminalCloseRequested.
+ */
+export interface TerminalCloseRequested {
+    "busy": number;
+}

@@ -20,6 +20,8 @@ type TerminalService struct {
 	manager  *terminal.Manager
 	projects *projects.Repository
 	logger   *slog.Logger
+	// deps is nil in tests that only open shells.
+	deps *terminalDeps
 }
 
 // NewTerminalService returns a ready-to-bind TerminalService.
@@ -53,6 +55,8 @@ func toSession(sess *terminal.Session) dto.TerminalSession {
 	return dto.TerminalSession{
 		ID: sess.ID.String(), ShellID: sess.Shell.ID, ShellKind: string(sess.Shell.Kind), Dir: sess.Dir,
 		CreatedAt: core.UnixMilli(sess.CreatedAt), Exited: sess.Exited(), ExitCode: sess.ExitCode(),
+		Title: sess.Title(), ProjectID: sess.ProjectID, ProfileID: sess.ProfileID, CommandID: sess.CommandID,
+		RunsCommand: sess.RunsCommand,
 	}
 }
 

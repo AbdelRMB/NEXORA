@@ -14,6 +14,17 @@ type AppMetum struct {
 	UpdatedAt string
 }
 
+type CommandHistory struct {
+	ID        string
+	CommandID sql.NullString
+	ProjectID sql.NullString
+	Name      string
+	Command   string
+	SessionID string
+	RanAt     int64
+	ExitCode  sql.NullInt64
+}
+
 type DiscoveryCheckpoint struct {
 	RunID     string
 	PlanHash  string
@@ -226,6 +237,22 @@ type RecentActivity struct {
 	OccurredAt   int64
 }
 
+type SavedCommand struct {
+	ID           string
+	ProjectID    sql.NullString
+	Name         string
+	Command      string
+	Dir          string
+	ProfileID    sql.NullString
+	Favorite     int64
+	Button       int64
+	ApprovedHash string
+	RunCount     int64
+	LastRunAt    sql.NullInt64
+	Position     int64
+	CreatedAt    int64
+}
+
 type Setting struct {
 	Key       string
 	ValueJson string
@@ -236,4 +263,42 @@ type Tag struct {
 	ID    string
 	Name  string
 	Color sql.NullString
+}
+
+type TerminalLayout struct {
+	ID        int64
+	Data      string
+	UpdatedAt int64
+}
+
+type TerminalProfile struct {
+	ID             string
+	ProjectID      sql.NullString
+	Name           string
+	Kind           string
+	ShellID        string
+	Args           string
+	DirMode        string
+	DirValue       string
+	EnvJson        string
+	StartupCommand string
+	StartupHash    string
+	Icon           string
+	Color          string
+	Position       int64
+	CreatedAt      int64
+	UpdatedAt      int64
+}
+
+type TerminalSession struct {
+	ID        string
+	Position  int64
+	Title     string
+	ShellID   string
+	ProfileID sql.NullString
+	ProjectID sql.NullString
+	Dir       string
+	Status    string
+	Content   []byte
+	UpdatedAt int64
 }

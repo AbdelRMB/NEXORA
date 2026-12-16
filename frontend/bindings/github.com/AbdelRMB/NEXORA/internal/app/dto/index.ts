@@ -56,6 +56,15 @@ export type {
     ProjectWorkspace,
     SettingDefinition,
     Tag,
+    TerminalActivity,
+    TerminalCommand,
+    TerminalHistoryEntry,
+    TerminalLayout,
+    TerminalOpenRequest,
+    TerminalProfile,
+    TerminalRunRequest,
+    TerminalSavedSession,
     TerminalSession,
-    TerminalShell
+    TerminalShell,
+    TerminalSuggestion
 } from "./models.js";

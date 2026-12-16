@@ -19,7 +19,7 @@ var registeredUIEvents = []core.EventName{
 	discovery.EventProjectsMissing, discovery.EventProjectsVerified, discovery.EventLanguagesDetected,
 	discovery.EventCompleted, discovery.EventFailed,
 	git.EventStatusChanged, discovery.EventRemotesChanged, app.EventGitCommitCreated, app.EventGitOperationCompleted,
-	app.EventGitHubRepositoriesChanged, github.EventAccountChanged, github.EventConnectionChanged, github.EventRateLimited,
+	app.EventGitHubRepositoriesChanged, app.EventTerminalCloseRequested, github.EventAccountChanged, github.EventConnectionChanged, github.EventRateLimited,
 }
 
 // registerUIEvents declares every event forwarded to the frontend with its
@@ -48,6 +48,7 @@ func registerUIEvents() {
 	application.RegisterEvent[app.GitCommitCreated](string(app.EventGitCommitCreated))
 	application.RegisterEvent[app.GitOperationCompleted](string(app.EventGitOperationCompleted))
 	application.RegisterEvent[app.GitHubRepositoriesChanged](string(app.EventGitHubRepositoriesChanged))
+	application.RegisterEvent[app.TerminalCloseRequested](string(app.EventTerminalCloseRequested))
 	application.RegisterEvent[github.AccountChanged](string(github.EventAccountChanged))
 	application.RegisterEvent[github.ConnectionChanged](string(github.EventConnectionChanged))
 	application.RegisterEvent[github.RateLimit](string(github.EventRateLimited))

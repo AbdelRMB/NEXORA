@@ -252,6 +252,12 @@ export enum ErrorCode {
      * "limit").
      */
     CodeTerminalLimitReached = "TERMINAL_LIMIT_REACHED",
+
+    /**
+     * CodeTerminalConsentRequired: a command runs only once the user saw it
+     * and approved it.
+     */
+    CodeTerminalConsentRequired = "TERMINAL_CONSENT_REQUIRED",
 };
 
 /**

@@ -69,6 +69,7 @@
     "GITHUB_TOKEN_INVALID": "GitHub refused this token. Check that it is complete and not expired.",
     "GITHUB_DEVICE_FLOW_UNAVAILABLE": "This build cannot sign in through the browser: use a personal access token.",
     "GITHUB_DEVICE_EXPIRED": "The code expired before it was approved. Start again.",
-    "GITHUB_DEVICE_DENIED": "The authorisation was refused on GitHub."
+    "GITHUB_DEVICE_DENIED": "The authorisation was refused on GitHub.",
+    "TERMINAL_CONSENT_REQUIRED": "This command runs only after you approved it."
   }
 }

@@ -69,6 +69,7 @@
     "GITHUB_TOKEN_INVALID": "GitHub refuse ce jeton. Vérifiez qu'il est complet et non expiré.",
     "GITHUB_DEVICE_FLOW_UNAVAILABLE": "Cette version ne peut pas se connecter par le navigateur : utilisez un jeton personnel.",
     "GITHUB_DEVICE_EXPIRED": "Le code a expiré avant d'être approuvé. Recommencez.",
-    "GITHUB_DEVICE_DENIED": "L'autorisation a été refusée sur GitHub."
+    "GITHUB_DEVICE_DENIED": "L'autorisation a été refusée sur GitHub.",
+    "TERMINAL_CONSENT_REQUIRED": "Cette commande ne s'exécute qu'après votre accord."
   }
 }

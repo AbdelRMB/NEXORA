@@ -128,3 +128,8 @@ export const ProjectsOpened = "projects.opened";
  */
 export const SettingsChanged = "settings.changed";
 
+/**
+ * Name of the custom event "terminal.closeRequested".
+ */
+export const TerminalCloseRequested = "terminal.closeRequested";
+

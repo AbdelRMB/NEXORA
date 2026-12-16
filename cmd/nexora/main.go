@@ -183,6 +183,11 @@ func run() error {
 			}
 			return nil
 		},
+		Quit: func() {
+			if quit := quitApp.Load(); quit != nil {
+				(*quit)()
+			}
+		},
 		Restored: restored,
 		// Every launch looks for the GitHub repositories of the computer.
 		ScanOnStartup: true,
@@ -234,7 +239,9 @@ func run() error {
 	// reachable only from the application window.
 	wailsApp.HandleStream(terminal.StreamName, func(conn *application.StreamConn) { terminals.Serve(conn) })
 
-	window = newMainWindow(wailsApp, paths.WindowStateFile(), logger)
+	window = newMainWindow(wailsApp, paths.WindowStateFile(), logger, func() bool {
+		return runtime.AllowClose(context.Background())
+	})
 	wailsApp.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		runtime.Ready(context.Background())
 	})

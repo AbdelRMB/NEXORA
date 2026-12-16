@@ -56,6 +56,7 @@ var uiEvents = map[core.EventName]uiEvent{
 	EventGitCommitCreated:             {},
 	EventGitOperationCompleted:        {},
 	EventGitHubRepositoriesChanged:    {},
+	EventTerminalCloseRequested:       {},
 	github.EventAccountChanged:        {},
 	github.EventConnectionChanged:     {},
 	github.EventRateLimited:           {},

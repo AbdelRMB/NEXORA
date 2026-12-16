@@ -161,6 +161,9 @@ const (
 	// CodeTerminalLimitReached: too many terminals are open (parameter
 	// "limit").
 	CodeTerminalLimitReached ErrorCode = "TERMINAL_LIMIT_REACHED"
+	// CodeTerminalConsentRequired: a command runs only once the user saw it
+	// and approved it.
+	CodeTerminalConsentRequired ErrorCode = "TERMINAL_CONSENT_REQUIRED"
 )
 
 // Codes lists every defined code. The frontend must translate each of them
@@ -182,7 +185,7 @@ var Codes = []ErrorCode{
 	CodeGitHubNotConnected, CodeGitHubOffline, CodeGitHubAuthExpired, CodeGitHubForbidden, CodeGitHubOrgRestricted,
 	CodeGitHubNotFound, CodeGitHubValidation, CodeGitHubRateLimited, CodeGitHubUnavailable, CodeGitHubTokenInvalid,
 	CodeGitHubDeviceFlowUnavailable, CodeGitHubDeviceExpired, CodeGitHubDeviceDenied,
-	CodeTerminalLimitReached,
+	CodeTerminalLimitReached, CodeTerminalConsentRequired,
 }
 
 var retryableCodes = []ErrorCode{CodeTimeout, CodeDBBusy, CodeProcessTimeout, CodeGitHubOffline, CodeGitHubUnavailable}

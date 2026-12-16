@@ -1001,6 +1001,159 @@ export interface Tag {
 }
 
 /**
+ * TerminalActivity tells whether a program runs in a terminal.
+ */
+export interface TerminalActivity {
+    "id": string;
+    "busy": boolean;
+
+    /**
+     * the most recent one, without ".exe"
+     */
+    "program": string;
+}
+
+/**
+ * TerminalCommand is a saved command.
+ */
+export interface TerminalCommand {
+    "id": string;
+    "projectId": string;
+    "name": string;
+    "command": string;
+    "dir": string;
+    "profileId": string;
+    "favorite": boolean;
+    "button": boolean;
+    "approved": boolean;
+    "runCount": number;
+    "lastRunAt": number;
+}
+
+/**
+ * TerminalHistoryEntry is a command run by the application.
+ */
+export interface TerminalHistoryEntry {
+    "id": string;
+    "commandId": string;
+    "projectId": string;
+    "name": string;
+    "command": string;
+    "ranAt": number;
+
+    /**
+     * HasExitCode is false when the command was typed in a shell.
+     */
+    "hasExitCode": boolean;
+    "exitCode": number;
+}
+
+/**
+ * TerminalLayout is what restores the terminals: the tabs and splits
+ * (opaque JSON of the interface) and their terminals.
+ */
+export interface TerminalLayout {
+    "layout": string;
+    "sessions": TerminalSavedSession[] | null;
+
+    /**
+     * Restore and RestoreContent mirror the settings.
+     */
+    "restore": boolean;
+    "restoreContent": boolean;
+}
+
+/**
+ * TerminalOpenRequest opens a terminal: a profile, or a shell, in a
+ * project (or the home folder).
+ */
+export interface TerminalOpenRequest {
+    /**
+     * "" : the shell of the profile, or the default one
+     */
+    "shellId": string;
+    "projectId": string;
+    "profileId": string;
+    "title": string;
+    "cols": number;
+    "rows": number;
+}
+
+/**
+ * TerminalProfile describes how to open a terminal.
+ */
+export interface TerminalProfile {
+    "id": string;
+
+    /**
+     * "" : global
+     */
+    "projectId": string;
+    "name": string;
+
+    /**
+     * general, frontend, backend, tests, git, custom
+     */
+    "kind": string;
+    "shellId": string;
+    "args": string;
+
+    /**
+     * project, relative, custom, home
+     */
+    "dirMode": string;
+    "dirValue": string;
+    "env": { [_ in string]?: string } | null;
+    "startup": string;
+
+    /**
+     * Approved: the startup command, as it is, was approved and runs.
+     */
+    "approved": boolean;
+    "icon": string;
+    "color": string;
+}
+
+/**
+ * TerminalRunRequest runs a saved command or a suggestion.
+ */
+export interface TerminalRunRequest {
+    "commandId": string;
+    "suggestion": TerminalSuggestion | null;
+    "projectId": string;
+
+    /**
+     * Approve: the user saw the command and accepted it; Remember: do not
+     * ask again for this text (saved commands only).
+     */
+    "approve": boolean;
+    "remember": boolean;
+
+    /**
+     * Target: "new" terminal (named after the command) or "active" (typed
+     * in SessionID).
+     */
+    "target": string;
+    "sessionId": string;
+    "cols": number;
+    "rows": number;
+}
+
+/**
+ * TerminalSavedSession is a terminal to restore.
+ */
+export interface TerminalSavedSession {
+    "id": string;
+    "title": string;
+    "shellId": string;
+    "profileId": string;
+    "projectId": string;
+    "dir": string;
+    "exited": boolean;
+    "content": string;
+}
+
+/**
  * TerminalSession is an open terminal. Its output and input go through
  * the "terminal" stream, not through bound methods.
  */
@@ -1012,6 +1165,15 @@ export interface TerminalSession {
     "createdAt": number;
     "exited": boolean;
     "exitCode": number;
+    "title": string;
+    "projectId": string;
+    "profileId": string;
+    "commandId": string;
+
+    /**
+     * RunsCommand: the shell runs a command and ends with its exit code.
+     */
+    "runsCommand": boolean;
 }
 
 /**
@@ -1042,4 +1204,14 @@ export interface TerminalShell {
      * ErrorCode tells why the custom shell cannot be started.
      */
     "errorCode": string;
+}
+
+/**
+ * TerminalSuggestion is a command found in a manifest of the project.
+ */
+export interface TerminalSuggestion {
+    "name": string;
+    "command": string;
+    "dir": string;
+    "source": string;
 }

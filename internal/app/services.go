@@ -67,6 +67,8 @@ type Deps struct {
 	// Relaunch starts the application again and quits this instance
 	// (restoring a backup).
 	Relaunch func() error
+	// Quit ends the application (after a confirmation of the user).
+	Quit func()
 	// Restored is the backup applied at this start, empty when none: the
 	// database is checked at once.
 	Restored string
@@ -129,6 +131,23 @@ func NewRuntime(deps Deps) *Runtime {
 		Statuses: deps.Git, Discovery: deps.Discovery,
 	}, logger)
 	r.Terminal = NewTerminalService(deps.Terminal, deps.Projects, logger)
+	if deps.Terminal != nil && deps.DB != nil {
+		store := terminal.NewStore(deps.DB, deps.Clock)
+		r.Terminal.deps = &terminalDeps{store: store, settings: deps.Settings, bus: deps.Bus, quit: deps.Quit}
+		deps.Terminal.SetLimits(func() (int, int) {
+			return int(settings.Get[int64](deps.Settings, settings.KeyTerminalMaxSessions)),
+				int(settings.Get[int64](deps.Settings, settings.KeyTerminalScrollback)) << 20
+		})
+		deps.Terminal.SetDefaultShell(func() string { return settings.Get[string](deps.Settings, settings.KeyTerminalDefaultShell) })
+		deps.Terminal.OnExit(func(s *terminal.Session, code int) {
+			if !s.RunsCommand {
+				return // a command typed in a shell has no exit code of its own
+			}
+			if err := store.RecordExit(context.Background(), s.ID.String(), code); err != nil {
+				logger.Debug("exit code not recorded", slog.Any("error", err))
+			}
+		})
+	}
 	r.Backup = NewBackupService(deps.Backups, deps.Paths.Data, deps.Relaunch, logger)
 	// Favourite repositories are watched: follow the changes at once.
 	r.Projects.onFavoriteChanged = func() {
@@ -264,4 +283,10 @@ func discardedDir(data string) string {
 		return ""
 	}
 	return filepath.Join(data, "discarded")
+}
+
+// AllowClose tells whether the window may close now: not while programs
+// run in terminals, until the user confirmed it (the interface is asked).
+func (r *Runtime) AllowClose(ctx context.Context) bool {
+	return r.Terminal.allowClose(ctx)
 }

@@ -48,6 +48,7 @@ declare module "@wailsio/runtime" {
             "jobs.progress": core$0.JobProgress;
             "projects.opened": app$0.ProjectOpened;
             "settings.changed": core$0.SettingsChanged;
+            "terminal.closeRequested": app$0.TerminalCloseRequested;
         }
     }
 }

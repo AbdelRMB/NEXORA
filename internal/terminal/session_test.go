@@ -55,6 +55,8 @@ func (p *fakePTY) Resize(cols, rows int) error {
 
 func (p *fakePTY) Done() <-chan struct{} { return p.done }
 
+func (p *fakePTY) Pid() int { return 0 }
+
 func (p *fakePTY) ExitCode() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -172,7 +174,7 @@ func testSession(t *testing.T) (*Session, *fakePTY) {
 func TestSessionDeliversOutputThenExit(t *testing.T) {
 	s, pty := testSession(t)
 	conn := newFakeConn()
-	s.attach(conn)
+	s.attach(conn, false)
 	pty.print("héllo ")
 	pty.print("wörld")
 	pty.exit(3)
@@ -185,7 +187,7 @@ func TestSessionDeliversOutputThenExit(t *testing.T) {
 	}
 	// A connection attached after the end receives the exit code again.
 	late := newFakeConn()
-	if exit := s.attach(late); exit == nil || exit[0] != FrameExit {
+	if exit := s.attach(late, false); exit == nil || exit[0] != FrameExit {
 		t.Errorf("exit frame not replayed: %v", exit)
 	}
 }
@@ -195,7 +197,7 @@ func TestSessionWaitsForAConnection(t *testing.T) {
 	pty.print("before")
 	time.Sleep(20 * time.Millisecond)
 	conn := newFakeConn()
-	s.attach(conn)
+	s.attach(conn, false)
 	waitUntil(t, "output", func() bool { out, _ := conn.output(); return out == "before" })
 }
 
@@ -203,18 +205,18 @@ func TestSessionResendsAfterAFailedSend(t *testing.T) {
 	s, pty := testSession(t)
 	broken := newFakeConn()
 	broken.fail = true
-	s.attach(broken)
+	s.attach(broken, false)
 	pty.print("kept")
 	time.Sleep(20 * time.Millisecond)
 	conn := newFakeConn()
-	s.attach(conn)
+	s.attach(conn, false)
 	waitUntil(t, "output", func() bool { out, _ := conn.output(); return out == "kept" })
 }
 
 func TestSessionFlowControl(t *testing.T) {
 	s, pty := testSession(t)
 	conn := newFakeConn()
-	s.attach(conn)
+	s.attach(conn, false)
 	chunk := strings.Repeat("x", readChunk)
 	go func() {
 		for range 3 * maxUnacked / readChunk {
@@ -235,7 +237,7 @@ func TestSessionFlowControl(t *testing.T) {
 func TestSessionGroupsHeavyOutput(t *testing.T) {
 	s, pty := testSession(t)
 	conn := newFakeConn()
-	s.attach(conn)
+	s.attach(conn, false)
 	chunk := strings.Repeat("y", readChunk)
 	for range 4 {
 		pty.print(chunk)
@@ -254,7 +256,7 @@ func TestSessionGroupsHeavyOutput(t *testing.T) {
 func TestSessionGroupsStreamingLines(t *testing.T) {
 	s, pty := testSession(t)
 	conn := newFakeConn()
-	s.attach(conn)
+	s.attach(conn, false)
 	line := strings.Repeat("l", 98) + "\r\n"
 	const lines = 2000
 	go func() {
@@ -292,7 +294,7 @@ func TestSessionInputAndResize(t *testing.T) {
 	}
 	pty.exit(0)
 	conn := newFakeConn()
-	s.attach(conn)
+	s.attach(conn, false)
 	waitUntil(t, "exit", s.Exited)
 	_ = s.Write([]byte("ignored"))
 	if pty.inputString() != "dir\r" {

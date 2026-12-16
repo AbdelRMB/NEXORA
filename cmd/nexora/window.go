@@ -18,7 +18,9 @@ const (
 
 // newMainWindow creates the main window hidden, restores its saved size and
 // position once the screens are known, and saves them when it closes.
-func newMainWindow(a *application.App, statePath string, logger *slog.Logger) *application.WebviewWindow {
+// allowClose tells whether the window may close now; when it may not (a
+// program runs in a terminal), the interface asks for a confirmation.
+func newMainWindow(a *application.App, statePath string, logger *slog.Logger, allowClose func() bool) *application.WebviewWindow {
 	window := a.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            appName,
 		Width:            defaultWidth,
@@ -42,7 +44,11 @@ func newMainWindow(a *application.App, statePath string, logger *slog.Logger) *a
 		window.Show()
 	})
 
-	window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
+	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if !allowClose() {
+			e.Cancel()
+			return
+		}
 		state := windowstate.State{Maximised: window.IsMaximised()}
 		if state.Maximised && hasSaved {
 			// Keep the size the window had before it was maximised.

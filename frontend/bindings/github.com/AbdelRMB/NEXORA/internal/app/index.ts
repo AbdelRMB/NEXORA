@@ -28,5 +28,6 @@ export type {
     GitHubRepositoriesChanged,
     GitOperationCompleted,
     ProjectOpened,
-    Resync
+    Resync,
+    TerminalCloseRequested
 } from "./models.js";
