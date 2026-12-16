@@ -33,7 +33,9 @@ task dev
 
 ## 3. Structure
 
-Voir [ARCHITECTURE.md](./ARCHITECTURE.md) et la section 2 de [Documentation.md](../Documentation.md).
+Voir [ARCHITECTURE.md](./ARCHITECTURE.md) et la section 2 de [Documentation.md](../Documentation.md). Tests : [TESTING.md](./TESTING.md). Mesures de performance : [PERFORMANCE.md](./PERFORMANCE.md).
+
+Variable des builds de développement (tag `dev`) : `NEXORA_REMOTE_DEBUGGING_PORT` ouvre le port de débogage de WebView2, pour piloter l'interface depuis un script ([TERMINAL.md](./TERMINAL.md#mesurer)).
 
 ## 4. Ajouter…
 

@@ -27,4 +27,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Projets favoris épinglés dans la barre latérale (étoile dans la liste).
 - En développement, logs colorés dans la console.
 - Terminal intégré dans le panneau inférieur (Ctrl+J) : PowerShell 7, Windows PowerShell, invite de commandes, Git Bash, distributions WSL ou un shell personnalisé. Couleurs du thème, liens cliquables, emojis et caractères CJK, copier-coller (Ctrl+Shift+C / Ctrl+Shift+V, clic droit), confirmation avant de coller plusieurs lignes. Le shell et les programmes lancés depuis le terminal s'arrêtent avec lui, même si NEXORA plante. Police, curseur et clic droit se règlent dans *Settings › Terminal*.
+- « Open in terminal » dans le menu d'un projet ouvre le terminal dans son dossier.
+- Les chemins de fichiers affichés dans le terminal sont cliquables : le fichier s'ouvre dans Visual Studio Code à la bonne ligne, sinon il est montré dans l'Explorateur.
 - Outillage de développement : commandes Task, lint, tests, intégration continue.
+
+### Corrigé
+
+- Git ne peut plus attendre indéfiniment des identifiants quand NEXORA est lancé depuis un terminal de VS Code (programme `askpass` hérité désactivé).

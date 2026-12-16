@@ -40,6 +40,6 @@ ConPTY est appelé directement depuis `internal/process` (`process.StartPTY`), e
 ## Conséquences
 
 - Aucune dépendance Go ajoutée ; le code ConPTY est testé sur Windows (sortie, entrée, code de sortie, redimensionnement, arbre de processus tué, débit).
-- Mesure (machine de développement, 16 Mo de texte) : environ 29 Mo/s à travers ConPTY.
+- Mesures (machine de développement, [PERFORMANCE.md](../PERFORMANCE.md#1-terminal-r-01-r-14)) : environ 29 Mo/s à travers ConPTY pour un programme qui écrit par gros blocs ; de bout en bout dans l'application, 50 Mo en 29,8 s (1,7 Mo/s) avec `cmd /c type`, pour un plafond de ConPTY seul de 2,2 Mo/s ; latence d'une frappe de 2,7 ms (médiane). Le stream Wails n'est pas le facteur limitant. La mesure a imposé de regrouper toute sortie continue, ConPTY écrivant ligne par ligne.
 - Seul Windows est pris en charge ; Linux et macOS (TERMINAL-011) demanderont une implémentation Unix (`creack/pty` ou `posix_openpt`) derrière la même API.
 - Les streams sont récents dans Wails (3.1) : à surveiller lors des mises à jour de Wails.
