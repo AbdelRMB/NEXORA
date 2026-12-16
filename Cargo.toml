@@ -14,9 +14,11 @@ publish = false
 nexora-core = { path = "crates/nexora-core" }
 nexora-platform = { path = "crates/nexora-platform" }
 nexora-secrets = { path = "crates/nexora-secrets" }
+nexora-db = { path = "crates/nexora-db" }
 crossbeam-channel = "0.5"
 proptest = "1"
 regex = "1"
+rusqlite = { version = "0.44", features = ["bundled"] }
 tempfile = "3"
 tracing = "0.1"
 tracing-appender = "0.2"

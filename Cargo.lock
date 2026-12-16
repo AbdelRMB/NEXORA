@@ -2909,6 +2909,15 @@ dependencies = [
 [[package]]
 name = "nexora-db"
 version = "0.0.0"
+dependencies = [
+ "nexora-core",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+]
 
 [[package]]
 name = "nexora-discovery"
@@ -2971,8 +2980,10 @@ name = "nexora-settings"
 version = "0.0.0"
 dependencies = [
  "nexora-core",
+ "nexora-db",
  "regex",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
