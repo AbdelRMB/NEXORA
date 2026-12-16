@@ -168,6 +168,7 @@ func run() error {
 			},
 		},
 		OnShutdown: runtime.Shutdown,
+		Windows:    application.WindowsOptions{AdditionalBrowserArgs: devBrowserArgs()},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
