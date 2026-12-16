@@ -89,6 +89,26 @@ export const GitRemotesChanged = "git.remotesChanged";
 export const GitStatusChanged = "git.statusChanged";
 
 /**
+ * Name of the custom event "github.accountChanged".
+ */
+export const GithubAccountChanged = "github.accountChanged";
+
+/**
+ * Name of the custom event "github.connectionChanged".
+ */
+export const GithubConnectionChanged = "github.connectionChanged";
+
+/**
+ * Name of the custom event "github.rateLimited".
+ */
+export const GithubRateLimited = "github.rateLimited";
+
+/**
+ * Name of the custom event "github.repositoriesChanged".
+ */
+export const GithubRepositoriesChanged = "github.repositoriesChanged";
+
+/**
  * Name of the custom event "jobs.finished".
  */
 export const JobsFinished = "jobs.finished";

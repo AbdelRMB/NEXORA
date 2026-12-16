@@ -7,6 +7,7 @@ import (
 
 	"github.com/AbdelRMB/NEXORA/internal/app/dto"
 	"github.com/AbdelRMB/NEXORA/internal/core"
+	"github.com/AbdelRMB/NEXORA/internal/core/pathguard"
 	"github.com/AbdelRMB/NEXORA/internal/discovery"
 	"github.com/AbdelRMB/NEXORA/internal/editors"
 	"github.com/AbdelRMB/NEXORA/internal/projects"
@@ -279,6 +280,41 @@ func (s *ProjectsService) Open(ctx context.Context, id, target string) error {
 		}
 		a.bus.Publish(ctx, EventProjectOpened, ProjectOpened{ProjectID: id})
 		return nil
+	})
+}
+
+// OpenFile opens a file of a project in the editor of the project (a file
+// in conflict, a changed file).
+func (s *ProjectsService) OpenFile(ctx context.Context, id, rel string) error {
+	return invokeErr(ctx, s.logger, "ProjectsService.OpenFile", func(ctx context.Context) error {
+		if _, err := core.ParseID(id); err != nil {
+			return err
+		}
+		a, err := s.need()
+		if err != nil {
+			return err
+		}
+		p, err := s.repo.Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		guard, err := pathguard.New(p.Path)
+		if err != nil {
+			return err
+		}
+		file, err := guard.Join(p.Path, rel)
+		if err != nil {
+			return err
+		}
+		list, preferred := a.editors()
+		if p.Editor != "" {
+			preferred = p.Editor
+		}
+		e, ok := editors.Pick(list, preferred)
+		if !ok {
+			return core.E(core.CodeEditorNotFound, nil)
+		}
+		return editors.Open(a.launch, e, editors.Target{Folder: p.Path, File: file})
 	})
 }
 

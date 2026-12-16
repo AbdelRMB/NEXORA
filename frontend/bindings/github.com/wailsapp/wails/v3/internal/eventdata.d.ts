@@ -17,6 +17,9 @@ import type * as discovery$0 from "../../../../AbdelRMB/NEXORA/internal/discover
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import type * as git$0 from "../../../../AbdelRMB/NEXORA/internal/git/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import type * as github$0 from "../../../../AbdelRMB/NEXORA/internal/github/models.js";
 
 declare module "@wailsio/runtime" {
     namespace Events {
@@ -37,6 +40,10 @@ declare module "@wailsio/runtime" {
             "git.operationCompleted": app$0.GitOperationCompleted;
             "git.remotesChanged": discovery$0.RemotesChanged;
             "git.statusChanged": git$0.StatusChanged;
+            "github.accountChanged": github$0.AccountChanged;
+            "github.connectionChanged": github$0.ConnectionChanged;
+            "github.rateLimited": github$0.RateLimit;
+            "github.repositoriesChanged": app$0.GitHubRepositoriesChanged;
             "jobs.finished": core$0.JobFinished;
             "jobs.progress": core$0.JobProgress;
             "projects.opened": app$0.ProjectOpened;

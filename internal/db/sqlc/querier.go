@@ -11,9 +11,14 @@ import (
 
 type Querier interface {
 	AddProjectTag(ctx context.Context, arg AddProjectTagParams) error
+	ClearGitHubCache(ctx context.Context) error
+	ClearGitHubRepositories(ctx context.Context) error
 	CloseInterruptedRuns(ctx context.Context, finishedAt sql.NullInt64) error
+	// Git repositories with no GitHub remote (level 1).
+	CountLocalOnlyRepositories(ctx context.Context) (int64, error)
 	DeleteDefaultExclusion(ctx context.Context, arg DeleteDefaultExclusionParams) error
 	DeleteExclusion(ctx context.Context, id string) (int64, error)
+	DeleteGitHubAccounts(ctx context.Context) error
 	DeleteGitRemotes(ctx context.Context, repositoryID string) error
 	DeleteGitRepository(ctx context.Context, projectID string) error
 	DeleteIgnoredPath(ctx context.Context, pathKey string) error
@@ -24,6 +29,11 @@ type Querier interface {
 	DeleteSetting(ctx context.Context, key string) error
 	DeleteTag(ctx context.Context, id string) (int64, error)
 	FinishRun(ctx context.Context, arg FinishRunParams) error
+	// Accounts -----------------------------------------------------------------
+	GetGitHubAccount(ctx context.Context) (GithubAccount, error)
+	// HTTP cache -----------------------------------------------------------------
+	GetGitHubCache(ctx context.Context, key string) (GithubApiCache, error)
+	GetGitHubRepository(ctx context.Context, repoKey string) (GithubRepository, error)
 	// Remotes ------------------------------------------------------------------
 	GetGitRepositoryID(ctx context.Context, projectID string) (string, error)
 	GetIgnoredPath(ctx context.Context, pathKey string) (IgnoredPath, error)
@@ -51,6 +61,11 @@ type Querier interface {
 	ListDiscoveredProjects(ctx context.Context, limit int64) ([]ListDiscoveredProjectsRow, error)
 	// Exclusions ---------------------------------------------------------------
 	ListExclusions(ctx context.Context) ([]ListExclusionsRow, error)
+	// Repositories ---------------------------------------------------------------
+	// Every remote that is, or may be through an SSH alias, a GitHub
+	// repository, with its project and the saved Git state.
+	ListGitHubRemotes(ctx context.Context) ([]ListGitHubRemotesRow, error)
+	ListGitHubRepositoryCache(ctx context.Context) ([]GithubRepository, error)
 	ListGitRemotes(ctx context.Context, repositoryID string) ([]ListGitRemotesRow, error)
 	// Ignored paths ------------------------------------------------------------
 	ListIgnoredPathKeys(ctx context.Context) ([]string, error)
@@ -68,6 +83,8 @@ type Querier interface {
 	// Chosen folders -----------------------------------------------------------
 	ListRoots(ctx context.Context) ([]DiscoveryRoot, error)
 	ListRuns(ctx context.Context, limit int64) ([]DiscoveryRun, error)
+	// Hosts without a dot (SSH aliases) of remotes, not resolved recently.
+	ListSSHAliasCandidates(ctx context.Context, checkedAt int64) ([]sql.NullString, error)
 	ListSettings(ctx context.Context) ([]Setting, error)
 	// Git status ---------------------------------------------------------------
 	// Repositories whose status can be read: present on the disk, with a
@@ -84,12 +101,17 @@ type Querier interface {
 	// Gives the projects of tag source the tag target (merge).
 	MoveTagProjects(ctx context.Context, arg MoveTagProjectsParams) error
 	PurgeActivity(ctx context.Context, occurredAt int64) (int64, error)
+	PurgeGitHubCache(ctx context.Context, expiresAt int64) (int64, error)
+	PutGitHubCache(ctx context.Context, arg PutGitHubCacheParams) error
 	RemoveProject(ctx context.Context, id string) (int64, error)
 	RemoveProjectTag(ctx context.Context, arg RemoveProjectTagParams) error
 	// Switches a built-in rule on or off. Only disabled built-in rules are
 	// kept: enabling one deletes its row.
 	SetDefaultExclusion(ctx context.Context, arg SetDefaultExclusionParams) error
 	SetDetectedLanguage(ctx context.Context, arg SetDetectedLanguageParams) error
+	SetGitHubAccountStatus(ctx context.Context, arg SetGitHubAccountStatusParams) error
+	SetGitHubRepositoryAccess(ctx context.Context, arg SetGitHubRepositoryAccessParams) error
+	SetGitHubVerification(ctx context.Context, arg SetGitHubVerificationParams) error
 	SetGitStatusError(ctx context.Context, arg SetGitStatusErrorParams) (int64, error)
 	SetLastCommit(ctx context.Context, arg SetLastCommitParams) error
 	SetMeta(ctx context.Context, arg SetMetaParams) error
@@ -107,14 +129,20 @@ type Querier interface {
 	SetVolumeIncluded(ctx context.Context, arg SetVolumeIncludedParams) (int64, error)
 	SetVolumeScanned(ctx context.Context, arg SetVolumeScannedParams) error
 	SetWorkspaceKind(ctx context.Context, arg SetWorkspaceKindParams) error
+	TouchGitHubCache(ctx context.Context, arg TouchGitHubCacheParams) error
 	UpdateDiscoveredProject(ctx context.Context, arg UpdateDiscoveredProjectParams) error
+	UpdateGitHubAccountProfile(ctx context.Context, arg UpdateGitHubAccountProfileParams) error
 	UpdateGitStatus(ctx context.Context, arg UpdateGitStatusParams) (int64, error)
 	UpdateProjectMetadata(ctx context.Context, arg UpdateProjectMetadataParams) (int64, error)
 	// Points a project to the folder it moved to.
 	UpdateProjectPath(ctx context.Context, arg UpdateProjectPathParams) (int64, error)
 	UpdateTag(ctx context.Context, arg UpdateTagParams) (int64, error)
+	UpsertGitHubAccount(ctx context.Context, arg UpsertGitHubAccountParams) error
+	UpsertGitHubRepository(ctx context.Context, arg UpsertGitHubRepositoryParams) error
 	// Git identity -------------------------------------------------------------
 	UpsertGitRepository(ctx context.Context, arg UpsertGitRepositoryParams) (string, error)
+	// SSH aliases ----------------------------------------------------------------
+	UpsertSSHAlias(ctx context.Context, arg UpsertSSHAliasParams) error
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) error
 	// Volumes ------------------------------------------------------------------
 	UpsertVolume(ctx context.Context, arg UpsertVolumeParams) (UpsertVolumeRow, error)

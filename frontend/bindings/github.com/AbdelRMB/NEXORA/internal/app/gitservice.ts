@@ -22,6 +22,13 @@ export function Branches(projectID: string): $CancellablePromise<dto$0.GitBranch
 }
 
 /**
+ * CherryPick applies a commit on the current branch.
+ */
+export function CherryPick(projectID: string, hash: string): $CancellablePromise<void> {
+    return $Call.ByID(3093001922, projectID, hash);
+}
+
+/**
  * Commit records the staged changes and returns the new commit.
  */
 export function Commit(projectID: string, message: string, amend: boolean): $CancellablePromise<string> {
@@ -44,11 +51,33 @@ export function CommitWarnings(projectID: string): $CancellablePromise<dto$0.Git
 }
 
 /**
+ * CompareBranches compares head with base.
+ */
+export function CompareBranches(projectID: string, base: string, head: string): $CancellablePromise<dto$0.GitBranchComparison> {
+    return $Call.ByID(1382723793, projectID, base, head);
+}
+
+/**
+ * ContinueOperation continues (or, with abort, abandons) the merge,
+ * rebase, cherry-pick or revert in progress.
+ */
+export function ContinueOperation(projectID: string, abort: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1628728620, projectID, abort);
+}
+
+/**
  * CreateBranch creates a branch at start (empty: HEAD) and checks it out
  * when checkout is true.
  */
 export function CreateBranch(projectID: string, name: string, start: string, checkout: boolean): $CancellablePromise<void> {
     return $Call.ByID(786988154, projectID, name, start, checkout);
+}
+
+/**
+ * CreateTag tags a commit (annotated when message is not empty).
+ */
+export function CreateTag(projectID: string, name: string, hash: string, message: string): $CancellablePromise<void> {
+    return $Call.ByID(1179750762, projectID, name, hash, message);
 }
 
 /**
@@ -105,6 +134,13 @@ export function FetchMany(projectIDs: string[] | null): $CancellablePromise<stri
 }
 
 /**
+ * Ignore adds a pattern to the .gitignore of the repository.
+ */
+export function Ignore(projectID: string, pattern: string): $CancellablePromise<void> {
+    return $Call.ByID(3608393624, projectID, pattern);
+}
+
+/**
  * Images reads the two versions of a changed image.
  */
 export function Images(projectID: string, filePath: string, staged: boolean): $CancellablePromise<dto$0.GitImages> {
@@ -120,10 +156,26 @@ export function Info(): $CancellablePromise<dto$0.GitInfo> {
 }
 
 /**
+ * LeftChanges returns the index of the stash left on the current branch
+ * ("Leave my changes"), or -1.
+ */
+export function LeftChanges(projectID: string): $CancellablePromise<number> {
+    return $Call.ByID(3719042860, projectID);
+}
+
+/**
  * Log reads a page of history.
  */
 export function Log(projectID: string, req: dto$0.GitLogRequest): $CancellablePromise<dto$0.GitCommit[] | null> {
     return $Call.ByID(1971664380, projectID, req);
+}
+
+/**
+ * Merge merges a branch into the current one (squash: changes staged,
+ * commit left to the user).
+ */
+export function Merge(projectID: string, branch: string, squash: boolean): $CancellablePromise<void> {
+    return $Call.ByID(916752390, projectID, branch, squash);
 }
 
 /**
@@ -139,6 +191,13 @@ export function Pull(projectID: string, autostash: boolean): $CancellablePromise
  */
 export function Push(projectID: string, req: dto$0.GitPushRequest): $CancellablePromise<void> {
     return $Call.ByID(3207879294, projectID, req);
+}
+
+/**
+ * Rebase replays the current branch on another one.
+ */
+export function Rebase(projectID: string, onto: string): $CancellablePromise<void> {
+    return $Call.ByID(1501021526, projectID, onto);
 }
 
 /**
@@ -162,6 +221,20 @@ export function RenameBranch(projectID: string, $from: string, to: string): $Can
  */
 export function RequestStatuses(projectIDs: string[] | null): $CancellablePromise<void> {
     return $Call.ByID(176432177, projectIDs);
+}
+
+/**
+ * ResolveConflict keeps "ours" or "theirs" for a file in conflict.
+ */
+export function ResolveConflict(projectID: string, path: string, side: string): $CancellablePromise<void> {
+    return $Call.ByID(103878444, projectID, path, side);
+}
+
+/**
+ * Revert creates a commit that undoes another.
+ */
+export function Revert(projectID: string, hash: string): $CancellablePromise<void> {
+    return $Call.ByID(748593304, projectID, hash);
 }
 
 /**
@@ -235,6 +308,14 @@ export function Status(projectID: string): $CancellablePromise<dto$0.GitStatus> 
  */
 export function Switch(projectID: string, branch: string, remote: boolean, stash: boolean): $CancellablePromise<void> {
     return $Call.ByID(2903038334, projectID, branch, remote, stash);
+}
+
+/**
+ * UndoCommit removes the last commit, its changes staged again. A commit
+ * already pushed is kept (GIT_COMMIT_PUSHED).
+ */
+export function UndoCommit(projectID: string): $CancellablePromise<void> {
+    return $Call.ByID(1776520721, projectID);
 }
 
 /**

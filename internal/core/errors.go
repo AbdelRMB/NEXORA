@@ -118,8 +118,43 @@ const (
 	// CodeGitBranchNotMerged: the branch has commits found nowhere else
 	// (parameters "branch" and "commits").
 	CodeGitBranchNotMerged ErrorCode = "GIT_BRANCH_NOT_MERGED"
+	// CodeGitCommitPushed: the commit is already on a remote branch.
+	CodeGitCommitPushed ErrorCode = "GIT_COMMIT_PUSHED"
 	// CodeGitBranchExists: a branch of that name exists (parameter "branch").
 	CodeGitBranchExists ErrorCode = "GIT_BRANCH_EXISTS"
+
+	// GitHub.
+
+	// CodeGitHubNotConnected: no GitHub account is connected.
+	CodeGitHubNotConnected ErrorCode = "GITHUB_NOT_CONNECTED"
+	// CodeGitHubOffline: GitHub cannot be reached (network, timeout).
+	CodeGitHubOffline ErrorCode = "GITHUB_OFFLINE"
+	// CodeGitHubAuthExpired: the token was revoked or expired.
+	CodeGitHubAuthExpired ErrorCode = "GITHUB_AUTH_EXPIRED"
+	// CodeGitHubForbidden: the token lacks a permission (parameter
+	// "scopes": the scopes GitHub asks for, comma-separated).
+	CodeGitHubForbidden ErrorCode = "GITHUB_FORBIDDEN"
+	// CodeGitHubOrgRestricted: an organisation restricts the access of
+	// OAuth applications (parameter "org").
+	CodeGitHubOrgRestricted ErrorCode = "GITHUB_ORG_RESTRICTED"
+	// CodeGitHubNotFound: deleted, or private without access.
+	CodeGitHubNotFound ErrorCode = "GITHUB_NOT_FOUND"
+	// CodeGitHubValidation: GitHub refused the request (parameter
+	// "message": GitHub's explanation, shown as received).
+	CodeGitHubValidation ErrorCode = "GITHUB_VALIDATION"
+	// CodeGitHubRateLimited: the API quota is used up (parameter "reset":
+	// milliseconds since the epoch).
+	CodeGitHubRateLimited ErrorCode = "GITHUB_RATE_LIMITED"
+	// CodeGitHubUnavailable: GitHub answered with a server error.
+	CodeGitHubUnavailable ErrorCode = "GITHUB_UNAVAILABLE"
+	// CodeGitHubTokenInvalid: the token entered is refused by GitHub.
+	CodeGitHubTokenInvalid ErrorCode = "GITHUB_TOKEN_INVALID" //nolint:gosec // an error code, not a credential
+	// CodeGitHubDeviceFlowUnavailable: this build has no OAuth client ID.
+	CodeGitHubDeviceFlowUnavailable ErrorCode = "GITHUB_DEVICE_FLOW_UNAVAILABLE"
+	// CodeGitHubDeviceExpired: the device code expired before approval.
+	CodeGitHubDeviceExpired ErrorCode = "GITHUB_DEVICE_EXPIRED"
+	// CodeGitHubDeviceDenied: the user refused the authorisation.
+	CodeGitHubDeviceDenied ErrorCode = "GITHUB_DEVICE_DENIED"
 
 	// Terminal.
 
@@ -143,11 +178,14 @@ var Codes = []ErrorCode{
 	CodeGitNotInstalled, CodeGitVersionUnsupported, CodeGitNotARepo, CodeGitDubiousOwnership, CodeGitLocked,
 	CodeGitConflict, CodeGitAuthRequired, CodeGitNonFastForward, CodeGitNetwork, CodeGitRefInvalid,
 	CodeGitFailed, CodeGitDirty, CodeGitNothingToCommit, CodeGitIdentityMissing, CodeGitNoUpstream,
-	CodeGitDiverged, CodeGitBranchNotMerged, CodeGitBranchExists,
+	CodeGitDiverged, CodeGitBranchNotMerged, CodeGitBranchExists, CodeGitCommitPushed,
+	CodeGitHubNotConnected, CodeGitHubOffline, CodeGitHubAuthExpired, CodeGitHubForbidden, CodeGitHubOrgRestricted,
+	CodeGitHubNotFound, CodeGitHubValidation, CodeGitHubRateLimited, CodeGitHubUnavailable, CodeGitHubTokenInvalid,
+	CodeGitHubDeviceFlowUnavailable, CodeGitHubDeviceExpired, CodeGitHubDeviceDenied,
 	CodeTerminalLimitReached,
 }
 
-var retryableCodes = []ErrorCode{CodeTimeout, CodeDBBusy, CodeProcessTimeout}
+var retryableCodes = []ErrorCode{CodeTimeout, CodeDBBusy, CodeProcessTimeout, CodeGitHubOffline, CodeGitHubUnavailable}
 
 // AppError is the error type every package returns across its boundary.
 //

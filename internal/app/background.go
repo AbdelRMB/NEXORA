@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/AbdelRMB/NEXORA/internal/db"
 	"github.com/AbdelRMB/NEXORA/internal/discovery"
 	"github.com/AbdelRMB/NEXORA/internal/git"
+	"github.com/AbdelRMB/NEXORA/internal/github"
 	"github.com/AbdelRMB/NEXORA/internal/jobs"
 	"github.com/AbdelRMB/NEXORA/internal/platform"
 	"github.com/AbdelRMB/NEXORA/internal/settings"
@@ -83,7 +85,9 @@ type background struct {
 	// autoPaused is the ID of the scan job paused because of the battery.
 	autoPaused atomic.Value // core.ID
 	stopEvents func()
-	events     sync.WaitGroup
+	// stopRemotes ends the reclassification of repositories.
+	stopRemotes func()
+	events      sync.WaitGroup
 	// stopQueue ends the Git status queue.
 	stopQueue func()
 	queue     sync.WaitGroup
@@ -171,6 +175,9 @@ func (b *background) start(ctx context.Context, scannedAtStartup bool) {
 			Ready:      b.autoFetchDue,
 			Run:        b.autoFetch,
 		})
+	}
+	if gh := d.GitHub; gh.Auth != nil && gh.Client != nil {
+		b.addGitHubTasks() //nolint:contextcheck // the tasks run until shutdown
 	}
 	if d.Projects != nil {
 		b.scheduler.Add(jobs.Task{
@@ -300,10 +307,13 @@ func (b *background) stop() {
 		b.stopQueue()
 		b.queue.Wait()
 	}
+	if b.stopRemotes != nil {
+		b.stopRemotes()
+	}
 	if b.stopEvents != nil {
 		b.stopEvents()
-		b.events.Wait()
 	}
+	b.events.Wait()
 	if b.watcher != nil {
 		b.watcher.Close()
 	}
@@ -334,4 +344,103 @@ func (b *background) autoFetch(ctx context.Context) error {
 		ids = append(ids, t.ProjectID)
 	}
 	return b.r.Git.fetchAll(ctx, ids, nil)
+}
+
+// githubInterval reads github.syncInterval; 0 when off.
+func (b *background) githubInterval() time.Duration {
+	v := settings.Get[string](b.r.deps.Settings, settings.KeyGitHubSyncInterval)
+	minutes, err := strconv.Atoi(v)
+	if err != nil {
+		return 0
+	}
+	return time.Duration(minutes) * time.Minute
+}
+
+// addGitHubTasks registers the GitHub work: periodic refresh of the
+// repositories (never a git fetch), profile check every 6 hours, probe
+// while offline, cache purge, SSH aliases, and the reclassification of a
+// repository whose remotes changed.
+func (b *background) addGitHubTasks() {
+	d := b.r.deps
+	gh := b.r.GitHub
+	connected := func() bool {
+		acc, err := d.GitHub.Auth.Account(context.Background())
+		return err == nil && acc != nil && acc.Status == "connected"
+	}
+	b.scheduler.Add(jobs.Task{
+		Name: "github.sync",
+		Interval: func() time.Duration {
+			if i := b.githubInterval(); i > 0 {
+				return i
+			}
+			return time.Hour // checked again in an hour
+		},
+		FirstDelay: 3 * time.Minute,
+		Ready:      func() bool { return b.githubInterval() > 0 && d.GitHub.Client.Online() && connected() },
+		Run: func(ctx context.Context) error {
+			if d.Runner != nil {
+				if err := github.ResolveAliases(ctx, d.Runner, d.DB, d.Clock); err != nil {
+					b.logger.Debug("SSH aliases not resolved", slog.Any("error", err))
+				}
+			}
+			return gh.syncAll(ctx, nil)
+		},
+	})
+	b.scheduler.Add(jobs.Task{
+		Name:       "github.account",
+		Interval:   func() time.Duration { return 6 * time.Hour },
+		FirstDelay: time.Minute,
+		Ready:      connected,
+		Run: func(ctx context.Context) error {
+			_, err := d.GitHub.Auth.RefreshAccount(ctx)
+			return err
+		},
+	})
+	b.scheduler.Add(jobs.Task{
+		Name:       "github.probe",
+		Interval:   func() time.Duration { return time.Minute },
+		FirstDelay: time.Minute,
+		Ready:      func() bool { return !d.GitHub.Client.Online() && connected() },
+		Run:        d.GitHub.Client.Probe,
+	})
+	b.scheduler.Add(jobs.Task{
+		Name:       "github.cache",
+		Interval:   func() time.Duration { return 24 * time.Hour },
+		FirstDelay: 15 * time.Minute,
+		Run: func(ctx context.Context) error {
+			_, err := d.GitHub.Client.PurgeCache(ctx)
+			return err
+		},
+	})
+	if d.Runner != nil {
+		b.scheduler.Add(jobs.Task{
+			Name:       "github.aliases",
+			Interval:   func() time.Duration { return 24 * time.Hour },
+			FirstDelay: 2 * time.Minute,
+			Run: func(ctx context.Context) error {
+				return github.ResolveAliases(ctx, d.Runner, d.DB, d.Clock)
+			},
+		})
+	}
+	events, unsubscribe := d.Bus.Subscribe(core.Names(discovery.EventRemotesChanged), 32)
+	b.stopRemotes = unsubscribe
+	b.events.Go(func() {
+		for e := range events {
+			change, ok := e.Payload.(discovery.RemotesChanged)
+			if !ok {
+				continue
+			}
+			ctx := context.Background()
+			if !connected() {
+				d.Bus.Publish(ctx, EventGitHubRepositoriesChanged, GitHubRepositoriesChanged{ProjectIDs: []string{change.ProjectID}})
+				continue
+			}
+			if item, err := gh.project(ctx, change.ProjectID); err == nil {
+				if err := gh.refreshOne(ctx, github.PriorityBackground, item, false); err != nil {
+					b.logger.Debug("repository not reclassified", slog.Any("error", err))
+				}
+			}
+			d.Bus.Publish(ctx, EventGitHubRepositoriesChanged, GitHubRepositoriesChanged{ProjectIDs: []string{change.ProjectID}})
+		}
+	})
 }

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/AbdelRMB/NEXORA/internal/discovery"
 	"github.com/AbdelRMB/NEXORA/internal/editors"
 	"github.com/AbdelRMB/NEXORA/internal/git"
+	"github.com/AbdelRMB/NEXORA/internal/github"
 	"github.com/AbdelRMB/NEXORA/internal/jobs"
 	"github.com/AbdelRMB/NEXORA/internal/platform"
 	"github.com/AbdelRMB/NEXORA/internal/process"
@@ -38,6 +40,7 @@ func BoundServiceTypes() []reflect.Type {
 		reflect.TypeFor[*GitService](),
 		reflect.TypeFor[*TerminalService](),
 		reflect.TypeFor[*BackupService](),
+		reflect.TypeFor[*GitHubService](),
 	}
 }
 
@@ -57,6 +60,7 @@ type Deps struct {
 	Git       *git.Statuses
 	Terminal  *terminal.Manager
 	Backups   *db.Backups
+	GitHub    GitHubParts
 	// Editors lists the installed editors and the ID of the default one
 	// (settings).
 	Editors func() ([]editors.Editor, string)
@@ -81,6 +85,7 @@ type Runtime struct {
 	Git       *GitService
 	Terminal  *TerminalService
 	Backup    *BackupService
+	GitHub    *GitHubService
 
 	deps     Deps
 	logger   *slog.Logger
@@ -116,8 +121,13 @@ func NewRuntime(deps Deps) *Runtime {
 		r.gitQueue = git.NewQueue(deps.Git, git.DefaultRefreshConcurrency)
 		r.Git.deps = &gitDeps{
 			bus: deps.Bus, discovery: deps.Discovery, projects: deps.Projects, settings: deps.Settings, queue: r.gitQueue,
+			backupDir: discardedDir(deps.Paths.Data),
 		}
 	}
+	r.GitHub = NewGitHubService(GitHubDeps{
+		Auth: deps.GitHub.Auth, Client: deps.GitHub.Client, DB: deps.DB, Bus: deps.Bus, Clock: deps.Clock, Jobs: deps.Jobs,
+		Statuses: deps.Git, Discovery: deps.Discovery,
+	}, logger)
 	r.Terminal = NewTerminalService(deps.Terminal, deps.Projects, logger)
 	r.Backup = NewBackupService(deps.Backups, deps.Paths.Data, deps.Relaunch, logger)
 	// Favourite repositories are watched: follow the changes at once.
@@ -144,7 +154,7 @@ func NewRuntime(deps Deps) *Runtime {
 
 // Services returns the bound services, in BoundServiceTypes order.
 func (r *Runtime) Services() []any {
-	return []any{r.App, r.Settings, r.Jobs, r.Discovery, r.Projects, r.Git, r.Terminal, r.Backup}
+	return []any{r.App, r.Settings, r.Jobs, r.Discovery, r.Projects, r.Git, r.Terminal, r.Backup, r.GitHub}
 }
 
 // Start forwards events to the frontend. It is called once Wails runs.
@@ -239,4 +249,19 @@ func (r *Runtime) stop() {
 	}
 	r.deps.Bus.Close()
 	r.logger.Info("application stopped")
+}
+
+// GitHubParts are the GitHub client and authentication (nil in tests that
+// do not use GitHub).
+type GitHubParts struct {
+	Auth   *github.Auth
+	Client *github.Client
+}
+
+// discardedDir is where the files whose changes are discarded are copied.
+func discardedDir(data string) string {
+	if data == "" {
+		return ""
+	}
+	return filepath.Join(data, "discarded")
 }

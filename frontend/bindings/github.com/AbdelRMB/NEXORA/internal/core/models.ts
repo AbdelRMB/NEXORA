@@ -169,9 +169,83 @@ export enum ErrorCode {
     CodeGitBranchNotMerged = "GIT_BRANCH_NOT_MERGED",
 
     /**
+     * CodeGitCommitPushed: the commit is already on a remote branch.
+     */
+    CodeGitCommitPushed = "GIT_COMMIT_PUSHED",
+
+    /**
      * CodeGitBranchExists: a branch of that name exists (parameter "branch").
      */
     CodeGitBranchExists = "GIT_BRANCH_EXISTS",
+
+    /**
+     * CodeGitHubNotConnected: no GitHub account is connected.
+     */
+    CodeGitHubNotConnected = "GITHUB_NOT_CONNECTED",
+
+    /**
+     * CodeGitHubOffline: GitHub cannot be reached (network, timeout).
+     */
+    CodeGitHubOffline = "GITHUB_OFFLINE",
+
+    /**
+     * CodeGitHubAuthExpired: the token was revoked or expired.
+     */
+    CodeGitHubAuthExpired = "GITHUB_AUTH_EXPIRED",
+
+    /**
+     * CodeGitHubForbidden: the token lacks a permission (parameter
+     * "scopes": the scopes GitHub asks for, comma-separated).
+     */
+    CodeGitHubForbidden = "GITHUB_FORBIDDEN",
+
+    /**
+     * CodeGitHubOrgRestricted: an organisation restricts the access of
+     * OAuth applications (parameter "org").
+     */
+    CodeGitHubOrgRestricted = "GITHUB_ORG_RESTRICTED",
+
+    /**
+     * CodeGitHubNotFound: deleted, or private without access.
+     */
+    CodeGitHubNotFound = "GITHUB_NOT_FOUND",
+
+    /**
+     * CodeGitHubValidation: GitHub refused the request (parameter
+     * "message": GitHub's explanation, shown as received).
+     */
+    CodeGitHubValidation = "GITHUB_VALIDATION",
+
+    /**
+     * CodeGitHubRateLimited: the API quota is used up (parameter "reset":
+     * milliseconds since the epoch).
+     */
+    CodeGitHubRateLimited = "GITHUB_RATE_LIMITED",
+
+    /**
+     * CodeGitHubUnavailable: GitHub answered with a server error.
+     */
+    CodeGitHubUnavailable = "GITHUB_UNAVAILABLE",
+
+    /**
+     * CodeGitHubTokenInvalid: the token entered is refused by GitHub.
+     */
+    CodeGitHubTokenInvalid = "GITHUB_TOKEN_INVALID",
+
+    /**
+     * CodeGitHubDeviceFlowUnavailable: this build has no OAuth client ID.
+     */
+    CodeGitHubDeviceFlowUnavailable = "GITHUB_DEVICE_FLOW_UNAVAILABLE",
+
+    /**
+     * CodeGitHubDeviceExpired: the device code expired before approval.
+     */
+    CodeGitHubDeviceExpired = "GITHUB_DEVICE_EXPIRED",
+
+    /**
+     * CodeGitHubDeviceDenied: the user refused the authorisation.
+     */
+    CodeGitHubDeviceDenied = "GITHUB_DEVICE_DENIED",
 
     /**
      * CodeTerminalLimitReached: too many terminals are open (parameter

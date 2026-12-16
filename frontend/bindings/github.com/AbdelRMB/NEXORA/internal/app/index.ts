@@ -4,6 +4,7 @@
 import * as AppService from "./appservice.js";
 import * as BackupService from "./backupservice.js";
 import * as DiscoveryService from "./discoveryservice.js";
+import * as GitHubService from "./githubservice.js";
 import * as GitService from "./gitservice.js";
 import * as JobsService from "./jobsservice.js";
 import * as ProjectsService from "./projectsservice.js";
@@ -13,6 +14,7 @@ export {
     AppService,
     BackupService,
     DiscoveryService,
+    GitHubService,
     GitService,
     JobsService,
     ProjectsService,
@@ -23,6 +25,7 @@ export {
 export type {
     DatabaseDamaged,
     GitCommitCreated,
+    GitHubRepositoriesChanged,
     GitOperationCompleted,
     ProjectOpened,
     Resync

@@ -28,3 +28,14 @@ func GitDefinitions() []Definition {
 		{Key: KeyGitProtectedBranches, Kind: String, Default: "main, master", MaxLength: 512, Category: "git"},
 	}
 }
+
+// KeyGitHubSyncInterval is the period of the GitHub refresh: off, 15, 60
+// or 360 minutes. It never runs git fetch.
+const KeyGitHubSyncInterval = "github.syncInterval"
+
+// GitHubDefinitions returns the settings of the GitHub module.
+func GitHubDefinitions() []Definition {
+	return []Definition{
+		{Key: KeyGitHubSyncInterval, Kind: Enum, Default: "60", Options: []string{"off", "15", "60", "360"}, Category: "github"},
+	}
+}

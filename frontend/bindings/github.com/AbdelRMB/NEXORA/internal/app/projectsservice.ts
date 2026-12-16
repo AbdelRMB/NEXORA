@@ -79,6 +79,14 @@ export function Open(id: string, target: string): $CancellablePromise<void> {
 }
 
 /**
+ * OpenFile opens a file of a project in the editor of the project (a file
+ * in conflict, a changed file).
+ */
+export function OpenFile(id: string, rel: string): $CancellablePromise<void> {
+    return $Call.ByID(864223944, id, rel);
+}
+
+/**
  * Relocate points a missing project to the folder it moved to.
  */
 export function Relocate(id: string, path: string): $CancellablePromise<void> {

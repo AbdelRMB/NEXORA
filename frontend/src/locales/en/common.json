@@ -55,6 +55,20 @@
     "GIT_NO_UPSTREAM": "This branch is not published yet: it has no upstream branch.",
     "GIT_DIVERGED": "The branch and its upstream both have new commits: a fast-forward pull is not possible.",
     "GIT_BRANCH_NOT_MERGED": "{commits, plural, one {# commit of {branch} exists nowhere else.} other {# commits of {branch} exist nowhere else.}}",
-    "GIT_BRANCH_EXISTS": "A branch named “{branch}” already exists."
+    "GIT_BRANCH_EXISTS": "A branch named “{branch}” already exists.",
+    "GIT_COMMIT_PUSHED": "This commit is already on GitHub: undoing it would rewrite the shared history.",
+    "GITHUB_NOT_CONNECTED": "Connect your GitHub account first (Settings › GitHub).",
+    "GITHUB_OFFLINE": "GitHub cannot be reached. The last known information is shown.",
+    "GITHUB_AUTH_EXPIRED": "Your GitHub connection expired or was revoked. Connect again.",
+    "GITHUB_FORBIDDEN": "GitHub refused: your connection or your account lacks the permission needed for this action.",
+    "GITHUB_ORG_RESTRICTED": "The organisation {org} restricts third-party applications. Ask its owners to approve NEXORA, or use a personal access token.",
+    "GITHUB_NOT_FOUND": "GitHub does not find it: it was deleted, or it is private and your account has no access.",
+    "GITHUB_VALIDATION": "GitHub refused the request: {message}",
+    "GITHUB_RATE_LIMITED": "The GitHub API quota is used up. Try again in a few minutes.",
+    "GITHUB_UNAVAILABLE": "GitHub answered with an error. Try again later.",
+    "GITHUB_TOKEN_INVALID": "GitHub refused this token. Check that it is complete and not expired.",
+    "GITHUB_DEVICE_FLOW_UNAVAILABLE": "This build cannot sign in through the browser: use a personal access token.",
+    "GITHUB_DEVICE_EXPIRED": "The code expired before it was approved. Start again.",
+    "GITHUB_DEVICE_DENIED": "The authorisation was refused on GitHub."
   }
 }

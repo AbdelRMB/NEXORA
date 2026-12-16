@@ -176,6 +176,16 @@ export interface GitBranch {
 }
 
 /**
+ * GitBranchComparison compares two branches.
+ */
+export interface GitBranchComparison {
+    "ahead": number;
+    "behind": number;
+    "commits": GitCommit[] | null;
+    "files": GitFileDiff[] | null;
+}
+
+/**
  * GitCommit is a commit of the history.
  */
 export interface GitCommit {
@@ -342,6 +352,228 @@ export interface GitHead {
     "commit": string;
     "detached": boolean;
     "unborn": boolean;
+}
+
+/**
+ * GitHubAccount is the connected account (never its token).
+ */
+export interface GitHubAccount {
+    "id": string;
+    "login": string;
+    "name": string;
+    "avatarUrl": string;
+    "scopes": string[] | null;
+
+    /**
+     * device or pat
+     */
+    "method": string;
+
+    /**
+     * connected or expired
+     */
+    "status": string;
+    "checkedAt": number;
+}
+
+/**
+ * GitHubAttribution compares the Git identity with the account.
+ */
+export interface GitHubAttribution {
+    "connected": boolean;
+    "identityEmail": string;
+    "accountEmails": string[] | null;
+    "noReply": string;
+
+    /**
+     * Matches is true when commits will be attributed to the account.
+     */
+    "matches": boolean;
+}
+
+/**
+ * GitHubCollaborator may be credited as co-author.
+ */
+export interface GitHubCollaborator {
+    "login": string;
+    "email": string;
+}
+
+/**
+ * GitHubCreateRequest creates a local repository, published or not.
+ */
+export interface GitHubCreateRequest {
+    "parent": string;
+    "name": string;
+    "description": string;
+
+    /**
+     * template name, "" for none
+     */
+    "gitignore": string;
+
+    /**
+     * licence key, "" for none
+     */
+    "license": string;
+    "readme": boolean;
+    "publish": boolean;
+    "org": string;
+    "private": boolean;
+}
+
+/**
+ * GitHubDevice is what the user needs to approve a connection.
+ */
+export interface GitHubDevice {
+    "id": string;
+    "userCode": string;
+    "verificationUri": string;
+    "expiresAt": number;
+}
+
+/**
+ * GitHubOrg is an organisation of the account.
+ */
+export interface GitHubOrg {
+    "login": string;
+    "avatarUrl": string;
+}
+
+/**
+ * GitHubPublishRequest publishes a local repository on GitHub.
+ */
+export interface GitHubPublishRequest {
+    "name": string;
+    "description": string;
+    "org": string;
+    "private": boolean;
+}
+
+/**
+ * GitHubRate is the state of the API quota.
+ */
+export interface GitHubRate {
+    "limit": number;
+    "remaining": number;
+    "reset": number;
+    "pausedUntil": number;
+}
+
+/**
+ * GitHubRemoteRepo is a repository of the account, for a clone.
+ */
+export interface GitHubRemoteRepo {
+    "fullName": string;
+    "description": string;
+    "private": boolean;
+    "fork": boolean;
+    "cloneUrl": string;
+    "sshUrl": string;
+    "pushedAt": string;
+}
+
+/**
+ * GitHubRepo is a local repository linked to GitHub.
+ */
+export interface GitHubRepo {
+    "projectId": string;
+    "title": string;
+    "path": string;
+    "volumeId": string;
+    "projectStatus": string;
+    "owner": string;
+    "name": string;
+    "remote": string;
+    "remoteUrl": string;
+
+    /**
+     * Level: 2 GitHub remote not verified, 3 accessible, 4 unavailable.
+     */
+    "level": number;
+
+    /**
+     * Access: accessible, not_found, forbidden, org_restricted, network,
+     * archived, unknown.
+     */
+    "access": string;
+    "fullName": string;
+    "description": string;
+    "visibility": string;
+    "defaultBranch": string;
+    "fork": boolean;
+    "parent": string;
+    "archived": boolean;
+    "stars": number;
+    "canPush": boolean;
+    "renamedTo": string;
+    "htmlUrl": string;
+    "pushedAt": number;
+    "checkedAt": number;
+
+    /**
+     * Local state.
+     */
+    "branch": string;
+    "upstream": string;
+    "detached": boolean;
+    "ahead": number;
+    "behind": number;
+    "hasAheadBehind": boolean;
+    "changes": number;
+    "lastCommitAt": number;
+    "lastCommitSubject": string;
+    "fetchedAt": number;
+
+    /**
+     * Sync: SYNCED, AHEAD, BEHIND, DIVERGED, NO_UPSTREAM, DETACHED,
+     * REMOTE_CHANGED_SINCE_FETCH, UNKNOWN. SyncSource: "fetch" (local
+     * refs) or "github" (verified, at VerifiedAt).
+     */
+    "sync": string;
+    "syncSource": string;
+    "verifiedAt": number;
+
+    /**
+     * commits on GitHub not fetched yet
+     */
+    "remoteBehind": number;
+    "remoteChanged": boolean;
+    "clones": number;
+}
+
+/**
+ * GitHubRepositories lists the repositories linked to GitHub.
+ */
+export interface GitHubRepositories {
+    "items": GitHubRepo[] | null;
+
+    /**
+     * LocalOnly counts the Git repositories without a GitHub remote.
+     */
+    "localOnly": number;
+    "connected": boolean;
+}
+
+/**
+ * GitHubStatus is the state of the GitHub connection.
+ */
+export interface GitHubStatus {
+    "account": GitHubAccount | null;
+
+    /**
+     * DeviceFlow is false when this build has no OAuth client ID: only a
+     * personal access token can be used.
+     */
+    "deviceFlow": boolean;
+    "online": boolean;
+    "rate": GitHubRate;
+
+    /**
+     * BaseScopes are always asked for; ExtraScopes may be added on demand.
+     */
+    "baseScopes": string[] | null;
+    "extraScopes": string[] | null;
 }
 
 /**

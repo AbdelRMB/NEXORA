@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +53,8 @@ type gitDeps struct {
 	projects  *projects.Repository
 	settings  *settings.Registry
 	queue     *git.Queue
+	// backupDir keeps a copy of the files whose changes are discarded.
+	backupDir string
 }
 
 // sizeCache keeps the size of repositories for a while: counting the
@@ -323,6 +326,9 @@ func (s *GitService) Unstage(ctx context.Context, projectID string, paths []stri
 // recycle bin). The interface asks for a confirmation first.
 func (s *GitService) Discard(ctx context.Context, projectID string, tracked, untracked []string, permanent bool) error {
 	return s.change(ctx, "GitService.Discard", projectID, "discard", func(ctx context.Context, dir string) error {
+		if err := s.backup(dir, tracked); err != nil {
+			return err
+		}
 		return s.git().Discard(ctx, dir, tracked, untracked, permanent)
 	})
 }
@@ -547,7 +553,13 @@ func (s *GitService) Switch(ctx context.Context, projectID, branch string, remot
 	return s.change(ctx, "GitService.Switch", projectID, "switch", func(ctx context.Context, dir string) error {
 		g := s.git()
 		if stash {
-			err := g.StashPush(ctx, dir, git.StashOptions{Message: "NEXORA: before switching to " + branch, Untracked: true})
+			// "Leave my changes": the stash belongs to the branch left and is
+			// offered back when the user returns to it.
+			current := ""
+			if st, err := g.Status(ctx, dir); err == nil {
+				current = st.Head.Branch
+			}
+			err := g.StashPush(ctx, dir, git.StashOptions{Message: git.LeftChangesPrefix + current, Untracked: true})
 			if err != nil && core.CodeOf(err) != core.CodeGitNothingToCommit {
 				return err
 			}
@@ -705,4 +717,136 @@ func toFileDiff(f git.FileDiff) dto.GitFileDiff {
 		out.Hunks = append(out.Hunks, dh)
 	}
 	return out
+}
+
+// maxBackup bounds the copies made before a discard.
+const maxBackup = 64 << 20
+
+// backup copies the tracked files about to be discarded to the backup
+// folder (<data>/discarded/<time>/<path>), 64 MB at most.
+func (s *GitService) backup(dir string, paths []string) error {
+	if s.deps == nil || s.deps.backupDir == "" || len(paths) == 0 {
+		return nil
+	}
+	target := filepath.Join(s.deps.backupDir, time.Now().UTC().Format("20060102-150405.000"))
+	var total int64
+	for _, rel := range paths {
+		src, err := git.RepoFile(dir, rel)
+		if err != nil {
+			continue // deleted from the working tree: nothing to keep
+		}
+		fi, err := os.Stat(src)
+		if err != nil || fi.IsDir() || total+fi.Size() > maxBackup {
+			continue
+		}
+		data, err := os.ReadFile(src) //nolint:gosec // resolved inside the repository
+		if err != nil {
+			continue
+		}
+		dst := filepath.Join(target, filepath.FromSlash(rel))
+		if !strings.HasPrefix(dst, target+string(filepath.Separator)) {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
+			return core.E(core.CodePathAccessDenied, err, "path", target)
+		}
+		if err := os.WriteFile(dst, data, 0o600); err != nil { //nolint:gosec // dst is checked to stay in the backup folder above
+			return core.E(core.CodePathAccessDenied, err, "path", target)
+		}
+		total += fi.Size()
+	}
+	return nil
+}
+
+// UndoCommit removes the last commit, its changes staged again. A commit
+// already pushed is kept (GIT_COMMIT_PUSHED).
+func (s *GitService) UndoCommit(ctx context.Context, projectID string) error {
+	return s.change(ctx, "GitService.UndoCommit", projectID, "undo", func(ctx context.Context, dir string) error {
+		return s.git().UndoLastCommit(ctx, dir)
+	})
+}
+
+// CherryPick applies a commit on the current branch.
+func (s *GitService) CherryPick(ctx context.Context, projectID, hash string) error {
+	return s.change(ctx, "GitService.CherryPick", projectID, "cherry-pick", func(ctx context.Context, dir string) error {
+		return s.git().CherryPick(ctx, dir, hash)
+	})
+}
+
+// Revert creates a commit that undoes another.
+func (s *GitService) Revert(ctx context.Context, projectID, hash string) error {
+	return s.change(ctx, "GitService.Revert", projectID, "revert", func(ctx context.Context, dir string) error {
+		return s.git().Revert(ctx, dir, hash)
+	})
+}
+
+// CreateTag tags a commit (annotated when message is not empty).
+func (s *GitService) CreateTag(ctx context.Context, projectID, name, hash, message string) error {
+	return s.change(ctx, "GitService.CreateTag", projectID, "tag", func(ctx context.Context, dir string) error {
+		return s.git().CreateTag(ctx, dir, name, hash, message)
+	})
+}
+
+// Merge merges a branch into the current one (squash: changes staged,
+// commit left to the user).
+func (s *GitService) Merge(ctx context.Context, projectID, branch string, squash bool) error {
+	return s.change(ctx, "GitService.Merge", projectID, "merge", func(ctx context.Context, dir string) error {
+		return s.git().Merge(ctx, dir, branch, squash)
+	})
+}
+
+// Rebase replays the current branch on another one.
+func (s *GitService) Rebase(ctx context.Context, projectID, onto string) error {
+	return s.change(ctx, "GitService.Rebase", projectID, "rebase", func(ctx context.Context, dir string) error {
+		return s.git().Rebase(ctx, dir, onto)
+	})
+}
+
+// ContinueOperation continues (or, with abort, abandons) the merge,
+// rebase, cherry-pick or revert in progress.
+func (s *GitService) ContinueOperation(ctx context.Context, projectID string, abort bool) error {
+	return s.change(ctx, "GitService.ContinueOperation", projectID, "continue", func(ctx context.Context, dir string) error {
+		return s.git().Continue(ctx, dir, abort)
+	})
+}
+
+// ResolveConflict keeps "ours" or "theirs" for a file in conflict.
+func (s *GitService) ResolveConflict(ctx context.Context, projectID, path, side string) error {
+	return s.change(ctx, "GitService.ResolveConflict", projectID, "resolve", func(ctx context.Context, dir string) error {
+		return s.git().ResolveConflict(ctx, dir, path, side)
+	})
+}
+
+// Ignore adds a pattern to the .gitignore of the repository.
+func (s *GitService) Ignore(ctx context.Context, projectID, pattern string) error {
+	return s.change(ctx, "GitService.Ignore", projectID, "ignore", func(ctx context.Context, dir string) error {
+		return s.git().Ignore(ctx, dir, pattern)
+	})
+}
+
+// CompareBranches compares head with base.
+func (s *GitService) CompareBranches(ctx context.Context, projectID, base, head string) (dto.GitBranchComparison, error) {
+	return gitRead(ctx, s, "GitService.CompareBranches", projectID, func(ctx context.Context, dir string) (dto.GitBranchComparison, error) {
+		c, err := s.git().CompareBranches(ctx, dir, base, head)
+		if err != nil {
+			return dto.GitBranchComparison{}, err
+		}
+		out := dto.GitBranchComparison{Ahead: c.Ahead, Behind: c.Behind, Commits: make([]dto.GitCommit, 0, len(c.Commits)), Files: toFileDiffs(c.Files)}
+		for _, cm := range c.Commits {
+			out.Commits = append(out.Commits, toGitCommit(cm))
+		}
+		return out, nil
+	})
+}
+
+// LeftChanges returns the index of the stash left on the current branch
+// ("Leave my changes"), or -1.
+func (s *GitService) LeftChanges(ctx context.Context, projectID string) (int, error) {
+	return gitRead(ctx, s, "GitService.LeftChanges", projectID, func(ctx context.Context, dir string) (int, error) {
+		st, err := s.git().Status(ctx, dir)
+		if err != nil || st.Head.Branch == "" {
+			return -1, err
+		}
+		return s.git().LeftChanges(ctx, dir, st.Head.Branch)
+	})
 }

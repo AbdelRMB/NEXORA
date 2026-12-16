@@ -108,6 +108,60 @@ type GitRepository struct {
 	LastCommitAuthor  sql.NullString
 }
 
+type GithubAccount struct {
+	ID        string
+	Login     string
+	Name      string
+	AvatarUrl string
+	Scopes    string
+	Method    string
+	SecretRef string
+	Status    string
+	CreatedAt int64
+	CheckedAt int64
+}
+
+type GithubApiCache struct {
+	Key          string
+	Etag         string
+	LastModified string
+	Body         []byte
+	Link         string
+	FetchedAt    int64
+	ExpiresAt    int64
+}
+
+type GithubRepository struct {
+	RepoKey        string
+	FullName       string
+	Description    string
+	Visibility     string
+	DefaultBranch  string
+	IsFork         int64
+	ParentFullName string
+	IsArchived     int64
+	Stars          int64
+	OpenIssues     int64
+	PushedAt       int64
+	HtmlUrl        string
+	CanPush        int64
+	Access         string
+	RenamedTo      string
+	CheckedAt      int64
+	RemoteBranch   string
+	RemoteSha      string
+	TrackingSha    string
+	CompareAhead   sql.NullInt64
+	CompareBehind  sql.NullInt64
+	VerifiedAt     int64
+}
+
+type GithubSshAlias struct {
+	Alias     string
+	Hostname  string
+	CheckedAt int64
+}
+
 type IgnoredPath struct {
 	PathKey   string
 	Path      string

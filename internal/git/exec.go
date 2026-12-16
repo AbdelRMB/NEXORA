@@ -55,6 +55,9 @@ type command struct {
 	maxOutput int
 	// progress receives the lines of the standard error as they come.
 	progress func(string)
+	// editor answers the editor prompts of git (rebase, merge --continue)
+	// with the prepared message.
+	editor bool
 	// literal makes every path literal ("*", ":(exclude)"…): set for the
 	// commands that receive user paths, after "--" or on the standard input.
 	literal bool
@@ -171,6 +174,11 @@ func (g *Git) run(ctx context.Context, c command) (process.Result, error) {
 	env := environment(c.kind)
 	if c.literal || c.paths != nil {
 		env["GIT_LITERAL_PATHSPECS"] = "1"
+	}
+	if c.editor {
+		// Run by the shell of Git: keeps the message git prepared.
+		env["GIT_EDITOR"] = "true"
+		env["GIT_SEQUENCE_EDITOR"] = "true"
 	}
 	cmd := process.Cmd{
 		Program:   info.Path,

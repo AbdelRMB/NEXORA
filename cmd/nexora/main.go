@@ -29,6 +29,7 @@ import (
 	"github.com/AbdelRMB/NEXORA/internal/discovery"
 	"github.com/AbdelRMB/NEXORA/internal/editors"
 	"github.com/AbdelRMB/NEXORA/internal/git"
+	"github.com/AbdelRMB/NEXORA/internal/github"
 	"github.com/AbdelRMB/NEXORA/internal/i18n"
 	"github.com/AbdelRMB/NEXORA/internal/jobs"
 	"github.com/AbdelRMB/NEXORA/internal/platform"
@@ -107,7 +108,7 @@ func run() error {
 
 	bus := core.NewBus(clock)
 	registry := settings.NewRegistry(database, bus, clock)
-	definitions := slices.Concat(settings.CoreDefinitions(), settings.DiscoveryDefinitions(), settings.GitDefinitions(), settings.TerminalDefinitions(), settings.BackupDefinitions(), settings.EditorDefinitions())
+	definitions := slices.Concat(settings.CoreDefinitions(), settings.DiscoveryDefinitions(), settings.GitDefinitions(), settings.TerminalDefinitions(), settings.BackupDefinitions(), settings.EditorDefinitions(), settings.GitHubDefinitions())
 	if err := registry.Define(definitions...); err != nil {
 		return err
 	}
@@ -143,6 +144,13 @@ func run() error {
 		AppDirs: []string{paths.Data, paths.Backups, paths.Logs, paths.Cache},
 	})
 
+	vault := secrets.NewSystemStore()
+	githubAuth := github.NewAuth(github.AuthConfig{
+		DB: database, Store: vault, Bus: bus, Clock: clock, Logger: logger, ClientID: core.GitHubClientID,
+	})
+	githubClient := github.NewClient(github.Config{DB: database, Bus: bus, Clock: clock, Tokens: githubAuth, Logger: logger})
+	githubAuth.Attach(githubClient)
+
 	runtime := app.NewRuntime(app.Deps{
 		Paths:     paths,
 		Logging:   logging,
@@ -150,7 +158,8 @@ func run() error {
 		DB:        database,
 		Bus:       bus,
 		Settings:  registry,
-		Secrets:   secrets.NewSystemStore(),
+		Secrets:   vault,
+		GitHub:    app.GitHubParts{Auth: githubAuth, Client: githubClient},
 		Runner:    runner,
 		Jobs:      jobs.NewManager(bus, logger, clock, jobConcurrency),
 		Discovery: scanner,
@@ -196,6 +205,7 @@ func run() error {
 			application.NewService(runtime.Git),
 			application.NewService(runtime.Terminal),
 			application.NewService(runtime.Backup),
+			application.NewService(runtime.GitHub),
 		},
 		MarshalError: app.MarshalError,
 		Assets: application.AssetOptions{

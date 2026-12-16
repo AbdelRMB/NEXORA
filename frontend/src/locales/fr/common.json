@@ -55,6 +55,20 @@
     "GIT_NO_UPSTREAM": "Cette branche n'est pas encore publiée : elle n'a pas de branche upstream.",
     "GIT_DIVERGED": "La branche et son upstream ont toutes deux de nouveaux commits : un pull en avance rapide est impossible.",
     "GIT_BRANCH_NOT_MERGED": "{commits, plural, one {# commit de {branch} n'existe nulle part ailleurs.} other {# commits de {branch} n'existent nulle part ailleurs.}}",
-    "GIT_BRANCH_EXISTS": "Une branche nommée « {branch} » existe déjà."
+    "GIT_BRANCH_EXISTS": "Une branche nommée « {branch} » existe déjà.",
+    "GIT_COMMIT_PUSHED": "Ce commit est déjà sur GitHub : l'annuler réécrirait l'historique partagé.",
+    "GITHUB_NOT_CONNECTED": "Connectez d'abord votre compte GitHub (Paramètres › GitHub).",
+    "GITHUB_OFFLINE": "GitHub est injoignable. Les dernières informations connues sont affichées.",
+    "GITHUB_AUTH_EXPIRED": "Votre connexion GitHub a expiré ou a été révoquée. Reconnectez-vous.",
+    "GITHUB_FORBIDDEN": "GitHub a refusé : votre connexion ou votre compte n'a pas l'autorisation nécessaire pour cette action.",
+    "GITHUB_ORG_RESTRICTED": "L'organisation {org} restreint les applications tierces. Demandez à ses propriétaires d'approuver NEXORA, ou utilisez un jeton personnel.",
+    "GITHUB_NOT_FOUND": "GitHub ne le trouve pas : il a été supprimé, ou il est privé et votre compte n'y a pas accès.",
+    "GITHUB_VALIDATION": "GitHub a refusé la demande : {message}",
+    "GITHUB_RATE_LIMITED": "Le quota de l'API GitHub est épuisé. Réessayez dans quelques minutes.",
+    "GITHUB_UNAVAILABLE": "GitHub a répondu par une erreur. Réessayez plus tard.",
+    "GITHUB_TOKEN_INVALID": "GitHub refuse ce jeton. Vérifiez qu'il est complet et non expiré.",
+    "GITHUB_DEVICE_FLOW_UNAVAILABLE": "Cette version ne peut pas se connecter par le navigateur : utilisez un jeton personnel.",
+    "GITHUB_DEVICE_EXPIRED": "Le code a expiré avant d'être approuvé. Recommencez.",
+    "GITHUB_DEVICE_DENIED": "L'autorisation a été refusée sur GitHub."
   }
 }

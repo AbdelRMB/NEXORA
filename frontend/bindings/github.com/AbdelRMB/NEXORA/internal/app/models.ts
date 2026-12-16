@@ -22,6 +22,13 @@ export interface GitCommitCreated {
 }
 
 /**
+ * GitHubRepositoriesChanged is the payload of EventGitHubRepositoriesChanged.
+ */
+export interface GitHubRepositoriesChanged {
+    "projectIds": string[] | null;
+}
+
+/**
  * GitOperationCompleted is the payload of EventGitOperationCompleted.
  */
 export interface GitOperationCompleted {
