@@ -1,5 +1,7 @@
 # Intégration GitHub
 
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+
 La Phase 06 (MVP) ajoute la connexion du compte, l'inventaire GitHub de tous les dépôts de l'ordinateur, une synchronisation honnête et la section GitHub façon GitHub Desktop. Les Pull Requests, issues, Actions et releases arrivent en Bêta.
 
 ## Identification des dépôts
@@ -138,3 +140,10 @@ Elle affiche le dépôt, la visibilité, l'accès, la description, le remote, la
 | Commit, push, pull, fetch, branches, merge, rebase, stash, conflits | Fait (Phase 05 et 06) |
 | Pull Requests, issues, Actions, releases, notifications, gists | Pas encore (Bêta) |
 | Facturation, sécurité du compte (2FA, mot de passe, sessions) | Impossible par l'API : lien vers github.com |
+
+## Migration vers Rust
+
+- Le module devient le crate `nexora-github`. Le client écrit dans le projet ([ADR-0008](./adr/0008-client-github-maison.md)) et l'authentification ([ADR-0009](./adr/0009-authentification-github.md)) sont portés.
+- HTTP : `ureq` avec `native-tls` (SChannel, certificats du système) à la place de `net/http`.
+- Le cache ETag, les tables `github_*` et le jeton dans le coffre (`NEXORA:github:*`) sont repris : la connexion d'un utilisateur de la version Go est conservée.
+- L'identifiant de l'application OAuth est injecté au build (`option_env!("NEXORA_GITHUB_CLIENT_ID")`).

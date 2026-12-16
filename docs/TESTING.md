@@ -1,5 +1,7 @@
 # Tests
 
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+
 Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md](./DEVELOPMENT.md#2-commandes).
 
 ## 1. Niveaux
@@ -59,3 +61,16 @@ func TestSomething(t *testing.T) {
 Benchmarks et mesures des risques du prototype : [PERFORMANCE.md](./PERFORMANCE.md).
 
 Contrôles propres au frontend : `src/app/pseudo.test.tsx` vérifie qu'aucun texte visible n'échappe aux traductions (pseudo-langue), et `pnpm i18n:check` que chaque clé existe en anglais et en français.
+
+## Migration vers Rust
+
+| Actuel | Version Rust |
+|---|---|
+| `go test`, tests en table, fuzzing natif | `cargo test`, `proptest`, `cargo-fuzz` |
+| `internal/testutil` (`testdb`, `fstree`, `gitrepo`) | Crate de test équivalent, mêmes fabriques |
+| Vitest, Testing Library, mocks des bindings | Rendu sans écran (CPU), captures `insta`, recherche des éléments par rôle et par nom dans l'arbre AccessKit, injection d'événements |
+| axe-core | Vérification de l'arbre d'accessibilité (rôle, nom, état de chaque contrôle) et contraste AA des tokens |
+| Pseudo-localisation (captures) | Reprise sur le rendu natif |
+| Mesures de performance | Bancs `criterion`, mesures de mémoire et de latence (voir [PERFORMANCE.md](./PERFORMANCE.md#migration-vers-rust)) |
+
+Chaque test existant est porté avant que sa phase de migration soit terminée.

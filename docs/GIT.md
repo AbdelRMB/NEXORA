@@ -1,5 +1,7 @@
 # Git
 
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+
 Le module Git (Phase 05) : l'état des dépôts, la vue Git d'un projet et les opérations quotidiennes, sans terminal externe. NEXORA exécute uniquement le Git installé sur l'ordinateur ([ADR-0007](./adr/0007-git-cli-uniquement.md)) : hooks, signature, Git Credential Manager et configuration de l'utilisateur sont respectés.
 
 ## Exécution sûre
@@ -67,3 +69,9 @@ Les opérations écrivent dans le dépôt, puis publient `git.operationCompleted
 ## Limites actuelles
 
 Stage par bloc ou par ligne, amend avec contrôle du push, merge, rebase, assistant de conflits, comparaison de branches, tags, reset, `git init`, clonage, graphe des branches et blame arriveront en Bêta. En cas de conflit, la bannière l'indique et les fichiers apparaissent dans la section Conflits ; la résolution se fait dans l'éditeur, puis par un stage de chaque fichier résolu.
+
+## Migration vers Rust
+
+- Le module devient le crate `nexora-git`. Git reste exécuté **en ligne de commande uniquement** ([ADR-0007](./adr/0007-git-cli-uniquement.md)), par `nexora-process`, avec les mêmes protections (arguments séparés, `--`, références validées, aucune invite d'identifiants, écritures sérialisées).
+- Les parsers (porcelaine v2, historique, diff) et leurs tests de fuzzing sont portés (`cargo-fuzz`, `proptest`).
+- Le diff coloré est dessiné par `nexora-ui` : coloration `syntect`, différences intra-ligne `imara-diff`, images décodées par Skia (SVG toujours exclu des diffs).

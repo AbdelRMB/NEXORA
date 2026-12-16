@@ -4,15 +4,15 @@
 > Projets, dépôts Git, GitHub, terminaux, tâches, notes et environnements : tout est réuni dans une seule application desktop rapide, locale et sécurisée.
 
 > [!WARNING]
-> **Statut du projet : début du développement (socle technique).**
-> Aucun module métier n'est disponible à ce jour : seuls le socle, le design system et le cœur de l'application existent (shell de l'application, thèmes, palette de commandes, paramètres de langue et d'apparence, infrastructure commune aux modules). Sauf mention contraire dans la section 5, tout ce qui est décrit ci-dessous est **prévu**, pas disponible. Ce qui existe réellement est décrit dans [Documentation.md](./Documentation.md).
+> **Statut du projet : en développement, migration vers Rust décidée.**
+> La version actuelle (Go, Wails, React) couvre la découverte et la gestion des projets, Git, GitHub et les terminaux (section 5). NEXORA est en cours de **réécriture en Rust, avec une interface native dessinée par Skia, sans WebView** ([ADR-0011](./docs/adr/0011-migration-rust-skia.md)). Les sections techniques ci-dessous décrivent cette **architecture cible**. Ce qui existe réellement est décrit dans [Documentation.md](./Documentation.md).
 
 | | |
 |---|---|
 | **Version** | `0.0.0` (développement du socle) |
 | **Plateforme cible initiale** | Windows 10 (1809+) et Windows 11 |
 | **Plateformes futures** | Linux et macOS (architecture prévue dès le départ) |
-| **Stack** | Go · Wails · React · TypeScript · SQLite (migrations goose) |
+| **Stack** | Cible : Rust · Skia (rendu natif, sans WebView) · SQLite (migrations au format goose). Version actuelle : Go · Wails · React |
 | **Licence** | [PolyForm Strict 1.0.0](./LICENSE) : usage non commercial, modification par Pull Request uniquement (voir [Licence](#25-licence)) |
 | **Documentation** | [Documentation.md](./Documentation.md) |
 | **Roadmap** | [ROADMAP.md](./ROADMAP.md) |
@@ -80,7 +80,7 @@ Devenir l'application que le développeur ouvre **en premier le matin**, et qui 
 | **Rapidité** | Démarrage à froid visé sous 2 s. Aucune opération bloquante dans l'interface : tout est asynchrone. |
 | **Local-first** | Toutes les données restent locales (SQLite). Aucune télémétrie. GitHub est une source optionnelle. |
 | **Sécurité par défaut** | Tokens dans le coffre du système, aucune exécution automatique de commande, confirmations explicites. |
-| **Modularité** | Paquets Go isolés, communication par événements. Les imports circulaires sont refusés par le compilateur Go. |
+| **Modularité** | Crates Rust isolés, communication par événements. Les dépendances circulaires sont refusées par Cargo, les couches vérifiées en CI. |
 | **Identité desktop** | Densité, raccourcis clavier, panneaux redimensionnables, palette de commandes : pas un « dashboard web ». |
 | **Sobriété** | Consommation CPU et mémoire maîtrisée, scan en priorité basse, appels réseau limités. |
 
@@ -363,281 +363,218 @@ Pour éviter les fonctionnalités redondantes, ces règles s'appliquent à toute
 
 ## 8. Architecture technique
 
+> **Architecture cible (Rust).** L'application distribuée aujourd'hui est encore écrite en Go avec Wails et React ; son architecture réelle est décrite dans [Documentation.md](./Documentation.md#3-architecture). La migration suit `ROADMAP_MIGRATION.md` et l'[ADR-0011](./docs/adr/0011-migration-rust-skia.md).
+
 ### 8.1 Vue d'ensemble
 
+Un seul processus, un seul langage, **aucune WebView** : l'interface est dessinée directement par la carte graphique avec Skia.
+
 ```
-┌──────────────────────────── Frontend (WebView2) ─────────────────────────────┐
-│ React + TypeScript                                                            │
-│  app/ (shell, routeur, providers)   features/* (une feature par module)       │
-│  TanStack Query (données backend)   Zustand (état UI)   xterm.js (terminaux)  │
-│  bindings/ (fonctions et modèles TS générés par Wails depuis Go)              │
-└───────────────▲──────────────────────────┬────────────────────────────────────┘
-                │ événements (whitelist)    │ appels de méthodes liées (bindings)
-┌───────────────┴──────────────────────────▼────────────────────────────────────┐
-│ internal/app : couche d'application Wails                                     │
-│  services liés (bound) : façade IPC fine, validation, mapping des erreurs     │
-│  orchestration inter-modules   pont d'événements → frontend                   │
-├───────────────────────────────────────────────────────────────────────────────┤
-│ Modules de domaine (paquets Go indépendants, internal/…)                      │
-│  discovery  projects  git  github  terminal  knowledge (tasks/notes/snippets) │
-│  environments  files  search  workspaces  notifications  plugins  monitoring  │
-│  settings  updates                                                            │
-├───────────────────────────────────────────────────────────────────────────────┤
-│ Infrastructure                                                                │
-│  db (SQLite, migrations goose, requêtes sqlc)  process (exécution sécurisée)  │
-│  secrets (keyring, masquage)  platform (Windows/Linux/macOS)                  │
-├───────────────────────────────────────────────────────────────────────────────┤
-│ core : types partagés, identifiants, erreurs, bus d'événements,               │
-│        validation de chemins, horloge, logger                                 │
-└───────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────── Interface native (nexora-app::views) ─────────────────────────┐
+│ Vues : dashboard, projets, Git, GitHub, terminaux, paramètres…                         │
+│ nexora-widgets (design system)   nexora-ui (arbre d'éléments, signaux, mise en page,   │
+│ focus, raccourcis, accessibilité AccessKit, animations)   Skia (Direct3D 12) · winit   │
+└───────────────▲──────────────────────────────┬────────────────────────────────────────┘
+                │ événements du bus             │ appels de fonctions (services)
+┌───────────────┴──────────────────────────────▼────────────────────────────────────────┐
+│ nexora-app::services : orchestration entre domaines, validation, tâches de fond       │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│ Domaines : discovery · projects · git · github · terminal · (tasks, notes, snippets,   │
+│ environments, files, search, workspaces, notifications, plugins, monitoring : à venir) │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│ Infrastructure : db (rusqlite, migrations au format goose) · process (sans shell,     │
+│ Job Objects, ConPTY) · secrets (Credential Manager) · settings · jobs · i18n (Fluent)   │
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│ platform (seul crate avec `unsafe`, API Windows)   core (erreurs, bus, chemins, ids)    │
+└────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### 8.2 Modules et responsabilités
 
-| Module | Paquet | Responsabilité | Ne fait **pas** |
+| Module | Crate | Responsabilité | Ne fait **pas** |
 |---|---|---|---|
-| **Core** | `internal/core` | Types communs, `AppError`, identifiants (UUIDv7), bus d'événements, validation de chemins, horloge | Aucun accès DB, réseau ou processus |
-| **Platform** | `internal/platform` | Disques, chemins système, priorités de processus, spécificités par OS (build tags `_windows.go`, `_linux.go`, `_darwin.go`) | Aucune logique métier |
-| **Database** | `internal/db` | Connexion SQLite, migrations goose, requêtes typées sqlc, sauvegardes | Aucune logique métier |
-| **Process** | `internal/process` | Exécution de processus non interactifs : args séparés, timeouts, annulation via `context`, sans fenêtre console | Pas de PTY |
-| **Secrets** | `internal/secrets` | Coffre système (keyring), type `Secret` masqué, filtre de logs | Ne journalise jamais une valeur |
-| **Discovery** | `internal/discovery` | Énumération des disques, parcours parallèle de tout l'ordinateur, exclusions, détection `.git` et marqueurs, scan incrémental, reprise | N'écrit jamais sur le disque analysé |
-| **Project Manager** | `internal/projects` | Inventaire, détection de technologies, métadonnées projet | N'exécute pas Git (délègue à `git`) |
-| **Git Manager** | `internal/git` | Lecture d'état et opérations Git via le CLI, parsing, parsing d'URL de remotes | Aucun appel à l'API GitHub |
-| **GitHub Integration** | `internal/github` | Auth Device Flow, client REST, cache ETag, rate limit, mapping remote ↔ dépôt | N'exécute aucune commande Git |
-| **Terminal Manager** | `internal/terminal` | Détection des shells, PTY, sessions, profils, flux de sortie | Ne lance aucune commande sans demande explicite |
-| **Tasks / Notes / Snippets** | `internal/knowledge` | CRUD, récurrence, révisions, liens entre entités | — |
-| **Environment Manager** | `internal/environments` | Détection des outils, versions attendues, variables par projet | Ne modifie pas le système |
-| **File Explorer** | `internal/files` | Listing paresseux, aperçu, surveillance de fichiers | Aucune écriture dans les projets |
-| **Search Engine** | `internal/search` | Index FTS5, index de noms de fichiers, agrégation et classement | — |
-| **Workspace Manager** | `internal/workspaces` | Workspaces, dispositions, restauration de sessions | — |
-| **Notification System** | `internal/notifications` | Abonnement aux événements, règles, persistance, notifications OS | — |
-| **Plugin System** | `internal/plugins` | Manifests, permissions, registre, cycle de vie | Aucun code tiers exécuté en V1 |
-| **System Monitoring** | `internal/monitoring` | Statistiques, ressources (CPU/RAM) de l'application et de ses enfants | Aucune télémétrie externe |
-| **Settings Manager** | `internal/settings` | Registre typé des paramètres, validation, import/export | Ne stocke aucun secret |
-| **Update Manager** | `internal/updates` | Vérification, téléchargement et installation des mises à jour signées | — |
+| **Core** | `nexora-core` | `AppError` à codes stables, identifiants (UUIDv7), bus d'événements, `pathguard`, horloge | Aucun accès à la base, au réseau ni aux processus |
+| **Platform** | `nexora-platform` | API Windows : volumes, attributs, priorités, DWM, Shell, instance unique, Toolhelp32 | Aucune logique métier |
+| **Process** | `nexora-process` | Exécution sans shell (arguments séparés, délai, sortie bornée), Job Objects, ConPTY | Ne passe jamais une chaîne à un shell |
+| **Database** | `nexora-db` | Connexions SQLite, migrations au format goose, requêtes typées, sauvegardes | Aucune logique métier |
+| **Secrets** | `nexora-secrets` | Credential Manager, type `Secret` masqué, masquage des logs | Ne journalise jamais une valeur |
+| **Settings · Jobs · I18n** | `nexora-settings` · `nexora-jobs` · `nexora-i18n` | Registre typé des paramètres ; tâches de fond (priorités, pause, annulation) ; traductions Fluent et formats | — |
+| **Discovery** | `nexora-discovery` | Parcours parallèle de tout l'ordinateur, exclusions, dépôts et marqueurs, surveillance | N'écrit jamais sur le disque analysé |
+| **Project Manager** | `nexora-projects` | Catalogue, métadonnées, tags, éditeurs | N'exécute pas Git |
+| **Git Manager** | `nexora-git` | Git en ligne de commande, parsers, file de statuts | Aucun appel à l'API GitHub |
+| **GitHub Integration** | `nexora-github` | Device Flow, client REST, cache ETag, limites | N'exécute aucune commande Git |
+| **Terminal Manager** | `nexora-terminal` | Shells, sessions, tampon, profils, commandes, consentement | Ne lance aucune commande sans accord |
+| **Framework d'interface** | `nexora-ui` | Boucle de rendu à la demande, arbre d'éléments, signaux, mise en page `taffy`, dessin Skia, texte, saisie, focus, raccourcis, accessibilité, animations | Aucune logique métier |
+| **Design system** | `nexora-widgets` | Composants (boutons, champs, menus, dialogues, listes, onglets, code, Markdown) | — |
+| **Application** | `nexora-app` | Binaire `nexora.exe`, services, vues, routeur, palette | — |
+| Modules à venir | `nexora-knowledge`, `nexora-environments`, `nexora-files`, `nexora-search`, `nexora-workspaces`, `nexora-notifications`, `nexora-plugins`, `nexora-monitoring`, `nexora-updates` | Voir [ROADMAP.md](./ROADMAP.md) | — |
 
 ### 8.3 Règles de dépendances
 
-- Les dépendances forment un **graphe acyclique**. Go refuse déjà les imports circulaires à la compilation ; les règles de **couches** sont en plus vérifiées en CI (`depguard` / `go-arch-lint`).
-- Couches : `core` → infrastructure (`platform`, `db`, `process`, `secrets`) → domaines → `app`.
-- Un domaine ne dépend d'un autre que pour ses **types** et seulement dans le sens autorisé (par exemple `github → git` pour `RemoteURL`, `projects → discovery` pour les résultats de scan). Toute orchestration entre domaines vit dans `internal/app`.
-- Les réactions croisées (« un commit a été fait → rafraîchir le dashboard, créer une notification, mettre à jour l'index ») passent par le **bus d'événements**.
-- Les domaines exposent des **interfaces** consommées par `app`, ce qui permet de les tester avec des implémentations factices.
+- Les crates forment un **graphe acyclique** (Cargo refuse les cycles). Les **couches** sont en plus vérifiées par `cargo xtask check-layers` en CI.
+- Couches : `core` → infrastructure (`platform`, `process`, `db`, `secrets`, `settings`, `jobs`, `i18n`) → domaines → `nexora-app`. `nexora-ui` et `nexora-widgets` ne dépendent d'aucun domaine.
+- Un domaine ne dépend d'un autre que pour ses types et dans le sens autorisé ; toute orchestration entre domaines vit dans `nexora-app::services`.
+- Les réactions croisées passent par le **bus d'événements**.
+- `unsafe` est interdit (`#![forbid(unsafe_code)]`) partout sauf dans `nexora-platform`, où chaque bloc est justifié et testé.
 
 ### 8.4 Communication
 
 | Canal | Usage | Technologie |
 |---|---|---|
-| Appels de méthodes | Requête/réponse frontend → backend | Méthodes de services liés Wails. Fonctions et modèles TS générés automatiquement. |
-| Événements de domaine | Backend interne, puis backend → frontend | Bus interne (canaux Go) et pont `EventsEmit` de Wails (liste blanche d'événements) |
-| Flux haut débit | Sortie des terminaux, progression du scan | Événements Wails **regroupés** (lots de 8 à 16 ms) ; repli étudié en ADR : serveur WebSocket local (loopback) authentifié par jeton à usage unique |
-| Invalidation | Rafraîchissement des données côté UI | Un événement backend invalide les clés TanStack Query concernées |
+| Appels de fonctions | Vues → services | Appels Rust directs, exécutés sur le pool de travail ; jamais sur le thread de l'interface |
+| Événements de domaine | Domaines → services → vues | Bus interne (`crossbeam-channel`) ; l'interface est réveillée par `EventLoopProxy` |
+| Flux haut débit | Sortie des terminaux, progression du scan | Canaux bornés avec contrôle de flux ; regroupement par image affichée |
+| Invalidation | Rafraîchissement de l'interface | Un événement invalide les ressources réactives concernées ; seules les zones modifiées sont redessinées |
 
-### 8.5 Répartition backend / frontend
+### 8.5 Répartition domaines / interface
 
-| Backend Go | Frontend React |
+| Domaines et services | Interface |
 |---|---|
-| Système de fichiers, scan des disques, processus, PTY, réseau, base de données, coffre de secrets | Rendu, interactions, navigation, état visuel, disposition des panneaux |
-| Validation de toutes les entrées (chemins, identifiants, arguments Git) | Validation de formulaires pour l'UX uniquement, jamais considérée comme fiable |
-| Détient les tokens : le frontend n'en voit jamais la valeur | Ne détient aucun secret |
-| Cache, index, planification des tâches de fond | Cache de requêtes (TanStack Query), état UI (Zustand) |
-
-> **Point d'attention Wails** : contrairement à Tauri, Wails n'a pas de système de *capabilities* : toute méthode liée est appelable par le frontend. La surface exposée est donc **volontairement minimale**, sans aucune API générique « lire un fichier » ou « exécuter une commande », et chaque méthode valide ses entrées côté Go.
+| Système de fichiers, scan, processus, PTY, réseau, base, coffre | Rendu, interactions, navigation, état visuel, disposition |
+| Validation de toutes les entrées (chemins, identifiants, arguments Git) | Validation de formulaires pour l'ergonomie seulement |
+| Détient les tokens ; aucune vue n'en voit la valeur | Ne manipule aucun secret |
+| Cache, index, planification des tâches de fond | Signaux réactifs et caches d'affichage bornés |
 
 ### 8.6 Dépendances spécifiques aux plateformes
 
 | Sujet | Windows (cible V1) | Linux (futur) | macOS (futur) |
 |---|---|---|---|
-| WebView | WebView2 (Edge/Chromium) | WebKitGTK | WKWebView |
+| Rendu | Skia sur Direct3D 12, repli CPU | Skia sur Vulkan ou OpenGL | Skia sur Metal |
+| Fenêtres | `winit`, barre de titre native, Mica (Windows 11) | `winit` (Wayland, X11) | `winit` |
+| Accessibilité | UI Automation (AccessKit) | AT-SPI (AccessKit) | NSAccessibility (AccessKit) |
 | PTY | ConPTY (Windows 10 1809+) | Unix PTY | Unix PTY |
-| Coffre de secrets | Credential Manager | Secret Service (libsecret) | Keychain |
-| Scan complet | Disques fixes via `GetLogicalDrives`/`GetDriveType`, attributs OneDrive, priorité E/S basse, MFT/USN en option future | `/` avec exclusion de `/proc`, `/sys`, `/dev`, `/run`, `/snap`, montages réseau | `/` et `/Volumes`, exclusion de `/System`, autorisation « Accès complet au disque » requise |
-| Shells | powershell, pwsh, cmd, Git Bash, WSL | `$SHELL`, `/etc/shells` | `$SHELL`, `/etc/shells` |
-| Chemins | Insensibles à la casse, `\\?\`, limite de 260 caractères, lecteurs, jonctions | Sensibles à la casse | Généralement insensibles |
-| Processus | `HideWindow` / `CREATE_NO_WINDOW`, Job Objects pour l'arbre de processus | Groupes de processus, signaux | Groupes de processus, signaux |
-| PATH des outils | Hérité de la session | Hérité | **Non hérité** du shell pour les apps GUI : résolution via le shell de login |
-| Installateur | NSIS (généré par Wails), signature Authenticode | AppImage, `.deb`, `.rpm` | `.dmg`, notarisation |
+| Coffre de secrets | Credential Manager | Secret Service | Keychain |
+| Scan complet | Disques fixes, attributs OneDrive, priorité E/S basse, MFT/USN en option future | `/` hors `/proc`, `/sys`, `/dev`, `/run`, `/snap`, montages réseau | `/` et `/Volumes`, « Accès complet au disque » |
+| Shells | pwsh, powershell, cmd, Git Bash, WSL | `$SHELL`, `/etc/shells` | `$SHELL`, `/etc/shells` |
+| Processus | `CREATE_NO_WINDOW`, Job Objects | Groupes de processus, signaux | Groupes de processus, signaux |
+| Installateur | NSIS, signature Authenticode | AppImage, `.deb`, `.rpm` | `.dmg`, notarisation |
 
 ## 9. Stack technique
 
 | Domaine | Choix | Justification |
 |---|---|---|
-| Langage backend | **Go** (version figée dans `go.mod` / directive `toolchain`) | Compilation rapide, binaire unique, concurrence native (goroutines), excellent outillage |
-| Runtime desktop | **Wails** (v3 si stable au démarrage du projet, sinon v2, voir ADR-0002) | Backend Go + WebView natif, bindings TS générés, binaire léger. La v3 est nécessaire pour les fenêtres multiples. |
-| Concurrence | goroutines, `context.Context`, `errgroup`, `semaphore` (`golang.org/x/sync`) | Annulation et limitation de concurrence standard |
-| Sérialisation | `encoding/json` | Standard |
-| Base de données | **SQLite** via `modernc.org/sqlite` (pur Go, sans CGO, FTS5 inclus) | Cross-compilation simple, aucun compilateur C requis |
-| Migrations | **goose** (`pressly/goose`), migrations SQL embarquées (`embed.FS`) | Outil de référence en Go, versionné, transactionnel |
-| Requêtes | **sqlc** (SQL → code Go typé) | Requêtes vérifiées à la génération, sans ORM |
-| Erreurs | type `AppError` + `errors.Is/As`, codes stables exposés au frontend | Erreurs typées et stables pour l'UI |
-| Logs | `log/slog` (JSON) + handler de masquage + rotation (`lumberjack`) | Logs structurés, sans secrets |
-| Git | **Git CLI** uniquement (porcelaine v2, `-z`), lectures comprises ([ADR-0007](./docs/adr/0007-git-cli-uniquement.md)) | Compatibilité maximale (hooks, credentials, config de l'utilisateur) |
-| HTTP | `net/http` + transport de cache ETag ; `google/go-github` envisagé pour les modèles | Contrôle fin du cache, du rate limit et des en-têtes |
-| Secrets | `zalando/go-keyring` | Coffre natif multiplateforme |
-| PTY | `aymanbagabas/go-pty` (ConPTY + Unix), à valider en ADR | Abstraction multiplateforme |
-| Scan de disques | Walker parallèle (`charlievieth/fastwalk` ou implémentation maison sur `os.ReadDir`), API Windows via `golang.org/x/sys/windows` | Parcours rapide de millions de dossiers |
-| Surveillance | `fsnotify` (ciblée sur les dépôts connus) | Mises à jour incrémentales |
-| Recherche floue | Algorithme de type fzf (`junegunn/fzf/src/algo`) ou `sahilm/fuzzy` | Palette rapide |
-| Système | `shirou/gopsutil` | Ressources, arbre de processus, disques |
-| Récurrence | `teambition/rrule-go` | Tâches récurrentes |
-| Frontend | **React 19 + TypeScript (strict) + Vite** | Écosystème, typage, rapidité de build |
-| Styles | **TailwindCSS** + tokens CSS (variables) | Thèmes, cohérence |
-| Composants | Radix UI (primitives accessibles) + composants maison | Accessibilité, contrôle total du style |
-| Routage | TanStack Router | Routage typé |
-| État | **Zustand** (UI) + **TanStack Query** (données backend) | Séparation entre état UI et cache des données |
-| Terminal | **xterm.js** (+ addons fit, search, web-links, webgl, unicode11, serialize) | Standard (VS Code) |
-| Éditeur / diff | CodeMirror 6 (`@codemirror/merge` pour les diffs) | Léger, extensible |
-| Coloration statique | Shiki (chargé à la demande) | Qualité de coloration |
-| Markdown | react-markdown + remark-gfm + rehype-sanitize | Rendu sûr |
-| Palette | cmdk | Palette de commandes |
-| Panneaux | react-resizable-panels | Layouts redimensionnables |
-| Listes longues | @tanstack/react-virtual | Virtualisation |
-| Glisser-déposer | dnd-kit | Kanban, widgets, sidebar |
-| Icônes | Lucide | Jeu cohérent |
-| Formulaires | react-hook-form + zod | Validation typée |
-| i18n | i18next + ICU, `i18next-parser`, règle ESLint `no-literal-string` ; catalogue Go généré depuis les mêmes fichiers JSON | Anglais par défaut, français traduit, aucun texte en dur, complétude vérifiée en CI |
-| Graphiques | Bibliothèque légère (à choisir en ADR, par exemple Recharts ou uPlot) | Statistiques |
-| Gestionnaire de paquets JS | pnpm | Rapidité, lockfile strict |
-| Extensions futures | `wazero` (runtime WASM pur Go) | Isolation sans CGO |
-
-> Les choix marqués « à valider en ADR » font l'objet d'une décision documentée en Phase 00 ou 02 (`docs/adr/`).
+| Langage | **Rust** stable, édition 2024 (`rust-toolchain.toml`) | Performance native, mémoire maîtrisée sans ramasse-miettes, sûreté mémoire, un seul langage |
+| Fenêtres et entrées | **winit** | Fenêtres, clavier, souris, IME, DPI, multiplateforme |
+| Rendu | **Skia** (`skia-safe`), Direct3D 12, repli CPU | Moteur de Chrome, d'Android et de Flutter : aucun plafond visuel (flous, ombres, dégradés, shaders SkSL), rendu GPU |
+| Texte | Paragraphes Skia (HarfBuzz) | Toutes les écritures, emojis, ligatures, sélection |
+| Mise en page | **taffy** | Flexbox et grille, sans navigateur |
+| Accessibilité | **AccessKit** | Lecteurs d'écran (UI Automation sous Windows) |
+| Framework d'interface | **`nexora-ui`** (maison) | Rendu à la demande, couches en cache, signaux fins : 0 % de processeur au repos |
+| API système | **`windows`** | ConPTY, Job Objects, Credential Manager, DWM, Shell, volumes |
+| Concurrence | Threads standard, pool borné, `crossbeam-channel` | Aucun runtime async : moins de mémoire, comportement prévisible |
+| Base de données | **SQLite** via `rusqlite` (SQLite intégré, FTS5) | Un fichier local, rapide, éprouvé |
+| Migrations | Exécuteur maison **au format goose** (mêmes fichiers SQL, table `goose_db_version`) | Base existante reprise sans conversion |
+| Sérialisation | `serde`, `serde_json` | Standard |
+| Erreurs | `thiserror`, codes stables | Erreurs typées traduites par l'interface |
+| Logs | `tracing` + rotation + masquage | Logs structurés sans secrets |
+| Git | **Git en ligne de commande** uniquement ([ADR-0007](./docs/adr/0007-git-cli-uniquement.md)) | Compatibilité totale (hooks, identifiants, configuration) |
+| HTTP | `ureq` + `native-tls` (SChannel) | Léger, certificats du système |
+| Terminal | `alacritty_terminal` + ConPTY maison | Émulateur éprouvé, rendu par `nexora-ui` |
+| Recherche floue | `nucleo-matcher` | Très rapide (moteur de Helix) |
+| Coloration | `syntect` | Syntaxes chargées à la demande |
+| Markdown | `pulldown-cmark` | Rendu sûr, sans HTML brut |
+| Diff | Sortie de Git + `imara-diff` (intra-ligne) | Rapide |
+| Traductions | **Fluent** (`fluent-bundle`) + type `Msg` | Anglais et français ; un texte en dur ne compile pas |
+| Surveillance | `notify` | Mises à jour incrémentales |
+| Icônes et polices | Lucide (SVG), Inter, JetBrains Mono | Embarquées |
+| Tests | `cargo test`, `insta`, `proptest`, `cargo-fuzz` | Captures de rendu, propriétés, fuzzing |
+| Qualité | `rustfmt`, `clippy`, `cargo-deny`, `cargo-machete` | Bloquant en CI |
+| Build | `cargo xtask`, NSIS | Aucun Node, pnpm ni Task |
+| Plus tard | `rrule` (récurrence), `wasmi` (extensions WASM), `ed25519-dalek` (mises à jour signées) | Voir [ROADMAP.md](./ROADMAP.md) |
 
 ## 10. Structure des dossiers envisagée
 
-> Cette arborescence est une **cible**. Seule une partie existe aujourd'hui (socle Wails, paquets vides, frontend minimal) : la structure réelle est décrite dans [Documentation.md](./Documentation.md#2-structure-du-dépôt).
+> Arborescence **cible** après la migration. La structure réelle actuelle est décrite dans [Documentation.md](./Documentation.md#2-structure-du-dépôt).
 
 ```
 NEXORA/
-├── README.md
-├── ROADMAP.md
-├── CHANGELOG.md
-├── CONTRIBUTING.md                # Processus et autorisation de contribution par PR
-├── SECURITY.md                    # Politique de divulgation des vulnérabilités
-├── LICENSE                        # PolyForm Strict 1.0.0
-├── Documentation.md               # Documentation de ce qui est implémenté
-├── go.mod / go.sum                # Module Go unique
-├── wails.json                     # Configuration Wails (v2) ou build/config.yml (v3)
-├── Taskfile.yml                   # Tâches de développement (lint, test, bindings, build)
-├── .golangci.yml                  # Linters Go (dont depguard pour les couches)
-├── sqlc.yaml                      # Génération des requêtes typées
-├── .editorconfig
-├── .github/
-│   ├── workflows/                 # ci.yml, release.yml, audit.yml
-│   ├── ISSUE_TEMPLATE/
-│   └── pull_request_template.md
-├── cmd/
-│   └── nexora/
-│       └── main.go                # Point d'entrée : bootstrap Wails
-├── internal/                      # Backend Go (non importable hors du module)
-│   ├── app/                       # Services liés à Wails, orchestration, pont d'événements
-│   ├── core/                      # Erreurs, ids, bus d'événements, chemins, horloge
-│   ├── platform/                  # Spécificités OS (fichiers _windows.go, _linux.go, _darwin.go)
-│   ├── db/
-│   │   ├── migrations/            # 00001_init.sql, … (goose, embarquées)
-│   │   ├── queries/               # Requêtes SQL sources pour sqlc
-│   │   └── sqlc/                  # Code Go généré (ne pas éditer)
-│   ├── process/   secrets/
-│   ├── discovery/ projects/  git/  github/  terminal/
-│   ├── knowledge/ environments/ files/ search/ workspaces/
-│   ├── notifications/ plugins/ monitoring/ settings/ updates/
-│   └── testutil/                  # Fabriques de dépôts Git de test, faux services
-├── frontend/                      # Frontend React (convention Wails)
-│   ├── package.json  pnpm-lock.yaml  vite.config.ts  tsconfig.json  eslint.config.js
-│   ├── bindings/                  # Généré par Wails depuis Go (ne pas éditer)
-│   └── src/
-│       ├── main.tsx
-│       ├── app/                   # Shell, routeur, providers, layout, raccourcis
-│       ├── shared/                # ui/, hooks/, lib/, styles/, stores/
-│       ├── features/              # dashboard, projects, discovery, git, github, terminals,
-│       │                          # tasks, notes, snippets, environments, files, search,
-│       │                          # workspaces, notifications, extensions, settings, stats
-│       ├── locales/               # fr/, en/
-│       └── test/                  # Utilitaires de test, mocks des bindings
-├── build/                         # Ressources de build Wails : icônes, manifest Windows, NSIS
-├── docs/
-│   ├── ARCHITECTURE.md  DATABASE.md  SECURITY.md  GITHUB_INTEGRATION.md
-│   ├── DISCOVERY.md  TERMINAL.md  PLUGINS.md  DEVELOPMENT.md
-│   ├── adr/                       # Architecture Decision Records (0001-…)
-│   └── screenshots/
-├── e2e/                           # Tests end-to-end (Playwright via CDP WebView2)
-└── scripts/                       # Génération de fixtures, vérification d'environnement
+├── README.md  CHANGELOG.md  CONTRIBUTING.md  SECURITY.md  LICENSE  Documentation.md
+├── Cargo.toml  Cargo.lock         # Espace de travail Cargo
+├── rust-toolchain.toml            # Version de Rust figée
+├── deny.toml                      # Licences, failles, doublons (cargo-deny)
+├── rustfmt.toml  clippy.toml  .editorconfig
+├── .github/                       # workflows (ci, release, audit), modèles d'issues et de PR
+├── crates/
+│   ├── nexora-core/               # Erreurs, bus, pathguard, identifiants
+│   ├── nexora-platform/           # API Windows (seul crate avec unsafe)
+│   ├── nexora-process/            # Exécution sans shell, Job Objects, ConPTY
+│   ├── nexora-secrets/  nexora-settings/  nexora-jobs/
+│   ├── nexora-db/
+│   │   ├── migrations/            # 00001_init.sql… (format goose, jamais modifiées une fois publiées)
+│   │   └── src/queries/           # Requêtes typées
+│   ├── nexora-i18n/
+│   │   └── locales/en|fr/         # Catalogues Fluent (.ftl)
+│   ├── nexora-discovery/  nexora-projects/  nexora-git/  nexora-github/  nexora-terminal/
+│   ├── nexora-ui/                 # Framework d'interface (rendu, mise en page, saisie, accessibilité)
+│   ├── nexora-widgets/            # Design system
+│   └── nexora-app/                # Binaire nexora.exe : services, vues, routeur
+│       ├── assets/                # Polices, icônes, logos
+│       └── src/views/             # dashboard, projects, git, github, terminals, settings…
+├── xtask/                         # Tâches de développement (build, lint, i18n, licences, package)
+├── build/                         # Icône, manifeste Windows, script NSIS
+└── docs/                          # ARCHITECTURE, SECURITY, PERFORMANCE, TESTING, adr/…
 ```
 
-Chaque paquet contient ses tests unitaires (`*_test.go`) à côté du code. Les tests d'intégration utilisent la build tag `integration`.
+Chaque crate contient ses tests unitaires (`#[cfg(test)]`) ; les tests d'intégration sont dans `tests/`.
 
 ## 11. Prérequis
-
-> Ces prérequis s'appliqueront dès la Phase 00 de la roadmap.
 
 **Windows 10 (1809+) / Windows 11**
 
 | Outil | Version | Rôle |
 |---|---|---|
-| Go | ≥ 1.24 (version figée dans `go.mod`) | Backend |
-| Wails CLI | v3 ou v2 selon l'ADR-0002 (`go install …/wails`) | Développement et build |
-| WebView2 Runtime | Evergreen (préinstallé sur Windows 11) | Rendu de l'interface |
-| Node.js | LTS (≥ 20) | Frontend |
-| pnpm | ≥ 9 | Paquets JS |
-| Git | ≥ 2.40 | Développement et exécution (le Git CLI est requis à l'exécution) |
-| Task | ≥ 3 (`go-task`) | Lancement des tâches de développement |
-| sqlc, golangci-lint, goose | Installés via `task tools` | Génération, lint, migrations manuelles |
-| NSIS | ≥ 3 (optionnel) | Génération de l'installateur |
+| Rust (`rustup`) | Version de `rust-toolchain.toml`, cible `x86_64-pc-windows-msvc` | Compilation |
+| Visual Studio Build Tools | 2022 ou plus (C++ et SDK Windows) | Éditeur de liens MSVC |
+| Git | ≥ 2.40 | Développement et exécution (requis à l'exécution) |
+| NSIS | ≥ 3 (optionnel) | Installateur |
 
-Grâce à `modernc.org/sqlite` (pur Go), **aucun compilateur C n'est requis**. La seule exception éventuelle est la bibliothèque PTY, à vérifier en ADR.
+Aucun Node.js, pnpm, Go ni WebView2 n'est nécessaire. Les binaires Skia précompilés sont téléchargés par Cargo au premier build (version figée, empreintes vérifiées).
 
-**Linux (futur)** : `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`, `libsecret-1`, `gcc` (Wails utilise CGO sous Linux).
-**macOS (futur)** : Xcode Command Line Tools.
+**Linux (futur)** : `libxkbcommon`, `libwayland`, pilotes Vulkan. **macOS (futur)** : Xcode Command Line Tools.
 
-**À l'exécution**, l'application finale nécessitera uniquement **Git** installé, plus WebView2, que l'installateur fournit s'il est absent.
+**À l'exécution**, l'application n'a besoin que de **Git**.
 
 ## 12. Installation de l'environnement de développement
-
-> Procédure cible, applicable une fois la Phase 00 réalisée.
 
 ```powershell
 # 1. Cloner
 git clone <url-du-depot> NEXORA
 cd NEXORA
 
-# 2. Outils Go (wails, sqlc, golangci-lint, goose)
-task tools
+# 2. Rust (la version est lue dans rust-toolchain.toml)
+winget install Rustlang.Rustup
 
-# 3. Dépendances
-go mod download
-pnpm --dir frontend install
-
-# 4. Vérifier l'environnement
-task doctor        # vérifie Go, Wails, Node, pnpm, Git, WebView2
+# 3. Vérifier l'environnement
+cargo xtask doctor        # vérifie Rust, MSVC, Git, NSIS
 ```
 
 ## 13. Lancement en développement
 
 ```powershell
-task dev                  # wails dev : backend Go + Vite avec rechargement à chaud
-task dev:web              # Frontend seul dans le navigateur, bindings simulés
-task generate             # Régénère sqlc et les bindings TypeScript
+cargo xtask dev           # Application en mode développement, ressources rechargées à chaud
+cargo xtask gallery       # Galerie des composants du design system
+cargo run -p nexora-app   # Lancement direct
 ```
 
-Variables de développement (fichier `.env.development.local`, jamais commité) :
+Variables de développement (fichier `.env`, jamais commité) :
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `NEXORA_LOG_LEVEL` | `debug` en dev | Niveau `slog` |
+| `NEXORA_LOG_LEVEL` | `debug` en développement | Niveau des logs |
 | `NEXORA_DATA_DIR` | dossier de données de l'application | Isoler les données de développement |
 | `NEXORA_GITHUB_CLIENT_ID` | Client ID de l'OAuth App de développement | Device Flow (le Client ID n'est pas un secret) |
-| `NEXORA_DISABLE_UPDATER` | `1` en dev | Désactive la vérification des mises à jour |
-| `NEXORA_DISCOVERY_ROOTS` | vide | En dev, limite le scan à des dossiers donnés pour éviter de scanner tout le PC à chaque lancement |
+| `NEXORA_DISABLE_UPDATER` | `1` en développement | Désactive la vérification des mises à jour |
+| `NEXORA_DISCOVERY_ROOTS` | vide | En développement, limite le scan à des dossiers donnés |
 
 ## 14. Compilation
 
 ```powershell
-task build                 # wails build : binaire release dans build/bin/
-task build:installer       # binaire + installateur NSIS
-go build ./...             # Vérifie la compilation du backend seul
+cargo xtask build          # Binaire release : target/release/nexora.exe
+cargo xtask package        # Binaire + installateur NSIS
+cargo xtask licenses       # Régénère THIRD_PARTY_NOTICES.md
 ```
 
-Le Client ID GitHub public et la version sont injectés à la compilation (`-ldflags "-X …"`). Les builds de release officiels seront produits par la CI, signés (Authenticode) et accompagnés des signatures de mise à jour.
+Le Client ID GitHub public et la version sont injectés à la compilation (variables d'environnement lues par `option_env!`). Les builds de release officiels sont produits par la CI, signés (Authenticode) et accompagnés des signatures de mise à jour.
 
 ## 15. Configuration
 
@@ -646,7 +583,7 @@ Le Client ID GitHub public et la version sont injectés à la compilation (`-ldf
 | Base de données | `%APPDATA%\NEXORA\data\nexora.db` | Projets, tâches, notes, paramètres… |
 | Sauvegardes | `%APPDATA%\NEXORA\backups\` | Copies automatiques de la base |
 | Logs | `%LOCALAPPDATA%\NEXORA\logs\` | Logs rotatifs, sans secrets |
-| Cache | `%LOCALAPPDATA%\NEXORA\cache\` | Cache GitHub, scrollback, points de reprise du scan |
+| Cache | `%LOCALAPPDATA%\NEXORA\cache\` | Cache des images et de la coloration, points de reprise du scan |
 | Secrets | Windows Credential Manager (`NEXORA/*`) | Tokens GitHub, variables secrètes |
 
 - Les **paramètres utilisateur** sont stockés en base (table `settings`) et exportables en JSON, sans secrets.
@@ -656,9 +593,9 @@ Le Client ID GitHub public et la version sont injectés à la compilation (`-ldf
 
 ## 16. Base de données
 
-- **Moteur** : SQLite (`modernc.org/sqlite`), mode WAL, `foreign_keys = ON`, `busy_timeout` configuré.
-- **Migrations** : **goose**. Fichiers SQL numérotés (`internal/db/migrations/00001_init.sql`), embarqués dans le binaire via `embed.FS`, appliqués automatiquement au démarrage, chacun dans une transaction, **précédés d'une sauvegarde automatique** (`VACUUM INTO`). Les sections `-- +goose Down` existent pour le développement ; en production, la restauration se fait depuis la sauvegarde.
-- **Requêtes** : écrites en SQL et compilées en code Go typé par **sqlc**.
+- **Moteur** : SQLite (`rusqlite`, SQLite intégré au binaire ; aujourd'hui `modernc.org/sqlite` dans la version Go), mode WAL, `foreign_keys = ON`, `busy_timeout` configuré.
+- **Migrations** : au **format goose**. Fichiers SQL numérotés (`crates/nexora-db/migrations/00001_init.sql` ; aujourd'hui `internal/db/migrations/`), embarqués dans le binaire, appliqués par un exécuteur compatible avec la table `goose_db_version` (une base créée par la version Go est reprise telle quelle), appliqués automatiquement au démarrage, chacun dans une transaction, **précédés d'une sauvegarde automatique** (`VACUUM INTO`). Les sections `-- +goose Down` existent pour le développement ; en production, la restauration se fait depuis la sauvegarde.
+- **Requêtes** : écrites en SQL, appelées par des fonctions Rust typées ; un test prépare chaque requête sur une base migrée (aujourd'hui : code Go généré par sqlc).
 - **Identifiants** : UUIDv7 (`TEXT`), triables chronologiquement, compatibles avec une future synchronisation.
 - **Dates** : entiers (millisecondes UTC). Les booléens sont des `INTEGER` contraints (`CHECK (x IN (0,1))`).
 - **Sauvegardes** : avant chaque migration, quotidiennement en rotation (7 par défaut), manuellement depuis *Settings › Storage*. Export et import disponibles.
@@ -694,18 +631,18 @@ Cette méthode ne nécessite **aucun secret client** embarqué dans l'applicatio
 
 > Exigences de conception, à implémenter et auditer (Phases 02, 03, 06, 07, 20).
 
-- **Secrets** : tokens dans le coffre système ; jamais en base, jamais dans le frontend, jamais dans les logs. Un handler `slog` de masquage reconnaît les motifs de tokens GitHub (`gh[pousr]_…`, `github_pat_…`) et les URL contenant des identifiants.
-- **Surface exposée minimale** : Wails n'ayant pas de système de permissions, aucune méthode générique (fichiers, shell) n'est liée. Chaque méthode est spécifique et valide ses entrées.
+- **Secrets** : tokens dans le coffre système ; jamais en base, jamais dans l'interface, jamais dans les logs. Une couche de masquage des logs reconnaît les motifs de tokens GitHub (`gh[pousr]_…`, `github_pat_…`) et les URL contenant des identifiants.
+- **Aucune WebView, aucun IPC** : l'interface et les domaines sont dans le même processus Rust ; il n'existe aucune surface JavaScript ni aucun port local à protéger. Les services valident néanmoins toutes leurs entrées. `unsafe` est confiné à `nexora-platform`.
 - **Scan de l'ordinateur** : strictement en lecture, consentement explicite au premier lancement, aucune donnée transmise, chemins découverts stockés uniquement en local, exclusions modifiables, option « Dossiers choisis » pour les utilisateurs qui ne veulent pas de scan complet.
 - **Validation des chemins** : nettoyage, résolution des liens, vérification d'appartenance à un projet connu, refus des traversées (`..`) et des échappements par lien symbolique, gestion des préfixes Windows.
-- **Exécution de processus** : `exec.CommandContext("git", args...)` avec des arguments toujours séparés, jamais de chaîne passée à un shell ; séparateur `--` avant les chemins ; refus des références commençant par `-` ; `GIT_TERMINAL_PROMPT=0` ; timeouts.
+- **Exécution de processus** : uniquement par `nexora-process`, avec des arguments toujours séparés, jamais de chaîne passée à un shell ; séparateur `--` avant les chemins ; refus des références commençant par `-` ; `GIT_TERMINAL_PROMPT=0` ; timeouts.
 - **Aucune exécution automatique** : commandes favorites et commandes de démarrage confirmées explicitement ; une modification redemande confirmation.
 - **Opérations destructrices** : confirmation avec description des conséquences.
-- **Contenu affiché** : Markdown assaini, Content Security Policy stricte, liens externes ouverts dans le navigateur système selon une liste blanche de schémas.
+- **Contenu affiché** : Markdown rendu sans HTML brut, liens externes ouverts dans le navigateur système selon une liste blanche de schémas.
 - **Extensions** : permissions explicites refusées par défaut, isolation.
 - **Erreurs** : messages utilisateur sans données sensibles, détails techniques masqués dans les logs.
 - **Mises à jour** : paquets signés (ed25519), signature vérifiée avant installation.
-- **Dépendances** : `govulncheck`, `go-licenses`, `pnpm audit` en CI.
+- **Dépendances** : `cargo deny` (licences, failles RustSec, doublons) et `cargo audit` en CI.
 
 Une politique de divulgation responsable sera publiée dans `SECURITY.md`.
 
@@ -715,44 +652,47 @@ Objectifs indicatifs, à mesurer en Phase 20 :
 
 | Indicateur | Objectif |
 |---|---|
-| Démarrage à froid jusqu'à l'interface utilisable | < 2 s (indépendant du scan) |
+| Démarrage à froid jusqu'à l'interface utilisable | < 1 s (indépendant du scan) |
 | Premier scan complet d'un disque SSD de 500 Go (~1 M de dossiers) | < 5 min en priorité basse, interface fluide pendant tout le scan |
 | Re-scan incrémental des dépôts connus (300 dépôts) | < 30 s |
 | Liste de 500 projets : rendu et filtrage | < 100 ms par interaction |
 | Rafraîchissement du statut Git d'un dépôt moyen | < 300 ms |
-| Mémoire au repos (5 projets ouverts, 3 terminaux) | < 250 Mo (WebView incluse) |
-| Latence de frappe dans un terminal | Imperceptible (< 16 ms côté application) |
+| Mémoire au repos (5 projets ouverts, 3 terminaux) | < 80 Mo |
+| Processeur au repos | 0 % (rendu à la demande) |
+| Première image affichée | < 400 ms |
+| Latence de frappe dans un terminal | < 8 ms côté application |
+| Défilement d'une liste de 10 000 projets | 120 images/s sur un écran 120 Hz |
 
 Moyens : parcours parallèle à concurrence bornée et **élagage** des sous-arbres (exclusions, arrêt dans les dépôts trouvés), points de reprise, indexation incrémentale, cache, pagination, virtualisation des listes, chargement différé, traitements asynchrones, debouncing, surveillance de fichiers ciblée, file de priorité pour les statuts Git (projets visibles d'abord), requêtes GitHub conditionnelles (ETag), nettoyage périodique du cache.
 
 ## 20. Tests
 
-> Stratégie prévue. Seuls quelques tests du socle existent (voir [Documentation.md](./Documentation.md#9-tests)).
+> Stratégie cible en Rust. Les tests actuels (Go et Vitest) sont décrits dans [Documentation.md](./Documentation.md#9-tests-et-qualité) ; chacun est porté pendant la migration.
 
 | Niveau | Outils | Portée |
 |---|---|---|
-| Unitaires Go | `go test`, `testify`, tests en table, **fuzzing natif** (`go test -fuzz`), golden files | Parsers Git, URL de remotes, validation de chemins, règles d'exclusion, détection de technologies, récurrence |
-| Intégration Go | Build tag `integration`, dépôts Git temporaires générés, SQLite temporaire, `httptest` pour GitHub, arborescences synthétiques pour le scan | Opérations Git réelles, migrations goose, client GitHub simulé, PTY, scan complet |
-| Concurrence | `go test -race` systématique | Bus d'événements, jobs, scan parallèle, terminaux |
-| Sécurité | Tests dédiés, `govulncheck`, `gosec`, `pnpm audit` | Traversées, injection d'arguments, masquage des secrets |
-| Frontend | Vitest, Testing Library, mocks des bindings Wails | Composants, hooks, pages, états d'erreur et de chargement |
-| End-to-end | Playwright connecté à WebView2 via CDP (application réelle), scénarios sur données de test | Parcours utilisateurs complets |
-| Performance | Benchmarks `testing.B`, `pprof`, jeux de données synthétiques | Scan, statut Git, recherche, rendu de listes |
-| Qualité | `golangci-lint` (dont `depguard`, `errcheck`, `govet`, `staticcheck`), `gofumpt`, ESLint, Prettier, `tsc --noEmit` | Bloquant en CI |
+| Unitaires | `cargo test`, tests en table, `proptest`, fuzzing (`cargo-fuzz`), fichiers de référence | Parsers Git, URL de remotes, chemins, exclusions, technologies, récurrence |
+| Intégration | Dossier `tests/` de chaque crate, dépôts Git temporaires, SQLite temporaire, serveur HTTP local pour GitHub, arborescences synthétiques | Git réel, migrations, client GitHub, PTY, scan |
+| Concurrence | Tests de stress des canaux et du pool, Miri sur les parties concernées | Bus, tâches de fond, scan, terminaux |
+| Sécurité | Tests dédiés, `cargo deny`, `cargo audit` | Traversées, injection d'arguments, masquage des secrets |
+| Interface | Rendu sans écran (CPU) et captures `insta` ; requêtes sur l'arbre d'accessibilité (rôle, nom) ; injection d'événements clavier et souris | Composants, vues, états d'erreur et de chargement, navigation clavier |
+| Bout en bout | Application réelle pilotée par l'arbre d'accessibilité | Parcours utilisateurs complets |
+| Performance | Bancs `criterion` (MIT / Apache-2.0), mesures de mémoire et de latence | Scan, statut Git, recherche, rendu |
+| Qualité | `clippy` (pedantic), `rustfmt`, `cargo xtask check-layers`, `cargo xtask i18n-check` | Bloquant en CI |
 
 ```powershell
-task test                 # go test -race ./... + vitest
-task test:integration     # go test -tags=integration ./...
-task test:e2e             # Tests end-to-end
-task lint                 # golangci-lint + ESLint + Prettier + tsc
+cargo xtask test          # Tous les tests
+cargo xtask lint          # rustfmt, clippy, couches, traductions, cargo-deny
+cargo xtask fuzz          # Fuzzing des parsers
 ```
 
 ## 21. Roadmap
 
-La roadmap complète (24 phases, identifiants de tâches, priorités, estimations, critères d'acceptation) est disponible dans **[ROADMAP.md](./ROADMAP.md)**.
+La roadmap complète (24 phases, identifiants de tâches, priorités, estimations, critères d'acceptation) est disponible dans **[ROADMAP.md](./ROADMAP.md)**. La réécriture en Rust suit **`ROADMAP_MIGRATION.md`** (phases R00 à R13) avant la reprise des phases 08 et suivantes.
 
 | Jalon | Contenu principal |
 |---|---|
+| **Migration** | Réécriture en Rust et Skia, sans WebView, à périmètre égal ([ADR-0011](./docs/adr/0011-migration-rust-skia.md)) |
 | **Prototype** | Shell d'application, base SQLite et goose, scan de tout l'ordinateur (version de base), liste des projets, terminal PowerShell, statut Git en lecture |
 | **MVP** | Découverte complète, incrémentale et reprenable ; Project Manager ; Git quotidien ; terminaux multiples ; connexion GitHub et page GitHub globale ; dashboard de base |
 | **Beta** | PR, issues, Actions, merge/rebase/conflits, tâches, notes, snippets, environnements, fichiers, recherche globale, workspaces, notifications |
@@ -786,24 +726,19 @@ La documentation de ce qui est réellement implémenté se trouve dans [Document
 - Toute décision d'architecture significative fait l'objet d'un ADR dans `docs/adr/`.
 - Pas de `TODO` sans identifiant de tâche associé.
 
-**Go**
-- `gofumpt` et `golangci-lint` obligatoires ; `go vet` et `go test -race` en CI.
-- Tout appel potentiellement long prend un `context.Context` en premier paramètre ; annulation respectée.
-- Aucune goroutine sans propriétaire : chaque goroutine a un mécanisme d'arrêt (`context`, `errgroup`).
-- Erreurs enveloppées avec `%w` et converties en `AppError` (code stable) à la frontière `app`.
-- Pas de `panic` hors initialisation ; récupération (`recover`) à la frontière des services liés.
-- Interfaces définies côté consommateur ; dépendances injectées par constructeur, sans état global mutable.
-- Toute exécution de processus passe par `internal/process`, tout SQL par `sqlc`, tout schéma par une migration goose.
-- Les services liés à Wails restent **fins** : validation, puis appel d'un service de domaine.
+**Rust**
+- `rustfmt` et `clippy` (pedantic, avertissements bloquants) obligatoires ; `cargo deny` en CI.
+- `unsafe` interdit hors de `nexora-platform` ; chaque bloc y est justifié par un commentaire `// SAFETY:` et testé.
+- Pas de `unwrap` ni de `expect` hors des tests et de l'initialisation ; erreurs typées (`thiserror`) converties en `AppError` à code stable à la frontière des services.
+- Toute opération longue accepte un jeton d'annulation et s'exécute sur le pool de travail, jamais sur le thread de l'interface.
+- Aucun thread sans propriétaire : chaque thread a un mécanisme d'arrêt.
+- Toute exécution de processus passe par `nexora-process`, tout chemin venant de l'extérieur par `pathguard`, tout schéma par une migration.
 
-**TypeScript / React**
-- `strict: true`, aucun `any` non justifié.
-- Structure par *feature* ; `shared/` uniquement pour le code réellement partagé.
-- Données backend via TanStack Query, état UI via Zustand, sans duplication entre les deux.
-- Les appels backend passent exclusivement par `frontend/bindings/` (généré) enveloppé dans `shared/lib/ipc`.
-- Composants accessibles : navigation clavier, rôles ARIA, contraste.
-- Aucun texte d'interface en dur : clés de traduction rédigées en anglais et traduites en français dans le même commit.
-- Le backend Go ne renvoie jamais de phrase destinée à l'utilisateur, seulement des codes et des paramètres que le frontend traduit.
+**Interface**
+- Composants accessibles : navigation clavier, rôle et nom exposés à AccessKit, contraste AA.
+- Aucun texte d'interface en dur : les composants n'acceptent que des `Msg` (clé de traduction), rédigées en anglais et traduites en français dans le même commit.
+- Les domaines ne renvoient jamais de phrase destinée à l'utilisateur, seulement des codes et des paramètres traduits par l'interface.
+- Rendu à la demande : aucune animation ni minuterie ne tourne quand rien ne change ; tout cache a une taille maximale.
 
 ## 24. Gestion des versions
 
@@ -845,12 +780,11 @@ Toute autre utilisation nécessite un accord écrit du titulaire, à demander vi
 | Fichiers cloud (OneDrive), lecteurs réseau, `\\wsl$` | Téléchargements involontaires, blocages | Attributs « à la demande » détectés et ignorés, réseau et WSL exclus par défaut, timeouts par dossier |
 | Perception d'intrusion du scan complet | Méfiance des utilisateurs | Écran de consentement, lecture seule, données locales, mode « Dossiers choisis » |
 | Particularités de ConPTY (redimensionnement, séquences, anciens Windows 10) | Terminaux instables | Prototype précoce, version minimale de Windows documentée |
-| Débit des événements Wails pour la sortie des terminaux | Latence, saccades | Regroupement par lots, mesures dès le Prototype, repli WebSocket local authentifié (ADR) |
-| Maturité de Wails v3 (fenêtres multiples) vs limites de la v2 | Fonctionnalités de fenêtres secondaires | ADR-0002, fenêtres secondaires reportées si v2 |
-| Absence de mécanisme de permissions dans Wails | Surface d'attaque IPC | Méthodes liées minimales et spécifiques, validation systématique, revue de sécurité |
+| Durée de la réécriture en Rust (framework d'interface maison) | Retard des modules suivants | Prototype décisif (R01), gel fonctionnel de la version Go, composants priorisés |
+| Saisie de texte (IME, touches mortes) et accessibilité d'une interface native | Utilisateurs exclus | Testées dès le prototype ; AccessKit ; parcours au Narrateur avant la bascule |
+| Pilotes graphiques anciens sans Direct3D 12 | Interface non affichée | Repli automatique en rendu CPU |
 | Prompts d'identifiants Git bloquants (HTTPS, passphrase SSH) | Opérations figées | `GIT_TERMINAL_PROMPT=0`, timeouts, annulation, délégation au Git Credential Manager |
 | Rate limits GitHub avec des centaines de dépôts découverts | Données incomplètes | ETag, cache, priorisation, synchronisation manuelle, affichage du quota |
-| Nombre de contextes WebGL limité dans WebView2 | Terminaux non rendus | Addon WebGL uniquement pour les terminaux visibles, repli canvas/DOM |
 | Coût et réputation de la signature de code (SmartScreen) | Avertissements à l'installation | Budget certificat ou Azure Trusted Signing anticipé en Phase 22 |
 | Dérive du périmètre | V1.0 jamais livrée | Jalons stricts, priorités P0 à P3, fonctionnalités avancées en versions futures |
 

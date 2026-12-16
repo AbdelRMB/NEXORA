@@ -1,5 +1,7 @@
 # Projets
 
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+
 Le gestionnaire de projets (Phase 04) : la liste de tous les projets, leur vue détaillée, l'ouverture dans un éditeur ou l'explorateur, les tags et l'activité. La recherche des projets sur les disques est décrite dans [DISCOVERY.md](./DISCOVERY.md).
 
 ## Liste (*Projects*)
@@ -80,3 +82,9 @@ Le script `code.cmd` n'est jamais utilisé : un fichier batch passe par `cmd.exe
 L'activité (`recent_activity`) garde les ouvertures et les terminaux ouverts dans un projet (le commit viendra avec les opérations Git), 90 jours (purge quotidienne). Elle est stockée sous forme de type et de paramètres, traduits par l'interface.
 
 La dernière modification est la date la plus récente des fichiers de l'échantillon du langage (lue dans la liste des dossiers, sans ouvrir de fichier), en tâche de fond ; elle ne recule jamais.
+
+## Migration vers Rust
+
+- Le module devient le crate `nexora-projects` (catalogue, tags, statuts, éditeurs) ; la vue *Projects* est dessinée par `nexora-ui`.
+- La liste est virtualisée nativement ; la recherche floue utilise `nucleo-matcher`, avec le même surlignage des correspondances.
+- Les raccourcis (`Ctrl+P`, `F`, `Entrée`, `Ctrl+Entrée`, `Ctrl+`` `), les vues sauvegardées et les actions groupées sont repris à l'identique.

@@ -1,5 +1,7 @@
 # Terminal intégré
 
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+
 Le gestionnaire de terminaux (Phase 07, jalon `MVP`) ouvre **plusieurs terminaux**, en onglets et en splits, rattachés ou non à un projet. Ils s'affichent dans le panneau inférieur (`Ctrl+J`), dans la vue *Terminals* et dans l'onglet *Terminals* d'un projet. Les profils, les commandes enregistrées (lancées seulement après consentement) et la restauration au démarrage complètent l'ensemble.
 
 Mesures de débit et de latence : [PERFORMANCE.md](./PERFORMANCE.md#1-terminal-r-01-r-14).
@@ -131,3 +133,11 @@ $env:NEXORA_REMOTE_DEBUGGING_PORT = "9333"; .\nexora-dev.exe
 - **Latence** : avec `sessionStorage["nexora.terminalMetrics"] = "1"` (puis rechargement de la page), le dernier terminal ouvert enregistre le temps entre chaque touche envoyée et la sortie suivante affichée (1 000 dernières valeurs), ainsi que le nombre de trames et d'octets reçus, dans `window.__nexoraTerminalMetrics`. Sans cette clé, rien n'est mesuré ni exposé.
 
 Résultats : [PERFORMANCE.md](./PERFORMANCE.md#1-terminal-r-01-r-14).
+
+## Migration vers Rust
+
+- **Émulation** : `alacritty_terminal` (grille VT, couleurs, sélection, recherche) remplace xterm.js ; le rendu est fait par `nexora-ui` avec un atlas de glyphes Skia, uniquement pour les lignes modifiées.
+- **Pseudo-terminal** : ConPTY direct et Job Object, portés de `internal/process` vers `nexora-process` ([ADR-0010](./adr/0010-pty-et-transport-du-terminal.md) pour la partie ConPTY).
+- **Transport** : le stream Wails et ses trames disparaissent ; la sortie passe par un canal interne borné, avec le même contrôle de flux et le même tampon circulaire rejoué.
+- **Inchangé** : shells détectés, profils, commandes enregistrées et consentement, restauration, raccourcis, paramètres `terminal.*`, tables de la base.
+- **Objectif** : latence de frappe inférieure à 8 ms, sans WebView entre le clavier et l'écran.

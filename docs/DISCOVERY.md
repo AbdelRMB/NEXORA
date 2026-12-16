@@ -1,5 +1,7 @@
 # Découverte des projets
 
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+
 La découverte recherche les **dépôts GitHub** de l'ordinateur. Elle se lance **toute seule à chaque ouverture de NEXORA**, en arrière-plan, et peut être relancée sans redémarrer (bouton « Refresh » de la vue *Projects*, ou commande « Refresh GitHub projects »). Le scan ne fait **que lire** : aucun fichier n'est créé ou modifié, et aucune donnée ne quitte l'ordinateur. Seuls les dépôts dont le remote principal est sur `github.com` sont gardés ; les autres dépôts et les dossiers sans Git ne sont pas importés. Un dossier peut être ajouté à la main, qu'il soit sur GitHub ou non.
 
 ## Modes
@@ -123,3 +125,10 @@ Tant que NEXORA est ouvert, un planificateur (`jobs.Scheduler`, vérification to
 ## Développement
 
 En build de développement, `NEXORA_DISCOVERY_ROOTS` (chemins séparés par le séparateur de liste du système) force le mode `selected_roots` sur ces dossiers.
+
+## Migration vers Rust
+
+- Le module devient le crate `nexora-discovery`. Le parcours parallèle écrit dans le projet ([ADR-0006](./adr/0006-walker-maison.md)) est porté tel quel : plan de scan, exclusions, élagage, concurrence bornée, priorité basse, lecture seule.
+- Les appels Windows (volumes, attributs OneDrive, identifiant de fichier, priorité E/S) passent par `nexora-platform` (crate `windows`).
+- La surveillance des dépôts utilise `notify` à la place de `fsnotify`.
+- Les arborescences synthétiques de test (jonctions, dossiers interdits) sont reprises dans un crate de test.

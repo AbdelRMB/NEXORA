@@ -1,5 +1,7 @@
 # Sécurité — mesures implémentées
 
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+
 Ce document décrit les protections **réellement en place**. La politique de signalement des vulnérabilités est dans [../SECURITY.md](../SECURITY.md) ; les exigences prévues sont dans le README (section 18).
 
 ## Surface IPC
@@ -277,3 +279,14 @@ Elle n'est pas appliquée par le serveur de développement Vite, qui injecte des
 - npm : `minimum-release-age=10080` (`frontend/.npmrc`) refuse toute version publiée depuis moins de 7 jours.
 - Outils binaires (`sqlc`, `golangci-lint`) : versions épinglées, SHA-256 vérifié avant extraction (`scripts/tools`).
 - CI : `gosec` (via golangci-lint), `govulncheck`, `go-licenses`, `pnpm audit`, analyse de secrets `gitleaks`, mises à jour Dependabot.
+
+## Migration vers Rust
+
+Mesures qui changent avec la version Rust (les autres sont reprises à l'identique) :
+
+- **Plus de surface IPC** : sans WebView ni Wails, il n'y a ni méthode liée, ni JavaScript, ni stream à protéger. Le rapport de surface IPC disparaît. Les services valident toujours toutes leurs entrées.
+- **`unsafe` confiné** à `nexora-platform` (appels Windows), chaque bloc justifié et testé ; `#![forbid(unsafe_code)]` ailleurs.
+- **Contenu affiché** : Markdown rendu sans HTML brut ; la Content Security Policy n'a plus d'objet.
+- **Dépendances** : `cargo deny` (licences acceptées, failles RustSec, doublons) et `cargo audit` à la place de `govulncheck`, `gosec` et `pnpm audit`.
+- **Binaires Skia précompilés** téléchargés au build : version figée, empreintes vérifiées ; compilation depuis les sources possible.
+- **Inchangé** : exécution sans shell, `pathguard`, secrets dans le coffre uniquement, consentement des commandes par empreinte, lecture seule de la découverte, confirmations des opérations destructrices, Git sans invite d'identifiants.

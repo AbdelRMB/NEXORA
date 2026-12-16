@@ -1,5 +1,7 @@
 # Architecture
 
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+
 ## Vue d'ensemble
 
 ```
@@ -122,3 +124,42 @@ En test et en mode `dev:web`, Vite remplace `shared/lib/bindings.ts` par `src/mo
 | `src/test` | Utilitaires de test |
 
 ESLint interdit les textes en dur dans le JSX, l'import direct des bindings (sauf `shared/lib/ipc.ts` et `shared/lib/events.ts`) et les imports profonds dans une autre feature.
+
+## Migration vers Rust
+
+NEXORA sera un **seul processus Rust**, sans WebView : l'interface est dessinée par Skia et appelle directement les domaines. Plan : `ROADMAP_MIGRATION.md`.
+
+### Crates et couches
+
+```
+nexora-core ─► nexora-platform · nexora-process · nexora-db · nexora-secrets · nexora-settings · nexora-jobs · nexora-i18n
+           ─► nexora-discovery · nexora-projects · nexora-git · nexora-github · nexora-terminal
+           ─► nexora-app (services, vues, binaire nexora.exe)
+nexora-ui (framework d'interface) ─► nexora-widgets (design system) ─► nexora-app
+```
+
+- Les règles de couches actuelles (`scripts/checklayers`) deviennent `cargo xtask check-layers`. `nexora-ui` et `nexora-widgets` ne connaissent aucun domaine.
+- `unsafe` n'est permis que dans `nexora-platform`.
+- Les services liés Wails et les bindings TypeScript disparaissent : les vues appellent les services de `nexora-app`, exécutés sur un pool de threads borné. Le pont d'événements devient un abonnement direct au bus.
+
+### Pipeline de rendu
+
+```
+événement (clavier, souris, bus) ─► signaux ─► vues invalidées ─► mise en page taffy (partielle)
+   ─► dessin Skia des seules couches modifiées (SkPicture en cache) ─► Direct3D 12 ─► écran
+```
+
+- **Rendu à la demande** : aucune image quand rien ne change (0 % de processeur au repos) ; cadence de l'écran seulement pendant une animation ou un défilement.
+- **Accessibilité** : un arbre AccessKit est construit depuis l'arbre d'éléments et exposé à UI Automation.
+- **Threads** : un thread pour l'interface ; un pool borné pour les services ; un thread de lecture par terminal ; aucun runtime async.
+
+### Terminal
+
+```
+nexora-terminal::Session ◄─► ConPTY (Job Object)          (thread de lecture, tampon circulaire)
+        │ canal borné, contrôle de flux par image affichée
+        ▼
+alacritty_terminal (grille VT) ─► rendu nexora-ui (atlas de glyphes Skia)
+```
+
+Le protocole actuel par trames (stream Wails) n'a plus de raison d'être : la sortie passe par un canal interne qui garde l'ordre, ne perd rien et ralentit le programme quand l'interface est en retard, comme aujourd'hui.

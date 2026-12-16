@@ -1,5 +1,7 @@
 # Guide de développement
 
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). Pendant la migration, le code Rust vit dans `crates/` à côté du code Go, qui reste la version distribuée. La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+
 ## 1. Installation
 
 Prérequis : Windows 10 (1809+) ou 11, [Go](https://go.dev/dl/) 1.26 ou plus, [Node.js](https://nodejs.org/) 24 ou plus, [pnpm](https://pnpm.io/) 10, Git. WebView2 est fourni avec Windows 11.
@@ -55,3 +57,32 @@ Variable des builds de développement (tag `dev`) : `NEXORA_REMOTE_DEBUGGING_POR
 - **Écran blanc** : vérifier WebView2 avec `task doctor`.
 - **`pnpm` refuse une version** : elle a moins de 7 jours (`minimum-release-age`) ; attendre ou choisir la version précédente.
 - **`go test -race` échoue** : le détecteur de courses exige CGO et un compilateur C (MinGW-w64) ; la CI l'exécute.
+
+## Migration vers Rust
+
+Après la bascule, l'environnement de développement se réduit à Rust, aux Build Tools de Visual Studio et à Git : plus de Go, Node.js, pnpm, Task ni WebView2.
+
+```powershell
+winget install Rustlang.Rustup      # la version est lue dans rust-toolchain.toml
+cargo xtask doctor                  # vérifie Rust, MSVC, Git, NSIS
+cargo xtask dev                     # application en mode développement
+```
+
+| Commande | Effet | Remplace |
+|---|---|---|
+| `cargo xtask dev` | Application en développement, ressources rechargées | `task dev`, `task dev:web` |
+| `cargo xtask gallery` | Galerie des composants | galerie du design system |
+| `cargo xtask build` | `target/release/nexora.exe` | `task build` |
+| `cargo xtask package` | Installateur NSIS | `task package` |
+| `cargo xtask lint` | `rustfmt`, `clippy`, couches, traductions, `cargo deny` | `task lint` |
+| `cargo xtask test` | Tous les tests | `task test` |
+| `cargo xtask i18n-check` · `i18n-extract` | Traductions complètes · clés manquantes | `task i18n:check` · `task i18n:extract` |
+| `cargo xtask licenses` | Régénère `THIRD_PARTY_NOTICES.md` | `task licenses` |
+
+**Ajouter…**
+
+- **Une migration** : nouveau fichier `crates/nexora-db/migrations/000NN_<nom>.sql` au format goose ; ne jamais modifier une migration publiée.
+- **Une requête** : une fonction dans `crates/nexora-db/src/queries/`, couverte par le test de préparation des requêtes.
+- **Un texte d'interface** : une clé dans `crates/nexora-i18n/locales/en/*.ftl` **et** `fr/*.ftl`, passée aux composants sous forme de `Msg`.
+- **Une dépendance entre crates** : la déclarer dans la matrice de `xtask check-layers`.
+- **Une dépendance externe** : vérifier sa licence avec `cargo deny check licenses`, puis `cargo xtask licenses`.

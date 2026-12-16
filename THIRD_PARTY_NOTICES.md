@@ -4,6 +4,8 @@ NEXORA intègre les composants suivants, distribués sous leur propre licence. L
 
 Les outils de développement (lint, tests, build) ne sont pas distribués avec l'application et n'apparaissent pas ici.
 
+Après la migration vers Rust ([ADR-0011](./docs/adr/0011-migration-rust-skia.md)), cette liste sera générée par `cargo xtask licenses` à partir des crates réellement intégrés.
+
 ## Backend (Go)
 
 | Module | Licence |

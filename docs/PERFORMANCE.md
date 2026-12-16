@@ -1,5 +1,7 @@
 # Mesures et risques du prototype
 
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). Les mesures ci-dessous concernent la version Go. La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+
 Mesures prises le 2026-12-16 sur la machine de développement : Windows 11, Intel Core i7-12700F, SSD NVMe WD PC SN530 512 Go et disque dur Seagate 1 To, Go 1.27.5, WebView2. Elles valident le jalon Prototype (critère de sortie de la roadmap) et répondent aux risques R-01, R-02, R-05, R-12 et R-14.
 
 ## 1. Terminal (R-01, R-14)
@@ -64,3 +66,18 @@ Le scan tourne à priorité CPU et E/S basse, en tâche de fond : l'interface re
 | R-05 | `go test -run XXX -bench RefreshAll -benchtime 3x ./internal/git` |
 | R-12 (arbre généré) | `go test -run XXX -bench ScanGeneratedTree ./internal/discovery` |
 | Terminal dans l'application | Voir [TERMINAL.md](./TERMINAL.md#mesurer) |
+
+## Migration vers Rust
+
+Objectifs de la version Rust, mesurés pendant le prototype (R01) puis avant la bascule (R12), sur la même machine :
+
+| Indicateur | Version Go + WebView | Cible Rust |
+|---|---|---|
+| Mémoire au repos (5 projets ouverts, 3 terminaux) | objectif < 250 Mo | < 80 Mo |
+| Processeur au repos | variable | 0 % (rendu à la demande) |
+| Première image affichée | objectif < 2 s | < 400 ms |
+| Latence de frappe du terminal | objectif < 16 ms | < 8 ms (médiane) |
+| Défilement de 10 000 projets | 60 images/s | 120 images/s |
+| Taille du binaire | ~24 Mo + WebView2 | < 30 Mo, sans dépendance d'exécution |
+
+Méthode : mémoire privée et ensemble de travail lus par `GetProcessMemoryInfo` après 30 s d'inactivité ; processeur par `GetProcessTimes` sur 30 s ; latence de frappe par le mode de mesure du terminal ; images perdues comptées par la boucle de rendu.
