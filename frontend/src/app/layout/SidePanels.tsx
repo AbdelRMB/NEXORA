@@ -1,9 +1,9 @@
 import { PanelRight, SquareTerminal, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
-import { type PanelId, togglePanel, usePanelState } from "@/app/layout/panels";
-import { TerminalPanel } from "@/features/terminal";
+import { openPanel, type PanelId, togglePanel, usePanelState } from "@/app/layout/panels";
+import { TerminalPanel, useTerminal } from "@/features/terminal";
 import { useShortcutKeys } from "@/shared/shortcuts";
 import { EmptyState, Icon, IconButton, type LucideIcon } from "@/shared/ui";
 
@@ -46,6 +46,11 @@ function PanelFrame({
 export function BottomPanel() {
   const { t } = useTranslation();
   const collapsed = usePanelState((state) => state.bottom);
+  // "Open in terminal" (project menu) asks for the panel.
+  const revealRequest = useTerminal((state) => state.revealRequest);
+  useEffect(() => {
+    if (revealRequest > 0) openPanel("bottom");
+  }, [revealRequest]);
   return (
     <PanelFrame
       id="bottom"

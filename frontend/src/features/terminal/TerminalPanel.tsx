@@ -1,11 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import { RotateCw, TriangleAlert } from "lucide-react";
+import { FolderGit2, RotateCw, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ipc, type TerminalShell } from "@/shared/lib/ipc";
 import { queryKeys } from "@/shared/lib/query-keys";
-import { Button, ConfirmDialog, Icon, Select, Spinner, useErrorMessage } from "@/shared/ui";
+import {
+  Button,
+  ConfirmDialog,
+  Icon,
+  Select,
+  Spinner,
+  useAppErrorHandler,
+  useErrorMessage,
+} from "@/shared/ui";
 
 import { readPreferences, terminalController, useTerminal } from "./controller";
 import { useShellLabel } from "./shells";
@@ -86,6 +94,12 @@ export function TerminalPanel({ visible }: { visible: boolean }) {
   const settings = useQuery({ queryKey: queryKeys.settings.all, queryFn: ipc.settings.getAll });
   const session = useTerminal((state) => state.session);
   const status = useTerminal((state) => state.status);
+  const project = useTerminal((state) => state.project);
+  const onError = useAppErrorHandler();
+
+  useEffect(() => {
+    terminalController.setErrorHandler(onError);
+  }, [onError]);
   const shellLabel = useShellLabel();
   const [chosen, setChosen] = useState<string | undefined>(undefined);
 
@@ -148,6 +162,16 @@ export function TerminalPanel({ visible }: { visible: boolean }) {
         >
           {t("terminal:restart")}
         </Button>
+        {project && (
+          <span
+            data-selectable
+            title={session?.dir}
+            className="text-muted flex min-w-0 items-center gap-1 truncate text-xs"
+          >
+            <Icon icon={FolderGit2} size="xs" />
+            {project.title}
+          </span>
+        )}
         <StatusLine />
       </div>
       <div

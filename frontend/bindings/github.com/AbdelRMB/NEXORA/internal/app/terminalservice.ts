@@ -3,9 +3,10 @@
 
 /**
  * TerminalService opens terminals. It only starts the shells it detected
- * (or the custom shell of the settings), in the user's home folder, with no
- * argument coming from the frontend. Keyboard input and output go through
- * the "terminal" stream (terminal.Manager.Serve).
+ * (or the custom shell of the settings), in the user's home folder or in
+ * the folder of a known project, with no argument coming from the
+ * frontend. Keyboard input and output go through the "terminal" stream
+ * (terminal.Manager.Serve).
  * @module
  */
 
@@ -22,6 +23,16 @@ import * as dto$0 from "./dto/models.js";
  */
 export function Close(id: string): $CancellablePromise<void> {
     return $Call.ByID(3239825380, id);
+}
+
+/**
+ * OpenPath opens a file path printed in the terminal id: in Visual Studio
+ * Code at line and column when it is installed, otherwise shown in the file
+ * explorer. Relative paths are resolved against the folder where the
+ * terminal started. The path must exist; nothing is run.
+ */
+export function OpenPath(id: string, path: string, line: number, column: number): $CancellablePromise<void> {
+    return $Call.ByID(2792605791, id, path, line, column);
 }
 
 /**
@@ -48,8 +59,10 @@ export function Shells(): $CancellablePromise<dto$0.TerminalShell[] | null> {
 
 /**
  * Start opens a terminal running the shell shellID, of cols × rows
- * characters. The frontend then connects to the stream with its ID.
+ * characters, in the folder of the project projectID (or in the user's
+ * home folder when projectID is empty). The frontend then connects to the
+ * stream with its ID.
  */
-export function Start(shellID: string, cols: number, rows: number): $CancellablePromise<dto$0.TerminalSession> {
-    return $Call.ByID(2546159836, shellID, cols, rows);
+export function Start(shellID: string, projectID: string, cols: number, rows: number): $CancellablePromise<dto$0.TerminalSession> {
+    return $Call.ByID(2546159836, shellID, projectID, cols, rows);
 }

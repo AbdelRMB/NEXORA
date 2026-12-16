@@ -84,5 +84,8 @@
   "more": {
     "shown": "{shown, number} of {total, number} projects shown",
     "load": "Load more"
+  },
+  "terminal": {
+    "action": "Open in terminal"
   }
 }

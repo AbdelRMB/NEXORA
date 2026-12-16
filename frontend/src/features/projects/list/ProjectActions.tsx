@@ -1,15 +1,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { EyeOff, FolderSearch, MoreHorizontal, Trash2 } from "lucide-react";
+import { EyeOff, FolderSearch, MoreHorizontal, SquareTerminal, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { terminalController } from "@/features/terminal";
 import { ipc, type ProjectSummary } from "@/shared/lib/ipc";
 import { queryKeys } from "@/shared/lib/query-keys";
 import { ConfirmDialog, DropdownMenu, IconButton, toast, useAppErrorHandler } from "@/shared/ui";
 
 type Pending = "delete" | "ignore" | null;
 
-/** Menu of a project row: exclude its folder, hide it, or delete it from the disk. */
+/**
+ * Menu of a project row: open a terminal in its folder, exclude its folder,
+ * hide it, or delete it from the disk.
+ */
 export function ProjectActions({ project }: { project: ProjectSummary }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -61,6 +65,17 @@ export function ProjectActions({ project }: { project: ProjectSummary }) {
           />
         }
         items={[
+          {
+            kind: "item",
+            id: "terminal",
+            icon: SquareTerminal,
+            disabled: missing,
+            label: t("projects:terminal.action"),
+            onSelect: () => {
+              void terminalController.openInProject({ id: project.id, title: project.title });
+            },
+          },
+          { kind: "separator", id: "sep-open" },
           {
             kind: "item",
             id: "exclude",

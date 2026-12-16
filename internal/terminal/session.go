@@ -34,10 +34,15 @@ const (
 
 const (
 	readChunk = 32 << 10
-	// batchMax and batchDelay group heavy output into fewer, larger frames.
-	// Interactive output (a key echoed) is sent at once.
-	batchMax   = 64 << 10
-	batchDelay = 8 * time.Millisecond
+	// batchMax and batchDelay group streaming output into fewer, larger
+	// frames: ConPTY writes a line at a time, and every frame has a fixed
+	// cost (transport, parsing, acknowledgement). Output is streaming when
+	// the previous frame left less than streamWindow ago, or when a read
+	// filled its buffer. Interactive output (a key echoed after a pause) is
+	// sent at once.
+	batchMax     = 64 << 10
+	batchDelay   = 8 * time.Millisecond
+	streamWindow = 20 * time.Millisecond
 	// maxUnacked bounds output sent to the frontend and not yet displayed.
 	// Past it, reading the terminal pauses, and the program writing to it
 	// waits: memory stays bounded whatever it prints.
@@ -114,12 +119,14 @@ func (s *Session) read() {
 // pump groups the chunks into frames and delivers them, then the exit code.
 func (s *Session) pump() {
 	defer close(s.done)
+	var lastSent time.Time
 	for chunk := range s.chunks {
-		frame := append(make([]byte, 0, batchMax+1), FrameData)
+		frame := append(make([]byte, 0, batchMax+readChunk+1), FrameData)
 		frame = append(frame, chunk...)
-		heavy := len(chunk) == readChunk
-		frame = s.collect(frame, heavy)
+		streaming := len(chunk) == readChunk || time.Since(lastSent) < streamWindow
+		frame = s.collect(frame, streaming)
 		s.deliver(frame, len(frame)-1)
+		lastSent = time.Now()
 	}
 	<-s.pty.Done()
 	code := s.pty.ExitCode()
@@ -134,11 +141,11 @@ func (s *Session) pump() {
 	s.mu.Unlock()
 }
 
-// collect adds the chunks already waiting to frame; under heavy output it
-// also waits a little for the next ones.
-func (s *Session) collect(frame []byte, heavy bool) []byte {
+// collect adds the chunks already waiting to frame; when the output is
+// streaming it also waits a little for the next ones.
+func (s *Session) collect(frame []byte, streaming bool) []byte {
 	var timeout <-chan time.Time
-	if heavy {
+	if streaming {
 		timer := time.NewTimer(batchDelay)
 		defer timer.Stop()
 		timeout = timer.C

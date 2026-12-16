@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -246,6 +248,36 @@ func TestSessionGroupsHeavyOutput(t *testing.T) {
 	}
 }
 
+// ConPTY writes a line at a time: a stream of short lines must still be
+// grouped, while a key echoed after a pause leaves at once.
+func TestSessionGroupsStreamingLines(t *testing.T) {
+	s, pty := testSession(t)
+	conn := newFakeConn()
+	s.attach(conn)
+	line := strings.Repeat("l", 98) + "\r\n"
+	const lines = 2000
+	go func() {
+		for range lines {
+			pty.print(line)
+		}
+	}()
+	waitUntil(t, "output", func() bool { out, _ := conn.output(); return len(out) == lines*len(line) })
+	conn.mu.Lock()
+	frames := len(conn.frames)
+	conn.mu.Unlock()
+	if frames > lines/10 {
+		t.Errorf("%d frames for %d lines: streaming output not grouped", frames, lines)
+	}
+
+	time.Sleep(3 * streamWindow)
+	start := time.Now()
+	pty.print("x")
+	waitUntil(t, "echo", func() bool { out, _ := conn.output(); return strings.HasSuffix(out, "x") })
+	if d := time.Since(start); d >= batchDelay*3 {
+		t.Errorf("echo after a pause took %v", d)
+	}
+}
+
 func TestSessionInputAndResize(t *testing.T) {
 	s, pty := testSession(t)
 	if err := s.Write([]byte("dir\r")); err != nil {
@@ -292,7 +324,8 @@ func testManager(t *testing.T, shells ...Shell) (*Manager, *[]process.PTYCmd, *[
 	var ptys []*fakePTY
 	m := NewManager(&Detector{}, core.NewFakeClock(time.Unix(1, 0)), nil, func() CustomShell { return CustomShell{} })
 	m.shells = shells
-	m.home = func() (string, error) { return `C:\Users\me`, nil }
+	homeDir := t.TempDir()
+	m.home = func() (string, error) { return homeDir, nil }
 	m.start = func(c process.PTYCmd) (ptyProcess, error) {
 		cmds = append(cmds, c)
 		p := newFakePTY()
@@ -310,28 +343,38 @@ func TestManagerStart(t *testing.T) {
 		Shell{ID: "custom", Kind: ShellCustom, Path: "x", ErrorCode: core.CodePathNotFound},
 	)
 	ctx := context.Background()
-	s, err := m.Start(ctx, "pwsh", 120, 30)
+	s, err := m.Start(ctx, "pwsh", "", 120, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := (*cmds)[0]
-	if c.Program != `C:\pwsh.exe` || strings.Join(c.Args, " ") != "-NoLogo" || c.Dir != `C:\Users\me` ||
+	if c.Program != `C:\pwsh.exe` || strings.Join(c.Args, " ") != "-NoLogo" || c.Dir != m.mustHome(t) ||
 		c.Cols != 120 || c.Rows != 30 || c.Env["TERM"] != "xterm-256color" || c.Env["COLORTERM"] != "truecolor" {
 		t.Errorf("command %+v", c)
 	}
 	if got, _ := m.Get(s.ID); got != s || len(m.List()) != 1 {
 		t.Error("session not registered")
 	}
-	if _, err := m.Start(ctx, "wsl:Ubuntu", 80, 24); err != nil {
+	if _, err := m.Start(ctx, "wsl:Ubuntu", "", 80, 24); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join((*cmds)[1].Args, " "); got != `-d Ubuntu --cd C:\Users\me` {
+	if got := strings.Join((*cmds)[1].Args, " "); got != "-d Ubuntu --cd "+m.mustHome(t) {
 		t.Errorf("WSL arguments %q", got)
 	}
-	if _, err := m.Start(ctx, "bash", 80, 24); core.CodeOf(err) != core.CodeNotFound {
+	project := t.TempDir()
+	if _, err := m.Start(ctx, "pwsh", project, 80, 24); err != nil || (*cmds)[2].Dir != project {
+		t.Errorf("start in a project: %v, dir %q", err, (*cmds)[len(*cmds)-1].Dir)
+	}
+	if _, err := m.Start(ctx, "pwsh", filepath.Join(project, "missing"), 80, 24); core.CodeOf(err) != core.CodePathNotFound {
+		t.Errorf("missing folder: %v", err)
+	}
+	if _, err := m.Start(ctx, "pwsh", "relative", 80, 24); core.CodeOf(err) == "" {
+		t.Error("relative folder accepted")
+	}
+	if _, err := m.Start(ctx, "bash", "", 80, 24); core.CodeOf(err) != core.CodeNotFound {
 		t.Errorf("unknown shell: %v", err)
 	}
-	if _, err := m.Start(ctx, "custom", 80, 24); core.CodeOf(err) != core.CodePathNotFound {
+	if _, err := m.Start(ctx, "custom", "", 80, 24); core.CodeOf(err) != core.CodePathNotFound {
 		t.Errorf("invalid custom shell: %v", err)
 	}
 	if err := m.Close(s.ID); err != nil {
@@ -345,18 +388,18 @@ func TestManagerStart(t *testing.T) {
 func TestManagerLimit(t *testing.T) {
 	m, _, _ := testManager(t, Shell{ID: "cmd", Kind: ShellCmd, Path: `C:\cmd.exe`})
 	for range MaxSessions {
-		if _, err := m.Start(context.Background(), "cmd", 80, 24); err != nil {
+		if _, err := m.Start(context.Background(), "cmd", "", 80, 24); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := m.Start(context.Background(), "cmd", 80, 24); core.CodeOf(err) != core.CodeTerminalLimitReached {
+	if _, err := m.Start(context.Background(), "cmd", "", 80, 24); core.CodeOf(err) != core.CodeTerminalLimitReached {
 		t.Errorf("got %v", err)
 	}
 }
 
 func TestServe(t *testing.T) {
 	m, _, ptys := testManager(t, Shell{ID: "cmd", Kind: ShellCmd, Path: `C:\cmd.exe`})
-	s, err := m.Start(context.Background(), "cmd", 80, 24)
+	s, err := m.Start(context.Background(), "cmd", "", 80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,5 +429,84 @@ func TestServe(t *testing.T) {
 		if len(c.frames) != 1 || c.frames[0][0] != FrameGone || !c.closed {
 			t.Errorf("first frame %q: frames %q", first, c.frames)
 		}
+	}
+}
+
+func (m *Manager) mustHome(t *testing.T) string {
+	t.Helper()
+	h, err := m.home()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func TestOpenPath(t *testing.T) {
+	m, _, _ := testManager(t, Shell{ID: "cmd", Kind: ShellCmd, Path: `C:\cmd.exe`})
+	ctx := context.Background()
+	s, err := m.Start(ctx, "cmd", "", 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := m.mustHome(t)
+	file := filepath.Join(dir, "src", "main.go")
+	if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("package main"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	editor := filepath.Join(t.TempDir(), "Code.exe")
+	var launched []process.LaunchCmd
+	var revealed []string
+	m.opener = opener{
+		getenv: func(string) string { return "" },
+		isFile: func(p string) bool { return p == editor },
+		launch: func(c process.LaunchCmd) error { launched = append(launched, c); return nil },
+		reveal: func(p string) error { revealed = append(revealed, p); return nil },
+	}
+
+	// Without an editor, files and folders are shown in the explorer.
+	if err := m.OpenPath(ctx, s.ID, "src/main.go", 3, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.OpenPath(ctx, s.ID, dir, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if len(revealed) != 2 || revealed[0] != file || revealed[1] != dir || len(launched) != 0 {
+		t.Errorf("revealed %v, launched %v", revealed, launched)
+	}
+
+	// With Visual Studio Code, a file opens at its line.
+	if isWindows {
+		m.opener.getenv = func(k string) string {
+			if k == "LOCALAPPDATA" {
+				return filepath.Dir(filepath.Dir(filepath.Dir(editor)))
+			}
+			return ""
+		}
+		m.opener.isFile = func(p string) bool {
+			return strings.EqualFold(filepath.Base(p), "Code.exe") && strings.Contains(p, "Microsoft VS Code")
+		}
+		if err := m.OpenPath(ctx, s.ID, file, 12, 5); err != nil {
+			t.Fatal(err)
+		}
+		if len(launched) != 1 || strings.Join(launched[0].Args, " ") != "--goto "+file+":12:5" ||
+			!strings.HasSuffix(launched[0].Program, `Microsoft VS Code\Code.exe`) {
+			t.Errorf("launched %+v", launched)
+		}
+	}
+
+	for name, path := range map[string]string{
+		"missing": filepath.Join(dir, "missing.txt"),
+		"empty":   "",
+		"nul":     "a\x00b",
+	} {
+		if err := m.OpenPath(ctx, s.ID, path, 0, 0); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if err := m.OpenPath(ctx, core.NewID(), file, 0, 0); core.CodeOf(err) != core.CodeNotFound {
+		t.Errorf("unknown session: %v", err)
 	}
 }

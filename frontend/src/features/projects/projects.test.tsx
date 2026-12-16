@@ -1,4 +1,3 @@
-import { QueryClient } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -13,6 +12,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import { App } from "@/app/App";
 import { createAppRouter } from "@/app/router";
+import { terminalController } from "@/features/terminal";
 import {
   DiscoveryService,
   GitService,
@@ -27,6 +27,7 @@ import { initI18n } from "@/shared/i18n";
 import { bindBackendEvents } from "@/shared/lib/events";
 import type { DiscoveryProgress, DiscoveryStatus } from "@/shared/lib/ipc";
 import { queryKeys } from "@/shared/lib/query-keys";
+import { createTestQueryClient } from "@/test/factories";
 import { expectNoA11yViolations, renderWithProviders } from "@/test/render";
 
 import { ProjectsView } from "./list/ProjectsView";
@@ -214,6 +215,15 @@ describe("projects", () => {
     ).toBeInTheDocument();
   });
 
+  it("opens a terminal in the folder of a project", async () => {
+    mockProjects.push(mockProject({ id: "1", title: "app" }));
+    const open = vi.spyOn(terminalController, "openInProject").mockResolvedValue();
+    const { user } = renderRouted(<ProjectsView />);
+    await user.click(await screen.findByRole("button", { name: "Actions for app" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Open in terminal" }));
+    expect(open).toHaveBeenCalledWith({ id: "1", title: "app" });
+  });
+
   it("deletes a project from the computer after typing its name", async () => {
     mockProjects.push(mockProject({ id: "1", name: "app", title: "app" }));
     const remove = vi.spyOn(DiscoveryService, "DeleteFromDisk");
@@ -261,7 +271,7 @@ describe("projects", () => {
   });
 
   it("updates the status and the list from events", () => {
-    const client = new QueryClient();
+    const client = createTestQueryClient();
     unbind = bindBackendEvents(client);
     mockEmit("discovery.progress", progress);
     const status = client.getQueryData<DiscoveryStatus>(queryKeys.discovery.status());

@@ -11,6 +11,7 @@ import (
 
 	"github.com/AbdelRMB/NEXORA/internal/core"
 	"github.com/AbdelRMB/NEXORA/internal/core/pathguard"
+	"github.com/AbdelRMB/NEXORA/internal/platform"
 	"github.com/AbdelRMB/NEXORA/internal/process"
 )
 
@@ -39,6 +40,8 @@ type Manager struct {
 	// start starts a pseudo terminal (process.StartPTY).
 	start func(process.PTYCmd) (ptyProcess, error)
 	home  func() (string, error)
+	// opener opens the paths clicked in a terminal.
+	opener opener
 
 	mu       sync.Mutex
 	shells   []Shell
@@ -49,8 +52,14 @@ type Manager struct {
 func NewManager(detector *Detector, clock core.Clock, logger *slog.Logger, custom func() CustomShell) *Manager {
 	return &Manager{
 		detector: detector, clock: clock, logger: core.ModuleLogger(logger, "terminal"), custom: custom,
-		start:    func(c process.PTYCmd) (ptyProcess, error) { return process.StartPTY(c) },
-		home:     os.UserHomeDir,
+		start: func(c process.PTYCmd) (ptyProcess, error) { return process.StartPTY(c) },
+		home:  os.UserHomeDir,
+		opener: opener{
+			getenv: os.Getenv,
+			isFile: isFile,
+			launch: detector.runner.Launch,
+			reveal: platform.Reveal,
+		},
 		sessions: map[core.ID]*Session{},
 	}
 }
@@ -85,21 +94,25 @@ func (m *Manager) shell(ctx context.Context, id string) (Shell, error) {
 	return Shell{}, core.E(core.CodeNotFound, nil, "shell", id)
 }
 
-// Start opens a terminal running the detected shell id in the user's home
-// folder. Only detected shells (and the custom shell of the settings) can
-// be started; nothing else is run.
-func (m *Manager) Start(ctx context.Context, shellID string, cols, rows int) (*Session, error) {
+// Start opens a terminal running the detected shell id in dir, or in the
+// user's home folder when dir is empty. Only detected shells (and the
+// custom shell of the settings) can be started; nothing else is run.
+func (m *Manager) Start(ctx context.Context, shellID, dir string, cols, rows int) (*Session, error) {
 	shell, err := m.shell(ctx, shellID)
 	if err != nil {
 		return nil, err
 	}
-	home, err := m.home()
-	if err != nil {
-		return nil, core.E(core.CodePathNotFound, err)
+	if dir == "" {
+		if dir, err = m.home(); err != nil {
+			return nil, core.E(core.CodePathNotFound, err)
+		}
 	}
-	dir, err := pathguard.Clean(home)
+	dir, err = pathguard.Clean(dir)
 	if err != nil {
 		return nil, err
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return nil, core.E(core.CodePathNotFound, err, "path", dir)
 	}
 	m.mu.Lock()
 	open := len(m.sessions)

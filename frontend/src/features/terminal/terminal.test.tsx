@@ -1,18 +1,22 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { App } from "@/app/App";
+import { usePanelState } from "@/app/layout/panels";
 import { createAppRouter } from "@/app/router";
 import {
   mockExitFrame,
   mockFrame,
+  mockProject,
+  mockProjects,
   mockSettings,
   mockTerminal,
   TerminalService,
 } from "@/mocks/bindings";
 import { initI18n } from "@/shared/i18n";
 import { useStatus } from "@/shared/state/status";
+import { makeShell, makeTerminalSession } from "@/test/factories";
 import { renderWithProviders } from "@/test/render";
 
 import { readPreferences, terminalController, useTerminal } from "./controller";
@@ -82,7 +86,7 @@ describe("terminal panel", () => {
   it("opens the default shell and shows its output", async () => {
     const start = vi.spyOn(TerminalService, "Start");
     await renderPanel();
-    expect(start).toHaveBeenCalledWith("pwsh", expect.any(Number), expect.any(Number));
+    expect(start).toHaveBeenCalledWith("pwsh", "", expect.any(Number), expect.any(Number));
     expect(useStatus.getState().terminals).toBe(1);
     // The welcome text of the mock is written, then acknowledged.
     await waitFor(
@@ -133,12 +137,34 @@ describe("terminal panel", () => {
     await user.click(await screen.findByRole("option", { name: "Command Prompt" }));
     await user.click(screen.getByRole("button", { name: "Restart" }));
     await waitFor(() => {
-      expect(start).toHaveBeenLastCalledWith("cmd", expect.any(Number), expect.any(Number));
+      expect(start).toHaveBeenLastCalledWith("cmd", "", expect.any(Number), expect.any(Number));
     });
     expect(close).toHaveBeenCalledWith(first);
     await waitFor(() => {
       expect(useTerminal.getState().status).toBe("running");
     });
+  });
+
+  it("measures the key latency only when asked", async () => {
+    await renderPanel();
+    expect("__nexoraTerminalMetrics" in window).toBe(false);
+    terminalController.reset();
+    sessionStorage.setItem("nexora.terminalMetrics", "1");
+    try {
+      await renderPanel();
+      const metrics = (window as unknown as { __nexoraTerminalMetrics: { latencies: number[] } })
+        .__nexoraTerminalMetrics;
+      // The mock shell echoes what it receives.
+      (terminalController as unknown as { term: { input: (data: string) => void } }).term.input(
+        "k",
+      );
+      await waitFor(() => {
+        expect(metrics.latencies.length).toBe(1);
+      });
+    } finally {
+      sessionStorage.removeItem("nexora.terminalMetrics");
+      Reflect.deleteProperty(window, "__nexoraTerminalMetrics");
+    }
   });
 
   it("tells when the session is gone", async () => {
@@ -148,15 +174,9 @@ describe("terminal panel", () => {
   });
 
   it("attaches to the terminal left open after a reload", async () => {
-    mockTerminal.sessions.push({
-      id: "session-old",
-      shellId: "cmd",
-      shellKind: "cmd",
-      dir: "C:\\Users\\me",
-      createdAt: 1,
-      exited: false,
-      exitCode: 0,
-    });
+    mockTerminal.sessions.push(
+      makeTerminalSession({ id: "session-old", shellId: "cmd", shellKind: "cmd" }),
+    );
     const start = vi.spyOn(TerminalService, "Start");
     await renderPanel();
     expect(sent()[0]).toBe("o:session-old");
@@ -170,21 +190,46 @@ describe("terminal panel", () => {
   });
 });
 
+describe("terminal in a project", () => {
+  beforeAll(async () => {
+    await initI18n("en");
+  });
+
+  it("opens the bottom panel and starts the shell in the folder of the project", async () => {
+    mockProjects.push(mockProject({ id: "p1", title: "nexora", path: "C:\\code\\nexora" }));
+    const start = vi.spyOn(TerminalService, "Start");
+    const router = createAppRouter(createMemoryHistory({ initialEntries: ["/dashboard"] }));
+    render(<App router={router} />);
+    await screen.findAllByRole("heading", { level: 1 });
+    await act(() => terminalController.openInProject({ id: "p1", title: "nexora" }));
+    expect(start).toHaveBeenCalledWith("pwsh", "p1", expect.any(Number), expect.any(Number));
+    expect(useTerminal.getState().session?.dir).toBe("C:\\code\\nexora");
+    expect(usePanelState.getState().bottom).toBe(false);
+    expect(
+      await screen.findByText("nexora", { selector: "[data-selectable]" }),
+    ).toBeInTheDocument();
+
+    // Restarting keeps the project.
+    await act(() => terminalController.start("cmd"));
+    expect(start).toHaveBeenLastCalledWith("cmd", "p1", expect.any(Number), expect.any(Number));
+  });
+});
+
 describe("terminal settings", () => {
   beforeAll(async () => {
     await initI18n("en");
   });
 
   it("saves the settings and explains why the custom shell cannot run", async () => {
-    mockTerminal.shells.push({
-      id: "custom",
-      kind: "custom",
-      path: "C:\\nu.exe",
-      version: "",
-      distro: "",
-      default: false,
-      errorCode: "PATH_NOT_FOUND",
-    });
+    mockTerminal.shells.push(
+      makeShell({
+        id: "custom",
+        kind: "custom",
+        path: "C:\\nu.exe",
+        version: "",
+        errorCode: "PATH_NOT_FOUND",
+      }),
+    );
     const router = createAppRouter(createMemoryHistory({ initialEntries: ["/settings/terminal"] }));
     render(<App router={router} />);
     expect(

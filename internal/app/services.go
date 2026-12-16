@@ -88,7 +88,7 @@ func NewRuntime(deps Deps) *Runtime {
 	r.Discovery = NewDiscoveryService(deps.Discovery, deps.Jobs, deps.Settings, logger)
 	r.Projects = NewProjectsService(deps.Projects, logger)
 	r.Git = NewGitService(deps.Git, deps.Jobs, logger)
-	r.Terminal = NewTerminalService(deps.Terminal, logger)
+	r.Terminal = NewTerminalService(deps.Terminal, deps.Projects, logger)
 	deps.Logging.SetLevel(settings.Get[string](deps.Settings, settings.KeyLogLevel))
 	gitPath := func() string { return settings.Get[string](deps.Settings, settings.KeyGitPath) }
 	if deps.Git != nil {

@@ -6,7 +6,7 @@ import { SerializeAddon } from "@xterm/addon-serialize";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { type ITerminalOptions, Terminal } from "@xterm/xterm";
+import { type ILink, type ITerminalOptions, Terminal } from "@xterm/xterm";
 import { create } from "zustand";
 
 import { ipc, type SettingValues, type StreamSocket, type TerminalSession } from "@/shared/lib/ipc";
@@ -14,6 +14,7 @@ import { shortcuts } from "@/shared/shortcuts";
 import { useStatus } from "@/shared/state/status";
 import { terminalTheme } from "@/shared/theme/terminal";
 
+import { findPaths } from "./paths";
 import { ackFrame, binaryFrame, inputFrame, openFrame, parseFrame } from "./protocol";
 
 export interface TerminalPreferences {
@@ -80,28 +81,70 @@ function terminalOptions(p: TerminalPreferences): ITerminalOptions {
 
 export type TerminalStatus = "idle" | "starting" | "running" | "exited" | "lost" | "failed";
 
+/** The project a terminal was opened in. */
+export interface TerminalProject {
+  id: string;
+  title: string;
+}
+
 export interface TerminalState {
   status: TerminalStatus;
   session: TerminalSession | null;
+  /** Project of the terminal; null: the user's home folder. */
+  project: TerminalProject | null;
   exitCode: number | null;
   error: unknown;
   /** Text waiting for confirmation before being pasted (several lines). */
   pendingPaste: string | null;
+  /** Incremented when the terminal asks to be shown (bottom panel). */
+  revealRequest: number;
 }
 
-export const useTerminal = create<TerminalState>(() => ({
+const INITIAL_STATE: TerminalState = {
   status: "idle",
   session: null,
+  project: null,
   exitCode: null,
   error: null,
   pendingPaste: null,
-}));
+  revealRequest: 0,
+};
+
+export const useTerminal = create<TerminalState>(() => INITIAL_STATE);
 
 // The status bar counts the running terminals.
 useTerminal.subscribe((state) => {
   const running = state.status === "running" ? 1 : 0;
   if (useStatus.getState().terminals !== running) useStatus.setState({ terminals: running });
 });
+
+/**
+ * Latency measurement, off unless sessionStorage holds
+ * "nexora.terminalMetrics" = "1" (set through the WebView2 debugging
+ * port when measuring, see docs/TERMINAL.md). It records the time between a
+ * key sent to the shell and the next output written on screen, for the
+ * last MAX_SAMPLES keys. It reads nothing and changes nothing.
+ */
+export interface TerminalMetrics {
+  latencies: number[];
+  /** Output frames and bytes received, first and last arrival (ms). */
+  frames: number;
+  bytes: number;
+  firstAt: number;
+  lastAt: number;
+  /** Longest wait between a frame received and written on screen (ms). */
+  maxWriteLag: number;
+}
+
+const MAX_SAMPLES = 1000;
+
+function metricsEnabled(): boolean {
+  try {
+    return sessionStorage.getItem("nexora.terminalMetrics") === "1";
+  } catch {
+    return false;
+  }
+}
 
 /** Output bytes acknowledged at once, or after ACK_DELAY_MS. */
 const ACK_THRESHOLD = 32 * 1024;
@@ -126,6 +169,14 @@ export class TerminalController {
   private ackTimer: ReturnType<typeof setTimeout> | undefined;
   private resizeTimer: ReturnType<typeof setTimeout> | undefined;
   private prefs: TerminalPreferences = DEFAULT_PREFERENCES;
+  private onError: (error: unknown) => void = () => undefined;
+  private metrics: TerminalMetrics | null = null;
+  private keySentAt: number | null = null;
+
+  /** Receives the errors of actions without a caller (clicked paths). */
+  setErrorHandler(handler: (error: unknown) => void): void {
+    this.onError = handler;
+  }
 
   private container(): HTMLDivElement {
     if (!this.element) {
@@ -167,7 +218,17 @@ export class TerminalController {
         void ipc.browser.openURL(uri);
       }),
     );
+    term.registerLinkProvider({
+      provideLinks: (y, callback) => {
+        callback(this.pathLinks(term, y));
+      },
+    });
+    if (metricsEnabled()) {
+      this.metrics = { latencies: [], frames: 0, bytes: 0, firstAt: 0, lastAt: 0, maxWriteLag: 0 };
+      Object.assign(window, { __nexoraTerminalMetrics: this.metrics });
+    }
     term.onData((data) => {
+      if (this.metrics && this.keySentAt === null) this.keySentAt = performance.now();
       this.send(inputFrame(data));
     });
     term.onBinary((data) => {
@@ -260,20 +321,66 @@ export class TerminalController {
     useTerminal.setState(state);
   }
 
-  /** Opens a terminal running shellId, closing the current one. */
-  async start(shellId: string): Promise<void> {
-    const previous = useTerminal.getState().session;
+  /**
+   * Opens a terminal running shellId, closing the current one. It opens in
+   * project, or in the project of the current terminal when project is
+   * undefined (null: the user's home folder).
+   */
+  async start(shellId: string, project?: TerminalProject | null): Promise<void> {
+    const { session: previous, project: current } = useTerminal.getState();
+    const target = project === undefined ? current : project;
     this.disconnect();
     if (previous) await ipc.terminal.close(previous.id).catch(() => undefined);
-    this.set({ status: "starting", session: null, exitCode: null, error: null });
+    this.set({ status: "starting", session: null, project: target, exitCode: null, error: null });
     const term = this.terminal();
     term.reset();
     try {
-      const session = await ipc.terminal.start(shellId, term.cols, term.rows);
+      const session = await ipc.terminal.start(shellId, target?.id ?? "", term.cols, term.rows);
       this.connect(session);
     } catch (error) {
       this.set({ status: "failed", error });
     }
+  }
+
+  /**
+   * Opens a terminal in the folder of a project, with the shell of the
+   * current terminal (or the default one), and shows it.
+   */
+  async openInProject(project: TerminalProject): Promise<void> {
+    const state = useTerminal.getState();
+    this.set({ revealRequest: state.revealRequest + 1 });
+    let shellId = state.session?.shellId;
+    if (!shellId) {
+      const shells = await ipc.terminal.shells().catch(() => []);
+      const usable = shells.filter((s) => s.errorCode === "");
+      shellId = (usable.find((s) => s.default) ?? usable[0])?.id;
+    }
+    if (!shellId) {
+      this.set({ status: "failed", error: null });
+      return;
+    }
+    await this.start(shellId, project);
+    this.focus();
+  }
+
+  /** The file paths of buffer line y (1-based), as clickable links. */
+  private pathLinks(term: Terminal, y: number): ILink[] | undefined {
+    const text = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? "";
+    const links = findPaths(text).map((match): ILink => ({
+      text: text.slice(match.start, match.end),
+      range: { start: { x: match.start + 1, y }, end: { x: match.end, y } },
+      decorations: { underline: true, pointerCursor: true },
+      activate: () => {
+        const session = useTerminal.getState().session;
+        if (!session) return;
+        ipc.terminal
+          .openPath(session.id, match.path, match.line, match.column)
+          .catch((error: unknown) => {
+            this.onError(error);
+          });
+      },
+    }));
+    return links.length > 0 ? links : undefined;
   }
 
   /** Attaches to the terminal left open (page reloaded). */
@@ -322,8 +429,10 @@ export class TerminalController {
     switch (frame.kind) {
       case "data": {
         const size = frame.bytes.length;
+        const receivedAt = this.recordFrame(size);
         this.terminal().write(frame.bytes, () => {
           this.ack(size);
+          this.recordLatency(receivedAt);
         });
         break;
       }
@@ -334,6 +443,28 @@ export class TerminalController {
         this.set({ status: "lost" });
         break;
     }
+  }
+
+  private recordFrame(size: number): number {
+    const m = this.metrics;
+    if (!m) return 0;
+    const now = performance.now();
+    if (m.frames === 0) m.firstAt = now;
+    m.frames += 1;
+    m.bytes += size;
+    m.lastAt = now;
+    return now;
+  }
+
+  private recordLatency(receivedAt: number): void {
+    if (this.metrics && receivedAt > 0) {
+      this.metrics.maxWriteLag = Math.max(this.metrics.maxWriteLag, performance.now() - receivedAt);
+    }
+    if (!this.metrics || this.keySentAt === null) return;
+    const latencies = this.metrics.latencies;
+    latencies.push(performance.now() - this.keySentAt);
+    if (latencies.length > MAX_SAMPLES) latencies.shift();
+    this.keySentAt = null;
   }
 
   private send(frame: Uint8Array): void {
@@ -442,13 +573,10 @@ export class TerminalController {
     this.opened = false;
     this.visible = false;
     this.prefs = DEFAULT_PREFERENCES;
-    useTerminal.setState({
-      status: "idle",
-      session: null,
-      exitCode: null,
-      error: null,
-      pendingPaste: null,
-    });
+    this.onError = () => undefined;
+    this.metrics = null;
+    this.keySentAt = null;
+    useTerminal.setState(INITIAL_STATE);
   }
 }
 

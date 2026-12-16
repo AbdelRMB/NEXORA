@@ -413,6 +413,7 @@ function emptyTerminal() {
     sockets: [] as MockTerminalSocket[],
     clipboard: "",
     openedLinks: [] as string[],
+    openedPaths: [] as { path: string; line: number; column: number }[],
   };
 }
 
@@ -486,8 +487,13 @@ let mockSessionCount = 0;
 
 export const TerminalService = {
   Shells: (): Promise<TerminalShell[]> => Promise.resolve([...mockTerminal.shells]),
-  Start: (shellId: string): Promise<TerminalSession> => {
+  Start: (shellId: string, projectId = ""): Promise<TerminalSession> => {
     const shell = mockTerminal.shells.find((s) => s.id === shellId);
+    const project = mockProjects.find((p) => p.id === projectId);
+    if (projectId !== "" && !project) {
+      const cause = { code: "NOT_FOUND", params: { project: projectId }, retryable: false };
+      return Promise.reject(new Error("NOT_FOUND", { cause }));
+    }
     if (!shell) {
       const cause = { code: "NOT_FOUND", params: { shell: shellId }, retryable: false };
       return Promise.reject(new Error("NOT_FOUND", { cause }));
@@ -497,7 +503,7 @@ export const TerminalService = {
       id: `session-${String(mockSessionCount)}`,
       shellId,
       shellKind: shell.kind,
-      dir: "C:\\Users\\me",
+      dir: project?.path ?? "C:\\Users\\me",
       createdAt: Date.now(),
       exited: false,
       exitCode: 0,
@@ -507,6 +513,10 @@ export const TerminalService = {
   },
   Sessions: (): Promise<TerminalSession[]> => Promise.resolve([...mockTerminal.sessions]),
   Resize: (): Promise<void> => Promise.resolve(),
+  OpenPath: (_id: string, path: string, line: number, column: number): Promise<void> => {
+    mockTerminal.openedPaths.push({ path, line, column });
+    return Promise.resolve();
+  },
   Close: (id: string): Promise<void> => {
     const index = mockTerminal.sessions.findIndex((s) => s.id === id);
     if (index >= 0) mockTerminal.sessions.splice(index, 1);

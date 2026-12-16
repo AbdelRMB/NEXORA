@@ -53,6 +53,10 @@ func helper(mode string, args []string) int {
 		}
 		_, _ = os.Stdout.Write(out)
 		return 0
+	case "touch":
+		wd, _ := os.Getwd()
+		_ = os.WriteFile(args[0], []byte(wd+"|"+os.Getenv("ELECTRON_RUN_AS_NODE")), 0o600)
+		return 0
 	case "readline":
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		fmt.Printf("got:%s\n", strings.TrimSpace(line))

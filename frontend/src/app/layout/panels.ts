@@ -20,6 +20,11 @@ export const usePanelState = create<Record<PanelId, boolean>>(() => ({
   right: true,
 }));
 
+/** Opens a panel if it is collapsed. */
+export function openPanel(id: PanelId) {
+  if (handles.get(id)?.isCollapsed()) togglePanel(id);
+}
+
 export function togglePanel(id: PanelId) {
   const handle = handles.get(id);
   if (!handle) return;

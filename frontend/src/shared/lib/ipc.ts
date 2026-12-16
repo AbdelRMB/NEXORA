@@ -192,8 +192,17 @@ export const ipc = {
   terminal: {
     shells: async (): Promise<TerminalShell[]> =>
       (await call("TerminalService.Shells", () => TerminalService.Shells())) ?? [],
-    start: (shellId: string, cols: number, rows: number): Promise<TerminalSession> =>
-      call("TerminalService.Start", () => TerminalService.Start(shellId, cols, rows)),
+    /** Opens a terminal in the folder of projectId ("" : the home folder). */
+    start: (
+      shellId: string,
+      projectId: string,
+      cols: number,
+      rows: number,
+    ): Promise<TerminalSession> =>
+      call("TerminalService.Start", () => TerminalService.Start(shellId, projectId, cols, rows)),
+    /** Opens a path printed in a terminal in the editor, or shows it in the explorer. */
+    openPath: (id: string, path: string, line: number, column: number): Promise<void> =>
+      call("TerminalService.OpenPath", () => TerminalService.OpenPath(id, path, line, column)),
     sessions: async (): Promise<TerminalSession[]> =>
       (await call("TerminalService.Sessions", () => TerminalService.Sessions())) ?? [],
     resize: (id: string, cols: number, rows: number): Promise<void> =>

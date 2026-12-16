@@ -164,7 +164,7 @@ func TestRealCmdSession(t *testing.T) {
 	runner := process.NewRunner(nil)
 	m := NewManager(NewDetector(runner, nil), core.SystemClock{}, nil, func() CustomShell { return CustomShell{} })
 	t.Cleanup(m.CloseAll)
-	s, err := m.Start(context.Background(), "cmd", 100, 30)
+	s, err := m.Start(context.Background(), "cmd", "", 100, 30)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -65,6 +65,7 @@ type system struct {
 // Detector finds the shells installed on the computer.
 type Detector struct {
 	sys    system
+	runner *process.Runner
 	logger *slog.Logger
 }
 
@@ -73,7 +74,7 @@ const wslTimeout = 5 * time.Second
 
 // NewDetector returns a detector of the shells of this computer.
 func NewDetector(runner *process.Runner, logger *slog.Logger) *Detector {
-	d := &Detector{logger: core.ModuleLogger(logger, "terminal")}
+	d := &Detector{runner: runner, logger: core.ModuleLogger(logger, "terminal")}
 	d.sys = system{
 		getenv:         os.Getenv,
 		lookPath:       runner.LookPath,

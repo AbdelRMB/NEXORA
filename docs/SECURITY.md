@@ -51,10 +51,11 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `GitService` | `Refresh` | `context.Context` | `string`, `error` |
 | `GitService` | `Status` | `context.Context`, `string` | `dto.GitStatus`, `error` |
 | `TerminalService` | `Close` | `context.Context`, `string` | `error` |
+| `TerminalService` | `OpenPath` | `context.Context`, `string`, `string`, `int`, `int` | `error` |
 | `TerminalService` | `Resize` | `context.Context`, `string`, `int`, `int` | `error` |
 | `TerminalService` | `Sessions` | `context.Context` | `[]dto.TerminalSession`, `error` |
 | `TerminalService` | `Shells` | `context.Context` | `[]dto.TerminalShell`, `error` |
-| `TerminalService` | `Start` | `context.Context`, `string`, `int`, `int` | `dto.TerminalSession`, `error` |
+| `TerminalService` | `Start` | `context.Context`, `string`, `string`, `int`, `int` | `dto.TerminalSession`, `error` |
 <!-- ipc-surface:end -->
 
 ## Exécution de programmes
@@ -76,7 +77,21 @@ Le terminal est le seul endroit où l'utilisateur fait exécuter ce qu'il veut, 
 - le pseudo-terminal (`process.StartPTY`) démarre le programme suspendu dans un Job Object `KILL_ON_JOB_CLOSE` : le shell et tous ses descendants meurent à la fermeture du terminal, à l'arrêt de NEXORA et si NEXORA plante ; les handles standard de NEXORA ne sont pas transmis ;
 - la saisie et la sortie passent par le stream Wails `terminal`, servi par le serveur d'assets de la fenêtre : aucun port réseau, rien n'est joignable depuis un autre processus ; la première trame doit désigner une session ouverte ;
 - la sortie et la saisie ne sont jamais écrites dans les logs ;
-- les liens de la sortie ne s'ouvrent que s'ils sont en `http` ou `https` ; un collage de plusieurs lignes demande une confirmation (option activée par défaut).
+- les liens de la sortie ne s'ouvrent que s'ils sont en `http` ou `https` ; un collage de plusieurs lignes demande une confirmation (option activée par défaut) ;
+- `TerminalService.Start` n'accepte comme dossier que celui d'un projet du catalogue, désigné par son identifiant ;
+- `TerminalService.OpenPath` (chemin cliqué dans la sortie) exige une session ouverte et un chemin existant (`pathguard`) ; il n'exécute jamais rien : un fichier s'ouvre dans Visual Studio Code (`Code.exe`, jamais le script `code.cmd`, que `cmd.exe` interpréterait), sinon le fichier ou le dossier est montré dans l'Explorateur par l'API du shell (`SHOpenFolderAndSelectItems`).
+
+### Programmes détachés
+
+`Runner.Launch` démarre un programme qui doit survivre à NEXORA (un éditeur) : sans console, hors Job Object, sans attente. Il n'accepte que le chemin absolu d'un `.exe` existant ; les fichiers `.bat` et `.cmd` sont refusés, car Windows les exécute par `cmd.exe`, qui interpréterait leurs arguments. `ELECTRON_RUN_AS_NODE` est retiré de l'environnement transmis.
+
+### Git et identifiants
+
+Aucune commande Git ne peut attendre des identifiants : `GIT_TERMINAL_PROMPT=0`, `GIT_ASKPASS=""`, `SSH_ASKPASS=""` et `SSH_ASKPASS_REQUIRE=never` (un `GIT_ASKPASS` hérité, comme celui que VS Code définit dans ses terminaux, faisait attendre Git 88 s). Les identifiants ne viennent que du gestionnaire d'identifiants configuré (Git Credential Manager).
+
+### Port de débogage
+
+Le port de débogage de WebView2 (`NEXORA_REMOTE_DEBUGGING_PORT`) n'existe que dans les builds de développement (tag `dev`) ; un build de production ne l'ouvre jamais.
 
 ## Chemins
 
