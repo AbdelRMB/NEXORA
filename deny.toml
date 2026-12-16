@@ -26,8 +26,10 @@ allow = [
     "MPL-2.0",
     "Unlicense",
     "CC0-1.0",
-    # Unicode and ICU data (Skia text layout), approved on 2026-12-16.
+    # Unicode and ICU data, approved on 2026-12-16.
     "Unicode-3.0",
+    # zlib licence (foldhash, slotmap: dependencies of GPUI), approved on 2026-12-16.
+    "Zlib",
 ]
 confidence-threshold = 0.9
 # Fonts only, keeping their licence (SIL Open Font License 1.1).
@@ -48,7 +50,7 @@ allow-wildcard-paths = true
 deny = [
     { crate = "wry", reason = "no WebView in NEXORA (ADR-0011)" },
     { crate = "webview2-com", reason = "no WebView in NEXORA (ADR-0011)" },
-    { crate = "tao", reason = "winit is the windowing library (ADR-0011)" },
+    { crate = "tao", reason = "GPUI is the interface framework (ADR-0012)" },
 ]
 
 [sources]
