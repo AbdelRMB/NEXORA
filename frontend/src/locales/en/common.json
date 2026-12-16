@@ -20,7 +20,7 @@
     "DB_UNAVAILABLE": "The database cannot be opened. Check that the disk is available and not full.",
     "DB_MIGRATION_FAILED": "The database could not be updated. A backup was kept in the backups folder.",
     "DB_NEWER_THAN_APP": "The database was created by a newer version of NEXORA (schema {version}, this version supports {supported}). Install the latest version. Your data was not modified.",
-    "DB_CORRUPTED": "The database is damaged. Restore a backup from the backups folder.",
+    "DB_CORRUPTED": "The database is damaged. Restore a backup in Settings › General.",
     "DB_BUSY": "The database is busy. Try again in a moment.",
     "DB_BACKUP_FAILED": "The database backup failed.",
     "PROCESS_NOT_FOUND": "The program {program} was not found. Check that it is installed and in the PATH.",

@@ -25,6 +25,7 @@ const BASE_NAMESPACES = [
   "views",
   "projects",
   "terminal",
+  "discovery",
 ];
 /** "dev" holds the texts of the development tools (component gallery). */
 export const NAMESPACES: readonly string[] = import.meta.env.DEV

@@ -17,6 +17,7 @@ import { ProjectView } from "@/app/views/ProjectView";
 import { RouteError } from "@/app/views/RouteError";
 import { AppearanceSettings } from "@/app/views/settings/AppearanceSettings";
 import { GeneralSettings } from "@/app/views/settings/GeneralSettings";
+import { ProjectsSettings } from "@/app/views/settings/ProjectsSettings";
 import { SettingsLayout } from "@/app/views/settings/SettingsLayout";
 import { TerminalSettings } from "@/app/views/settings/TerminalSettings";
 import { ProjectsView } from "@/features/projects";
@@ -167,6 +168,13 @@ const appearanceSettingsRoute = createRoute({
   component: AppearanceSettings,
 });
 
+const projectsSettingsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "projects",
+  staticData: { titleKey: "settings:sections.projects" },
+  component: ProjectsSettings,
+});
+
 const terminalSettingsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "terminal",
@@ -198,6 +206,7 @@ const routeTree = rootRoute.addChildren([
     settingsIndexRoute,
     generalSettingsRoute,
     appearanceSettingsRoute,
+    projectsSettingsRoute,
     terminalSettingsRoute,
   ]),
   ...devRoutes,

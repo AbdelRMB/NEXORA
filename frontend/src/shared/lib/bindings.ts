@@ -4,8 +4,10 @@
 // src/mocks/bindings.ts.
 import "@/bindings/events";
 
+export type { DatabaseDamaged } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app";
 export {
   AppService,
+  BackupService,
   DiscoveryService,
   GitService,
   JobsService,
@@ -37,14 +39,19 @@ export type {
   JobProgress,
   SettingsChanged,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/core";
+export type { BackupFile } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/db";
 export type {
   Completed as DiscoveryCompleted,
   Failed as DiscoveryFailed,
   Progress as DiscoveryProgress,
   Started as DiscoveryStarted,
+  Exclusion,
   Rule as ExclusionRule,
+  IgnoredPath,
+  LanguagesDetected,
   ProjectsDiscovered,
   ProjectsMissing,
+  Verified as ProjectsVerified,
   RootCompleted,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
 export type { StatusChanged as GitStatusChanged } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/git";

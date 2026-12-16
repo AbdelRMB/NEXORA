@@ -87,5 +87,7 @@
   },
   "terminal": {
     "action": "Ouvrir dans le terminal"
-  }
+  },
+  "submodules": "{count, plural, one {# sous-module} other {# sous-modules}}",
+  "workspace": "Monorepo {kind} · {count, plural, one {# module} other {# modules}}"
 }

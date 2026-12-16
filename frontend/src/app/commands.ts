@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import {
   Command,
+  FolderSearch,
   Keyboard,
   Monitor,
   Moon,
@@ -19,6 +20,7 @@ import { NAV_ITEMS } from "@/app/layout/nav";
 import { togglePanel } from "@/app/layout/panels";
 import { usePalette } from "@/features/search";
 import { type Command as AppCommand, commands } from "@/shared/commands";
+import i18n from "@/shared/i18n";
 import { ipc } from "@/shared/lib/ipc";
 import { type ShortcutDefinition, shortcuts } from "@/shared/shortcuts";
 import { useAppearance } from "@/shared/theme/appearance";
@@ -150,6 +152,19 @@ export function useAppCommands() {
         keywords: ["scan", "github", "refresh"],
         run: () => {
           ipc.discovery.start().catch(onError);
+        },
+      },
+      {
+        id: "projects.scanFolder",
+        titleKey: "commands:projects.scanFolder",
+        groupKey: "commands:groups.projects",
+        icon: FolderSearch,
+        keywords: ["scan", "search", "folder", "drive"],
+        run: () => {
+          void ipc.dialogs
+            .chooseFolder(i18n.t("commands:projects.scanFolderDialog"))
+            .then((folder) => (folder ? ipc.discovery.scanFolder(folder) : undefined))
+            .catch(onError);
         },
       },
     ];

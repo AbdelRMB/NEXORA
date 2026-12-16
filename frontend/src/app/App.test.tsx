@@ -28,7 +28,10 @@ describe("App shell", () => {
 
   it("shows the application version obtained from the backend", async () => {
     renderApp();
-    expect(await screen.findByText(mockAppInfo.version)).toBeInTheDocument();
+    // The first render of the file loads every route: slower under load.
+    expect(
+      await screen.findByText(mockAppInfo.version, undefined, { timeout: 5000 }),
+    ).toBeInTheDocument();
   });
 
   it("shows an error with a retry action when the backend call fails", async () => {

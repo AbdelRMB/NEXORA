@@ -37,6 +37,7 @@ export function FavoriteToggle({ project }: { project: ProjectSummary }) {
 
 export function NameCell({ project }: { project: ProjectSummary }) {
   const { t } = useTranslation();
+  const modules = project.workspace?.modules ?? [];
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <span className="truncate font-medium">{project.title}</span>
@@ -44,6 +45,21 @@ export function NameCell({ project }: { project: ProjectSummary }) {
         <Badge tone="warning">{t(`projects:status.${project.status}`)}</Badge>
       )}
       {project.source === "manual" && <Badge>{t("projects:manual")}</Badge>}
+      {project.workspace && modules.length > 0 && (
+        <Tooltip content={modules.join(", ")}>
+          <span tabIndex={0}>
+            <Badge>
+              {t("projects:workspace", {
+                kind: techName(project.workspace.kind),
+                count: modules.length,
+              })}
+            </Badge>
+          </span>
+        </Tooltip>
+      )}
+      {project.submodules > 0 && (
+        <Badge>{t("projects:submodules", { count: project.submodules })}</Badge>
+      )}
     </span>
   );
 }

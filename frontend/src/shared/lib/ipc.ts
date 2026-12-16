@@ -3,6 +3,8 @@
 import {
   type AppInfo,
   AppService,
+  type BackupFile,
+  BackupService,
   Browser,
   Clipboard,
   Dialogs,
@@ -12,11 +14,13 @@ import {
   DiscoveryService,
   type DiscoveryStatus as RawDiscoveryStatus,
   type DiscoveryVolume,
+  type Exclusion as RawExclusion,
   type ExclusionRule as RawExclusionRule,
   type ExclusionTest as RawExclusionTest,
   type GitInfo,
   GitService,
   type GitStatus,
+  type IgnoredPath,
   type Job,
   JobsService,
   type Project,
@@ -48,6 +52,10 @@ export type DiscoveryProgress = Plain<RawDiscoveryProgress>;
 export type DiscoveryStatus = Plain<RawDiscoveryStatus>;
 export type ExclusionRule = Plain<RawExclusionRule>;
 export type ExclusionTest = Plain<RawExclusionTest>;
+export type Exclusion = Plain<RawExclusion>;
+export type { BackupFile, IgnoredPath };
+/** Kinds of the exclusions the user can add. */
+export type UserRuleKind = "path" | "name" | "glob";
 export type {
   AppInfo,
   DiscoveryRoot,
@@ -148,6 +156,9 @@ export const ipc = {
     status: (): Promise<DiscoveryStatus> =>
       call("DiscoveryService.Status", () => DiscoveryService.Status()),
     start: (): Promise<string> => call("DiscoveryService.Start", () => DiscoveryService.Start()),
+    /** Searches one drive or folder now; returns the job ID. */
+    scanFolder: (path: string): Promise<string> =>
+      call("DiscoveryService.ScanFolder", () => DiscoveryService.ScanFolder(path)),
     pause: (): Promise<void> => call("DiscoveryService.Pause", () => DiscoveryService.Pause()),
     resume: (): Promise<void> => call("DiscoveryService.Resume", () => DiscoveryService.Resume()),
     cancel: (): Promise<void> => call("DiscoveryService.Cancel", () => DiscoveryService.Cancel()),
@@ -165,8 +176,27 @@ export const ipc = {
       call("DiscoveryService.ExcludePath", () => DiscoveryService.ExcludePath(path)),
     testExclusion: (path: string): Promise<ExclusionTest> =>
       call("DiscoveryService.TestExclusion", () => DiscoveryService.TestExclusion(path)),
-    exclusions: async (): Promise<ExclusionRule[]> =>
+    /** Built-in exclusions (with their state), then the user's. */
+    exclusions: async (): Promise<Exclusion[]> =>
       (await call("DiscoveryService.Exclusions", () => DiscoveryService.Exclusions())) ?? [],
+    /** Adds an exclusion: "path", "name" or "glob", limited to scope when not empty. */
+    addExclusion: (kind: UserRuleKind, pattern: string, scope = ""): Promise<string> =>
+      call("DiscoveryService.AddExclusion", () =>
+        DiscoveryService.AddExclusion(kind, pattern, scope),
+      ),
+    removeExclusion: (id: string): Promise<void> =>
+      call("DiscoveryService.RemoveExclusion", () => DiscoveryService.RemoveExclusion(id)),
+    /** Switches a built-in exclusion on or off. */
+    setDefaultExclusion: (kind: string, pattern: string, enabled: boolean): Promise<void> =>
+      call("DiscoveryService.SetDefaultExclusion", () =>
+        DiscoveryService.SetDefaultExclusion(kind, pattern, enabled),
+      ),
+    /** Folders hidden with "Hide in NEXORA". */
+    ignoredPaths: async (): Promise<IgnoredPath[]> =>
+      (await call("DiscoveryService.IgnoredPaths", () => DiscoveryService.IgnoredPaths())) ?? [],
+    /** Shows a hidden folder again; returns its project ID ("" when the folder is gone). */
+    restoreIgnored: (key: string): Promise<string> =>
+      call("DiscoveryService.RestoreIgnored", () => DiscoveryService.RestoreIgnored(key)),
   },
   projects: {
     /** One page of projects (1,000 at most), favorites first, then by name. */
@@ -211,6 +241,17 @@ export const ipc = {
       call("TerminalService.Close", () => TerminalService.Close(id)),
     /** Opens the binary stream that carries terminal input and output. */
     connect: (): StreamSocket => Stream("terminal") as StreamSocket,
+  },
+  backup: {
+    /** Backups of the database, newest first. */
+    list: async (): Promise<BackupFile[]> =>
+      (await call("BackupService.List", () => BackupService.List())) ?? [],
+    create: (): Promise<BackupFile> => call("BackupService.Create", () => BackupService.Create()),
+    /** Restarts the application on the backup (the current database is kept). */
+    restore: (name: string): Promise<void> =>
+      call("BackupService.Restore", () => BackupService.Restore(name)),
+    /** Shows the backups folder in the file explorer. */
+    reveal: (): Promise<void> => call("BackupService.Reveal", () => BackupService.Reveal()),
   },
   clipboard: {
     readText: (): Promise<string> => call("Clipboard.Text", () => Clipboard.Text()),

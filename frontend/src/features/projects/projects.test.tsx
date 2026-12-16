@@ -215,6 +215,24 @@ describe("projects", () => {
     ).toBeInTheDocument();
   });
 
+  it("counts the submodules of a repository", async () => {
+    mockProjects.push(mockProject({ id: "1", title: "app", submodules: 2 }));
+    renderRouted(<ProjectsView />);
+    expect(await screen.findByText("2 submodules")).toBeInTheDocument();
+  });
+
+  it("shows the modules of a monorepo", async () => {
+    mockProjects.push(
+      mockProject({
+        id: "1",
+        title: "mono",
+        workspace: { kind: "pnpm", modules: ["apps/api", "apps/web"] },
+      }),
+    );
+    renderRouted(<ProjectsView />);
+    expect(await screen.findByText("pnpm monorepo · 2 modules")).toBeInTheDocument();
+  });
+
   it("opens a terminal in the folder of a project", async () => {
     mockProjects.push(mockProject({ id: "1", title: "app" }));
     const open = vi.spyOn(terminalController, "openInProject").mockResolvedValue();

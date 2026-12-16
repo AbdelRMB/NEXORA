@@ -1,42 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { bool, num, str, useSettingValues } from "@/app/views/settings/setting-values";
 import { SettingsSection } from "@/app/views/settings/SettingsLayout";
-import { ipc, type SettingValues } from "@/shared/lib/ipc";
+import { ipc } from "@/shared/lib/ipc";
 import { queryKeys } from "@/shared/lib/query-keys";
-import {
-  Field,
-  Input,
-  NumberInput,
-  Select,
-  Switch,
-  useAppErrorHandler,
-  useErrorMessage,
-} from "@/shared/ui";
-
-function useSettingValues() {
-  const queryClient = useQueryClient();
-  const onError = useAppErrorHandler();
-  const query = useQuery({ queryKey: queryKeys.settings.all, queryFn: ipc.settings.getAll });
-  const mutation = useMutation({
-    mutationFn: (values: SettingValues) => ipc.settings.set(values),
-    onError,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.settings.all }),
-  });
-  return {
-    values: query.data ?? {},
-    set: (key: string, value: unknown) => {
-      mutation.mutate({ [key]: value });
-    },
-  };
-}
+import { Field, Input, NumberInput, Select, Switch, useErrorMessage } from "@/shared/ui";
 
 /**
  * A text setting saved when the field loses the focus or on Enter. Give it
  * key={value} so that a value changed elsewhere resets the draft.
  */
-function TextSetting({
+export function TextSetting({
   label,
   description,
   value,
@@ -74,10 +50,6 @@ function TextSetting({
     </Field>
   );
 }
-
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-const num = (v: unknown, fallback: number) => (typeof v === "number" ? v : fallback);
-const bool = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fallback);
 
 export function TerminalSettings() {
   const { t } = useTranslation();

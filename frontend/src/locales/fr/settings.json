@@ -3,7 +3,8 @@
     "label": "Sections des paramètres",
     "general": "Général",
     "appearance": "Apparence",
-    "terminal": "Terminal"
+    "terminal": "Terminal",
+    "projects": "Projets"
   },
   "general": {
     "language": "Langue",
@@ -66,5 +67,26 @@
     "rightClickNone": "Rien",
     "warnPaste": "Confirmer avant de coller plusieurs lignes",
     "warnPasteDescription": "Chaque ligne collée peut s'exécuter comme une commande."
+  },
+  "backups": {
+    "title": "Sauvegardes",
+    "description": "Copies de la base de NEXORA (projets, paramètres), gardées dans le dossier des sauvegardes. Vos projets sur le disque n'en font jamais partie.",
+    "create": "Sauvegarder maintenant",
+    "created": "Sauvegarde effectuée",
+    "reveal": "Ouvrir le dossier des sauvegardes",
+    "none": "Aucune sauvegarde pour l'instant.",
+    "restore": "Restaurer",
+    "restoreTitle": "Restaurer la sauvegarde du {date} ?",
+    "restoreRestart": "NEXORA redémarre sur cette sauvegarde : les changements faits depuis dans NEXORA sont perdus.",
+    "restoreKeep": "La base actuelle est gardée dans le dossier des sauvegardes.",
+    "restoreConfirm": "Restaurer et redémarrer",
+    "daily": "Sauvegarder chaque jour",
+    "keep": "Sauvegardes quotidiennes gardées",
+    "kinds": {
+      "daily": "Quotidienne",
+      "manual": "Manuelle",
+      "migration": "Avant une mise à jour",
+      "beforeRestore": "Avant une restauration"
+    }
   }
 }

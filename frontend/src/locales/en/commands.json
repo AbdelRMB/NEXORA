@@ -31,6 +31,8 @@
     "uiGallery": "Open component gallery"
   },
   "projects": {
-    "refresh": "Refresh GitHub projects"
+    "refresh": "Refresh GitHub projects",
+    "scanFolder": "Search a folder for projects…",
+    "scanFolderDialog": "Choose the folder or drive to search"
   }
 }

@@ -31,6 +31,8 @@
     "uiGallery": "Ouvrir la galerie de composants"
   },
   "projects": {
-    "refresh": "Rafraîchir les projets GitHub"
+    "refresh": "Rafraîchir les projets GitHub",
+    "scanFolder": "Rechercher des projets dans un dossier…",
+    "scanFolderDialog": "Choisir le dossier ou le disque à parcourir"
   }
 }

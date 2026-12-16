@@ -97,6 +97,8 @@ export interface SwitchProps {
   label: ReactNode;
   description?: ReactNode;
   disabled?: boolean;
+  /** Keeps the label for screen readers only (the row already shows it). */
+  hideLabel?: boolean;
 }
 
 export function Switch({
@@ -105,11 +107,12 @@ export function Switch({
   label,
   description,
   disabled = false,
+  hideLabel = false,
 }: SwitchProps) {
   const id = useId();
   return (
     <div className="flex items-center justify-between gap-4">
-      <div className="flex flex-col">
+      <div className={hideLabel ? "sr-only" : "flex flex-col"}>
         <label htmlFor={id} className="text-sm">
           {label}
         </label>

@@ -3,7 +3,8 @@
     "label": "Settings sections",
     "general": "General",
     "appearance": "Appearance",
-    "terminal": "Terminal"
+    "terminal": "Terminal",
+    "projects": "Projects"
   },
   "general": {
     "language": "Language",
@@ -66,5 +67,26 @@
     "rightClickNone": "Nothing",
     "warnPaste": "Confirm before pasting several lines",
     "warnPasteDescription": "Each pasted line can run as a command."
+  },
+  "backups": {
+    "title": "Backups",
+    "description": "Copies of the NEXORA database (projects, settings), kept in the backups folder. Your projects on the disk are never part of them.",
+    "create": "Back up now",
+    "created": "Backup made",
+    "reveal": "Open the backups folder",
+    "none": "No backup yet.",
+    "restore": "Restore",
+    "restoreTitle": "Restore the backup of {date}?",
+    "restoreRestart": "NEXORA restarts on this backup: changes made since then in NEXORA are lost.",
+    "restoreKeep": "The current database is kept in the backups folder.",
+    "restoreConfirm": "Restore and restart",
+    "daily": "Back up every day",
+    "keep": "Daily backups kept",
+    "kinds": {
+      "daily": "Daily",
+      "manual": "Manual",
+      "migration": "Before an update",
+      "beforeRestore": "Before a restore"
+    }
   }
 }

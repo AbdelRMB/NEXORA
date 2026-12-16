@@ -17,8 +17,15 @@ import type {
   TerminalSession,
   TerminalShell,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app/dto";
-import type { Rule } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
+import { type BackupFile, BackupKind } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/db";
+import {
+  type Exclusion,
+  type IgnoredPath,
+  RuleKind,
+  RuleSource,
+} from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
 
+export type { DatabaseDamaged } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/app";
 export type {
   AppInfo,
   AppPaths,
@@ -48,12 +55,18 @@ export type {
   Failed as DiscoveryFailed,
   Progress as DiscoveryProgress,
   Started as DiscoveryStarted,
+  Exclusion,
   Rule as ExclusionRule,
+  IgnoredPath,
+  LanguagesDetected,
   ProjectsDiscovered,
   ProjectsMissing,
+  Verified as ProjectsVerified,
   RootCompleted,
 } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/discovery";
 export type { StatusChanged as GitStatusChanged } from "@/bindings/github.com/AbdelRMB/NEXORA/internal/git";
+export type { BackupFile };
+export { BackupKind };
 
 export const mockAppInfo: AppInfo = {
   version: "0.0.0-web",
@@ -105,7 +118,17 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   "discovery.includeBare": false,
   "discovery.concurrency": 0,
   "discovery.maxDepth": 64,
+  "discovery.verifyInterval": 15,
+  "discovery.watchLimit": 100,
+  "discovery.rescanInterval": 24,
+  "discovery.rescanWhenIdle": true,
+  "discovery.rescanOnPower": true,
+  "discovery.pauseOnBattery": true,
+  "discovery.throttleWhenBusy": true,
+  "discovery.submodulesAsProjects": false,
   "git.path": "",
+  "backup.daily": true,
+  "backup.keep": 7,
   "terminal.customShellPath": "",
   "terminal.customShellArgs": "",
   "terminal.fontFamily": "",
@@ -121,6 +144,13 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
 
 /** Settings kept in memory; reset between tests by resetMocks. */
 export const mockSettings: Record<string, unknown> = { ...DEFAULT_SETTINGS };
+
+// Browser-only mode: "?lang=en-XA" opens the interface in that language
+// (pseudo-localisation screenshots, scripts/pseudo-screenshots.js).
+if (typeof location !== "undefined") {
+  const lang = new URLSearchParams(location.search).get("lang");
+  if (lang) mockSettings["general.language"] = lang;
+}
 
 export const SettingsService = {
   GetAll: (): Promise<Record<string, unknown>> => Promise.resolve({ ...mockSettings }),
@@ -161,7 +191,10 @@ export const mockDiscovery: {
   roots: DiscoveryRoot[];
   runs: DiscoveryRun[];
   status: DiscoveryStatus;
-  exclusions: Rule[];
+  exclusions: Exclusion[];
+  ignored: IgnoredPath[];
+  /** Folders passed to ScanFolder. */
+  scanned: string[];
   /** Folder returned by the folder picker; empty when cancelled. */
   pickedFolder: string;
 } = emptyDiscovery();
@@ -186,7 +219,28 @@ function emptyDiscovery(): typeof mockDiscovery {
     roots: [],
     runs: [],
     status: { running: false, jobId: "", jobState: "", progress: null },
-    exclusions: [],
+    exclusions: [
+      {
+        kind: RuleKind.RulePath,
+        pattern: "C:\\Windows",
+        source: RuleSource.SourceSystem,
+        enabled: true,
+      },
+      {
+        kind: RuleKind.RuleName,
+        pattern: "node_modules",
+        source: RuleSource.SourceDefault,
+        enabled: true,
+      },
+      {
+        kind: RuleKind.RuleSuffix,
+        pattern: "AppData/Local/Temp",
+        source: RuleSource.SourceDefault,
+        enabled: true,
+      },
+    ],
+    ignored: [],
+    scanned: [],
     pickedFolder: "",
   };
 }
@@ -194,6 +248,14 @@ function emptyDiscovery(): typeof mockDiscovery {
 const removeById = (list: { id: string }[], id: string) => {
   const index = list.findIndex((item) => item.id === id);
   if (index >= 0) list.splice(index, 1);
+};
+
+const RULE_KINDS: Record<string, RuleKind | undefined> = {
+  path: RuleKind.RulePath,
+  name: RuleKind.RuleName,
+  glob: RuleKind.RuleGlob,
+  suffix: RuleKind.RuleSuffix,
+  buildOutput: RuleKind.RuleBuildOutput,
 };
 
 export const DiscoveryService = {
@@ -226,6 +288,10 @@ export const DiscoveryService = {
     };
     return Promise.resolve("job-scan");
   },
+  ScanFolder: (path: string): Promise<string> => {
+    mockDiscovery.scanned.push(path);
+    return DiscoveryService.Start();
+  },
   Pause: resolveVoid,
   Resume: resolveVoid,
   Cancel: resolveVoid,
@@ -246,7 +312,46 @@ export const DiscoveryService = {
     removeById(mockProjects, id);
     return Promise.resolve();
   },
-  ExcludePath: resolveVoid,
+  ExcludePath: (path: string): Promise<void> =>
+    DiscoveryService.AddExclusion("path", path, "").then(() => undefined),
+  AddExclusion: (kind: string, pattern: string, scope: string): Promise<string> => {
+    if (pattern.trim() === "" || (kind === "name" && /[\\/]/.test(pattern))) {
+      const cause = { code: "INVALID_ARGUMENT", params: { field: "pattern" }, retryable: false };
+      return Promise.reject(new Error("INVALID_ARGUMENT", { cause }));
+    }
+    const id = `rule-${String(mockDiscovery.exclusions.length + 1)}`;
+    mockDiscovery.exclusions.push({
+      id,
+      kind: RULE_KINDS[kind] ?? RuleKind.$zero,
+      pattern: pattern.trim(),
+      source: RuleSource.SourceUser,
+      ...(scope ? { scope } : {}),
+      enabled: true,
+    });
+    return Promise.resolve(id);
+  },
+  RemoveExclusion: (id: string): Promise<void> => {
+    mockDiscovery.exclusions = mockDiscovery.exclusions.filter((e) => e.id !== id);
+    return Promise.resolve();
+  },
+  SetDefaultExclusion: (kind: string, pattern: string, enabled: boolean): Promise<void> => {
+    const rule = mockDiscovery.exclusions.find(
+      (e) =>
+        e.source !== RuleSource.SourceUser && e.kind === RULE_KINDS[kind] && e.pattern === pattern,
+    );
+    if (rule) rule.enabled = enabled;
+    return Promise.resolve();
+  },
+  IgnoredPaths: () => Promise.resolve([...mockDiscovery.ignored]),
+  RestoreIgnored: (key: string): Promise<string> => {
+    const ignored = mockDiscovery.ignored.find((i) => i.key === key);
+    mockDiscovery.ignored = mockDiscovery.ignored.filter((i) => i.key !== key);
+    if (!ignored) return Promise.resolve("");
+    const name = ignored.path.split(/[\\/]/).pop() ?? ignored.path;
+    const id = `restored-${String(mockProjects.length + 1)}`;
+    mockProjects.push(mockProject({ id, name, title: name, path: ignored.path }));
+    return Promise.resolve(id);
+  },
   TestExclusion: (): Promise<ExclusionTest> => Promise.resolve({ excluded: false, rule: null }),
   Exclusions: () => Promise.resolve([...mockDiscovery.exclusions]),
 };
@@ -268,6 +373,8 @@ export function mockProject(overrides: Partial<ProjectSummary> = {}): ProjectSum
     createdAt: Date.now(),
     lastOpenedAt: 0,
     lastModifiedAt: 0,
+    submodules: 0,
+    workspace: null,
     git: {
       kind: "repository",
       branch: "main",
@@ -524,6 +631,31 @@ export const TerminalService = {
   },
 };
 
+/** Backups of the simulated database; reset between tests. */
+export const mockBackups: {
+  files: BackupFile[];
+  restored: string[];
+} = { files: [], restored: [] };
+
+export const BackupService = {
+  List: (): Promise<BackupFile[]> => Promise.resolve([...mockBackups.files]),
+  Create: (): Promise<BackupFile> => {
+    const file: BackupFile = {
+      name: `nexora-manual-20260101-0000${String(mockBackups.files.length).padStart(2, "0")}.db`,
+      kind: BackupKind.BackupManual,
+      createdAt: Date.now(),
+      size: 1_048_576,
+    };
+    mockBackups.files.unshift(file);
+    return Promise.resolve(file);
+  },
+  Restore: (name: string): Promise<void> => {
+    mockBackups.restored.push(name);
+    return Promise.resolve();
+  },
+  Reveal: resolveVoid,
+};
+
 export function Stream(): MockTerminalSocket {
   return new MockTerminalSocket();
 }
@@ -544,6 +676,8 @@ export const Browser = {
 };
 
 export function resetMocks(): void {
+  mockBackups.files = [];
+  mockBackups.restored = [];
   Object.assign(mockTerminal, emptyTerminal());
   listeners.clear();
   for (const key of Object.keys(mockSettings)) Reflect.deleteProperty(mockSettings, key);

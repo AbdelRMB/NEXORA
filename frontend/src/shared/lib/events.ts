@@ -2,7 +2,9 @@
 // invalidates the queries it concerns, so views never poll.
 import type { QueryClient } from "@tanstack/react-query";
 
+import i18n from "@/shared/i18n";
 import {
+  type DatabaseDamaged,
   type DiscoveryCompleted,
   type DiscoveryFailed,
   type DiscoveryStarted,
@@ -11,17 +13,21 @@ import {
   type Job,
   type JobFinished,
   type JobProgress,
+  type LanguagesDetected,
   type ProjectsDiscovered,
   type ProjectsMissing,
+  type ProjectsVerified,
   type RootCompleted,
   type SettingsChanged,
 } from "@/shared/lib/bindings";
 import type { DiscoveryProgress, DiscoveryStatus } from "@/shared/lib/ipc";
 import { queryKeys } from "@/shared/lib/query-keys";
+import { toast } from "@/shared/ui/toast-store";
 
 export interface BackendEvents {
   "app.ready": { version: string };
   "app.resync": Record<string, never>;
+  "app.databaseDamaged": DatabaseDamaged;
   "settings.changed": SettingsChanged;
   "jobs.progress": JobProgress;
   "jobs.finished": JobFinished;
@@ -30,6 +36,8 @@ export interface BackendEvents {
   "discovery.rootCompleted": RootCompleted;
   "discovery.projectsDiscovered": ProjectsDiscovered;
   "discovery.projectsMissing": ProjectsMissing;
+  "discovery.projectsVerified": ProjectsVerified;
+  "discovery.languagesDetected": LanguagesDetected;
   "discovery.completed": DiscoveryCompleted;
   "discovery.failed": DiscoveryFailed;
   "git.statusChanged": GitStatusChanged;
@@ -95,7 +103,13 @@ export function bindBackendEvents(queryClient: QueryClient): () => void {
       }));
     }),
     ...(
-      ["discovery.projectsDiscovered", "discovery.projectsMissing", "git.statusChanged"] as const
+      [
+        "discovery.projectsDiscovered",
+        "discovery.projectsMissing",
+        "discovery.projectsVerified",
+        "discovery.languagesDetected",
+        "git.statusChanged",
+      ] as const
     ).map((name) =>
       onBackendEvent(name, () => {
         void queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
@@ -109,6 +123,10 @@ export function bindBackendEvents(queryClient: QueryClient): () => void {
     ),
     onBackendEvent("discovery.rootCompleted", () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.discovery.volumes() });
+    }),
+    onBackendEvent("app.databaseDamaged", (event) => {
+      // Persistent: the user should restore a backup (Settings › General).
+      toast.error(i18n.t(`common:errors.${event.code}`));
     }),
     onBackendEvent("app.resync", () => {
       // Events were lost: reload everything that is displayed.

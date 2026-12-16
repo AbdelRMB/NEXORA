@@ -20,7 +20,7 @@
     "DB_UNAVAILABLE": "La base de données ne peut pas être ouverte. Vérifiez que le disque est disponible et qu'il n'est pas plein.",
     "DB_MIGRATION_FAILED": "La base de données n'a pas pu être mise à jour. Une sauvegarde a été conservée dans le dossier des sauvegardes.",
     "DB_NEWER_THAN_APP": "La base de données a été créée par une version plus récente de NEXORA (schéma {version}, cette version prend en charge {supported}). Installez la dernière version. Vos données n'ont pas été modifiées.",
-    "DB_CORRUPTED": "La base de données est endommagée. Restaurez une sauvegarde depuis le dossier des sauvegardes.",
+    "DB_CORRUPTED": "La base de données est endommagée. Restaurez une sauvegarde dans Paramètres › Général.",
     "DB_BUSY": "La base de données est occupée. Réessayez dans un instant.",
     "DB_BACKUP_FAILED": "La sauvegarde de la base de données a échoué.",
     "PROCESS_NOT_FOUND": "Le programme {program} est introuvable. Vérifiez qu'il est installé et présent dans le PATH.",

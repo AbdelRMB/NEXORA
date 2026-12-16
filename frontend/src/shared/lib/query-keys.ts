@@ -11,6 +11,9 @@ export const queryKeys = {
   jobs: {
     all: ["jobs"] as const,
   },
+  backups: {
+    all: ["backups"] as const,
+  },
   discovery: {
     all: ["discovery"] as const,
     status: () => ["discovery", "status"] as const,
@@ -18,6 +21,7 @@ export const queryKeys = {
     roots: () => ["discovery", "roots"] as const,
     runs: () => ["discovery", "runs"] as const,
     exclusions: () => ["discovery", "exclusions"] as const,
+    ignored: () => ["discovery", "ignored"] as const,
   },
   projects: {
     all: ["projects"] as const,
