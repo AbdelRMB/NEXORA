@@ -50,6 +50,11 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `GitService` | `Info` | `context.Context` | `dto.GitInfo` |
 | `GitService` | `Refresh` | `context.Context` | `string`, `error` |
 | `GitService` | `Status` | `context.Context`, `string` | `dto.GitStatus`, `error` |
+| `TerminalService` | `Close` | `context.Context`, `string` | `error` |
+| `TerminalService` | `Resize` | `context.Context`, `string`, `int`, `int` | `error` |
+| `TerminalService` | `Sessions` | `context.Context` | `[]dto.TerminalSession`, `error` |
+| `TerminalService` | `Shells` | `context.Context` | `[]dto.TerminalShell`, `error` |
+| `TerminalService` | `Start` | `context.Context`, `string`, `int`, `int` | `dto.TerminalSession`, `error` |
 <!-- ipc-surface:end -->
 
 ## Exécution de programmes
@@ -62,6 +67,16 @@ Tout programme externe est lancé par `internal/process` (`Runner.Run`) :
 - délai, taille de sortie et concurrence bornés ; environnement minimal possible (`CleanEnv`) ; le log contient le nom du programme et le nombre d'arguments, jamais leur valeur.
 
 Les appelants placent `--` avant tout chemin fourni par l'utilisateur et valident les références Git.
+
+### Terminal
+
+Le terminal est le seul endroit où l'utilisateur fait exécuter ce qu'il veut, par le shell qu'il a choisi. Le reste est borné :
+
+- `TerminalService.Start` ne lance qu'un shell détecté par NEXORA (ou le shell personnalisé des paramètres : chemin absolu d'un `.exe` ou `.com` existant), avec ses arguments fixes, dans le dossier personnel ; le frontend ne transmet qu'un identifiant de shell et une taille ;
+- le pseudo-terminal (`process.StartPTY`) démarre le programme suspendu dans un Job Object `KILL_ON_JOB_CLOSE` : le shell et tous ses descendants meurent à la fermeture du terminal, à l'arrêt de NEXORA et si NEXORA plante ; les handles standard de NEXORA ne sont pas transmis ;
+- la saisie et la sortie passent par le stream Wails `terminal`, servi par le serveur d'assets de la fenêtre : aucun port réseau, rien n'est joignable depuis un autre processus ; la première trame doit désigner une session ouverte ;
+- la sortie et la saisie ne sont jamais écrites dans les logs ;
+- les liens de la sortie ne s'ouvrent que s'ils sont en `http` ou `https` ; un collage de plusieurs lignes demande une confirmation (option activée par défaut).
 
 ## Chemins
 

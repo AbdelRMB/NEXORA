@@ -127,6 +127,12 @@ export enum ErrorCode {
      * runs (parameter "ref").
      */
     CodeGitRefInvalid = "GIT_REF_INVALID",
+
+    /**
+     * CodeTerminalLimitReached: too many terminals are open (parameter
+     * "limit").
+     */
+    CodeTerminalLimitReached = "TERMINAL_LIMIT_REACHED",
 };
 
 /**

@@ -18,6 +18,7 @@ import (
 	"github.com/AbdelRMB/NEXORA/internal/projects"
 	"github.com/AbdelRMB/NEXORA/internal/secrets"
 	"github.com/AbdelRMB/NEXORA/internal/settings"
+	"github.com/AbdelRMB/NEXORA/internal/terminal"
 )
 
 // BoundServiceTypes lists the type of every service bound to the frontend.
@@ -33,6 +34,7 @@ func BoundServiceTypes() []reflect.Type {
 		reflect.TypeFor[*DiscoveryService](),
 		reflect.TypeFor[*ProjectsService](),
 		reflect.TypeFor[*GitService](),
+		reflect.TypeFor[*TerminalService](),
 	}
 }
 
@@ -50,6 +52,7 @@ type Deps struct {
 	Discovery *discovery.Service
 	Projects  *projects.Repository
 	Git       *git.Statuses
+	Terminal  *terminal.Manager
 	// ScanOnStartup starts a discovery scan once the window is shown.
 	ScanOnStartup bool
 }
@@ -63,6 +66,7 @@ type Runtime struct {
 	Discovery *DiscoveryService
 	Projects  *ProjectsService
 	Git       *GitService
+	Terminal  *TerminalService
 
 	deps     Deps
 	logger   *slog.Logger
@@ -84,6 +88,7 @@ func NewRuntime(deps Deps) *Runtime {
 	r.Discovery = NewDiscoveryService(deps.Discovery, deps.Jobs, deps.Settings, logger)
 	r.Projects = NewProjectsService(deps.Projects, logger)
 	r.Git = NewGitService(deps.Git, deps.Jobs, logger)
+	r.Terminal = NewTerminalService(deps.Terminal, logger)
 	deps.Logging.SetLevel(settings.Get[string](deps.Settings, settings.KeyLogLevel))
 	gitPath := func() string { return settings.Get[string](deps.Settings, settings.KeyGitPath) }
 	if deps.Git != nil {
@@ -102,7 +107,7 @@ func NewRuntime(deps Deps) *Runtime {
 
 // Services returns the bound services, in BoundServiceTypes order.
 func (r *Runtime) Services() []any {
-	return []any{r.App, r.Settings, r.Jobs, r.Discovery, r.Projects, r.Git}
+	return []any{r.App, r.Settings, r.Jobs, r.Discovery, r.Projects, r.Git, r.Terminal}
 }
 
 // Start forwards events to the frontend. It is called once Wails runs.
@@ -174,6 +179,10 @@ func (r *Runtime) stop() {
 	if r.stopWatch != nil {
 		r.stopWatch()
 		r.watching.Wait()
+	}
+	// Terminals end first: no shell or program started from one survives.
+	if r.deps.Terminal != nil {
+		r.deps.Terminal.CloseAll()
 	}
 	if err := r.deps.Jobs.Shutdown(ctx); err != nil {
 		r.logger.Warn("background jobs did not stop in time", slog.Any("error", err))

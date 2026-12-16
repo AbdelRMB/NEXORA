@@ -427,3 +427,47 @@ export interface SettingDefinition {
     "hidden"?: boolean;
     "requiresRestart"?: boolean;
 }
+
+/**
+ * TerminalSession is an open terminal. Its output and input go through
+ * the "terminal" stream, not through bound methods.
+ */
+export interface TerminalSession {
+    "id": string;
+    "shellId": string;
+    "shellKind": string;
+    "dir": string;
+    "createdAt": number;
+    "exited": boolean;
+    "exitCode": number;
+}
+
+/**
+ * TerminalShell is a shell that a terminal can run.
+ */
+export interface TerminalShell {
+    "id": string;
+
+    /**
+     * Kind is pwsh, powershell, cmd, gitbash, wsl or custom; the interface
+     * names it.
+     */
+    "kind": string;
+    "path": string;
+
+    /**
+     * PowerShell 7 only
+     */
+    "version": string;
+
+    /**
+     * WSL only
+     */
+    "distro": string;
+    "default": boolean;
+
+    /**
+     * ErrorCode tells why the custom shell cannot be started.
+     */
+    "errorCode": string;
+}

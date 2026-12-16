@@ -33,6 +33,7 @@ import (
 	"github.com/AbdelRMB/NEXORA/internal/projects"
 	"github.com/AbdelRMB/NEXORA/internal/secrets"
 	"github.com/AbdelRMB/NEXORA/internal/settings"
+	"github.com/AbdelRMB/NEXORA/internal/terminal"
 )
 
 const (
@@ -92,7 +93,7 @@ func run() error {
 
 	bus := core.NewBus(clock)
 	registry := settings.NewRegistry(database, bus, clock)
-	definitions := slices.Concat(settings.CoreDefinitions(), settings.DiscoveryDefinitions(), settings.GitDefinitions())
+	definitions := slices.Concat(settings.CoreDefinitions(), settings.DiscoveryDefinitions(), settings.GitDefinitions(), settings.TerminalDefinitions())
 	if err := registry.Define(definitions...); err != nil {
 		return err
 	}
@@ -103,6 +104,13 @@ func run() error {
 	runner := process.NewRunner(logger)
 	runner.SetLimit(git.ProcessCategory, 4)
 	runner.SetLimit("tools", 2)
+
+	terminals := terminal.NewManager(terminal.NewDetector(runner, logger), clock, logger, func() terminal.CustomShell {
+		return terminal.CustomShell{
+			Path: settings.Get[string](registry, settings.KeyTerminalCustomShellPath),
+			Args: settings.Get[string](registry, settings.KeyTerminalCustomShellArgs),
+		}
+	})
 
 	home, _ := os.UserHomeDir()
 	scanner := discovery.NewService(discovery.Config{
@@ -123,6 +131,7 @@ func run() error {
 		Discovery: scanner,
 		Projects:  projects.NewRepository(database, clock),
 		Git:       git.NewStatuses(git.New(runner, logger), database, bus, clock, logger),
+		Terminal:  terminals,
 		// Every launch looks for the GitHub repositories of the computer.
 		ScanOnStartup: true,
 	})
@@ -142,6 +151,7 @@ func run() error {
 			application.NewService(runtime.Discovery),
 			application.NewService(runtime.Projects),
 			application.NewService(runtime.Git),
+			application.NewService(runtime.Terminal),
 		},
 		MarshalError: app.MarshalError,
 		Assets: application.AssetOptions{
@@ -163,6 +173,9 @@ func run() error {
 		},
 	})
 	runtime.Start(wailsApp.Event)
+	// Terminal input and output: binary, ordered frames with backpressure,
+	// reachable only from the application window.
+	wailsApp.HandleStream(terminal.StreamName, func(conn *application.StreamConn) { terminals.Serve(conn) })
 
 	window = newMainWindow(wailsApp, paths.WindowStateFile(), logger)
 	wailsApp.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {

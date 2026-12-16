@@ -7,13 +7,15 @@ import * as GitService from "./gitservice.js";
 import * as JobsService from "./jobsservice.js";
 import * as ProjectsService from "./projectsservice.js";
 import * as SettingsService from "./settingsservice.js";
+import * as TerminalService from "./terminalservice.js";
 export {
     AppService,
     DiscoveryService,
     GitService,
     JobsService,
     ProjectsService,
-    SettingsService
+    SettingsService,
+    TerminalService
 };
 
 export type {

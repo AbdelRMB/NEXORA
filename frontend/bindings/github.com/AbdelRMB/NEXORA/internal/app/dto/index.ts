@@ -21,5 +21,7 @@ export type {
     ProjectRemote,
     ProjectSummary,
     ProjectTag,
-    SettingDefinition
+    SettingDefinition,
+    TerminalSession,
+    TerminalShell
 } from "./models.js";
