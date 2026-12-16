@@ -203,12 +203,13 @@ impl Shell {
         } else {
             &[Scope::Global, Scope::View]
         };
+        let in_field = nexora_ui::text_input::text_field_focused(window, cx);
         let press = KeyPress::from_keystroke(&event.keystroke);
         let now = std::time::Instant::now();
         let outcome = cx.try_global::<AppShortcuts>().is_some().then(|| {
             cx.global_mut::<AppShortcuts>()
                 .0
-                .handle(&press, scopes, false, now)
+                .handle(&press, scopes, in_field, now)
         });
         match outcome {
             Some(Outcome::Run(id)) => {
