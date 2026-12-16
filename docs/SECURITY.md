@@ -285,7 +285,7 @@ Elle n'est pas appliquée par le serveur de développement Vite, qui injecte des
 Mesures qui changent avec la version Rust (les autres sont reprises à l'identique) :
 
 - **Plus de surface IPC** : sans WebView ni Wails, il n'y a ni méthode liée, ni JavaScript, ni stream à protéger. Le rapport de surface IPC disparaît. Les services valident toujours toutes leurs entrées.
-- **`unsafe` confiné** à `nexora-platform` (appels Windows), chaque bloc justifié et testé ; `#![forbid(unsafe_code)]` ailleurs.
+- **`unsafe` confiné** à `nexora-platform` (appels Windows), chaque bloc justifié et testé ; `unsafe_code = "deny"` partout, seule la plateforme le lève (vérifié par `cargo xtask check-layers`).
 - **Contenu affiché** : Markdown rendu sans HTML brut ; la Content Security Policy n'a plus d'objet.
 - **Dépendances** : `cargo deny` (licences acceptées, failles RustSec, doublons) et `cargo audit` à la place de `govulncheck`, `gosec` et `pnpm audit`.
 - **Binaires Skia précompilés** téléchargés au build : version figée, empreintes vérifiées ; compilation depuis les sources possible.

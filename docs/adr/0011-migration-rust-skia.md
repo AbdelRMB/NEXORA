@@ -34,7 +34,7 @@ NEXORA est **réécrit entièrement en Rust**, avec une **interface native dessi
 | Langage | Rust stable, édition 2024, version figée dans `rust-toolchain.toml` | MIT / Apache-2.0 |
 | Fenêtres, clavier, souris, saisie (IME) | `winit` | Apache-2.0 |
 | Rendu 2D | **Skia** via `skia-safe`, backend Direct3D 12, repli en rendu CPU | MIT (Skia : BSD-3) |
-| Texte | Paragraphes de Skia (`textlayout`, mise en forme HarfBuzz) | MIT · BSD-3 · données ICU (Unicode-3.0, **à approuver**) |
+| Texte | Paragraphes de Skia (`textlayout`, mise en forme HarfBuzz) | MIT · BSD-3 · données ICU (Unicode-3.0, approuvée) |
 | Mise en page | `taffy` (flexbox, grille) | MIT |
 | Accessibilité | `accesskit` + `accesskit_winit` (UI Automation sous Windows) | MIT / Apache-2.0 |
 | Framework d'interface | `nexora-ui`, écrit dans le projet : arbre d'éléments retenu, signaux réactifs fins, rendu à la demande | — |
@@ -54,7 +54,7 @@ NEXORA est **réécrit entièrement en Rust**, avec une **interface native dessi
 | Diff intra-ligne | `imara-diff` | Apache-2.0 |
 | Traductions | `fluent-bundle` ; les textes passent par un type `Msg` : un texte en dur ne compile pas | MIT / Apache-2.0 |
 | Images et icônes | Décodage et SVG de Skia ; icônes Lucide | ISC |
-| Surveillance de fichiers | `notify` | CC0-1.0 (à confirmer par `cargo-deny`) |
+| Surveillance de fichiers | `notify` | CC0-1.0 (acceptée ; la licence exacte de la version retenue est vérifiée par `cargo-deny`) |
 | Tests | `cargo test`, `insta` (captures), `proptest`, `cargo-fuzz`, rendu sans écran | Apache-2.0 · MIT / Apache-2.0 |
 | Qualité | `rustfmt`, `clippy` (pedantic), `cargo-deny` (licences, failles, doublons), `cargo-machete` | — |
 | Build | `cargo xtask` (aucun Node, pnpm ni Task), installateur NSIS | — |
@@ -74,10 +74,11 @@ Objectifs, mesurés en fin de migration : mémoire au repos (5 projets ouverts, 
 
 ## Conséquences
 
+- **`unsafe`** : refusé dans tout l'espace de travail (`unsafe_code = "deny"`) ; seul `nexora-platform` le lève, à la racine du crate, ce que vérifie `cargo xtask check-layers`.
 - **Plus simple** : un seul langage et une seule chaîne de build ; plus de pont IPC, de bindings générés ni de surface Wails à protéger (les « méthodes liées » deviennent des appels de fonctions internes) ; plus de WebView à fournir à l'installation ; contrôle total du rendu.
 - **Plus difficile** : la bibliothèque de composants (champs de texte, menus, dialogues, listes, focus, accessibilité) est à écrire et à tester ; c'est le premier chantier de la migration.
 - **Données conservées** : la base `nexora.db`, ses migrations et les entrées du coffre (`NEXORA:*`) sont reprises telles quelles ; un utilisateur de la version Go garde ses projets, ses paramètres et sa connexion GitHub.
-- **Licences à approuver** avant l'ajout : données ICU de Skia (Unicode-3.0), et toute dépendance que `cargo-deny` signalerait hors de la liste acceptée.
+- **Licences** : Unicode-3.0 (données ICU de Skia) approuvée par le propriétaire le 2026-12-16 et ajoutée à la liste acceptée ; CC0-1.0 en faisait déjà partie. Toute dépendance que `cargo-deny` signalerait hors de la liste reste à approuver avant l'ajout.
 - **Chaîne d'approvisionnement** : `skia-safe` télécharge des binaires Skia précompilés pendant le build ; la version est figée, l'empreinte des binaires vérifiée, et la compilation de Skia depuis les sources reste possible (plus lente).
 - **ADR remplacés** : [ADR-0002](./0002-wails-v3.md) (Wails), [ADR-0003](./0003-paquets-et-couches.md) (paquets Go, remplacés par des crates), [ADR-0004](./0004-sqlite-goose-sqlc.md) pour sqlc et le pilote (le format goose est gardé), [ADR-0010](./0010-pty-et-transport-du-terminal.md) pour le transport (ConPTY direct est gardé). Les ADR 0005 à 0009 restent valables et sont portés tels quels.
 - **À revoir** si le prototype de la phase R01 échoue sur l'un de ses critères (mémoire, latence, saisie, accessibilité) : la décision serait alors réexaminée, avec GPUI ou egui comme alternatives.

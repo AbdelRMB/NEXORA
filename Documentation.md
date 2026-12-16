@@ -41,11 +41,11 @@ Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à j
 
 Les fondations techniques, le design system et le cœur de l'application (erreurs, événements, logs, base de données, processus, secrets, tâches de fond, paramètres) sont en place. La **découverte des projets** (Phase 03) parcourt les disques et range les dépôts GitHub trouvés. La **liste des projets** (début de la Phase 04) affiche leur langage, leur branche et leur **statut Git**, lu par `git` (début de la Phase 05) ; les projets favoris sont épinglés dans la barre latérale. Le **gestionnaire de terminaux** (MVP de la Phase 07) ouvre plusieurs terminaux en onglets et en splits, rattachés aux projets, avec des profils, des commandes enregistrées soumises au consentement et la restauration au démarrage. Les autres modules (tâches, notes, snippets, environnements, workspaces…) ne sont pas encore implémentés : leurs vues indiquent qu'ils ne sont pas disponibles.
 
-> **Migration vers Rust décidée** ([ADR-0011](./docs/adr/0011-migration-rust-skia.md)) : NEXORA sera réécrit en Rust, avec une interface native dessinée par Skia, sans WebView. **Rien n'est encore porté** : ce document décrit la version actuelle en Go, Wails et React, et sera mis à jour au fil de la migration, seulement pour ce qui est réellement livré.
+> **Migration vers Rust décidée** ([ADR-0011](./docs/adr/0011-migration-rust-skia.md)) : NEXORA sera réécrit en Rust, avec une interface native dessinée par Skia, sans WebView. **Aucune fonctionnalité n'est encore portée** (seul l'outillage Rust existe, section 4) : ce document décrit la version actuelle en Go, Wails et React, et sera mis à jour au fil de la migration, seulement pour ce qui est réellement livré.
 
 | Élément | État |
 |---|---|
-| Migration vers Rust | Décidée, non commencée : stack cible et plan dans l'ADR-0011 ; aucun code Rust dans le dépôt |
+| Migration vers Rust | Phase R00 terminée : espace de travail Cargo (16 crates vides et `xtask`), outillage (`cargo xtask`), règles de couches, contrôle des licences (`cargo-deny`), job CI. **Aucune fonctionnalité n'est encore portée** : l'application distribuée reste la version Go |
 | Application desktop (Go + Wails v3) | Fenêtre principale qui retient sa taille et sa position ; instance unique |
 | Frontend (React 19 + TypeScript strict) | Shell d'application, routage, palette de commandes, raccourcis clavier ; tableau de bord et paramètres (langue, apparence) enregistrés par le backend ; tâches de fond dans la barre de statut ; erreur de vue contenue dans sa route |
 | Design system | Tokens, thèmes sombre et clair, couleur d'accent, polices embarquées, bibliothèque de composants accessibles (`shared/ui`), galerie en développement ; `CodeBlock` (code coloré par Shiki chargé à la demande, copie, numéros de ligne) ; captures de contrôle en pseudo-langue |
@@ -130,6 +130,18 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 ├── LICENSE · README.md
 ├── sqlc.yaml               # Configuration de sqlc
 └── Taskfile.yml            # Commandes du projet
+```
+
+Espace de travail Rust de la migration ([ADR-0011](./docs/adr/0011-migration-rust-skia.md)), à côté du code Go :
+
+```
+├── Cargo.toml  Cargo.lock      # Espace de travail : membres, lints communs, profils de build
+├── rust-toolchain.toml         # Rust 1.100.0 (rustfmt, clippy)
+├── rustfmt.toml  clippy.toml   # Mise en forme et réglages de clippy
+├── deny.toml                   # cargo-deny : licences acceptées, failles, sources, crates interdits
+├── .cargo/config.toml          # Alias cargo xtask
+├── crates/                     # 16 crates vides (nexora-core … nexora-app), rôle documenté dans leur lib.rs
+└── xtask/                      # Tâches de développement en Rust
 ```
 
 ## 3. Architecture
@@ -222,6 +234,8 @@ Installation complète et dépannage : [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.
 | `wails3` · `goose` | v3.1.0 · v3.30.2 (`go install`, via `task tools`) |
 | `sqlc` · `golangci-lint` | 1.31.1 · 2.16.0 (binaires vérifiés par SHA-256, via `task tools`) |
 | Task | v3 |
+| Rust (migration) | 1.100.0 (`rust-toolchain.toml`), cible `x86_64-pc-windows-msvc`, Build Tools de Visual Studio (C++) |
+| `cargo-deny` (migration) | 0.22.3 (`cargo install --locked cargo-deny` ; requis en CI, facultatif en local) |
 
 | Commande | Effet |
 |---|---|
@@ -240,6 +254,12 @@ Installation complète et dépannage : [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.
 | `pnpm --dir frontend screenshots:pseudo` | Captures des écrans principaux en pseudo-langue `en-XA`, thèmes clair et sombre, dans `frontend/pseudo-screenshots/` (mode `dev:web` lancé ; `PLAYWRIGHT_CHANNEL=chrome` pour Chrome installé) ; échoue si un texte n'est pas traduit |
 | `task test` · `task test:integration` | Tests Go et frontend · tests Go avec le tag `integration` |
 | `task licenses` | Vérifie les licences des dépendances Go |
+| `cargo xtask doctor` | Vérifie Rust (version figée), Git 2.40 ou plus, les Build Tools C++ ; signale `cargo-deny` et NSIS |
+| `cargo xtask lint` | `rustfmt --check`, `clippy` (avertissements bloquants), règles de couches, licences à jour, `cargo deny check` |
+| `cargo xtask test` | Tests de l'espace de travail Rust |
+| `cargo xtask check-layers` | Dépendances autorisées entre crates, `unsafe` réservé à `nexora-platform`, lints communs hérités par chaque crate |
+| `cargo xtask licenses` | Régénère la partie Rust de `THIRD_PARTY_NOTICES.md` (`--check` : échoue si elle n'est pas à jour) |
+| `cargo xtask build` · `run` · `dev` | Build release de `nexora.exe` (vide pour l'instant) · le lance · version de développement |
 
 Les dépendances npm publiées depuis moins de 7 jours sont refusées (`frontend/.npmrc`).
 
@@ -543,9 +563,9 @@ Résumé ; détail dans [docs/SECURITY.md](./docs/SECURITY.md).
 
 | Workflow | Déclencheur | Contenu |
 |---|---|---|
-| `ci.yml` | Push sur `main`, Pull Request | Lint Go (Windows), lint frontend (dont `i18n:check`), tests Go avec `-race` (Windows bloquant, Linux indicatif), tests frontend, fichiers générés à jour, build Windows (artefact `nexora.exe`), analyse de secrets `gitleaks` |
-| `audit.yml` | Chaque lundi, manuel | `govulncheck`, `go-licenses`, `pnpm audit --prod` |
-| `dependabot.yml` | Hebdomadaire | Mises à jour Go, npm (délai de 7 jours) et actions GitHub |
+| `ci.yml` | Push sur `main`, Pull Request | Lint Go (Windows), lint frontend (dont `i18n:check`), tests Go avec `-race` (Windows bloquant, Linux indicatif), tests frontend, fichiers générés à jour, build Windows (artefact `nexora.exe`), analyse de secrets `gitleaks`, job Rust (`cargo xtask lint`, `cargo xtask test`, build release) |
+| `audit.yml` | Chaque lundi, manuel | `govulncheck`, `go-licenses`, `pnpm audit --prod`, `cargo deny check` (failles RustSec, licences) |
+| `dependabot.yml` | Hebdomadaire | Mises à jour Go, npm et Cargo (délai de 7 jours) et actions GitHub |
 
 ## 11. Conventions
 
@@ -597,3 +617,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-16 | 0.0.0 | MVP, Phase 06 : connexion GitHub (Device Flow, jeton), client REST (cache ETag, limites, priorités, hors ligne), classement des dépôts, synchronisation vérifiée, section GitHub (tableau, dépôt courant façon GitHub Desktop), clone, création, publication, fork ; opérations Git de parité Desktop ; paramètre `github.syncInterval` ; migration 00010 ; `docs/GITHUB_INTEGRATION.md`, ADR-0008 et ADR-0009 |
 | 2026-12-16 | 0.0.0 | MVP, Phase 07 : gestionnaire de terminaux (onglets, splits, vue *Terminals*, onglet *Terminals* d'un projet, recherche dans la sortie), tampon de défilement rejoué (trame `r`), programme actif (`process.Descendants`), profils, commandes enregistrées et suggérées avec consentement, historique, restauration au démarrage, confirmation de fermeture ; migration `00011_terminal.sql`, requêtes `terminal.sql`, paramètres `terminal.defaultShell`, `terminal.maxSessions`, `terminal.scrollbackMB`, `terminal.restore*`, `terminal.runStartupOnRestore` ; méthodes `TerminalService` ; événement `terminal.closeRequested` ; code `TERMINAL_CONSENT_REQUIRED` |
 | 2026-12-16 | 0.0.0 | Décision de migrer vers Rust et un rendu natif Skia, sans WebView (ADR-0011) ; aucun changement de l'application |
+| 2026-12-16 | 0.0.0 | Migration, phase R00 : espace de travail Cargo, `cargo xtask` (build, tests, lint, couches, licences, diagnostic), `deny.toml`, job Rust de la CI et de l'audit ; aucune fonctionnalité portée |

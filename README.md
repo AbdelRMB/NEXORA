@@ -415,7 +415,7 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est dessin�
 - Couches : `core` → infrastructure (`platform`, `process`, `db`, `secrets`, `settings`, `jobs`, `i18n`) → domaines → `nexora-app`. `nexora-ui` et `nexora-widgets` ne dépendent d'aucun domaine.
 - Un domaine ne dépend d'un autre que pour ses types et dans le sens autorisé ; toute orchestration entre domaines vit dans `nexora-app::services`.
 - Les réactions croisées passent par le **bus d'événements**.
-- `unsafe` est interdit (`#![forbid(unsafe_code)]`) partout sauf dans `nexora-platform`, où chaque bloc est justifié et testé.
+- `unsafe` est refusé (`unsafe_code = "deny"`) dans tout l'espace de travail ; seul `nexora-platform` le lève, ce que vérifie `cargo xtask check-layers`. Chaque bloc y est justifié et testé.
 
 ### 8.4 Communication
 

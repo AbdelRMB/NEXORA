@@ -68,16 +68,18 @@ cargo xtask doctor                  # vérifie Rust, MSVC, Git, NSIS
 cargo xtask dev                     # application en mode développement
 ```
 
+Disponibles dès maintenant (phase R00) :
+
 | Commande | Effet | Remplace |
 |---|---|---|
-| `cargo xtask dev` | Application en développement, ressources rechargées | `task dev`, `task dev:web` |
-| `cargo xtask gallery` | Galerie des composants | galerie du design system |
-| `cargo xtask build` | `target/release/nexora.exe` | `task build` |
-| `cargo xtask package` | Installateur NSIS | `task package` |
-| `cargo xtask lint` | `rustfmt`, `clippy`, couches, traductions, `cargo deny` | `task lint` |
-| `cargo xtask test` | Tous les tests | `task test` |
-| `cargo xtask i18n-check` · `i18n-extract` | Traductions complètes · clés manquantes | `task i18n:check` · `task i18n:extract` |
-| `cargo xtask licenses` | Régénère `THIRD_PARTY_NOTICES.md` | `task licenses` |
+| `cargo xtask doctor` | Vérifie Rust, Git, les Build Tools C++, `cargo-deny`, NSIS | `task doctor` |
+| `cargo xtask lint` | `rustfmt`, `clippy`, couches, licences, `cargo deny` | `task lint` |
+| `cargo xtask test` | Tous les tests Rust | `task test` |
+| `cargo xtask check-layers` | Dépendances entre crates, `unsafe` confiné | `go run ./scripts/checklayers` |
+| `cargo xtask licenses` | Régénère la partie Rust de `THIRD_PARTY_NOTICES.md` | `task licenses` |
+| `cargo xtask build` · `run` · `dev` | Build release, lancement, version de développement | `task build` · `task run` · `task dev` |
+
+À venir : `cargo xtask gallery` (galerie des composants, MIG-066), `i18n-check` et `i18n-extract` (MIG-072), `package` (installateur NSIS, MIG-140).
 
 **Ajouter…**
 

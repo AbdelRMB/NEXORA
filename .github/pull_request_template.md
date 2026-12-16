@@ -13,7 +13,7 @@ Refs: <!-- identifiant de tâche, par exemple GIT-012 -->
 - [ ] `Documentation.md` mis à jour si le comportement change
 - [ ] Aucun secret ni aucune donnée personnelle
 - [ ] Toute nouvelle méthode liée valide ses entrées (`docs/SECURITY.md` régénéré par `task generate`)
-- [ ] Toute nouvelle dépendance a une licence compatible (MIT, BSD, Apache-2.0, ISC, MPL-2.0) ; `cargo deny check` passe pour le code Rust
+- [ ] Toute nouvelle dépendance a une licence compatible (MIT, BSD, Apache-2.0, ISC, MPL-2.0, Unlicense, CC0, Unicode-3.0) ; `cargo deny check` passe pour le code Rust
 
 ## Comment tester
 
