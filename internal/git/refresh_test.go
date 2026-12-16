@@ -3,7 +3,6 @@ package git
 import (
 	"context"
 	"database/sql"
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -11,33 +10,17 @@ import (
 
 	"github.com/AbdelRMB/NEXORA/internal/core"
 	"github.com/AbdelRMB/NEXORA/internal/db"
+	"github.com/AbdelRMB/NEXORA/internal/testutil/gitrepo"
+	"github.com/AbdelRMB/NEXORA/internal/testutil/testdb"
 )
 
-func openDB(t *testing.T) *db.DB {
-	t.Helper()
-	ctx := context.Background()
-	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "nexora.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = d.Close() })
-	if _, err := db.Migrate(ctx, d, t.TempDir(), core.SystemClock{}); err != nil {
-		t.Fatal(err)
-	}
-	return d
-}
+func openDB(t *testing.T) *db.DB { return testdb.Open(t) }
 
 func insertRepository(t *testing.T, d *db.DB, id, path string) {
 	t.Helper()
-	ctx := context.Background()
-	if _, err := d.Writer().ExecContext(ctx, `INSERT INTO projects (id, name, path, path_key, source, is_git, created_at, updated_at)
-		VALUES (?, ?, ?, ?, 'manual', 1, 1, 1)`, id, filepath.Base(path), path, path); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := d.Writer().ExecContext(ctx, `INSERT INTO git_repositories (id, project_id, kind, git_dir)
-		VALUES (?, ?, 'repository', ?)`, "r-"+id, id, filepath.Join(path, ".git")); err != nil {
-		t.Fatal(err)
-	}
+	testdb.InsertProject(t, d, testdb.Project{
+		ID: id, Name: filepath.Base(path), Path: path, Source: "manual", Repo: &testdb.Repository{},
+	})
 }
 
 type savedStatus struct {
@@ -69,17 +52,11 @@ func TestRefreshAllSavesStatuses(t *testing.T) {
 	events, unsubscribe := bus.Subscribe(core.Names(EventStatusChanged), 16)
 	defer unsubscribe()
 
-	repo := t.TempDir()
-	gitCmd(t, repo, "init", "-q")
-	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	gitCmd(t, repo, "add", ".")
-	if err := os.WriteFile(filepath.Join(repo, "b.txt"), []byte("b"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	r := gitrepo.New(t)
+	r.Write("a.txt", "a").Git("add", ".")
+	r.Write("b.txt", "b")
 	plain := t.TempDir() // not a repository any more
-	insertRepository(t, d, "p1", repo)
+	insertRepository(t, d, "p1", r.Dir)
 	insertRepository(t, d, "p2", plain)
 
 	s := NewStatuses(g, d, bus, core.SystemClock{}, nil)
@@ -114,7 +91,7 @@ func TestRefreshAllSavesStatuses(t *testing.T) {
 	}
 
 	// A successful read clears the saved error.
-	gitCmd(t, plain, "init", "-q")
+	gitrepo.At(t, plain).Git("init", "-q", "--initial-branch=main")
 	if _, err := s.Read(context.Background(), "p2"); err != nil {
 		t.Fatal(err)
 	}

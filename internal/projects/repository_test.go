@@ -11,28 +11,12 @@ import (
 
 	"github.com/AbdelRMB/NEXORA/internal/core"
 	"github.com/AbdelRMB/NEXORA/internal/db"
+	"github.com/AbdelRMB/NEXORA/internal/testutil/testdb"
 )
 
-func openDB(tb testing.TB) *db.DB {
-	tb.Helper()
-	ctx := context.Background()
-	d, err := db.Open(ctx, filepath.Join(tb.TempDir(), "nexora.db"))
-	if err != nil {
-		tb.Fatal(err)
-	}
-	tb.Cleanup(func() { _ = d.Close() })
-	if _, err := db.Migrate(ctx, d, tb.TempDir(), core.SystemClock{}); err != nil {
-		tb.Fatal(err)
-	}
-	return d
-}
+func openDB(tb testing.TB) *db.DB { return testdb.Open(tb) }
 
-func exec(tb testing.TB, d *db.DB, query string, args ...any) {
-	tb.Helper()
-	if _, err := d.Writer().ExecContext(context.Background(), query, args...); err != nil {
-		tb.Fatalf("%s: %v", query, err)
-	}
-}
+func exec(tb testing.TB, d *db.DB, query string, args ...any) { testdb.Exec(tb, d, query, args...) }
 
 type fixture struct {
 	id, name, status, source string
@@ -46,46 +30,30 @@ type fixture struct {
 
 func insert(tb testing.TB, d *db.DB, f fixture) {
 	tb.Helper()
-	if f.status == "" {
-		f.status = "active"
+	p := testdb.Project{
+		ID: f.id, Name: f.name, Status: f.status, Source: f.source, Favorite: f.favorite, Volume: f.volume,
+		Description: "about " + f.name, Technologies: f.techs, Tags: f.tags,
 	}
-	if f.source == "" {
-		f.source = "discovered"
+	if f.git != "" {
+		r := &testdb.Repository{Checked: true}
+		switch f.git {
+		case "clean":
+			r.Ahead, r.Behind = testdb.Int(0), testdb.Int(0)
+		case "dirty":
+			r.Unstaged, r.Untracked = 2, 1
+		case "ahead":
+			r.Upstream, r.Ahead, r.Behind = "origin/main", testdb.Int(3), testdb.Int(1)
+		case "conflict":
+			r.Conflicts = 1
+		case "error":
+			r.StatusError = "GIT_DUBIOUS_OWNERSHIP"
+		}
+		if f.github {
+			r.Remote = &testdb.Remote{Owner: "owner", Name: f.name}
+		}
+		p.Repo = r
 	}
-	path := filepath.Join(tb.TempDir(), f.name)
-	exec(tb, d, `INSERT INTO projects (id, name, path, path_key, source, status, is_favorite, is_git, volume_id,
-		description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, 1, 1)`,
-		f.id, f.name, path, path, f.source, f.status, boolInt(f.favorite), boolInt(f.git != ""), f.volume,
-		"about "+f.name)
-	for _, tech := range f.techs {
-		exec(tb, d, `INSERT INTO project_technologies (project_id, technology) VALUES (?, ?)`, f.id, tech)
-	}
-	for _, tag := range f.tags {
-		exec(tb, d, `INSERT INTO tags (id, name, color) VALUES (?, ?, '#ff0000') ON CONFLICT DO NOTHING`, "tag-"+tag, tag)
-		exec(tb, d, `INSERT INTO project_tags (project_id, tag_id) VALUES (?, ?)`, f.id, "tag-"+tag)
-	}
-	if f.git == "" {
-		return
-	}
-	repo := "r-" + f.id
-	exec(tb, d, `INSERT INTO git_repositories (id, project_id, kind, git_dir, head_branch) VALUES (?, ?, 'repository', '.git', 'main')`,
-		repo, f.id)
-	switch f.git {
-	case "clean":
-		exec(tb, d, `UPDATE git_repositories SET status_checked_at = 1, ahead = 0, behind = 0 WHERE id = ?`, repo)
-	case "dirty":
-		exec(tb, d, `UPDATE git_repositories SET status_checked_at = 1, unstaged_count = 2, untracked_count = 1 WHERE id = ?`, repo)
-	case "ahead":
-		exec(tb, d, `UPDATE git_repositories SET status_checked_at = 1, upstream = 'origin/main', ahead = 3, behind = 1 WHERE id = ?`, repo)
-	case "conflict":
-		exec(tb, d, `UPDATE git_repositories SET status_checked_at = 1, conflict_count = 1 WHERE id = ?`, repo)
-	case "error":
-		exec(tb, d, `UPDATE git_repositories SET status_checked_at = 1, status_error = 'GIT_DUBIOUS_OWNERSHIP' WHERE id = ?`, repo)
-	}
-	if f.github {
-		exec(tb, d, `INSERT INTO git_remotes (id, repository_id, name, fetch_url, provider, host, owner, repo_name, is_primary)
-			VALUES (?, ?, 'origin', 'https://github.com/o/r', 'github', 'github.com', 'owner', ?, 1)`, "m-"+f.id, repo, f.name)
-	}
+	testdb.InsertProject(tb, d, p)
 }
 
 func ids(page Page) []string {

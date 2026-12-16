@@ -1,10 +1,10 @@
-import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { mockEmit } from "@/mocks/bindings";
 import { bindBackendEvents } from "@/shared/lib/events";
 import type { Job } from "@/shared/lib/ipc";
 import { queryKeys } from "@/shared/lib/query-keys";
+import { createTestQueryClient } from "@/test/factories";
 
 let unbind: () => void = () => undefined;
 afterEach(() => {
@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 function setup() {
-  const client = new QueryClient();
+  const client = createTestQueryClient();
   unbind = bindBackendEvents(client);
   return client;
 }

@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
@@ -6,10 +6,11 @@ import type { ReactElement } from "react";
 import { expect } from "vitest";
 
 import { TooltipProvider } from "@/shared/ui/Tooltip";
+import { createTestQueryClient } from "@/test/factories";
 
 /** Renders a component with the providers of the application. */
 export function renderWithProviders(ui: ReactElement) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createTestQueryClient();
   const user = userEvent.setup();
   const result = render(
     <QueryClientProvider client={client}>

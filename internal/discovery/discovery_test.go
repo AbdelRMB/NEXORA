@@ -13,80 +13,49 @@ import (
 	"github.com/AbdelRMB/NEXORA/internal/core"
 	"github.com/AbdelRMB/NEXORA/internal/db"
 	"github.com/AbdelRMB/NEXORA/internal/platform"
+	"github.com/AbdelRMB/NEXORA/internal/testutil/fstree"
+	"github.com/AbdelRMB/NEXORA/internal/testutil/testdb"
 )
-
-// write creates a file and its parent folders.
-func write(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
 
 // repo creates a minimal repository at dir with the given origin URL.
 func repo(t *testing.T, dir, origin string) {
 	t.Helper()
-	write(t, filepath.Join(dir, ".git", "HEAD"), "ref: refs/heads/main\n")
-	if err := os.MkdirAll(filepath.Join(dir, ".git", "objects"), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	cfg := "[core]\n\tbare = false\n"
-	if origin != "" {
-		cfg += "[remote \"origin\"]\n\turl = " + origin + "\n"
-	}
-	write(t, filepath.Join(dir, ".git", "config"), cfg)
+	fstree.At(t, dir).Repo("", fstree.RepoOptions{Origin: origin})
 }
 
 // tree builds the synthetic tree used by the tests and returns its root.
 func tree(t *testing.T) string {
 	t.Helper()
-	root := t.TempDir()
-	repo(t, filepath.Join(root, "code", "app"), "https://ghp_secret@github.com/Owner/App.git")
-	repo(t, filepath.Join(root, "code", "app", "vendor", "inner"), "") // nested: not found by default
-	repo(t, filepath.Join(root, "code", "lab"), "git@gitlab.com:team/lab.git")
-	repo(t, filepath.Join(root, "code", "local"), "")
-	repo(t, filepath.Join(root, "dup", "app-copy"), "git@github.com:owner/app")
-	repo(t, filepath.Join(root, "projé 日本"), "")
-
-	// Linked worktree of code/lab.
-	write(t, filepath.Join(root, "code", "lab", ".git", "worktrees", "wt", "HEAD"), "0123456789abcdef0123456789abcdef01234567\n")
-	write(t, filepath.Join(root, "code", "lab", ".git", "worktrees", "wt", "commondir"), "../..\n")
-	write(t, filepath.Join(root, "wt", ".git"), "gitdir: ../code/lab/.git/worktrees/wt\n")
+	tr := fstree.New(t)
+	tr.Repo("code/app", fstree.RepoOptions{Origin: "https://ghp_secret@github.com/Owner/App.git"}).
+		Repo("code/app/vendor/inner", fstree.RepoOptions{}). // nested: not found by default
+		Repo("code/lab", fstree.RepoOptions{Origin: "git@gitlab.com:team/lab.git"}).
+		Repo("code/local", fstree.RepoOptions{}).
+		Repo("dup/app-copy", fstree.RepoOptions{Origin: "git@github.com:owner/app"}).
+		Repo("projé 日本", fstree.RepoOptions{}).
+		Worktree("wt", "code/lab", "wt") // linked worktree of code/lab
 
 	// Project without Git, with a build output and dependencies to prune.
-	write(t, filepath.Join(root, "web", "package.json"), `{"dependencies":{"react":"19"}}`)
-	repo(t, filepath.Join(root, "web", "node_modules", "lib"), "")
-	repo(t, filepath.Join(root, "web", "dist", "copy"), "")
-	repo(t, filepath.Join(root, "web", "packages", "tool"), "") // repository inside a project: found
+	tr.File("web/package.json", `{"dependencies":{"react":"19"}}`).
+		Repo("web/node_modules/lib", fstree.RepoOptions{}).
+		Repo("web/dist/copy", fstree.RepoOptions{}).
+		Repo("web/packages/tool", fstree.RepoOptions{}) // repository inside a project: found
 
 	// Not projects.
-	write(t, filepath.Join(root, "scripts", "Makefile"), "all:\n")
-	write(t, filepath.Join(root, "broken", ".git", "HEAD"), "ref: refs/heads/main\n") // no objects
-	write(t, filepath.Join(root, "private", IgnoreFile), "")
-	repo(t, filepath.Join(root, "private", "secret"), "")
+	tr.File("scripts/Makefile", "all:\n").
+		File("broken/.git/HEAD", "ref: refs/heads/main\n"). // no objects
+		File("private/"+IgnoreFile, "").
+		Repo("private/secret", fstree.RepoOptions{})
 
 	// A folder named "build" outside any project is walked.
-	repo(t, filepath.Join(root, "build", "real"), "")
+	tr.Repo("build/real", fstree.RepoOptions{})
 
 	// Deep and long path (beyond 260 characters on Windows).
-	deep := filepath.Join(root, "deep")
-	for i := range 12 {
-		deep = filepath.Join(deep, strings.Repeat(string(rune('a'+i)), 24))
-	}
-	repo(t, deep, "")
+	tr.Repo(tr.Deep("deep", 12, 24), fstree.RepoOptions{})
 
 	// Bare repository, recognised only when asked.
-	write(t, filepath.Join(root, "srv", "bare.git", "HEAD"), "ref: refs/heads/main\n")
-	write(t, filepath.Join(root, "srv", "bare.git", "config"), "[core]\n\tbare = true\n")
-	for _, d := range []string{"objects", "refs"} {
-		if err := os.MkdirAll(filepath.Join(root, "srv", "bare.git", d), 0o750); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return root
+	tr.Bare("srv/bare.git")
+	return tr.Root
 }
 
 type fixture struct {
@@ -95,17 +64,10 @@ type fixture struct {
 	bus *core.Bus
 }
 
-func newFixture(t *testing.T, roots ...string) fixture {
+func newFixture(t testing.TB, roots ...string) fixture {
 	t.Helper()
 	ctx := context.Background()
-	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "nexora.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = d.Close() })
-	if _, err := db.Migrate(ctx, d, t.TempDir(), core.SystemClock{}); err != nil {
-		t.Fatal(err)
-	}
+	d := testdb.Open(t)
 	bus := core.NewBus(core.SystemClock{})
 	t.Cleanup(bus.Close)
 	svc := NewService(Config{
@@ -350,12 +312,13 @@ func TestScanRefusesConcurrentRuns(t *testing.T) {
 }
 
 func TestSymlinkLoopIsSafe(t *testing.T) {
-	root := t.TempDir()
-	repo(t, filepath.Join(root, "a", "r"), "")
+	tr := fstree.New(t)
+	root := tr.Root
+	tr.Repo("a/r", fstree.RepoOptions{})
 	// A link back to the root: a junction on Windows (no privilege
 	// needed), a symbolic link elsewhere.
-	if err := makeDirLink(root, filepath.Join(root, "a", "loop")); err != nil {
-		t.Skip("links unavailable:", err)
+	if !tr.Loop("a/loop", "") {
+		t.Skip("links unavailable")
 	}
 	for _, follow := range []bool{false, true} {
 		f := newFixture(t, root)
@@ -477,5 +440,36 @@ func TestBuildPlan(t *testing.T) {
 
 	if _, err := BuildPlan(PlanInput{Options: Options{Mode: ModeSelectedRoots}, Matcher: m}); core.CodeOf(err) != core.CodeDiscoveryNoRoots {
 		t.Errorf("empty plan: %v", err)
+	}
+}
+
+func TestUnreadableFolderIsCountedAndSkipped(t *testing.T) {
+	tr := fstree.New(t)
+	tr.Repo("open/app", fstree.RepoOptions{}).Repo("locked/hidden", fstree.RepoOptions{})
+	if !tr.Denied("locked") {
+		t.Skip("cannot deny access here")
+	}
+	f := newFixture(t, tr.Root)
+	if err := f.svc.Run(context.Background(), defaultOptions(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := found(t, f, tr.Root); len(got) != 1 || got["open/app"] == "" {
+		t.Errorf("found = %v", got)
+	}
+	runs, err := f.svc.Runs(context.Background(), 1)
+	if err != nil || len(runs) != 1 || runs[0].Status != "completed" || runs[0].AccessDenied != 1 {
+		t.Fatalf("runs = %+v, %v", runs, err)
+	}
+}
+
+func BenchmarkScanGeneratedTree(b *testing.B) {
+	tr := fstree.New(b)
+	stats := tr.Generate("", fstree.Spec{Depth: 4, Width: 5, Files: 3, RepoRatio: 0.2, NodeRatio: 0.2, Seed: 1})
+	b.ReportMetric(float64(stats.Dirs), "dirs")
+	for b.Loop() {
+		f := newFixture(b, tr.Root)
+		if err := f.svc.Run(context.Background(), defaultOptions(), nil, nil); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

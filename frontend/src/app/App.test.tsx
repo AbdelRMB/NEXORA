@@ -11,6 +11,7 @@ import { JobsService, mockAppInfo, mockJobs } from "@/mocks/bindings";
 import { initI18n } from "@/shared/i18n";
 import { AppError } from "@/shared/lib/errors";
 import { ipc } from "@/shared/lib/ipc";
+import { makeJob } from "@/test/factories";
 import { expectNoA11yViolations } from "@/test/render";
 
 function renderApp(path = "/dashboard") {
@@ -101,14 +102,7 @@ describe("App shell", () => {
   });
 
   it("lists the background jobs in the status bar and controls them", async () => {
-    mockJobs.push({
-      id: "j1",
-      kind: "test.job",
-      state: "running",
-      done: 2,
-      total: 4,
-      createdAt: 0,
-    });
+    mockJobs.push(makeJob({ id: "j1", done: 2, total: 4 }));
     const pause = vi.spyOn(JobsService, "Pause");
     const cancel = vi.spyOn(JobsService, "Cancel");
     const { user } = renderApp();

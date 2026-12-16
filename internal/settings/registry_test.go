@@ -2,26 +2,18 @@ package settings
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/AbdelRMB/NEXORA/internal/core"
 	"github.com/AbdelRMB/NEXORA/internal/db"
+	"github.com/AbdelRMB/NEXORA/internal/testutil/testdb"
 )
 
 func newRegistry(t *testing.T) (*Registry, *db.DB, *core.Bus) {
 	t.Helper()
-	ctx := context.Background()
-	d, err := db.Open(ctx, filepath.Join(t.TempDir(), "nexora.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = d.Close() })
 	clock := core.NewFakeClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	if _, err := db.Migrate(ctx, d, t.TempDir(), clock); err != nil {
-		t.Fatal(err)
-	}
+	d := testdb.OpenWithClock(t, clock)
 	bus := core.NewBus(clock)
 	t.Cleanup(bus.Close)
 	r := NewRegistry(d, bus, clock)
