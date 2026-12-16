@@ -12,6 +12,7 @@ pub mod env;
 pub mod files;
 #[cfg(windows)]
 pub mod instance;
+pub mod keyboard;
 pub mod paths;
 pub mod priority;
 pub mod procs;
