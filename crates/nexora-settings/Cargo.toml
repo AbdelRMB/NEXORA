@@ -1,6 +1,6 @@
 [package]
 name = "nexora-settings"
-description = "Typed settings registry"
+description = "Typed settings registry: keys, defaults, bounds and validation"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+nexora-core.workspace = true
+regex.workspace = true
+serde_json.workspace = true

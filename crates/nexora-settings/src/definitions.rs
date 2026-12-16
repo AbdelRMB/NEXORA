@@ -1,0 +1,240 @@
+//! Every setting of the application: the same keys, types, bounds and
+//! defaults as the Go version, so that stored values are kept.
+
+use crate::{Definition, Kind};
+
+/// Interface language (`system`, `en`, `fr`, `en-XA` for pseudo-localisation).
+pub const LANGUAGE: &str = "general.language";
+/// `system`, `dark` or `light`.
+pub const THEME: &str = "appearance.theme";
+/// Accent colour, `#rrggbb`.
+pub const ACCENT: &str = "appearance.accent";
+/// Fewer animations.
+pub const REDUCE_MOTION: &str = "appearance.reduceMotion";
+/// `debug`, `info`, `warn` or `error`.
+pub const LOG_LEVEL: &str = "advanced.logLevel";
+/// The default accent colour (indigo).
+pub const DEFAULT_ACCENT: &str = "#5b5bd6";
+
+/// Daily database backup.
+pub const BACKUP_DAILY: &str = "backup.daily";
+/// Number of daily backups kept.
+pub const BACKUP_KEEP: &str = "backup.keep";
+
+/// `full_computer` or `selected_roots`.
+pub const DISCOVERY_MODE: &str = "discovery.mode";
+/// Look for repositories inside repositories.
+pub const DISCOVERY_NESTED: &str = "discovery.nestedRepositories";
+/// Follow symbolic links and junctions.
+pub const DISCOVERY_FOLLOW_LINKS: &str = "discovery.followSymlinks";
+/// Include bare repositories.
+pub const DISCOVERY_BARE: &str = "discovery.includeBare";
+/// Parallel walkers (0: automatic).
+pub const DISCOVERY_CONCURRENCY: &str = "discovery.concurrency";
+/// Deepest folder level walked.
+pub const DISCOVERY_MAX_DEPTH: &str = "discovery.maxDepth";
+/// Minutes between verifications of the known projects (0: off).
+pub const DISCOVERY_VERIFY_INTERVAL: &str = "discovery.verifyInterval";
+/// Repositories watched for changes (0: off).
+pub const DISCOVERY_WATCH_LIMIT: &str = "discovery.watchLimit";
+/// Hours between full scans (0: off).
+pub const DISCOVERY_RESCAN_INTERVAL: &str = "discovery.rescanInterval";
+/// Scan only when the computer is idle.
+pub const DISCOVERY_RESCAN_IDLE: &str = "discovery.rescanWhenIdle";
+/// Scan only on mains power.
+pub const DISCOVERY_RESCAN_ON_POWER: &str = "discovery.rescanOnPower";
+/// Pause the scan on battery.
+pub const DISCOVERY_PAUSE_ON_BATTERY: &str = "discovery.pauseOnBattery";
+/// Slow the scan down when the computer is busy.
+pub const DISCOVERY_THROTTLE: &str = "discovery.throttleWhenBusy";
+/// List submodules as projects.
+pub const DISCOVERY_SUBMODULES: &str = "discovery.submodulesAsProjects";
+
+/// Identifier of the default editor (empty: the first detected).
+pub const EDITOR_DEFAULT: &str = "editor.default";
+/// Custom command line with `{path}`, `{file}`, `{line}`, `{column}`.
+pub const EDITOR_CUSTOM: &str = "editor.customCommand";
+
+/// Path of `git.exe` (empty: found in `PATH`).
+pub const GIT_PATH: &str = "git.path";
+/// `ff-only`, `rebase` or `merge`.
+pub const GIT_PULL_STRATEGY: &str = "git.pullStrategy";
+/// Fetch in the background.
+pub const GIT_AUTO_FETCH: &str = "git.autoFetch";
+/// Minutes between background fetches.
+pub const GIT_AUTO_FETCH_INTERVAL: &str = "git.autoFetchInterval";
+/// Comma-separated protected branch names.
+pub const GIT_PROTECTED_BRANCHES: &str = "git.protectedBranches";
+/// Minutes between GitHub synchronisations (`off`, `15`, `60`, `360`).
+pub const GITHUB_SYNC_INTERVAL: &str = "github.syncInterval";
+
+/// Custom shell (absolute `.exe` or `.com`).
+pub const TERMINAL_CUSTOM_SHELL_PATH: &str = "terminal.customShellPath";
+/// Arguments of the custom shell.
+pub const TERMINAL_CUSTOM_SHELL_ARGS: &str = "terminal.customShellArgs";
+/// Terminal font (empty: the interface font).
+pub const TERMINAL_FONT_FAMILY: &str = "terminal.fontFamily";
+/// Font size of the terminal.
+pub const TERMINAL_FONT_SIZE: &str = "terminal.fontSize";
+/// Line height, in percent of the size.
+pub const TERMINAL_LINE_HEIGHT: &str = "terminal.lineHeight";
+/// `block`, `bar` or `underline`.
+pub const TERMINAL_CURSOR_STYLE: &str = "terminal.cursorStyle";
+/// Blinking cursor.
+pub const TERMINAL_CURSOR_BLINK: &str = "terminal.cursorBlink";
+/// Copy the selection automatically.
+pub const TERMINAL_COPY_ON_SELECT: &str = "terminal.copyOnSelect";
+/// `copyPaste`, `paste` or `none`.
+pub const TERMINAL_RIGHT_CLICK: &str = "terminal.rightClick";
+/// Confirm a paste of several lines.
+pub const TERMINAL_WARN_PASTE: &str = "terminal.warnMultilinePaste";
+/// Identifier of the default shell (empty: automatic).
+pub const TERMINAL_DEFAULT_SHELL: &str = "terminal.defaultShell";
+/// Terminals open at once.
+pub const TERMINAL_MAX_SESSIONS: &str = "terminal.maxSessions";
+/// Output kept per terminal, in MB.
+pub const TERMINAL_SCROLLBACK: &str = "terminal.scrollbackMB";
+/// Reopen the terminals at startup.
+pub const TERMINAL_RESTORE: &str = "terminal.restore";
+/// Show their previous output again.
+pub const TERMINAL_RESTORE_CONTENT: &str = "terminal.restoreContent";
+/// Run the approved startup commands when reopening.
+pub const TERMINAL_RUN_STARTUP: &str = "terminal.runStartupOnRestore";
+
+const fn int(key: &'static str, default: i64, min: i64, max: i64, category: &'static str) -> Definition {
+    Definition::new(
+        key,
+        Kind::Int { min, max },
+        crate::Default::Int(default),
+        category,
+    )
+}
+
+const fn boolean(key: &'static str, default: bool, category: &'static str) -> Definition {
+    Definition::new(key, Kind::Bool, crate::Default::Bool(default), category)
+}
+
+const fn text(
+    key: &'static str,
+    default: &'static str,
+    max_length: usize,
+    category: &'static str,
+) -> Definition {
+    Definition::new(
+        key,
+        Kind::String {
+            max_length,
+            pattern: None,
+        },
+        crate::Default::String(default),
+        category,
+    )
+}
+
+const fn choice(
+    key: &'static str,
+    default: &'static str,
+    options: &'static [&'static str],
+    category: &'static str,
+) -> Definition {
+    Definition::new(
+        key,
+        Kind::Enum { options },
+        crate::Default::String(default),
+        category,
+    )
+}
+
+/// Every setting of the application.
+#[must_use]
+pub fn all() -> Vec<Definition> {
+    vec![
+        // Core.
+        choice(LANGUAGE, "system", &["system", "en", "fr", "en-XA"], "general"),
+        choice(THEME, "system", &["system", "dark", "light"], "appearance"),
+        Definition::new(
+            ACCENT,
+            Kind::String {
+                max_length: 256,
+                pattern: Some("^#[0-9a-fA-F]{6}$"),
+            },
+            crate::Default::String(DEFAULT_ACCENT),
+            "appearance",
+        ),
+        boolean(REDUCE_MOTION, false, "appearance"),
+        choice(LOG_LEVEL, "info", &["debug", "info", "warn", "error"], "advanced"),
+        // Backups.
+        boolean(BACKUP_DAILY, true, "backup"),
+        int(BACKUP_KEEP, 7, 1, 60, "backup"),
+        // Discovery.
+        choice(
+            DISCOVERY_MODE,
+            "full_computer",
+            &["full_computer", "selected_roots"],
+            "discovery",
+        ),
+        boolean(DISCOVERY_NESTED, false, "discovery"),
+        boolean(DISCOVERY_FOLLOW_LINKS, false, "discovery"),
+        boolean(DISCOVERY_BARE, false, "discovery"),
+        int(DISCOVERY_CONCURRENCY, 0, 0, 16, "discovery"),
+        int(DISCOVERY_MAX_DEPTH, 64, 1, 64, "discovery"),
+        int(DISCOVERY_VERIFY_INTERVAL, 15, 0, 1440, "discovery"),
+        int(DISCOVERY_WATCH_LIMIT, 100, 0, 1000, "discovery"),
+        int(DISCOVERY_RESCAN_INTERVAL, 24, 0, 168, "discovery"),
+        boolean(DISCOVERY_RESCAN_IDLE, true, "discovery"),
+        boolean(DISCOVERY_RESCAN_ON_POWER, true, "discovery"),
+        boolean(DISCOVERY_PAUSE_ON_BATTERY, true, "discovery"),
+        boolean(DISCOVERY_THROTTLE, true, "discovery"),
+        boolean(DISCOVERY_SUBMODULES, false, "discovery"),
+        // Editors.
+        text(EDITOR_DEFAULT, "", 64, "editor"),
+        text(EDITOR_CUSTOM, "", 1024, "editor"),
+        // Git and GitHub.
+        text(GIT_PATH, "", 1024, "git"),
+        choice(
+            GIT_PULL_STRATEGY,
+            "ff-only",
+            &["ff-only", "rebase", "merge"],
+            "git",
+        ),
+        boolean(GIT_AUTO_FETCH, false, "git"),
+        int(GIT_AUTO_FETCH_INTERVAL, 15, 5, 1440, "git"),
+        text(GIT_PROTECTED_BRANCHES, "main, master", 512, "git"),
+        choice(GITHUB_SYNC_INTERVAL, "60", &["off", "15", "60", "360"], "github"),
+        // Terminal.
+        text(TERMINAL_CUSTOM_SHELL_PATH, "", 1024, "terminal"),
+        text(TERMINAL_CUSTOM_SHELL_ARGS, "", 1024, "terminal"),
+        Definition::new(
+            TERMINAL_FONT_FAMILY,
+            Kind::String {
+                max_length: 256,
+                pattern: Some(r"^[^;{}<>\\]*$"),
+            },
+            crate::Default::String(""),
+            "terminal",
+        ),
+        int(TERMINAL_FONT_SIZE, 13, 8, 32, "terminal"),
+        int(TERMINAL_LINE_HEIGHT, 120, 100, 200, "terminal"),
+        choice(
+            TERMINAL_CURSOR_STYLE,
+            "block",
+            &["block", "bar", "underline"],
+            "terminal",
+        ),
+        boolean(TERMINAL_CURSOR_BLINK, true, "terminal"),
+        boolean(TERMINAL_COPY_ON_SELECT, false, "terminal"),
+        choice(
+            TERMINAL_RIGHT_CLICK,
+            "copyPaste",
+            &["copyPaste", "paste", "none"],
+            "terminal",
+        ),
+        boolean(TERMINAL_WARN_PASTE, true, "terminal"),
+        text(TERMINAL_DEFAULT_SHELL, "", 128, "terminal"),
+        int(TERMINAL_MAX_SESSIONS, 50, 1, 100, "terminal"),
+        int(TERMINAL_SCROLLBACK, 2, 1, 16, "terminal"),
+        boolean(TERMINAL_RESTORE, true, "terminal"),
+        boolean(TERMINAL_RESTORE_CONTENT, true, "terminal"),
+        boolean(TERMINAL_RUN_STARTUP, false, "terminal"),
+    ]
+}
