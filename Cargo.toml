@@ -12,9 +12,15 @@ publish = false
 
 [workspace.dependencies]
 nexora-core = { path = "crates/nexora-core" }
+nexora-platform = { path = "crates/nexora-platform" }
+nexora-secrets = { path = "crates/nexora-secrets" }
 crossbeam-channel = "0.5"
 proptest = "1"
+regex = "1"
 tempfile = "3"
+tracing = "0.1"
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "json", "registry", "std", "ansi"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v7", "std"] }

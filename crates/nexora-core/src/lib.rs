@@ -2,12 +2,14 @@
 //! clock, event bus and path validation (`pathguard`). Depends on no
 //! other NEXORA crate.
 
+pub mod cancel;
 pub mod clock;
 pub mod error;
 pub mod events;
 pub mod id;
 pub mod pathguard;
 
+pub use cancel::CancelToken;
 pub use clock::{Clock, FakeClock, SystemClock};
 pub use error::{AppError, ErrorCode, Result};
 pub use events::{Bus, Event, EventName, Subscription};
