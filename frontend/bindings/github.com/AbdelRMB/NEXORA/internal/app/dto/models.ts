@@ -27,51 +27,6 @@ export interface AppPaths {
 }
 
 /**
- * DiscoveredProject is a project found by discovery.
- */
-export interface DiscoveredProject {
-    "id": string;
-    "name": string;
-    "path": string;
-
-    /**
-     * active, missing, volume_unavailable
-     */
-    "status": string;
-
-    /**
-     * discovered (found by a scan) or manual (added by the user)
-     */
-    "source": string;
-
-    /**
-     * Kind is repository, worktree, submodule, bare or project (no Git).
-     */
-    "kind": string;
-    "branch": string;
-
-    /**
-     * github, gitlab, bitbucket, azure, other, local, or empty
-     */
-    "provider": string;
-    "owner": string;
-    "repo": string;
-    "github": boolean;
-
-    /**
-     * Clones is the number of local clones of the same remote repository.
-     */
-    "clones": number;
-    "technologies": string[] | null;
-
-    /**
-     * Times in milliseconds since the epoch, 0 when unknown.
-     */
-    "lastActivityAt": number;
-    "foundAt": number;
-}
-
-/**
  * DiscoveryRoot is a folder of the "selected folders" mode.
  */
 export interface DiscoveryRoot {
@@ -174,6 +129,92 @@ export interface ExclusionTest {
 }
 
 /**
+ * GitEntry is a changed path.
+ */
+export interface GitEntry {
+    /**
+     * Kind: changed, renamed, copied, unmerged, untracked, ignored.
+     */
+    "kind": string;
+    "path": string;
+
+    /**
+     * source of a rename or copy
+     */
+    "origPath": string;
+
+    /**
+     * Index and Worktree are the porcelain letters (M, T, A, D, R, C, U, or
+     * "." when unchanged) of the staged and unstaged sides.
+     */
+    "index": string;
+    "worktree": string;
+    "staged": boolean;
+    "unstaged": boolean;
+    "submodule": boolean;
+}
+
+/**
+ * GitHead is the position of a repository.
+ */
+export interface GitHead {
+    /**
+     * empty when detached
+     */
+    "branch": string;
+
+    /**
+     * empty without commit
+     */
+    "commit": string;
+    "detached": boolean;
+    "unborn": boolean;
+}
+
+/**
+ * GitInfo describes the git installation.
+ */
+export interface GitInfo {
+    /**
+     * Available is true when git is installed and recent enough.
+     */
+    "available": boolean;
+
+    /**
+     * empty when git was not found
+     */
+    "version": string;
+    "minimum": string;
+
+    /**
+     * ErrorCode is GIT_NOT_INSTALLED or GIT_VERSION_UNSUPPORTED when git
+     * cannot be used.
+     */
+    "errorCode": string;
+}
+
+/**
+ * GitStatus is the state of a repository.
+ */
+export interface GitStatus {
+    "head": GitHead;
+    "upstream": string;
+    "hasAheadBehind": boolean;
+    "ahead": number;
+    "behind": number;
+    "staged": number;
+    "unstaged": number;
+    "untracked": number;
+    "conflicts": number;
+    "entries": GitEntry[] | null;
+
+    /**
+     * Truncated is true when Entries holds only the first paths.
+     */
+    "truncated": boolean;
+}
+
+/**
  * Job is a background job shown in the status bar.
  */
 export interface Job {
@@ -189,6 +230,187 @@ export interface Job {
      * CreatedAt is in milliseconds since the epoch.
      */
     "createdAt": number;
+}
+
+/**
+ * Project is the full description of a project.
+ */
+export interface Project {
+    "summary": ProjectSummary;
+    "displayName": string;
+    "description": string;
+    "primaryLanguage": string;
+    "volumeId": string;
+}
+
+/**
+ * ProjectFilter selects projects. Empty fields do not filter.
+ */
+export interface ProjectFilter {
+    "text": string;
+
+    /**
+     * Statuses: active, missing, volume_unavailable, archived, hidden. Empty
+     * means active, missing and volume_unavailable, unless AllStatuses.
+     */
+    "statuses": string[] | null;
+    "allStatuses": boolean;
+
+    /**
+     * tag IDs
+     */
+    "tags": string[] | null;
+    "languages": string[] | null;
+    "technologies": string[] | null;
+    "favoritesOnly": boolean;
+    "volumeId": string;
+
+    /**
+     * GitHub keeps the projects with (true) or without (false) a GitHub
+     * remote; null does not filter.
+     */
+    "github": boolean | null;
+
+    /**
+     * GitStates: modified, ahead, behind, conflicts, clean (any of them).
+     */
+    "gitStates": string[] | null;
+
+    /**
+     * 0 = 1000, the maximum
+     */
+    "limit": number;
+    "offset": number;
+}
+
+/**
+ * ProjectGit is the saved Git state of a project.
+ */
+export interface ProjectGit {
+    /**
+     * repository, worktree, submodule, bare
+     */
+    "kind": string;
+    "branch": string;
+    "detached": boolean;
+
+    /**
+     * no commit yet
+     */
+    "unborn": boolean;
+    "upstream": string;
+
+    /**
+     * HasAheadBehind is false without an upstream.
+     */
+    "hasAheadBehind": boolean;
+    "ahead": number;
+    "behind": number;
+    "staged": number;
+    "unstaged": number;
+    "untracked": number;
+    "conflicts": number;
+
+    /**
+     * CheckedAt is in milliseconds since the epoch, 0 when the status was
+     * never read. ErrorCode is the code of the last failed read.
+     */
+    "checkedAt": number;
+    "errorCode": string;
+}
+
+/**
+ * ProjectPage is one page of projects.
+ */
+export interface ProjectPage {
+    "items": ProjectSummary[] | null;
+
+    /**
+     * all pages
+     */
+    "total": number;
+    "offset": number;
+    "limit": number;
+    "hasMore": boolean;
+}
+
+/**
+ * ProjectRemote is the primary remote of a project.
+ */
+export interface ProjectRemote {
+    "provider": string;
+    "host": string;
+    "owner": string;
+    "repo": string;
+
+    /**
+     * a github.com repository
+     */
+    "github": boolean;
+
+    /**
+     * Clones is the number of clones of this repository on the computer.
+     */
+    "clones": number;
+}
+
+/**
+ * ProjectSummary is a project as shown in lists.
+ */
+export interface ProjectSummary {
+    "id": string;
+
+    /**
+     * Name is the folder name; Title is the display name, or Name.
+     */
+    "name": string;
+    "title": string;
+    "path": string;
+
+    /**
+     * empty when unknown
+     */
+    "language": string;
+    "technologies": string[] | null;
+    "tags": ProjectTag[] | null;
+
+    /**
+     * discovered, manual
+     */
+    "source": string;
+    "status": string;
+    "favorite": boolean;
+    "isGit": boolean;
+
+    /**
+     * milliseconds since the epoch
+     */
+    "createdAt": number;
+
+    /**
+     * 0: never
+     */
+    "lastOpenedAt": number;
+
+    /**
+     * LastModifiedAt is the latest activity detected, 0 when unknown.
+     */
+    "lastModifiedAt": number;
+    "git": ProjectGit | null;
+    "remote": ProjectRemote | null;
+}
+
+/**
+ * ProjectTag is a label of a project.
+ */
+export interface ProjectTag {
+    "id": string;
+    "name": string;
+
+    /**
+     * #rrggbb, empty when none
+     */
+    "color": string;
 }
 
 /**

@@ -4,12 +4,22 @@
 export type {
     AppInfo,
     AppPaths,
-    DiscoveredProject,
     DiscoveryRoot,
     DiscoveryRun,
     DiscoveryStatus,
     DiscoveryVolume,
     ExclusionTest,
+    GitEntry,
+    GitHead,
+    GitInfo,
+    GitStatus,
     Job,
+    Project,
+    ProjectFilter,
+    ProjectGit,
+    ProjectPage,
+    ProjectRemote,
+    ProjectSummary,
+    ProjectTag,
     SettingDefinition
 } from "./models.js";

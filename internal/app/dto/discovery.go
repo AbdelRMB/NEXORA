@@ -52,28 +52,6 @@ type DiscoveryRun struct {
 	ErrorCode  string `json:"errorCode"`
 }
 
-// DiscoveredProject is a project found by discovery.
-type DiscoveredProject struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Path   string `json:"path"`
-	Status string `json:"status"` // active, missing, volume_unavailable
-	Source string `json:"source"` // discovered (found by a scan) or manual (added by the user)
-	// Kind is repository, worktree, submodule, bare or project (no Git).
-	Kind     string `json:"kind"`
-	Branch   string `json:"branch"`
-	Provider string `json:"provider"` // github, gitlab, bitbucket, azure, other, local, or empty
-	Owner    string `json:"owner"`
-	Repo     string `json:"repo"`
-	GitHub   bool   `json:"github"`
-	// Clones is the number of local clones of the same remote repository.
-	Clones       int64    `json:"clones"`
-	Technologies []string `json:"technologies"`
-	// Times in milliseconds since the epoch, 0 when unknown.
-	LastActivityAt int64 `json:"lastActivityAt"`
-	FoundAt        int64 `json:"foundAt"`
-}
-
 // ExclusionTest tells whether a folder would be skipped by scans.
 type ExclusionTest struct {
 	Excluded bool            `json:"excluded"`

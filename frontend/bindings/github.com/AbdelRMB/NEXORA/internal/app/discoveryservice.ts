@@ -78,13 +78,6 @@ export function Pause(): $CancellablePromise<void> {
 }
 
 /**
- * Projects lists the discovered projects, newest first.
- */
-export function Projects(): $CancellablePromise<dto$0.DiscoveredProject[] | null> {
-    return $Call.ByID(725454326);
-}
-
-/**
  * RemoveRoot removes a folder of the "selected folders" mode.
  */
 export function RemoveRoot(id: string): $CancellablePromise<void> {

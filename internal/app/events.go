@@ -8,6 +8,7 @@ import (
 
 	"github.com/AbdelRMB/NEXORA/internal/core"
 	"github.com/AbdelRMB/NEXORA/internal/discovery"
+	"github.com/AbdelRMB/NEXORA/internal/git"
 )
 
 // EventResync tells the frontend that events were lost and that it must
@@ -45,6 +46,7 @@ var uiEvents = map[core.EventName]uiEvent{
 	discovery.EventProjectsMissing:    {},
 	discovery.EventCompleted:          {},
 	discovery.EventFailed:             {},
+	git.EventStatusChanged:            {},
 	discovery.EventProgress: {
 		interval: 250 * time.Millisecond,
 		key: func(p any) string {

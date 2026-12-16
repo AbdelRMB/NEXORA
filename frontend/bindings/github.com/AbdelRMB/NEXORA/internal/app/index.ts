@@ -3,12 +3,16 @@
 
 import * as AppService from "./appservice.js";
 import * as DiscoveryService from "./discoveryservice.js";
+import * as GitService from "./gitservice.js";
 import * as JobsService from "./jobsservice.js";
+import * as ProjectsService from "./projectsservice.js";
 import * as SettingsService from "./settingsservice.js";
 export {
     AppService,
     DiscoveryService,
+    GitService,
     JobsService,
+    ProjectsService,
     SettingsService
 };
 

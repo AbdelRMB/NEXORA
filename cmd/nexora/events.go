@@ -6,6 +6,7 @@ import (
 	"github.com/AbdelRMB/NEXORA/internal/app"
 	"github.com/AbdelRMB/NEXORA/internal/core"
 	"github.com/AbdelRMB/NEXORA/internal/discovery"
+	"github.com/AbdelRMB/NEXORA/internal/git"
 )
 
 // registeredUIEvents lists the events registered below. It must match
@@ -13,7 +14,7 @@ import (
 var registeredUIEvents = []core.EventName{
 	core.EventAppReady, core.EventSettingsChanged, core.EventJobProgress, core.EventJobFinished, app.EventResync,
 	discovery.EventStarted, discovery.EventProgress, discovery.EventRootCompleted, discovery.EventProjectsDiscovered,
-	discovery.EventProjectsMissing, discovery.EventCompleted, discovery.EventFailed,
+	discovery.EventProjectsMissing, discovery.EventCompleted, discovery.EventFailed, git.EventStatusChanged,
 }
 
 // registerUIEvents declares every event forwarded to the frontend with its
@@ -33,4 +34,5 @@ func registerUIEvents() {
 	application.RegisterEvent[discovery.ProjectsMissing](string(discovery.EventProjectsMissing))
 	application.RegisterEvent[discovery.Completed](string(discovery.EventCompleted))
 	application.RegisterEvent[discovery.Failed](string(discovery.EventFailed))
+	application.RegisterEvent[git.StatusChanged](string(git.EventStatusChanged))
 }

@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"log/slog"
-	"strings"
 	"sync"
 
 	"github.com/AbdelRMB/NEXORA/internal/app/dto"
@@ -16,11 +15,8 @@ import (
 // JobKindDiscovery is the kind of the background job of a scan.
 const JobKindDiscovery = "discovery.scan"
 
-// Limits of the lists returned to the interface.
-const (
-	maxRuns     = 20
-	maxProjects = 2000
-)
+// maxRuns limits the scans returned to the interface.
+const maxRuns = 20
 
 // DiscoveryService finds the projects of the computer.
 type DiscoveryService struct {
@@ -207,40 +203,6 @@ func (s *DiscoveryService) Runs(ctx context.Context) ([]dto.DiscoveryRun, error)
 				ID: r.ID, Mode: r.Mode, Status: r.Status, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt.Int64,
 				Visited: r.DirsVisited, Pruned: r.DirsPruned, Denied: r.AccessDenied, Repos: r.ReposFound,
 				GitHub: r.GithubFound, Projects: r.ProjectsFound, ErrorCode: r.ErrorCode.String,
-			})
-		}
-		return out, nil
-	})
-}
-
-// Projects lists the discovered projects, newest first.
-func (s *DiscoveryService) Projects(ctx context.Context) ([]dto.DiscoveredProject, error) {
-	return invoke(ctx, s.logger, "DiscoveryService.Projects", func(ctx context.Context) ([]dto.DiscoveredProject, error) {
-		rows, err := s.svc.Projects(ctx, maxProjects)
-		if err != nil {
-			return nil, err
-		}
-		out := make([]dto.DiscoveredProject, 0, len(rows))
-		for _, r := range rows {
-			kind := r.RepoKind
-			if kind == "" {
-				kind = string(discovery.KindProject)
-			}
-			techs := []string{}
-			if r.Technologies != "" {
-				techs = strings.Split(r.Technologies, ",")
-			}
-			github := r.Provider == "github" && r.Host == "github.com" && r.Owner != "" && r.RepoName != ""
-			// Scans keep GitHub repositories only; folders added by the user
-			// are always listed.
-			if !github && r.Source != discovery.SourceManual {
-				continue
-			}
-			out = append(out, dto.DiscoveredProject{
-				ID: r.ID, Name: r.Name, Path: r.Path, Status: r.Status, Source: r.Source, Kind: kind, Branch: r.HeadBranch,
-				Provider: r.Provider, Owner: r.Owner, Repo: r.RepoName,
-				GitHub: github,
-				Clones: r.Clones, Technologies: techs, LastActivityAt: r.LastModifiedAt.Int64, FoundAt: r.CreatedAt,
 			})
 		}
 		return out, nil

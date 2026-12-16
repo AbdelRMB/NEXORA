@@ -90,6 +90,43 @@ export enum ErrorCode {
      * CodeTrashFailed: the system could not move the folder to the recycle bin.
      */
     CodeTrashFailed = "TRASH_FAILED",
+
+    /**
+     * Git codes. Git errors are recognised from the exit code and the standard
+     * error output of git (run with LC_ALL=C).
+     *
+     * CodeGitNotInstalled: git was not found (parameter "minimum").
+     */
+    CodeGitNotInstalled = "GIT_NOT_INSTALLED",
+
+    /**
+     * CodeGitVersionUnsupported: git is older than the minimum version
+     * (parameters "version" and "minimum").
+     */
+    CodeGitVersionUnsupported = "GIT_VERSION_UNSUPPORTED",
+    CodeGitNotARepo = "GIT_NOT_A_REPO",
+
+    /**
+     * CodeGitDubiousOwnership: the folder belongs to another user and git
+     * refuses it until it is listed in safe.directory.
+     */
+    CodeGitDubiousOwnership = "GIT_DUBIOUS_OWNERSHIP",
+
+    /**
+     * CodeGitLocked: another program holds a lock of the repository
+     * (index.lock).
+     */
+    CodeGitLocked = "GIT_LOCKED",
+    CodeGitConflict = "GIT_CONFLICT",
+    CodeGitAuthRequired = "GIT_AUTH_REQUIRED",
+    CodeGitNonFastForward = "GIT_NON_FAST_FORWARD",
+    CodeGitNetwork = "GIT_NETWORK",
+
+    /**
+     * CodeGitRefInvalid: a branch or reference name is refused before git
+     * runs (parameter "ref").
+     */
+    CodeGitRefInvalid = "GIT_REF_INVALID",
 };
 
 /**

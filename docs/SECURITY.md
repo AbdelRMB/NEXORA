@@ -35,7 +35,6 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `DiscoveryService` | `Exclusions` | `context.Context` | `[]discovery.Rule`, `error` |
 | `DiscoveryService` | `IgnoreProject` | `context.Context`, `string` | `error` |
 | `DiscoveryService` | `Pause` | `context.Context` | `error` |
-| `DiscoveryService` | `Projects` | `context.Context` | `[]dto.DiscoveredProject`, `error` |
 | `DiscoveryService` | `RemoveRoot` | `context.Context`, `string` | `error` |
 | `DiscoveryService` | `Resume` | `context.Context` | `error` |
 | `DiscoveryService` | `Roots` | `context.Context` | `[]dto.DiscoveryRoot`, `error` |
@@ -45,6 +44,12 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `DiscoveryService` | `Status` | — | `dto.DiscoveryStatus` |
 | `DiscoveryService` | `TestExclusion` | `context.Context`, `string` | `dto.ExclusionTest`, `error` |
 | `DiscoveryService` | `Volumes` | `context.Context` | `[]dto.DiscoveryVolume`, `error` |
+| `ProjectsService` | `Get` | `context.Context`, `string` | `dto.Project`, `error` |
+| `ProjectsService` | `List` | `context.Context`, `dto.ProjectFilter` | `dto.ProjectPage`, `error` |
+| `ProjectsService` | `SetFavorite` | `context.Context`, `string`, `bool` | `error` |
+| `GitService` | `Info` | `context.Context` | `dto.GitInfo` |
+| `GitService` | `Refresh` | `context.Context` | `string`, `error` |
+| `GitService` | `Status` | `context.Context`, `string` | `dto.GitStatus`, `error` |
 <!-- ipc-surface:end -->
 
 ## Exécution de programmes

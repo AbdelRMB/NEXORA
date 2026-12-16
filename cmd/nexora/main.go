@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -24,10 +25,12 @@ import (
 	"github.com/AbdelRMB/NEXORA/internal/core"
 	"github.com/AbdelRMB/NEXORA/internal/db"
 	"github.com/AbdelRMB/NEXORA/internal/discovery"
+	"github.com/AbdelRMB/NEXORA/internal/git"
 	"github.com/AbdelRMB/NEXORA/internal/i18n"
 	"github.com/AbdelRMB/NEXORA/internal/jobs"
 	"github.com/AbdelRMB/NEXORA/internal/platform"
 	"github.com/AbdelRMB/NEXORA/internal/process"
+	"github.com/AbdelRMB/NEXORA/internal/projects"
 	"github.com/AbdelRMB/NEXORA/internal/secrets"
 	"github.com/AbdelRMB/NEXORA/internal/settings"
 )
@@ -89,7 +92,8 @@ func run() error {
 
 	bus := core.NewBus(clock)
 	registry := settings.NewRegistry(database, bus, clock)
-	if err := registry.Define(append(settings.CoreDefinitions(), settings.DiscoveryDefinitions()...)...); err != nil {
+	definitions := slices.Concat(settings.CoreDefinitions(), settings.DiscoveryDefinitions(), settings.GitDefinitions())
+	if err := registry.Define(definitions...); err != nil {
 		return err
 	}
 	if err := registry.Load(ctx); err != nil {
@@ -97,7 +101,7 @@ func run() error {
 	}
 
 	runner := process.NewRunner(logger)
-	runner.SetLimit("git", 4)
+	runner.SetLimit(git.ProcessCategory, 4)
 	runner.SetLimit("tools", 2)
 
 	home, _ := os.UserHomeDir()
@@ -117,6 +121,8 @@ func run() error {
 		Runner:    runner,
 		Jobs:      jobs.NewManager(bus, logger, clock, jobConcurrency),
 		Discovery: scanner,
+		Projects:  projects.NewRepository(database, clock),
+		Git:       git.NewStatuses(git.New(runner, logger), database, bus, clock, logger),
 		// Every launch looks for the GitHub repositories of the computer.
 		ScanOnStartup: true,
 	})
@@ -134,6 +140,8 @@ func run() error {
 			application.NewService(runtime.Settings),
 			application.NewService(runtime.Jobs),
 			application.NewService(runtime.Discovery),
+			application.NewService(runtime.Projects),
+			application.NewService(runtime.Git),
 		},
 		MarshalError: app.MarshalError,
 		Assets: application.AssetOptions{

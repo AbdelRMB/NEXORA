@@ -11,9 +11,11 @@ import (
 	"github.com/AbdelRMB/NEXORA/internal/core"
 	"github.com/AbdelRMB/NEXORA/internal/db"
 	"github.com/AbdelRMB/NEXORA/internal/discovery"
+	"github.com/AbdelRMB/NEXORA/internal/git"
 	"github.com/AbdelRMB/NEXORA/internal/jobs"
 	"github.com/AbdelRMB/NEXORA/internal/platform"
 	"github.com/AbdelRMB/NEXORA/internal/process"
+	"github.com/AbdelRMB/NEXORA/internal/projects"
 	"github.com/AbdelRMB/NEXORA/internal/secrets"
 	"github.com/AbdelRMB/NEXORA/internal/settings"
 )
@@ -29,6 +31,8 @@ func BoundServiceTypes() []reflect.Type {
 		reflect.TypeFor[*SettingsService](),
 		reflect.TypeFor[*JobsService](),
 		reflect.TypeFor[*DiscoveryService](),
+		reflect.TypeFor[*ProjectsService](),
+		reflect.TypeFor[*GitService](),
 	}
 }
 
@@ -44,6 +48,8 @@ type Deps struct {
 	Runner    *process.Runner
 	Jobs      *jobs.Manager
 	Discovery *discovery.Service
+	Projects  *projects.Repository
+	Git       *git.Statuses
 	// ScanOnStartup starts a discovery scan once the window is shown.
 	ScanOnStartup bool
 }
@@ -55,11 +61,16 @@ type Runtime struct {
 	Settings  *SettingsService
 	Jobs      *JobsService
 	Discovery *DiscoveryService
+	Projects  *ProjectsService
+	Git       *GitService
 
 	deps     Deps
 	logger   *slog.Logger
 	bridge   *Bridge
 	shutdown sync.Once
+	// stopWatch ends the goroutine that follows the scans.
+	stopWatch func()
+	watching  sync.WaitGroup
 }
 
 // NewRuntime builds the bound services from deps and applies the settings
@@ -71,17 +82,28 @@ func NewRuntime(deps Deps) *Runtime {
 	r.Settings = NewSettingsService(deps.Settings, logger)
 	r.Jobs = NewJobsService(deps.Jobs, logger)
 	r.Discovery = NewDiscoveryService(deps.Discovery, deps.Jobs, deps.Settings, logger)
+	r.Projects = NewProjectsService(deps.Projects, logger)
+	r.Git = NewGitService(deps.Git, deps.Jobs, logger)
 	deps.Logging.SetLevel(settings.Get[string](deps.Settings, settings.KeyLogLevel))
+	gitPath := func() string { return settings.Get[string](deps.Settings, settings.KeyGitPath) }
+	if deps.Git != nil {
+		deps.Git.Git().SetProgram(gitPath())
+	}
 	deps.Settings.OnChange(func(keys []string) {
 		if slices.Contains(keys, settings.KeyLogLevel) {
 			deps.Logging.SetLevel(settings.Get[string](deps.Settings, settings.KeyLogLevel))
+		}
+		if deps.Git != nil && slices.Contains(keys, settings.KeyGitPath) {
+			deps.Git.Git().SetProgram(gitPath())
 		}
 	})
 	return r
 }
 
 // Services returns the bound services, in BoundServiceTypes order.
-func (r *Runtime) Services() []any { return []any{r.App, r.Settings, r.Jobs, r.Discovery} }
+func (r *Runtime) Services() []any {
+	return []any{r.App, r.Settings, r.Jobs, r.Discovery, r.Projects, r.Git}
+}
 
 // Start forwards events to the frontend. It is called once Wails runs.
 func (r *Runtime) Start(emitter Emitter) {
@@ -96,10 +118,19 @@ func (r *Runtime) Ready(ctx context.Context) {
 	if err := r.deps.Discovery.CloseInterrupted(ctx); err != nil {
 		r.logger.Warn("cannot close interrupted scans", slog.Any("error", err))
 	}
+	// The Git status of the repositories is read after each scan, which
+	// also brings the new repositories; without a startup scan, at once.
+	r.watchScans() //nolint:contextcheck // background job
+	scanning := false
 	if r.deps.ScanOnStartup {
 		if _, err := r.Discovery.Start(ctx); err != nil {
 			r.logger.Warn("cannot start the startup scan", slog.Any("error", err))
+		} else {
+			scanning = true
 		}
+	}
+	if !scanning {
+		r.refreshGitStatuses() //nolint:contextcheck // background job
 	}
 	publishReady(ctx, r.deps.Bus)
 	r.logger.Info("application ready", slog.String("version", core.Version))
@@ -114,9 +145,36 @@ func (r *Runtime) Shutdown() {
 	r.shutdown.Do(r.stop)
 }
 
+// watchScans refreshes the Git statuses whenever a scan ends.
+func (r *Runtime) watchScans() {
+	if r.deps.Git == nil || r.stopWatch != nil {
+		return
+	}
+	events, unsubscribe := r.deps.Bus.Subscribe(core.Names(discovery.EventCompleted, discovery.EventFailed), 4)
+	r.stopWatch = unsubscribe
+	r.watching.Go(func() {
+		for range events {
+			r.refreshGitStatuses()
+		}
+	})
+}
+
+func (r *Runtime) refreshGitStatuses() {
+	if r.deps.Git == nil {
+		return
+	}
+	if _, err := r.Git.startRefresh(); err != nil {
+		r.logger.Info("Git statuses not refreshed", slog.Any("error", err))
+	}
+}
+
 func (r *Runtime) stop() {
 	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
+	if r.stopWatch != nil {
+		r.stopWatch()
+		r.watching.Wait()
+	}
 	if err := r.deps.Jobs.Shutdown(ctx); err != nil {
 		r.logger.Warn("background jobs did not stop in time", slog.Any("error", err))
 	}
