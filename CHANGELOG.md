@@ -35,6 +35,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Recherche planifiée pendant votre absence et sur secteur, mise en pause sur batterie, ralentie quand l'ordinateur est occupé ; « Search a folder for projects… » pour parcourir un seul dossier ou disque.
 - Sous-modules comptés sous leur dépôt, monorepos et leurs modules, langage principal déduit des fichiers.
 - Sauvegardes de la base de NEXORA : chaque jour (7 gardées), à la demande, restauration en un clic avec redémarrage (*Settings › General*) ; vérification de la base au démarrage.
+- Liste des projets : recherche floue, filtres combinables, tris, regroupements, affichage en cartes, vues sauvegardées, actions sur plusieurs projets, menu au clic droit et raccourcis (`Ctrl+P` pour aller à un projet).
+- Projets archivés et masqués, tags, nom affiché, description et notes, retrait de NEXORA sans toucher aux fichiers, projet déplacé à retrouver.
+- « Open in the editor » : VS Code, Cursor, IDE JetBrains, Visual Studio, Sublime Text ou une ligne de commande personnalisée ; éditeur par défaut et par projet.
+- Vue d'un projet : en-tête, vue d'ensemble, terminal, paramètres, activité récente ; le dernier onglet est rouvert.
 
 ### Corrigé
 

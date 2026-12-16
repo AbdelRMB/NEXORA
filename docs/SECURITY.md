@@ -50,9 +50,23 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `DiscoveryService` | `Status` | — | `dto.DiscoveryStatus` |
 | `DiscoveryService` | `TestExclusion` | `context.Context`, `string` | `dto.ExclusionTest`, `error` |
 | `DiscoveryService` | `Volumes` | `context.Context` | `[]dto.DiscoveryVolume`, `error` |
+| `ProjectsService` | `Activity` | `context.Context`, `string` | `[]dto.Activity`, `error` |
+| `ProjectsService` | `CreateTag` | `context.Context`, `string`, `string`, `[]string` | `dto.Tag`, `error` |
+| `ProjectsService` | `DeleteTag` | `context.Context`, `string` | `error` |
+| `ProjectsService` | `Editors` | `context.Context` | `[]dto.Editor`, `error` |
 | `ProjectsService` | `Get` | `context.Context`, `string` | `dto.Project`, `error` |
 | `ProjectsService` | `List` | `context.Context`, `dto.ProjectFilter` | `dto.ProjectPage`, `error` |
+| `ProjectsService` | `MergeTags` | `context.Context`, `string`, `string` | `error` |
+| `ProjectsService` | `Open` | `context.Context`, `string`, `string` | `error` |
+| `ProjectsService` | `Relocate` | `context.Context`, `string`, `string` | `error` |
+| `ProjectsService` | `Remove` | `context.Context`, `[]string`, `bool` | `error` |
 | `ProjectsService` | `SetFavorite` | `context.Context`, `string`, `bool` | `error` |
+| `ProjectsService` | `SetFavorites` | `context.Context`, `[]string`, `bool` | `error` |
+| `ProjectsService` | `SetStatus` | `context.Context`, `[]string`, `string` | `error` |
+| `ProjectsService` | `SetTag` | `context.Context`, `[]string`, `string`, `bool` | `error` |
+| `ProjectsService` | `Tags` | `context.Context` | `[]dto.Tag`, `error` |
+| `ProjectsService` | `Update` | `context.Context`, `string`, `dto.ProjectMetadata` | `error` |
+| `ProjectsService` | `UpdateTag` | `context.Context`, `string`, `string`, `string` | `error` |
 | `GitService` | `Info` | `context.Context` | `dto.GitInfo` |
 | `GitService` | `Refresh` | `context.Context` | `string`, `error` |
 | `GitService` | `Status` | `context.Context`, `string` | `dto.GitStatus`, `error` |
@@ -90,6 +104,10 @@ Le terminal est le seul endroit où l'utilisateur fait exécuter ce qu'il veut, 
 - les liens de la sortie ne s'ouvrent que s'ils sont en `http` ou `https` ; un collage de plusieurs lignes demande une confirmation (option activée par défaut) ;
 - `TerminalService.Start` n'accepte comme dossier que celui d'un projet du catalogue, désigné par son identifiant ;
 - `TerminalService.OpenPath` (chemin cliqué dans la sortie) exige une session ouverte et un chemin existant (`pathguard`) ; il n'exécute jamais rien : un fichier s'ouvre dans Visual Studio Code (`Code.exe`, jamais le script `code.cmd`, que `cmd.exe` interpréterait), sinon le fichier ou le dossier est montré dans l'Explorateur par l'API du shell (`SHOpenFolderAndSelectItems`).
+
+### Éditeurs
+
+`ProjectsService.Open` et les chemins cliqués dans le terminal ne lancent qu'un éditeur détecté à son emplacement d'installation, ou la commande personnalisée des paramètres (chemin absolu d'un `.exe`), sur le dossier d'un projet connu ou un fichier existant. Les arguments sont séparés ; le chemin, nettoyé et absolu, ne peut pas être lu comme une option. `code.cmd` et tout fichier batch sont refusés.
 
 ### Programmes détachés
 
