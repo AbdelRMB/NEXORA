@@ -50,6 +50,19 @@ DiscoveryService.Start ─► tâche discovery.scan (priorité basse)
 
 Détail : [DISCOVERY.md](./DISCOVERY.md), [ADR-0006](./adr/0006-walker-maison.md).
 
+## Statut Git
+
+```
+fin d'une recherche (discovery.completed ou discovery.failed), ou démarrage sans recherche
+  └─ GitService.Refresh ─► tâche git.status
+       git.Statuses.RefreshAll : 4 dépôts à la fois
+         git.Git.Status ─► process.Runner (git status --porcelain=v2 -z, lecture seule)
+         ParseStatus ─► UpdateGitStatus (ou SetGitStatusError) ─► SQLite
+       git.statusChanged par lots de 25 ─► invalidation des projets dans le frontend
+```
+
+`GitService.Status(projectId)` lit un seul dépôt (ajout d'un dossier, vue d'un projet).
+
 ## Flux des événements
 
 1. Un paquet Go publie sur `core.Bus` (jamais bloquant).

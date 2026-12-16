@@ -1,7 +1,7 @@
 # Documentation — NEXORA
 
-> **Version documentée** : `0.0.0` (fondations, design system, cœur de l'application et découverte des projets, phases 00 à 03)
-> **Dernière mise à jour** : 2026-12-15
+> **Version documentée** : `0.0.0` (fondations, design system, cœur de l'application, découverte des projets, liste des projets et lecture du statut Git : phases 00 à 03, début des phases 04 et 05)
+> **Dernière mise à jour** : 2026-12-16
 
 Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à jour à chaque changement de comportement, d'architecture, de commande, de configuration, de schéma de base, d'API interne ou de procédure.
 
@@ -35,7 +35,7 @@ Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à j
 
 ## 1. État du projet
 
-Les fondations techniques, le design system et le cœur de l'application (erreurs, événements, logs, base de données, processus, secrets, tâches de fond, paramètres) sont en place. Le premier module métier, la **découverte des projets** (Phase 03), parcourt les disques et liste les dépôts Git et les projets trouvés. Les autres modules (gestionnaire de projets, Git, GitHub, terminal…) ne sont pas encore implémentés : leurs vues indiquent qu'ils ne sont pas disponibles.
+Les fondations techniques, le design system et le cœur de l'application (erreurs, événements, logs, base de données, processus, secrets, tâches de fond, paramètres) sont en place. La **découverte des projets** (Phase 03) parcourt les disques et range les dépôts GitHub trouvés. La **liste des projets** (début de la Phase 04) affiche leur langage, leur branche et leur **statut Git**, lu par `git` (début de la Phase 05) ; les projets favoris sont épinglés dans la barre latérale. Les autres modules (fiche projet, opérations Git, GitHub, terminal…) ne sont pas encore implémentés : leurs vues indiquent qu'ils ne sont pas disponibles.
 
 | Élément | État |
 |---|---|
@@ -44,9 +44,11 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 | Design system | Tokens, thèmes sombre et clair, couleur d'accent, polices embarquées, bibliothèque de composants accessibles (`shared/ui`), galerie en développement |
 | Base de données | SQLite : une connexion d'écriture et des connexions de lecture, migrations goose précédées d'une sauvegarde, refus d'une base plus récente ; schéma de base (paramètres, projets, étiquettes, activité récente) |
 | Cœur (Go) | Erreurs à codes stables, bus d'événements et pont vers le frontend, validation des chemins, exécution sécurisée de programmes, coffre de secrets, masquage des secrets dans les logs, tâches de fond, registre de paramètres |
-| Logs | Fichier JSON avec rotation quotidienne et rétention de 14 jours, niveau réglable à chaud ; erreurs du frontend incluses |
-| Découverte des projets | Recherche automatique des dépôts GitHub de tout l'ordinateur à chaque lancement (lecture seule, priorité basse, pause et annulation), relançable sans redémarrer ; exclusions système, par défaut et de l'utilisateur ; branche et remotes lus sans lancer `git` ; clones d'un même dépôt ; projets disparus ; ajout manuel d'un dossier ; suppression d'un projet de l'ordinateur (Corbeille, confirmation). Vue *Projects* et indicateur dans la barre de statut. Voir [docs/DISCOVERY.md](./docs/DISCOVERY.md) |
-| Paquets Go des domaines | `discovery`, `git/config`, `github/remoteurl` et la table des marqueurs de `projects` sont implémentés ; les autres sont vides, avec leurs règles de dépendances |
+| Logs | Fichier JSON avec rotation quotidienne et rétention de 14 jours, niveau réglable à chaud ; erreurs du frontend incluses ; en développement, sortie console colorée |
+| Découverte des projets | Recherche automatique des dépôts GitHub de tout l'ordinateur à chaque lancement (lecture seule, priorité basse, pause et annulation), relançable sans redémarrer ; exclusions système, par défaut et de l'utilisateur ; branche et remotes lus sans lancer `git` ; clones d'un même dépôt ; projets disparus ; ajout manuel d'un dossier ; suppression d'un projet de l'ordinateur (Corbeille, confirmation). Indicateur dans la barre de statut. Voir [docs/DISCOVERY.md](./docs/DISCOVERY.md) |
+| Projets | Domaine `projects` (catalogue filtrable et paginé, favoris, statuts, retrait du catalogue) ; vue *Projects* : liste virtualisée avec favori, nom, chemin raccourci, langage (logo), branche, état Git, dépôt GitHub et clones, tags, dernière ouverture ; filtres Tous, Favoris, Disparus ; chargement par pages de 1 000 ; favoris épinglés dans la barre latérale |
+| Git | Détection de `git` (version 2.30 minimum, chemin réglable), exécuteur sécurisé, lecture du statut (porcelaine v2) de chaque dépôt après chaque recherche et à l'ajout d'un dossier ; résultat enregistré en base et diffusé (`git.statusChanged`) |
+| Paquets Go des domaines | `discovery`, `git`, `git/config`, `github/remoteurl` et `projects` sont implémentés ; les autres sont vides, avec leurs règles de dépendances |
 | Qualité | golangci-lint (dont gosec), contrôle des couches, ESLint (dont textes en dur), Prettier, tests Go et Vitest |
 | CI | GitHub Actions : lint, tests, fichiers générés, build Windows, analyse de secrets ; audit hebdomadaire ; Dependabot |
 | Licence | PolyForm Strict 1.0.0 ; autorisation de contribution dans `CONTRIBUTING.md` |
@@ -70,7 +72,8 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 │       │   ├── layout/     # Shell : sidebar, barre du haut, barre de statut, panneaux
 │       │   └── views/      # Tableau de bord, paramètres, vues provisoires, galerie (dev)
 │       ├── features/
-│       │   ├── discovery/  # Vue Projects (projets GitHub, ajout, suppression), indicateur de statut
+│       │   ├── discovery/  # Boutons de recherche et d'ajout d'un dossier, indicateur de statut
+│       │   ├── projects/   # Vue Projects (liste, actions), favoris de la barre latérale
 │       │   └── search/     # Palette de commandes
 │       ├── locales/en|fr/  # Traductions, un fichier par espace de noms
 │       ├── mocks/          # Backend simulé (tests et mode dev:web)
@@ -90,13 +93,14 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 │   │   └── pathguard/      # Validation et confinement des chemins
 │   ├── db/                 # Connexions SQLite, migrations, sauvegarde, requêtes, code sqlc
 │   ├── discovery/          # Plan de scan, exclusions, parcours, détection, rapprochement
-│   ├── git/config/         # Lecture de .git/config et HEAD sans lancer git
+│   ├── git/                # Détection et exécution de git, statut (porcelaine v2), rafraîchissement
+│   │   └── config/         # Lecture de .git/config et HEAD sans lancer git
 │   ├── github/remoteurl/   # Analyse des URL de remotes (GitHub, GitLab, Bitbucket, Azure…)
 │   ├── i18n/               # Catalogue de traductions pour les textes natifs
 │   ├── jobs/               # Tâches de fond (progression, annulation, pause, priorités)
 │   ├── platform/           # Dossiers, système, volumes, priorité basse, attributs de fichiers, .env, fenêtre
 │   ├── process/            # Exécution de programmes sans shell, arbre de processus confiné
-│   ├── projects/           # Table des marqueurs de projets et des frameworks
+│   ├── projects/           # Catalogue des projets (filtres, pages, favoris), marqueurs de projets
 │   ├── secrets/            # Coffre de secrets du système, masquage dans les logs
 │   ├── settings/           # Registre des paramètres
 │   └── …                   # Paquets des domaines, vides (doc.go)
@@ -136,6 +140,8 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 | Chemins | `core/pathguard` | `Clean` refuse les chemins relatifs, les octets NUL, les espaces de noms de périphériques (`\\.\`, `\\?\`), les noms réservés (`CON`, `NUL`, `COM1`…), les flux NTFS (`fichier:flux`) et les noms finissant par un espace ou un point. `Guard` résout les liens puis vérifie que la cible reste dans une racine autorisée ; `Join` refuse les composants `..`. Clé de comparaison insensible à la casse sous Windows et macOS |
 | Plateforme | `platform` | Version du système (build Windows, ConPTY à partir de 17763), volumes (type, système de fichiers, étiquette, espace), disque SSD ou non (pénalité de déplacement), exécution à priorité CPU et E/S basse sur un thread dédié, attributs de fichiers lus sans ouvrir le fichier (fichiers à la demande OneDrive), y compris depuis une liste de dossier (`EntryAttributes`), identifiant unique de fichier (volume et index), langue de l'utilisateur |
 | Découverte | `discovery` | `BuildPlan` (racines et concurrence par volume), `Matcher` (exclusions), parcours parallèle (`walker`, [ADR-0006](./docs/adr/0006-walker-maison.md)), détection, rapprochement par lots, `Service.Run` (un seul scan à la fois). Détail : [docs/DISCOVERY.md](./docs/DISCOVERY.md) |
+| Git | `git` | `Detect` : `git` trouvé dans le `PATH` ou chemin du paramètre `git.path`, version lue par `git --version` (2.30 minimum, sinon `GIT_NOT_INSTALLED` ou `GIT_VERSION_UNSUPPORTED`), résultat gardé jusqu'au changement du paramètre. Exécuteur : uniquement par `process.Runner` (catégorie `git`, 4 à la fois), arguments `--no-pager -c core.quotepath=false -c color.ui=false`, `--no-optional-locks` et `GIT_OPTIONAL_LOCKS=0` pour les lectures, `-C <dossier>` (validé par `pathguard`), `--` avant les chemins, `ValidateRef` (règles de `git check-ref-format`, refus d'un `-` initial), `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C`, `GCM_INTERACTIVE=never` pour les lectures ; délais de 30 s (lecture) et 5 min (réseau) ; erreurs reconnues dans stderr converties en codes. `Status` : `git status --porcelain=v2 --branch -z --untracked-files=all --ignore-submodules=dirty`, analysé par `ParseStatus` (branche, commit, HEAD détaché, dépôt sans commit, upstream, avance et retard, fichiers indexés, modifiés, renommés, en conflit, non suivis, sous-modules). `Statuses` enregistre le résultat (ou le code d'erreur) dans `git_repositories` et publie `git.statusChanged` |
+| Projets | `projects` | `Repository` : `List(filter)` (texte, statuts, tags, langages, technologies, favoris, volume, remote GitHub, états Git ; favoris d'abord puis par nom ; pages de 1 000 au plus avec le total), `Get`, `Create`, `Update` (métadonnées validées), `SetFavorite`, `SetStatus`, `Remove` (retire du catalogue sans toucher au dossier). `MainLanguage` choisit le langage principal parmi les technologies détectées |
 | Configuration Git | `git/config` | `Parse` (syntaxe INI de Git : sous-sections, guillemets, échappements, continuation, 1 Mo au plus), `Remotes` (avec `insteadOf` et `pushInsteadOf`), `ParseHead`, `ParseGitFile` |
 | URL de remotes | `github/remoteurl` | `Parse` : https, ssh, git, forme `user@hôte:chemin`, chemins locaux ; hébergeur, propriétaire, nom ; identifiants retirés de l'URL conservée |
 | Processus | `process` | `Runner.Run` : programme résolu en chemin absolu (refus d'un programme trouvé seulement dans le dossier courant), arguments séparés sans shell, aucune fenêtre console, délai (2 min par défaut), sortie limitée (16 Mo par flux), lecture ligne par ligne, décodage UTF-8 ou UTF-16LE, environnement hérité ou minimal. Sous Windows, le programme démarre suspendu dans un Job Object : l'annulation et la fin du programme tuent tout son arbre. Limites de concurrence par catégorie (`git` : 4, `tools` : 2) |
@@ -147,8 +153,8 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 
 ### Socle frontend
 
-- **Requêtes** : clés par domaine dans `shared/lib/query-keys.ts` (`queryKeys.app.info()`, `queryKeys.settings.all`, `queryKeys.jobs.all`, `queryKeys.discovery.*`).
-- **Événements** : `bindBackendEvents` (monté par `App`) : `settings.changed` invalide les paramètres, `jobs.progress` et `jobs.finished` mettent à jour la liste des tâches, `discovery.progress` met à jour l'état du scan, les autres événements de découverte invalident les données concernées, `app.resync` invalide toutes les requêtes.
+- **Requêtes** : clés par domaine dans `shared/lib/query-keys.ts` (`queryKeys.app.info()`, `queryKeys.settings.all`, `queryKeys.jobs.all`, `queryKeys.discovery.*`, `queryKeys.projects.*`, `queryKeys.git.*`).
+- **Événements** : `bindBackendEvents` (monté par `App`) : `settings.changed` invalide les paramètres, `jobs.progress` et `jobs.finished` mettent à jour la liste des tâches, `discovery.progress` met à jour l'état du scan, les autres événements de découverte et `git.statusChanged` invalident les projets, un changement de `git.path` invalide l'état de Git, `app.resync` invalide toutes les requêtes.
 - **Sélecteur de dossier** : `ipc.dialogs.chooseFolder` ouvre le dialogue natif du système (dossiers uniquement).
 - **Préférences** : lues au démarrage (`loadPreferences`, avant le premier rendu), enregistrées 300 ms après la dernière modification (`bindPreferences`), réappliquées quand elles changent ailleurs.
 - **Erreurs** : `useAppErrorHandler` (notification d'erreur traduite, sauf annulation), `ErrorState` pour les erreurs affichées dans une vue, composant d'erreur de route (`RouteError`) : une vue qui plante n'emporte pas la fenêtre et propose de réessayer. Les erreurs non gérées et les erreurs de rendu sont écrites dans le log de l'application (`AppService.LogFrontend`).
@@ -161,15 +167,15 @@ Détails : [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md).
 - **Tokens** (`shared/styles/tokens.css`) : couleurs sémantiques (`bg`, `bg-subtle`, `bg-elevated`, `surface`, `border`, `text`, `text-muted`, `text-faint`, `accent`, `success`, `warning`, `danger`, `info`), couleurs Git (`git-added`, `git-modified`, `git-deleted`, `git-renamed`, `git-untracked`, `git-conflict`, `git-ignored`), états de synchronisation, 16 couleurs ANSI par thème, rayons (4/6/8 px), ombres, couches (z-index), durées d'animation (100/150/250 ms). Tailwind les expose en utilitaires (`bg-surface`, `text-muted`…) ; aucun composant n'utilise de couleur brute.
 - **Thèmes** : sombre (par défaut), clair, ou celui du système (suivi en direct). Couleur d'accent : 6 préréglages ou une couleur libre ; le texte posé dessus (noir ou blanc) est choisi pour rester lisible. Contraste WCAG AA vérifié par un test sur les textes principaux des deux thèmes. `public/theme-init.js` applique le thème avant le premier rendu (pas de flash). L'option « Réduire les animations » et `prefers-reduced-motion` ramènent les durées à 0.
 - **Typographie** : Inter (interface) et JetBrains Mono (code), embarquées ; échelle dense 11/12/13/14/16/20 px.
-- **Composants** (`shared/ui`, importés par `@/shared/ui`) : `Icon`, `Button`, `IconButton`, `Input`, `Textarea`, `SearchInput`, `NumberInput`, `Field`, `Select`, `Combobox`, `MultiSelect`, `Checkbox`, `RadioGroup`, `Switch`, `Slider`, `SegmentedControl`, `Dialog`, `ConfirmDialog`, `DropdownMenu`, `ContextMenu`, `Tooltip`, `Tabs`, `TabBar` (onglets fermables et réordonnables), `Badge`, `Tag`, `Kbd`, `KbdSequence`, `Avatar`, `StatusDot`, `Spinner`, `Skeleton`, `ProgressBar`, `Toaster` et `toast`, `EmptyState`, `ErrorState`, `ViewHeader`, `OfflineBanner`, `RelativeTime`, `DataList` (liste virtualisée : tri, sélection multiple, clavier, colonnes redimensionnables, regroupement), `TreeView` (arbre virtualisé, chargement paresseux). Ils reposent sur Radix UI et sont utilisables entièrement au clavier.
+- **Composants** (`shared/ui`, importés par `@/shared/ui`) : `Icon`, `TechIcon` (logo d'un langage ou d'une technologie, jeu SVG local sous CC0, icône générique sinon ; voir [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)), `Button`, `IconButton`, `Input`, `Textarea`, `SearchInput`, `NumberInput`, `Field`, `Select`, `Combobox`, `MultiSelect`, `Checkbox`, `RadioGroup`, `Switch`, `Slider`, `SegmentedControl`, `Dialog`, `ConfirmDialog`, `DropdownMenu`, `ContextMenu`, `Tooltip`, `Tabs`, `TabBar` (onglets fermables et réordonnables), `Badge`, `Tag`, `Kbd`, `KbdSequence`, `Avatar`, `StatusDot`, `Spinner`, `Skeleton`, `ProgressBar`, `Toaster` et `toast`, `EmptyState`, `ErrorState`, `ViewHeader`, `OfflineBanner`, `RelativeTime`, `DataList` (liste virtualisée : tri, sélection multiple, clavier, colonnes redimensionnables, regroupement), `TreeView` (arbre virtualisé, chargement paresseux). Ils reposent sur Radix UI et sont utilisables entièrement au clavier.
 - **`ConfirmDialog`** : obligatoire pour les opérations destructrices. Il liste les conséquences, donne le focus initial à « Annuler » et peut exiger la saisie d'un texte (nom de branche…).
 - **Galerie** : `/__dev/ui` (commande « Open component gallery »), dans les deux thèmes, en build de développement uniquement ; elle est retirée des builds de production.
 
 ### Shell de l'application
 
 - **Disposition** : barre du haut (espace de travail provisoire, fil d'Ariane, déclencheur de la palette, boutons des panneaux, état GitHub, notifications), barre latérale, zone centrale, panneau inférieur (terminaux, Phase 05) et panneau de détails à droite, barre de statut (projet actif et branche, terminaux, état de la découverte avec lien vers sa vue, tâches de fond, zone réservée aux extensions). Les panneaux sont redimensionnables et repliables ; la barre latérale se replie en icônes. Les valeurs affichées dans la barre de statut viennent de `shared/state/status.ts`, alimenté par les modules à venir.
-- **Barre latérale** : Dashboard, Projects, GitHub, Terminals, Tasks, Notes, Snippets, Environments, Search, Extensions, Settings. L'ordre et les entrées masquées se règlent dans « Personnaliser la barre latérale » (glisser-déposer ou clavier) ou par clic droit. Settings ne peut pas être masqué.
-- **Routage** (TanStack Router, historique par `#`) : `/dashboard`, `/projects` (projets GitHub et dossiers ajoutés), `/projects/$projectId` et ses sections (`git`, `github`, `terminals`, `tasks`, `notes`), `/github`, `/terminals`, `/tasks`, `/notes`, `/snippets`, `/environments`, `/search`, `/extensions`, `/settings/general`, `/settings/appearance`. La dernière route est rouverte au lancement. Fondu de 150 ms entre les vues.
+- **Barre latérale** : Dashboard, Projects, GitHub, Terminals, Tasks, Notes, Snippets, Environments, Search, Extensions, Settings. L'ordre et les entrées masquées se règlent dans « Personnaliser la barre latérale » (glisser-déposer ou clavier) ou par clic droit. Settings ne peut pas être masqué. Sous les entrées, la section *Favorites* liste les projets favoris (15 au plus, logo de leur langage ; nom en info-bulle quand la barre est repliée) ; l'étoile de la liste des projets les épingle ou les retire.
+- **Routage** (TanStack Router, historique par `#`) : `/dashboard`, `/projects` (projets GitHub et dossiers ajoutés ; double-clic ou Entrée ouvre un projet), `/projects/$projectId` (titre et chemin du projet) et ses sections (`git`, `github`, `terminals`, `tasks`, `notes`), `/github`, `/terminals`, `/tasks`, `/notes`, `/snippets`, `/environments`, `/search`, `/extensions`, `/settings/general`, `/settings/appearance`. La dernière route est rouverte au lancement. Fondu de 150 ms entre les vues.
 - **Raccourcis** (`shared/shortcuts`) : registre central avec portées (`global`, `view`, `dialog`, `terminal`), combinaisons à accords (`Ctrl+K Ctrl+S`), détection des conflits, touches physiques (indépendantes de la disposition AZERTY ou QWERTY). Dans un terminal, seules la palette, l'aide et le panneau inférieur restent actifs. Les raccourcis s'affichent dans les menus et les info-bulles.
 
 | Raccourci | Action |
@@ -253,6 +259,7 @@ Stockés dans la table `settings` de la base (valeurs différentes du défaut un
 | `discovery.includeBare` | Booléen | Lister les dépôts nus | `false` |
 | `discovery.concurrency` | Entier | 0 à 16 (0 : selon le type de disque) | `0` |
 | `discovery.maxDepth` | Entier | 1 à 64 | `64` |
+| `git.path` | Texte | Chemin de l'exécutable `git` (1 024 caractères au plus) ; vide : `git` du `PATH` | vide ; appliqué sans redémarrage |
 
 ### Préférences locales de l'interface
 
@@ -267,7 +274,7 @@ Enregistrées par la WebView dans son stockage local (conservé entre les lancem
 
 ### Logs
 
-- Fichier `nexora.log` (une ligne JSON par entrée) dans le dossier des logs ; en développement, copie lisible sur la sortie d'erreur.
+- Fichier `nexora.log` (une ligne JSON par entrée) dans le dossier des logs ; en développement, copie lisible et colorée sur la sortie d'erreur (heure, niveau `DBG`/`INF`/`WRN`/`ERR` en couleur, message en gras, attributs ; couleurs désactivées si `NO_COLOR` est défini).
 - Rotation chaque jour et à 20 Mo, fichiers conservés 14 jours.
 - Champs communs : `time`, `level`, `msg`, `module` (`app`, `process`, `jobs`, `settings`, `events`, `frontend`, `wails`…). Les messages de Wails sont limités aux avertissements, sauf au niveau `debug`.
 - Tous les messages passent par le masquage des secrets (section 3).
@@ -294,6 +301,7 @@ Enregistrées par la WebView dans son stockage local (conservé entre les lancem
 | `00001_init.sql` | Table `app_meta` (`key`, `value`, `updated_at`) |
 | `00002_core_schema.sql` | `settings` (clé, valeur JSON, date) ; `projects` (nom, chemin et clé de chemin unique, source, statut, favori, Git, projet parent, éditeur, couleur, icône, dates) ; `project_technologies` ; `tags` (nom unique sans casse) ; `project_tags` ; `recent_activity` |
 | `00003_discovery.sql` | `discovery_volumes` (numéro de série unique, inclusion, dernier scan complet) ; `discovery_roots` (dossiers choisis) ; `discovery_exclusions` (type, motif, volume) ; `discovery_runs` (mode, statut, compteurs, code d'erreur) ; `discovery_checkpoints` (réservée aux points de reprise) ; `ignored_paths` ; `git_repositories` (type, dossier Git, branche, commit, inclusions de configuration, dernière activité) ; `git_remotes` (nom, URL sans identifiants, hébergeur, propriétaire, nom, clé du dépôt). Colonnes `volume_id` et `last_seen_run_id` ajoutées à `projects` |
+| `00004_git_status.sql` | Statut Git ajouté à `git_repositories` : dépôt sans commit, upstream, avance, retard, nombres de fichiers indexés, modifiés, non suivis et en conflit, date de lecture, code d'erreur de la dernière lecture |
 
 | Requête | Effet |
 |---|---|
@@ -301,6 +309,8 @@ Enregistrées par la WebView dans son stockage local (conservé entre les lancem
 | `SetMeta` | Crée ou met à jour une valeur |
 | `ListSettings` · `UpsertSetting` · `DeleteSetting` | Lecture et écriture des paramètres |
 | `discovery.sql` | Volumes, racines, exclusions, scans, chemins ignorés ; création, mise à jour et statut des projets découverts, technologies, dépôts et remotes ; `ListDiscoveredProjects` (projet, dépôt, remote principal, nombre de clones, technologies) |
+| `projects.sql` | `ListProjects` (filtres, tri, pagination et total en une requête), `GetProject`, `InsertProject`, `UpdateProjectMetadata`, `SetProjectFavorite`, `SetProjectUserStatus`, `RemoveProject` |
+| `git.sql` | `ListStatusRepositories` · `GetStatusRepository` (dépôts à lire), `UpdateGitStatus`, `SetGitStatusError` |
 
 ## 7. API interne (services liés et événements)
 
@@ -323,11 +333,16 @@ Enregistrées par la WebView dans son stockage local (conservé entre les lancem
 | `DiscoveryService` | `Pause()` · `Resume()` · `Cancel()` | — | Contrôle du scan en cours |
 | `DiscoveryService` | `Status()` | `dto.DiscoveryStatus` | Scan en cours, état de sa tâche, dernière progression |
 | `DiscoveryService` | `Runs()` | `dto.DiscoveryRun[]` | 20 derniers scans |
-| `DiscoveryService` | `Projects()` | `dto.DiscoveredProject[]` | Dépôts GitHub trouvés et dossiers ajoutés à la main (2 000 au plus), avec leur source |
 | `DiscoveryService` | `AddProject(path)` | identifiant | Ajoute un dossier choisi par l'utilisateur, sur GitHub ou non |
 | `DiscoveryService` | `DeleteFromDisk(id)` | — | Envoie le dossier du projet dans la Corbeille et le retire de NEXORA (voir [docs/DISCOVERY.md](./docs/DISCOVERY.md#suppression-de-lordinateur)) |
 | `DiscoveryService` | `IgnoreProject(id)` | — | Masque le projet dans NEXORA et l'ajoute aux chemins ignorés (aucun fichier touché) |
 | `DiscoveryService` | `ExcludePath(path)` · `TestExclusion(path)` · `Exclusions()` | | Ajoute une exclusion de l'utilisateur ; indique la règle qui exclurait un chemin ; liste des règles |
+| `ProjectsService` | `List(filter)` | `dto.ProjectPage` | Dépôts GitHub et dossiers ajoutés à la main correspondant au filtre (texte, statuts, tags, langages, technologies, favoris, volume, états Git), favoris d'abord ; 1 000 au plus par page (`limit`, `offset`), avec `total` et `hasMore` |
+| `ProjectsService` | `Get(id)` | `dto.Project` | Un projet, quel que soit son statut ; `NOT_FOUND` sinon |
+| `ProjectsService` | `SetFavorite(id, favorite)` | — | Épingle ou retire un projet des favoris |
+| `GitService` | `Info()` | `dto.GitInfo` | `git` utilisable ou non, version trouvée, version minimale, code d'erreur ; n'échoue jamais |
+| `GitService` | `Status(projectId)` | `dto.GitStatus` | Lit le statut Git du projet (5 000 fichiers au plus, `truncated` sinon), l'enregistre et publie `git.statusChanged` ; `GIT_NOT_A_REPO` pour un dossier sans dépôt, un dépôt nu ou un projet disparu |
+| `GitService` | `Refresh()` | identifiant de tâche | Relit le statut de tous les dépôts (tâche `git.status`, 4 à la fois) ; renvoie la tâche en cours s'il y en a une. Lancé aussi après chaque recherche de projets |
 
 `dto.AppInfo` : `version`, `commit`, `os`, `arch`, `goVersion`, `paths` (`data`, `logs`, `cache`).
 
@@ -350,6 +365,7 @@ Les événements sont publiés sur le bus Go ; seuls ceux de la liste suivante s
 | `discovery.projectsMissing` | `ids` | Immédiat |
 | `discovery.completed` | `runId`, compteurs, nouveaux, disparus, durée, annulé ou non | Immédiat |
 | `discovery.failed` | `runId`, `code` | Immédiat |
+| `git.statusChanged` | `projectIds` | Immédiat, par lot de 25 projets |
 | `app.resync` | — | Quand le pont a perdu des événements : le frontend recharge ses données |
 | `core.busLagged` | — | Jamais (interne : signale à un abonné Go qu'il a perdu des événements) |
 
@@ -365,13 +381,14 @@ Une méthode liée en échec renvoie `{"code": "...", "params": {...}, "retryabl
 | Processus | `PROCESS_NOT_FOUND`, `PROCESS_FAILED` (`exitCode`), `PROCESS_TIMEOUT` (relançable), `PROCESS_OUTPUT_TOO_LARGE` (paramètre `program`) |
 | Secrets | `SECRET_STORE_UNAVAILABLE`, `SECRET_NOT_FOUND`, `SECRET_TOO_LARGE` (paramètre `ref`) |
 | Tâches de fond | `JOB_ALREADY_RUNNING` (`kind`) |
+| Git | `GIT_NOT_INSTALLED` (`minimum`), `GIT_VERSION_UNSUPPORTED` (`version`, `minimum`), `GIT_NOT_A_REPO`, `GIT_DUBIOUS_OWNERSHIP`, `GIT_LOCKED`, `GIT_CONFLICT`, `GIT_AUTH_REQUIRED`, `GIT_NON_FAST_FORWARD`, `GIT_NETWORK` (relançable), `GIT_REF_INVALID` (`ref`) |
 | Découverte | `DISCOVERY_ALREADY_RUNNING`, `DISCOVERY_NO_ROOTS` (rien à parcourir), `PROJECT_DELETE_REFUSED` (`reason` : `volumeRoot`, `protectedFolder`, `notRepository`, `link`), `TRASH_FAILED` |
 
 ## 8. Sécurité
 
 Résumé ; détail dans [docs/SECURITY.md](./docs/SECURITY.md).
 
-- Quatre services liés (application, paramètres, tâches de fond, découverte) ; aucun ne lance de programme ni ne renvoie le contenu d'un fichier. Une seule méthode supprime des fichiers (`DeleteFromDisk`) : elle n'accepte qu'un identifiant de projet connu, envoie le dossier à la Corbeille et refuse les disques, le dossier utilisateur, les dossiers de NEXORA et les liens ; le frontend exige de taper le nom du projet. Chaque méthode valide ses entrées ; la liste des méthodes liées est vérifiée en CI.
+- Six services liés (application, paramètres, tâches de fond, découverte, projets, Git) ; aucun ne renvoie le contenu d'un fichier. Seul `GitService` lance un programme : `git status` en lecture seule, sur le dossier d'un projet connu, désigné par son identifiant. Une seule méthode supprime des fichiers (`DeleteFromDisk`) : elle n'accepte qu'un identifiant de projet connu, envoie le dossier à la Corbeille et refuse les disques, le dossier utilisateur, les dossiers de NEXORA et les liens ; le frontend exige de taper le nom du projet. Chaque méthode valide ses entrées ; la liste des méthodes liées est vérifiée en CI.
 - La découverte ne fait que lire : elle n'écrit dans aucun dossier parcouru, ne lit jamais un fichier à la demande (OneDrive), ne suit pas les liens par défaut et ne demande jamais d'élévation. Les URL de remotes sont enregistrées sans identifiants.
 - Programmes externes : uniquement par `process.Runner` (pas de shell, arguments séparés, programme résolu en chemin absolu, arbre de processus confiné et tué à l'annulation).
 - Chemins venant de l'extérieur : `pathguard` (syntaxe, liens résolus, confinement dans une racine).
@@ -386,9 +403,10 @@ Résumé ; détail dans [docs/SECURITY.md](./docs/SECURITY.md).
 
 | Commande | Portée |
 |---|---|
-| `go test ./...` | Erreurs et identifiants ; bus (abonné lent, arrêt, accès concurrents) ; `pathguard` (traversées, liens, noms de périphériques, fuzzing `FuzzPathGuard`) ; plateforme (volumes, priorité basse, identifiant de fichier, attributs depuis une liste de dossier) ; configuration Git (syntaxe, remotes, `insteadOf`, `HEAD`, fuzzing `FuzzParse`) ; URL de remotes (45 formes, identifiants retirés, fuzzing) ; marqueurs de projets ; découverte sur des arborescences synthétiques (exclusions, `.nexora-ignore`, worktree, sous-module, dépôt nu, dépôts imbriqués, boucle de jonction, projets disparus, annulation, plan de scan) ; processus (sortie, code de sortie, délai, sortie trop grande, UTF-16, arbre tué à l'annulation, programme du dossier courant refusé) ; secrets (affichage masqué, coffre, coffre indisponible, corpus de tokens masqués) ; base (connexions, transactions, mise à niveau depuis chaque version précédente avec sauvegarde, base plus récente intacte) ; paramètres ; tâches de fond (priorités, déduplication, pause, annulation, panique, arrêt borné) ; services liés et pont d'événements ; traduction de chaque code d'erreur ; catalogue de traductions Go ; dossiers et `.env` ; état de la fenêtre ; contrôle des couches ; rapport de surface IPC |
+| `go test ./...` | Erreurs et identifiants ; bus (abonné lent, arrêt, accès concurrents) ; `pathguard` (traversées, liens, noms de périphériques, fuzzing `FuzzPathGuard`) ; plateforme (volumes, priorité basse, identifiant de fichier, attributs depuis une liste de dossier) ; configuration Git (syntaxe, remotes, `insteadOf`, `HEAD`, fuzzing `FuzzParse`) ; Git (statut sur des sorties réelles enregistrées, fuzzing `FuzzParseStatus` et `FuzzValidateRef`, arguments et environnement, erreurs reconnues, dépôts réels sans commit, modifiés, HEAD détaché, dossier sans dépôt, `git` absent, enregistrement en base) ; catalogue des projets (filtres, pagination, favoris, retrait sans toucher au disque, langage principal) ; URL de remotes (45 formes, identifiants retirés, fuzzing) ; marqueurs de projets ; découverte sur des arborescences synthétiques (exclusions, `.nexora-ignore`, worktree, sous-module, dépôt nu, dépôts imbriqués, boucle de jonction, projets disparus, annulation, plan de scan) ; processus (sortie, code de sortie, délai, sortie trop grande, UTF-16, arbre tué à l'annulation, programme du dossier courant refusé) ; secrets (affichage masqué, coffre, coffre indisponible, corpus de tokens masqués) ; base (connexions, transactions, mise à niveau depuis chaque version précédente avec sauvegarde, base plus récente intacte) ; paramètres ; tâches de fond (priorités, déduplication, pause, annulation, panique, arrêt borné) ; services liés et pont d'événements ; traduction de chaque code d'erreur ; catalogue de traductions Go ; dossiers et `.env` ; état de la fenêtre ; contrôle des couches ; rapport de surface IPC |
 | `go test -bench . ./internal/db` | Insertion (~830 ns par ligne) et recherche FTS5 (~0,3 ms sur 10 000 documents) |
-| `pnpm --dir frontend test` | Shell (navigation, version, palette, raccourcis, dernière route, routes de projet, barre latérale) ; composants (clavier, focus, accessibilité axe-core) ; registre des raccourcis (portées, accords, conflits) ; persistance de la barre latérale ; événements du backend et cache de requêtes ; projets (liste, filtres, suppression après saisie du nom, ajout d'un dossier, rafraîchissement, recherche en cours, barre de statut) ; synchronisation des préférences ; tâches de fond dans la barre de statut ; erreur de route et remontée des erreurs ; contraste AA des tokens ; formats `Intl` ; parité des traductions et pseudo-localisation ; erreurs et relances |
+| `go test -bench . ./internal/projects` | Liste de 5 000 projets (~11 ms par page) |
+| `pnpm --dir frontend test` | Shell (navigation, version, palette, raccourcis, dernière route, routes de projet, barre latérale) ; composants (clavier, focus, accessibilité axe-core) ; registre des raccourcis (portées, accords, conflits) ; persistance de la barre latérale ; événements du backend et cache de requêtes ; projets (liste et état Git, filtres côté backend, page suivante, favoris et barre latérale, ouverture au clavier, Git absent, suppression après saisie du nom, ajout d'un dossier et lecture de son statut, rafraîchissement, recherche en cours, barre de statut) ; logos des technologies ; synchronisation des préférences ; tâches de fond dans la barre de statut ; erreur de route et remontée des erreurs ; contraste AA des tokens ; formats `Intl` ; parité des traductions et pseudo-localisation ; erreurs et relances |
 | `task lint` | golangci-lint (gosec, depguard, revive…), `checklayers`, ESLint (`i18next/no-literal-string`, import des bindings, imports entre features), Prettier, TypeScript, `task i18n:check` |
 
 ## 10. Intégration continue
@@ -439,3 +457,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-15 | 0.0.0 | Phase 02 : cœur de l'application (erreurs, bus et pont d'événements, `pathguard`, plateforme, processus, secrets et masquage, tâches de fond, paramètres, logs), schéma de base, sauvegarde avant migration, services `SettingsService` et `JobsService`, préférences enregistrées en base, socle frontend (clés de requêtes, événements, erreurs de route) |
 | 2026-12-15 | 0.0.0 | Phase 03 : découverte des projets (plan de scan, exclusions, parcours parallèle, détection des dépôts et projets, rapprochement, projets disparus), lecture de la configuration Git et des URL de remotes, migration `00003_discovery.sql`, `DiscoveryService` et événements `discovery.*`, assistant de premier lancement, vue Découverte, `docs/DISCOVERY.md`, ADR-0006 |
 | 2026-12-15 | 0.0.0 | Découverte limitée aux dépôts GitHub et lancée à chaque démarrage, bouton de rafraîchissement, ajout manuel d'un dossier, suppression d'un projet de l'ordinateur (Corbeille) ; assistant de premier lancement et vue Découverte retirés ; codes `PROJECT_DELETE_REFUSED` et `TRASH_FAILED` |
+| 2026-12-16 | 0.0.0 | Domaine `projects` et `ProjectsService` ; détection et exécuteur Git, statut porcelaine v2, `GitService`, migration `00004_git_status.sql`, événement `git.statusChanged`, codes `GIT_*`, paramètre `git.path` ; vue *Projects* réécrite (état Git, logos, pages) et favoris dans la barre latérale ; `TechIcon` ; console colorée en développement ; `DiscoveryService.Projects` retiré |

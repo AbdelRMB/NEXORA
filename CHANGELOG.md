@@ -22,4 +22,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Projets GitHub trouvés automatiquement : à chaque lancement, NEXORA parcourt tout l'ordinateur en arrière-plan (lecture seule, priorité basse) et range les dépôts GitHub dans *Projects*, avec leur branche et leurs technologies. Les dossiers système, les caches et les dépendances sont ignorés ; un fichier `.nexora-ignore` exclut un dossier. Le bouton « Refresh » relance la recherche sans redémarrer.
 - Ajout à la main d'un dossier de projet, même s'il n'est pas sur GitHub ; suppression d'un projet de l'ordinateur (envoi à la Corbeille après avoir tapé son nom).
 - Les clones d'un même dépôt sont signalés ; un projet dont le dossier a disparu est marqué comme tel, jamais supprimé.
+- Statut Git de chaque projet dans *Projects* : branche, fichiers modifiés, indexés et non suivis, conflits, commits en avance ou en retard. Il est relu après chaque recherche et à l'ajout d'un dossier ; un message explique comment installer Git s'il est absent ou trop ancien (2.30 minimum). Le chemin de `git` est réglable.
+- Liste des projets plus complète : logo du langage, chemin raccourci, tags, dernière ouverture, filtre des favoris ; double-clic ou Entrée ouvre un projet ; au-delà de 1 000 projets, « Load more » affiche la suite.
+- Projets favoris épinglés dans la barre latérale (étoile dans la liste).
+- En développement, logs colorés dans la console.
 - Outillage de développement : commandes Task, lint, tests, intégration continue.
