@@ -142,6 +142,8 @@ func fromRow(row sqlc.ListProjectsRow) (Project, error) {
 			Staged: int(row.StagedCount), Unstaged: int(row.UnstagedCount),
 			Untracked: int(row.UntrackedCount), Conflicts: int(row.ConflictCount),
 			CheckedAt: row.StatusCheckedAt.Int64, ErrorCode: row.StatusError.String,
+			LastCommitAt: row.LastCommitAt.Int64, LastCommitSubject: row.LastCommitSubject.String,
+			LastCommitAuthor: row.LastCommitAuthor.String,
 		}
 	}
 	if row.Provider != "" {

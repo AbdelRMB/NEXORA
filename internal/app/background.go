@@ -10,6 +10,7 @@ import (
 	"github.com/AbdelRMB/NEXORA/internal/core"
 	"github.com/AbdelRMB/NEXORA/internal/db"
 	"github.com/AbdelRMB/NEXORA/internal/discovery"
+	"github.com/AbdelRMB/NEXORA/internal/git"
 	"github.com/AbdelRMB/NEXORA/internal/jobs"
 	"github.com/AbdelRMB/NEXORA/internal/platform"
 	"github.com/AbdelRMB/NEXORA/internal/settings"
@@ -38,6 +39,8 @@ const (
 	// languageInterval and languageBatch pace the detection of languages.
 	languageInterval = 5 * time.Minute
 	languageBatch    = 100
+	// autoFetchLimit bounds the repositories fetched automatically.
+	autoFetchLimit = 50
 )
 
 // rescanReady tells whether a scheduled scan may start now.
@@ -81,6 +84,10 @@ type background struct {
 	autoPaused atomic.Value // core.ID
 	stopEvents func()
 	events     sync.WaitGroup
+	// stopQueue ends the Git status queue.
+	stopQueue func()
+	queue     sync.WaitGroup
+	lastFetch atomic.Value // time.Time
 }
 
 func newBackground(r *Runtime) *background {
@@ -104,6 +111,11 @@ func (b *background) start(ctx context.Context, scannedAtStartup bool) {
 		b.logger.Warn("cannot watch the repositories", slog.Any("error", err))
 	}
 	b.followRepositoryChanges() //nolint:contextcheck // follows events until shutdown
+	if q := b.r.gitQueue; q != nil {
+		qctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		b.stopQueue = cancel
+		b.queue.Go(func() { q.Run(qctx) })
+	}
 
 	b.scheduler.Add(jobs.Task{
 		Name: "discovery.verify",
@@ -148,6 +160,16 @@ func (b *background) start(ctx context.Context, scannedAtStartup bool) {
 				}
 				return err
 			},
+		})
+	}
+	if d.Git != nil {
+		b.scheduler.Add(jobs.Task{
+			Name: "git.autoFetch",
+			// Checked every minute: the setting may change at any time.
+			Interval:   func() time.Duration { return time.Minute },
+			FirstDelay: 2 * time.Minute,
+			Ready:      b.autoFetchDue,
+			Run:        b.autoFetch,
 		})
 	}
 	if d.Projects != nil {
@@ -238,10 +260,8 @@ func (b *background) followRepositoryChanges() {
 					b.logger.Info("cannot detect the project again", slog.Any("error", err))
 				}
 			}
-			if change.Git && d.Git != nil {
-				if _, err := d.Git.Read(ctx, change.ProjectID); err != nil {
-					b.logger.Debug("cannot read the Git status", slog.Any("error", err))
-				}
+			if change.Git && b.r.gitQueue != nil {
+				b.r.gitQueue.Request(git.PriorityFavorite, change.ProjectID)
 			}
 		}
 	})
@@ -276,6 +296,10 @@ func (b *background) regulate() {
 
 func (b *background) stop() {
 	b.scheduler.Stop()
+	if b.stopQueue != nil {
+		b.stopQueue()
+		b.queue.Wait()
+	}
 	if b.stopEvents != nil {
 		b.stopEvents()
 		b.events.Wait()
@@ -283,4 +307,31 @@ func (b *background) stop() {
 	if b.watcher != nil {
 		b.watcher.Close()
 	}
+}
+
+// autoFetchDue tells whether the periodic fetch is on and its interval has
+// passed.
+func (b *background) autoFetchDue() bool {
+	if !b.flag(settings.KeyGitAutoFetch) {
+		return false
+	}
+	interval := time.Duration(max(b.setting(settings.KeyGitAutoFetchInterval), 5)) * time.Minute
+	last, _ := b.lastFetch.Load().(time.Time)
+	return b.r.deps.Clock.Now().Sub(last) >= interval
+}
+
+// autoFetch fetches the favourite and recently opened repositories, one
+// after the other, quietly: a failure (offline, credentials) is only
+// logged.
+func (b *background) autoFetch(ctx context.Context) error {
+	b.lastFetch.Store(b.r.deps.Clock.Now())
+	targets, err := b.r.deps.Discovery.WatchTargets(ctx, autoFetchLimit)
+	if err != nil {
+		return err
+	}
+	ids := make([]string, 0, len(targets))
+	for _, t := range targets {
+		ids = append(ids, t.ProjectID)
+	}
+	return b.r.Git.fetchAll(ctx, ids, nil)
 }

@@ -41,12 +41,20 @@
     "GIT_DUBIOUS_OWNERSHIP": "Git refuse ce dépôt car le dossier appartient à un autre utilisateur. Ajoutez-le à safe.directory dans votre configuration Git pour lui faire confiance.",
     "GIT_LOCKED": "Une autre application utilise ce dépôt. Réessayez quand elle aura terminé.",
     "GIT_CONFLICT": "Le dépôt contient des conflits à résoudre d'abord.",
-    "GIT_AUTH_REQUIRED": "Git n'a pas pu s'authentifier auprès du remote. Vérifiez Git Credential Manager ou votre clé SSH.",
+    "GIT_AUTH_REQUIRED": "Git n'a pas pu s'authentifier auprès du remote. Vérifiez que Git Credential Manager est configuré (HTTPS), que votre clé SSH est chargée dans l'agent SSH et que votre compte a accès à ce dépôt.",
     "GIT_NON_FAST_FORWARD": "Le remote contient des commits que vous n'avez pas en local. Récupérez-les d'abord avec un pull.",
     "GIT_NETWORK": "Git n'a pas pu joindre le remote. Vérifiez votre connexion.",
     "GIT_REF_INVALID": "« {ref} » n'est pas un nom de branche ou de référence valide.",
     "TERMINAL_LIMIT_REACHED": "{limit, number} terminaux sont déjà ouverts. Fermez-en un pour en ouvrir un autre.",
     "TAG_NAME_TAKEN": "Un tag nommé « {name} » existe déjà. Fusionnez plutôt les deux tags.",
-    "EDITOR_NOT_FOUND": "Aucun éditeur de code n'a été trouvé. Choisissez-en un, ou une ligne de commande personnalisée, dans Paramètres › Général."
+    "EDITOR_NOT_FOUND": "Aucun éditeur de code n'a été trouvé. Choisissez-en un, ou une ligne de commande personnalisée, dans Paramètres › Général.",
+    "GIT_FAILED": "Git n'a pas pu terminer l'opération.",
+    "GIT_DIRTY": "Des modifications locales seraient écrasées. Faites un commit ou mettez-les de côté (stash) d'abord.",
+    "GIT_NOTHING_TO_COMMIT": "Il n'y a rien à committer.",
+    "GIT_IDENTITY_MISSING": "Git ne sait pas qui vous êtes : indiquez votre nom et votre adresse e-mail.",
+    "GIT_NO_UPSTREAM": "Cette branche n'est pas encore publiée : elle n'a pas de branche upstream.",
+    "GIT_DIVERGED": "La branche et son upstream ont toutes deux de nouveaux commits : un pull en avance rapide est impossible.",
+    "GIT_BRANCH_NOT_MERGED": "{commits, plural, one {# commit de {branch} n'existe nulle part ailleurs.} other {# commits de {branch} n'existent nulle part ailleurs.}}",
+    "GIT_BRANCH_EXISTS": "Une branche nommée « {branch} » existe déjà."
   }
 }

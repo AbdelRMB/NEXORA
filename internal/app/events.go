@@ -51,6 +51,9 @@ var uiEvents = map[core.EventName]uiEvent{
 	discovery.EventCompleted:          {},
 	discovery.EventFailed:             {},
 	git.EventStatusChanged:            {},
+	discovery.EventRemotesChanged:     {},
+	EventGitCommitCreated:             {},
+	EventGitOperationCompleted:        {},
 	discovery.EventProgress: {
 		interval: 250 * time.Millisecond,
 		key: func(p any) string {

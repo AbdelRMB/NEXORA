@@ -24,7 +24,10 @@ type Querier interface {
 	DeleteSetting(ctx context.Context, key string) error
 	DeleteTag(ctx context.Context, id string) (int64, error)
 	FinishRun(ctx context.Context, arg FinishRunParams) error
+	// Remotes ------------------------------------------------------------------
+	GetGitRepositoryID(ctx context.Context, projectID string) (string, error)
 	GetIgnoredPath(ctx context.Context, pathKey string) (IgnoredPath, error)
+	GetLastCommit(ctx context.Context, projectID string) (GetLastCommitRow, error)
 	GetMeta(ctx context.Context, key string) (string, error)
 	// Projects -----------------------------------------------------------------
 	GetProjectByPathKey(ctx context.Context, pathKey string) (GetProjectByPathKeyRow, error)
@@ -48,6 +51,7 @@ type Querier interface {
 	ListDiscoveredProjects(ctx context.Context, limit int64) ([]ListDiscoveredProjectsRow, error)
 	// Exclusions ---------------------------------------------------------------
 	ListExclusions(ctx context.Context) ([]ListExclusionsRow, error)
+	ListGitRemotes(ctx context.Context, repositoryID string) ([]ListGitRemotesRow, error)
 	// Ignored paths ------------------------------------------------------------
 	ListIgnoredPathKeys(ctx context.Context) ([]string, error)
 	ListIgnoredPaths(ctx context.Context) ([]IgnoredPath, error)
@@ -87,6 +91,7 @@ type Querier interface {
 	SetDefaultExclusion(ctx context.Context, arg SetDefaultExclusionParams) error
 	SetDetectedLanguage(ctx context.Context, arg SetDetectedLanguageParams) error
 	SetGitStatusError(ctx context.Context, arg SetGitStatusErrorParams) (int64, error)
+	SetLastCommit(ctx context.Context, arg SetLastCommitParams) error
 	SetMeta(ctx context.Context, arg SetMetaParams) error
 	SetProjectFavorite(ctx context.Context, arg SetProjectFavoriteParams) (int64, error)
 	// Keeps the latest change seen.

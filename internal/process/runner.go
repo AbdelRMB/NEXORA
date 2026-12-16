@@ -39,6 +39,9 @@ type Encoding int
 const (
 	UTF8    Encoding = iota // invalid sequences become U+FFFD
 	UTF16LE                 // wsl.exe and some Windows tools
+	// Raw keeps the bytes as they are (binary output, such as a file read
+	// from a Git object). OnLine is not called.
+	Raw
 )
 
 // Stream identifies an output stream.
@@ -349,15 +352,26 @@ type lineSplitter struct {
 	fn      func(string)
 }
 
+// write splits on "\n", "\r\n" and a lone "\r": progress meters (git
+// fetch) rewrite their line with "\r".
 func (l *lineSplitter) write(p []byte) {
 	l.pending = append(l.pending, p...)
 	for {
-		i := bytes.IndexByte(l.pending, '\n')
+		i := bytes.IndexAny(l.pending, "\r\n")
 		if i < 0 {
 			return
 		}
-		l.fn(decode(bytes.TrimSuffix(l.pending[:i], []byte("\r")), UTF8))
-		l.pending = l.pending[i+1:]
+		next := i + 1
+		if l.pending[i] == '\r' {
+			if i+1 == len(l.pending) {
+				return // "\r\n" may be split across two writes
+			}
+			if l.pending[i+1] == '\n' {
+				next++
+			}
+		}
+		l.fn(decode(l.pending[:i], UTF8))
+		l.pending = l.pending[next:]
 	}
 }
 
@@ -377,7 +391,7 @@ func decode(b []byte, enc Encoding) string {
 		}
 		return string(utf16.Decode(units))
 	}
-	if utf8.Valid(b) {
+	if enc == Raw || utf8.Valid(b) {
 		return string(b)
 	}
 	return strings.ToValidUTF8(string(b), "\uFFFD")

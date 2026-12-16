@@ -101,6 +101,25 @@ const (
 	// CodeGitRefInvalid: a branch or reference name is refused before git
 	// runs (parameter "ref").
 	CodeGitRefInvalid ErrorCode = "GIT_REF_INVALID"
+	// CodeGitFailed: git failed for another reason (parameter "output":
+	// what git and the hooks printed, credentials of URLs removed).
+	CodeGitFailed ErrorCode = "GIT_FAILED"
+	// CodeGitDirty: local changes prevent the operation (checkout, pull).
+	CodeGitDirty ErrorCode = "GIT_DIRTY"
+	// CodeGitNothingToCommit: no staged change.
+	CodeGitNothingToCommit ErrorCode = "GIT_NOTHING_TO_COMMIT"
+	// CodeGitIdentityMissing: user.name or user.email is not configured.
+	CodeGitIdentityMissing ErrorCode = "GIT_IDENTITY_MISSING"
+	// CodeGitNoUpstream: the branch has no upstream branch.
+	CodeGitNoUpstream ErrorCode = "GIT_NO_UPSTREAM"
+	// CodeGitDiverged: the branch and its upstream both have new commits and
+	// a fast-forward pull is not possible.
+	CodeGitDiverged ErrorCode = "GIT_DIVERGED"
+	// CodeGitBranchNotMerged: the branch has commits found nowhere else
+	// (parameters "branch" and "commits").
+	CodeGitBranchNotMerged ErrorCode = "GIT_BRANCH_NOT_MERGED"
+	// CodeGitBranchExists: a branch of that name exists (parameter "branch").
+	CodeGitBranchExists ErrorCode = "GIT_BRANCH_EXISTS"
 
 	// Terminal.
 
@@ -123,6 +142,8 @@ var Codes = []ErrorCode{
 	CodeDiscoveryAlreadyRunning, CodeDiscoveryNoRoots, CodeProjectDeleteRefused, CodeTrashFailed, CodeTagNameTaken, CodeEditorNotFound,
 	CodeGitNotInstalled, CodeGitVersionUnsupported, CodeGitNotARepo, CodeGitDubiousOwnership, CodeGitLocked,
 	CodeGitConflict, CodeGitAuthRequired, CodeGitNonFastForward, CodeGitNetwork, CodeGitRefInvalid,
+	CodeGitFailed, CodeGitDirty, CodeGitNothingToCommit, CodeGitIdentityMissing, CodeGitNoUpstream,
+	CodeGitDiverged, CodeGitBranchNotMerged, CodeGitBranchExists,
 	CodeTerminalLimitReached,
 }
 

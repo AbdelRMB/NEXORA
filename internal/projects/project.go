@@ -77,6 +77,10 @@ type GitSummary struct {
 	// the code of the last failed read, empty on success.
 	CheckedAt int64
 	ErrorCode string
+	// Last commit of HEAD (LastCommitAt in milliseconds, 0 when unknown).
+	LastCommitAt      int64
+	LastCommitSubject string
+	LastCommitAuthor  string
 }
 
 // Remote is the primary remote of a repository.

@@ -182,6 +182,7 @@ SELECT p.id, p.name, p.display_name, p.path, p.description, p.primary_language, 
        CAST(COALESCE(r.untracked_count, 0) AS INTEGER) AS untracked_count,
        CAST(COALESCE(r.conflict_count, 0) AS INTEGER) AS conflict_count,
        r.status_checked_at, r.status_error,
+       r.last_commit_at, r.last_commit_subject, r.last_commit_author,
        CAST(COALESCE(m.provider, '') AS TEXT) AS provider,
        CAST(COALESCE(m.host, '') AS TEXT) AS host,
        CAST(COALESCE(m.owner, '') AS TEXT) AS owner,
@@ -258,51 +259,54 @@ type ListProjectsParams struct {
 }
 
 type ListProjectsRow struct {
-	ID               string
-	Name             string
-	DisplayName      sql.NullString
-	Path             string
-	Description      sql.NullString
-	PrimaryLanguage  sql.NullString
-	DetectedLanguage sql.NullString
-	Source           string
-	Status           string
-	ShortNotes       sql.NullString
-	EditorOverride   sql.NullString
-	Color            sql.NullString
-	Icon             sql.NullString
-	ParentProjectID  sql.NullString
-	IsFavorite       int64
-	IsGit            int64
-	VolumeID         sql.NullString
-	LastOpenedAt     sql.NullInt64
-	LastModifiedAt   sql.NullInt64
-	CreatedAt        int64
-	RepoKind         string
-	HeadBranch       sql.NullString
-	HeadCommit       sql.NullString
-	IsDetached       int64
-	IsUnborn         int64
-	Upstream         sql.NullString
-	Ahead            sql.NullInt64
-	Behind           sql.NullInt64
-	StagedCount      int64
-	UnstagedCount    int64
-	UntrackedCount   int64
-	ConflictCount    int64
-	StatusCheckedAt  sql.NullInt64
-	StatusError      sql.NullString
-	Provider         string
-	Host             string
-	Owner            string
-	RepoName         string
-	Clones           int64
-	TechnologiesJson string
-	TagsJson         string
-	Submodules       int64
-	WorkspaceKind    string
-	ModulesJson      string
-	Total            int64
+	ID                string
+	Name              string
+	DisplayName       sql.NullString
+	Path              string
+	Description       sql.NullString
+	PrimaryLanguage   sql.NullString
+	DetectedLanguage  sql.NullString
+	Source            string
+	Status            string
+	ShortNotes        sql.NullString
+	EditorOverride    sql.NullString
+	Color             sql.NullString
+	Icon              sql.NullString
+	ParentProjectID   sql.NullString
+	IsFavorite        int64
+	IsGit             int64
+	VolumeID          sql.NullString
+	LastOpenedAt      sql.NullInt64
+	LastModifiedAt    sql.NullInt64
+	CreatedAt         int64
+	RepoKind          string
+	HeadBranch        sql.NullString
+	HeadCommit        sql.NullString
+	IsDetached        int64
+	IsUnborn          int64
+	Upstream          sql.NullString
+	Ahead             sql.NullInt64
+	Behind            sql.NullInt64
+	StagedCount       int64
+	UnstagedCount     int64
+	UntrackedCount    int64
+	ConflictCount     int64
+	StatusCheckedAt   sql.NullInt64
+	StatusError       sql.NullString
+	LastCommitAt      sql.NullInt64
+	LastCommitSubject sql.NullString
+	LastCommitAuthor  sql.NullString
+	Provider          string
+	Host              string
+	Owner             string
+	RepoName          string
+	Clones            int64
+	TechnologiesJson  string
+	TagsJson          string
+	Submodules        int64
+	WorkspaceKind     string
+	ModulesJson       string
+	Total             int64
 }
 
 // Project catalogue ---------------------------------------------------------
@@ -367,6 +371,9 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]L
 			&i.ConflictCount,
 			&i.StatusCheckedAt,
 			&i.StatusError,
+			&i.LastCommitAt,
+			&i.LastCommitSubject,
+			&i.LastCommitAuthor,
 			&i.Provider,
 			&i.Host,
 			&i.Owner,

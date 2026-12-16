@@ -22,6 +22,9 @@ type GitService struct {
 	statuses *git.Statuses
 	jobs     *jobs.Manager
 	logger   *slog.Logger
+	// deps is nil in tests that only read statuses.
+	deps  *gitDeps
+	sizes sizeCache
 }
 
 // NewGitService returns a ready-to-bind GitService.

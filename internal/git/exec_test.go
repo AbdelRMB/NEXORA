@@ -104,12 +104,23 @@ func TestClassify(t *testing.T) {
 		{"fatal: could not read Username for 'https://github.com': terminal prompts disabled", core.CodeGitAuthRequired},
 		{" ! [rejected]        main -> main (fetch first)", core.CodeGitNonFastForward},
 		{"fatal: unable to access 'https://github.com/x/': Could not resolve host: github.com", core.CodeGitNetwork},
-		{"fatal: something else", core.CodeProcessFailed},
+		{"error: Your local changes to the following files would be overwritten by checkout:", core.CodeGitDirty},
+		{"Author identity unknown\n\n*** Please tell me who you are.", core.CodeGitIdentityMissing},
+		{"fatal: The current branch topic has no upstream branch.", core.CodeGitNoUpstream},
+		{"fatal: Not possible to fast-forward, aborting.", core.CodeGitDiverged},
+		{"fatal: something else", core.CodeGitFailed},
 	}
 	for _, tt := range tests {
 		if got := core.CodeOf(classify(failed, process.Result{Stderr: tt.stderr})); got != tt.want {
 			t.Errorf("classify(%q) = %s, want %s", tt.stderr, got, tt.want)
 		}
+	}
+	if got := core.CodeOf(classify(failed, process.Result{Stdout: "On branch main\nnothing to commit, working tree clean"})); got != core.CodeGitNothingToCommit {
+		t.Errorf("nothing to commit = %s", got)
+	}
+	err := classify(failed, process.Result{Stderr: "fatal: unable to access 'https://me:s3cret-value@github.com/x/': 403"})
+	if out := core.AsAppError(err).Params["output"]; strings.Contains(out, "s3cret-value") || !strings.Contains(out, "https://***@github.com") {
+		t.Errorf("output = %q", out)
 	}
 	timeout := core.E(core.CodeProcessTimeout, nil)
 	if got := core.CodeOf(classify(timeout, process.Result{Stderr: "not a git repository"})); got != core.CodeProcessTimeout {

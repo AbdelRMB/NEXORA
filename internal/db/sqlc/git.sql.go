@@ -10,6 +10,35 @@ import (
 	"database/sql"
 )
 
+const getGitRepositoryID = `-- name: GetGitRepositoryID :one
+
+SELECT id FROM git_repositories WHERE project_id = ?
+`
+
+// Remotes ------------------------------------------------------------------
+func (q *Queries) GetGitRepositoryID(ctx context.Context, projectID string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getGitRepositoryID, projectID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const getLastCommit = `-- name: GetLastCommit :one
+SELECT head_commit, last_commit_at FROM git_repositories WHERE project_id = ?
+`
+
+type GetLastCommitRow struct {
+	HeadCommit   sql.NullString
+	LastCommitAt sql.NullInt64
+}
+
+func (q *Queries) GetLastCommit(ctx context.Context, projectID string) (GetLastCommitRow, error) {
+	row := q.db.QueryRowContext(ctx, getLastCommit, projectID)
+	var i GetLastCommitRow
+	err := row.Scan(&i.HeadCommit, &i.LastCommitAt)
+	return i, err
+}
+
 const getStatusRepository = `-- name: GetStatusRepository :one
 SELECT p.path, p.status, r.kind
 FROM projects p
@@ -30,9 +59,43 @@ func (q *Queries) GetStatusRepository(ctx context.Context, id string) (GetStatus
 	return i, err
 }
 
+const listGitRemotes = `-- name: ListGitRemotes :many
+SELECT name, fetch_url, COALESCE(push_url, '') AS push_url
+FROM git_remotes WHERE repository_id = ? ORDER BY name
+`
+
+type ListGitRemotesRow struct {
+	Name     string
+	FetchUrl string
+	PushUrl  string
+}
+
+func (q *Queries) ListGitRemotes(ctx context.Context, repositoryID string) ([]ListGitRemotesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGitRemotes, repositoryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGitRemotesRow
+	for rows.Next() {
+		var i ListGitRemotesRow
+		if err := rows.Scan(&i.Name, &i.FetchUrl, &i.PushUrl); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStatusRepositories = `-- name: ListStatusRepositories :many
 
-SELECT p.id, p.path
+SELECT p.id, p.path, p.is_favorite
 FROM projects p
 JOIN git_repositories r ON r.project_id = p.id
 WHERE p.status IN ('active', 'archived', 'hidden') AND r.kind != 'bare'
@@ -40,8 +103,9 @@ ORDER BY p.is_favorite DESC, p.last_opened_at DESC, p.path_key
 `
 
 type ListStatusRepositoriesRow struct {
-	ID   string
-	Path string
+	ID         string
+	Path       string
+	IsFavorite int64
 }
 
 // Git status ---------------------------------------------------------------
@@ -56,7 +120,7 @@ func (q *Queries) ListStatusRepositories(ctx context.Context) ([]ListStatusRepos
 	var items []ListStatusRepositoriesRow
 	for rows.Next() {
 		var i ListStatusRepositoriesRow
-		if err := rows.Scan(&i.ID, &i.Path); err != nil {
+		if err := rows.Scan(&i.ID, &i.Path, &i.IsFavorite); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -132,6 +196,28 @@ func (q *Queries) SetGitStatusError(ctx context.Context, arg SetGitStatusErrorPa
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setLastCommit = `-- name: SetLastCommit :exec
+UPDATE git_repositories SET last_commit_at = ?, last_commit_subject = ?, last_commit_author = ?
+WHERE project_id = ?
+`
+
+type SetLastCommitParams struct {
+	LastCommitAt      sql.NullInt64
+	LastCommitSubject sql.NullString
+	LastCommitAuthor  sql.NullString
+	ProjectID         string
+}
+
+func (q *Queries) SetLastCommit(ctx context.Context, arg SetLastCommitParams) error {
+	_, err := q.db.ExecContext(ctx, setLastCommit,
+		arg.LastCommitAt,
+		arg.LastCommitSubject,
+		arg.LastCommitAuthor,
+		arg.ProjectID,
+	)
+	return err
 }
 
 const updateGitStatus = `-- name: UpdateGitStatus :execrows

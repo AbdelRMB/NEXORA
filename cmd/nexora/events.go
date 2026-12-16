@@ -17,7 +17,7 @@ var registeredUIEvents = []core.EventName{
 	discovery.EventStarted, discovery.EventProgress, discovery.EventRootCompleted, discovery.EventProjectsDiscovered,
 	discovery.EventProjectsMissing, discovery.EventProjectsVerified, discovery.EventLanguagesDetected,
 	discovery.EventCompleted, discovery.EventFailed,
-	git.EventStatusChanged,
+	git.EventStatusChanged, discovery.EventRemotesChanged, app.EventGitCommitCreated, app.EventGitOperationCompleted,
 }
 
 // registerUIEvents declares every event forwarded to the frontend with its
@@ -42,4 +42,7 @@ func registerUIEvents() {
 	application.RegisterEvent[discovery.Completed](string(discovery.EventCompleted))
 	application.RegisterEvent[discovery.Failed](string(discovery.EventFailed))
 	application.RegisterEvent[git.StatusChanged](string(git.EventStatusChanged))
+	application.RegisterEvent[discovery.RemotesChanged](string(discovery.EventRemotesChanged))
+	application.RegisterEvent[app.GitCommitCreated](string(app.EventGitCommitCreated))
+	application.RegisterEvent[app.GitOperationCompleted](string(app.EventGitOperationCompleted))
 }

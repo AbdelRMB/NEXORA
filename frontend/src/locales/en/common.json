@@ -41,12 +41,20 @@
     "GIT_DUBIOUS_OWNERSHIP": "Git refuses this repository because the folder belongs to another user. Add it to safe.directory in your Git configuration to trust it.",
     "GIT_LOCKED": "Another application is using this repository. Try again once it has finished.",
     "GIT_CONFLICT": "The repository has conflicts to resolve first.",
-    "GIT_AUTH_REQUIRED": "Git could not authenticate with the remote. Check Git Credential Manager or your SSH key.",
+    "GIT_AUTH_REQUIRED": "Git could not authenticate with the remote. Check that Git Credential Manager is set up (HTTPS), that your SSH key is loaded in the SSH agent, and that your account can access this repository.",
     "GIT_NON_FAST_FORWARD": "The remote has commits that you do not have locally. Pull them first.",
     "GIT_NETWORK": "Git could not reach the remote. Check your connection.",
     "GIT_REF_INVALID": "“{ref}” is not a valid branch or reference name.",
     "TERMINAL_LIMIT_REACHED": "{limit, number} terminals are already open. Close one to open another.",
     "TAG_NAME_TAKEN": "A tag named “{name}” already exists. Merge the two tags instead.",
-    "EDITOR_NOT_FOUND": "No code editor was found. Choose one, or a custom command line, in Settings › General."
+    "EDITOR_NOT_FOUND": "No code editor was found. Choose one, or a custom command line, in Settings › General.",
+    "GIT_FAILED": "Git could not complete the operation.",
+    "GIT_DIRTY": "Local changes would be overwritten. Commit or stash them first.",
+    "GIT_NOTHING_TO_COMMIT": "There is nothing to commit.",
+    "GIT_IDENTITY_MISSING": "Git does not know who you are: set your name and e-mail address.",
+    "GIT_NO_UPSTREAM": "This branch is not published yet: it has no upstream branch.",
+    "GIT_DIVERGED": "The branch and its upstream both have new commits: a fast-forward pull is not possible.",
+    "GIT_BRANCH_NOT_MERGED": "{commits, plural, one {# commit of {branch} exists nowhere else.} other {# commits of {branch} exist nowhere else.}}",
+    "GIT_BRANCH_EXISTS": "A branch named “{branch}” already exists."
   }
 }

@@ -91,6 +91,8 @@ type Runtime struct {
 	watching  sync.WaitGroup
 	// bg runs the periodic work once the window is shown.
 	bg atomic.Pointer[background]
+	// gitQueue reads the Git statuses in the background, most urgent first.
+	gitQueue *git.Queue
 }
 
 // NewRuntime builds the bound services from deps and applies the settings
@@ -110,6 +112,12 @@ func NewRuntime(deps Deps) *Runtime {
 		}
 	}
 	r.Git = NewGitService(deps.Git, deps.Jobs, logger)
+	if deps.Git != nil {
+		r.gitQueue = git.NewQueue(deps.Git, git.DefaultRefreshConcurrency)
+		r.Git.deps = &gitDeps{
+			bus: deps.Bus, discovery: deps.Discovery, projects: deps.Projects, settings: deps.Settings, queue: r.gitQueue,
+		}
+	}
 	r.Terminal = NewTerminalService(deps.Terminal, deps.Projects, logger)
 	r.Backup = NewBackupService(deps.Backups, deps.Paths.Data, deps.Relaunch, logger)
 	// Favourite repositories are watched: follow the changes at once.
@@ -163,8 +171,11 @@ func (r *Runtime) Ready(ctx context.Context) {
 			scanning = true
 		}
 	}
-	if !scanning {
-		r.refreshGitStatuses() //nolint:contextcheck // background job
+	if !scanning && r.gitQueue != nil {
+		// Spread over time by the queue, after the favourites.
+		if err := r.gitQueue.RequestAll(ctx); err != nil {
+			r.logger.Info("Git statuses not queued", slog.Any("error", err))
+		}
 	}
 	// Periodic work outlives this call: it gets its own context.
 	bg := newBackground(r)

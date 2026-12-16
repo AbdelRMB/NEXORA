@@ -113,6 +113,7 @@ func toSummary(p projects.Project) dto.ProjectSummary {
 			HasAheadBehind: g.HasAheadBehind, Ahead: g.Ahead, Behind: g.Behind, Staged: g.Staged,
 			Unstaged: g.Unstaged, Untracked: g.Untracked, Conflicts: g.Conflicts,
 			CheckedAt: g.CheckedAt, ErrorCode: g.ErrorCode,
+			LastCommitAt: g.LastCommitAt, LastCommitSubject: g.LastCommitSubject, LastCommitAuthor: g.LastCommitAuthor,
 		}
 	}
 	if r := p.Remote; r != nil {

@@ -3,7 +3,7 @@
 -- name: ListStatusRepositories :many
 -- Repositories whose status can be read: present on the disk, with a
 -- working tree.
-SELECT p.id, p.path
+SELECT p.id, p.path, p.is_favorite
 FROM projects p
 JOIN git_repositories r ON r.project_id = p.id
 WHERE p.status IN ('active', 'archived', 'hidden') AND r.kind != 'bare'
@@ -44,3 +44,19 @@ JOIN git_repositories r ON r.project_id = p.id
 WHERE p.status = 'active' AND r.kind != 'bare' AND (p.is_favorite = 1 OR p.last_opened_at IS NOT NULL)
 ORDER BY p.is_favorite DESC, p.last_opened_at DESC, p.path_key
 LIMIT ?;
+
+-- name: GetLastCommit :one
+SELECT head_commit, last_commit_at FROM git_repositories WHERE project_id = ?;
+
+-- name: SetLastCommit :exec
+UPDATE git_repositories SET last_commit_at = ?, last_commit_subject = ?, last_commit_author = ?
+WHERE project_id = ?;
+
+-- Remotes ------------------------------------------------------------------
+
+-- name: GetGitRepositoryID :one
+SELECT id FROM git_repositories WHERE project_id = ?;
+
+-- name: ListGitRemotes :many
+SELECT name, fetch_url, COALESCE(push_url, '') AS push_url
+FROM git_remotes WHERE repository_id = ? ORDER BY name;

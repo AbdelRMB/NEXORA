@@ -198,18 +198,7 @@ func upsertGit(ctx context.Context, q *sqlc.Queries, projectID string, c Candida
 	if err := q.DeleteGitRemotes(ctx, repoID); err != nil {
 		return err
 	}
-	for _, rm := range g.Remotes {
-		p := rm.Parsed
-		if err := q.InsertGitRemote(ctx, sqlc.InsertGitRemoteParams{
-			ID: string(core.NewID()), RepositoryID: repoID, Name: rm.Name, FetchUrl: rm.FetchURL,
-			PushUrl: nullString(rm.PushURL), Provider: string(p.Provider), Host: nullString(p.Host),
-			Owner: nullString(p.Owner), RepoName: nullString(p.Name), RepoKey: nullString(p.Key()),
-			IsPrimary: boolInt(rm.Primary),
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
+	return insertRemotes(ctx, q, repoID, g.Remotes)
 }
 
 // markMissing flags the projects of the completed roots that were not seen

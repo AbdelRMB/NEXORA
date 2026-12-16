@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -45,6 +47,17 @@ type command struct {
 	args  []string // subcommand and its options, built by this package
 	paths []string // user paths, always placed after "--"
 	stdin io.Reader
+	// exitOK lists exit codes other than 0 that are not failures
+	// ("git diff --no-index" exits with 1 when the files differ).
+	exitOK []int
+	raw    bool // binary standard output
+	// maxOutput bounds each output stream (0: the runner default).
+	maxOutput int
+	// progress receives the lines of the standard error as they come.
+	progress func(string)
+	// literal makes every path literal ("*", ":(exclude)"…): set for the
+	// commands that receive user paths, after "--" or on the standard input.
+	literal bool
 }
 
 // Git runs the git command line installed on the computer. It never uses a
@@ -57,6 +70,8 @@ type Git struct {
 
 	mu       sync.Mutex
 	detected *Info
+
+	locks repoLocks
 }
 
 // New returns a Git that runs the "git" found in the PATH.
@@ -153,18 +168,52 @@ func (g *Git) run(ctx context.Context, c command) (process.Result, error) {
 			return process.Result{}, err
 		}
 	}
-	res, err := g.runner.Run(ctx, process.Cmd{
-		Program:  info.Path,
-		Args:     argv(c, dir),
-		Env:      environment(c.kind),
-		Stdin:    c.stdin,
-		Timeout:  timeout(c.kind),
-		Category: ProcessCategory,
-	})
+	env := environment(c.kind)
+	if c.literal || c.paths != nil {
+		env["GIT_LITERAL_PATHSPECS"] = "1"
+	}
+	cmd := process.Cmd{
+		Program:   info.Path,
+		Args:      argv(c, dir),
+		Env:       env,
+		Stdin:     c.stdin,
+		Timeout:   timeout(c.kind),
+		Category:  ProcessCategory,
+		MaxOutput: c.maxOutput,
+	}
+	if c.raw {
+		cmd.Encoding = process.Raw
+	}
+	if c.progress != nil {
+		cmd.OnLine = func(stream process.Stream, line string) {
+			if stream == process.Stderr {
+				c.progress(Redact(line))
+			}
+		}
+	}
+	res, err := g.runner.Run(ctx, cmd)
+	if err != nil && slices.Contains(c.exitOK, res.ExitCode) && core.CodeOf(err) == core.CodeProcessFailed {
+		return res, nil
+	}
 	if err != nil {
 		return res, classify(err, res)
 	}
 	return res, nil
+}
+
+// write runs a command that changes the repository at c.dir, after the
+// other writes of the same repository (reads never wait). A lock left by
+// another program is reported as GIT_LOCKED before git is even started.
+func (g *Git) write(ctx context.Context, c command) (process.Result, error) {
+	unlock, err := g.locks.lock(ctx, c.dir)
+	if err != nil {
+		return process.Result{}, err
+	}
+	defer unlock()
+	if indexLocked(c.dir) {
+		return process.Result{}, core.E(core.CodeGitLocked, nil)
+	}
+	return g.run(ctx, c)
 }
 
 // classify turns a failed git command into a stable error code, from its
@@ -174,15 +223,42 @@ func classify(err error, res process.Result) error {
 	if appErr.Code != core.CodeProcessFailed {
 		return appErr // timeout, cancellation, output too large
 	}
-	stderr := strings.ToLower(res.Stderr)
+	// Most messages are on the standard error; "nothing to commit" is on
+	// the standard output.
+	text := strings.ToLower(res.Stderr + "\n" + res.Stdout)
 	for _, rule := range stderrRules {
 		for _, pattern := range rule.patterns {
-			if strings.Contains(stderr, pattern) {
-				return core.E(rule.code, err)
+			if strings.Contains(text, pattern) {
+				return core.E(rule.code, err, "output", Output(res))
 			}
 		}
 	}
-	return appErr
+	return core.E(core.CodeGitFailed, err, "output", Output(res))
+}
+
+// maxOutputParam bounds the git output kept in an error.
+const maxOutputParam = 4000
+
+// Output is what git printed (hooks included), with the credentials of URLs
+// removed, for an error shown to the user.
+func Output(res process.Result) string {
+	out := strings.TrimSpace(res.Stderr)
+	if stdout := strings.TrimSpace(res.Stdout); stdout != "" && !strings.Contains(out, stdout) {
+		out = strings.TrimSpace(stdout + "\n" + out)
+	}
+	out = Redact(out)
+	if len(out) > maxOutputParam {
+		out = "…" + strings.ToValidUTF8(out[len(out)-maxOutputParam:], "")
+	}
+	return out
+}
+
+// credentials matches the user information of a URL (https://user:token@host).
+var credentials = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@`)
+
+// Redact removes the credentials written in URLs.
+func Redact(s string) string {
+	return credentials.ReplaceAllString(s, "${1}***@")
 }
 
 // stderrRules map git messages (LC_ALL=C, lower case) to codes. Order
@@ -193,6 +269,14 @@ var stderrRules = []struct {
 	patterns []string
 }{
 	{core.CodeGitDubiousOwnership, []string{"detected dubious ownership"}},
+	{core.CodeGitIdentityMissing, []string{"please tell me who you are", "unable to auto-detect email address"}},
+	{core.CodeGitDirty, []string{
+		"your local changes to the following files would be overwritten", "please commit your changes or stash them",
+		"you have unstaged changes", "your index contains uncommitted changes",
+	}},
+	{core.CodeGitNothingToCommit, []string{"nothing to commit", "no changes added to commit", "nothing added to commit"}},
+	{core.CodeGitNoUpstream, []string{"has no upstream branch", "no upstream configured", "there is no tracking information"}},
+	{core.CodeGitDiverged, []string{"not possible to fast-forward", "diverging branches", "need to specify how to reconcile"}},
 	{core.CodeGitNotARepo, []string{"not a git repository"}},
 	{core.CodeGitLocked, []string{".lock': file exists", "another git process seems to be running"}},
 	{core.CodeGitConflict, []string{

@@ -46,17 +46,27 @@ func NewStatuses(g *Git, database *db.DB, bus *core.Bus, clock core.Clock, logge
 // Git returns the git runner.
 func (s *Statuses) Git() *Git { return s.git }
 
+// Dir returns the folder of a project's repository, which must have a
+// working tree and be present on the disk.
+func (s *Statuses) Dir(ctx context.Context, projectID string) (string, error) {
+	repo, err := s.db.Read().GetStatusRepository(ctx, projectID)
+	if err != nil {
+		return "", db.Err(err)
+	}
+	if repo.Kind == "bare" || repo.Status == "missing" || repo.Status == "volume_unavailable" {
+		return "", core.E(core.CodeGitNotARepo, nil)
+	}
+	return repo.Path, nil
+}
+
 // Read reads the full status of a project's repository, saves its summary
 // and returns it.
 func (s *Statuses) Read(ctx context.Context, projectID string) (Status, error) {
-	repo, err := s.db.Read().GetStatusRepository(ctx, projectID)
+	dir, err := s.Dir(ctx, projectID)
 	if err != nil {
-		return Status{}, db.Err(err)
+		return Status{}, err
 	}
-	if repo.Kind == "bare" || repo.Status == "missing" || repo.Status == "volume_unavailable" {
-		return Status{}, core.E(core.CodeGitNotARepo, nil)
-	}
-	status, err := s.refreshOne(ctx, projectID, repo.Path)
+	status, err := s.refreshOne(ctx, projectID, dir)
 	if err != nil {
 		return Status{}, err
 	}
@@ -148,9 +158,32 @@ func (s *Statuses) refreshOne(ctx context.Context, projectID, path string) (Stat
 		}
 		return Status{}, err
 	}
+	// The last commit is read again only when HEAD moved.
+	before, prevErr := s.db.Read().GetLastCommit(ctx, projectID)
+	stale := prevErr != nil || !before.LastCommitAt.Valid || before.HeadCommit.String != status.Head.Commit
+	var last Commit
+	hasLast := false
+	if stale && !status.Head.Unborn {
+		if last, hasLast, err = s.git.LastCommit(ctx, path); err != nil {
+			s.logger.Debug("cannot read the last commit", slog.String("project", projectID), slog.Any("error", err))
+		}
+	}
 	err = s.db.Tx(ctx, func(q *sqlc.Queries) error {
-		_, err := q.UpdateGitStatus(ctx, summaryParams(projectID, status, now))
-		return err
+		if _, err := q.UpdateGitStatus(ctx, summaryParams(projectID, status, now)); err != nil {
+			return err
+		}
+		switch {
+		case hasLast:
+			return q.SetLastCommit(ctx, sqlc.SetLastCommitParams{
+				LastCommitAt:      sql.NullInt64{Int64: core.UnixMilli(last.AuthorTime), Valid: true},
+				LastCommitSubject: sql.NullString{String: last.Subject, Valid: true},
+				LastCommitAuthor:  sql.NullString{String: last.AuthorName, Valid: true},
+				ProjectID:         projectID,
+			})
+		case status.Head.Unborn:
+			return q.SetLastCommit(ctx, sqlc.SetLastCommitParams{ProjectID: projectID})
+		}
+		return nil
 	})
 	return status, err
 }

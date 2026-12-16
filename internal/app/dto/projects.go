@@ -47,6 +47,10 @@ type ProjectGit struct {
 	// never read. ErrorCode is the code of the last failed read.
 	CheckedAt int64  `json:"checkedAt"`
 	ErrorCode string `json:"errorCode"`
+	// LastCommitAt is in milliseconds since the epoch, 0 when unknown.
+	LastCommitAt      int64  `json:"lastCommitAt"`
+	LastCommitSubject string `json:"lastCommitSubject"`
+	LastCommitAuthor  string `json:"lastCommitAuthor"`
 }
 
 // ProjectRemote is the primary remote of a project.
