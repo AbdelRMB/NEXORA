@@ -1,6 +1,6 @@
 # Projets
 
-> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md), interface avec GPUI : [ADR-0012](./adr/0012-interface-gpui.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
 
 Le gestionnaire de projets (Phase 04) : la liste de tous les projets, leur vue détaillée, l'ouverture dans un éditeur ou l'explorateur, les tags et l'activité. La recherche des projets sur les disques est décrite dans [DISCOVERY.md](./DISCOVERY.md).
 
@@ -85,6 +85,6 @@ La dernière modification est la date la plus récente des fichiers de l'échant
 
 ## Migration vers Rust
 
-- Le module devient le crate `nexora-projects` (catalogue, tags, statuts, éditeurs) ; la vue *Projects* est dessinée par `nexora-ui`.
-- La liste est virtualisée nativement ; la recherche floue utilise `nucleo-matcher`, avec le même surlignage des correspondances.
+- Le module devient le crate `nexora-projects` (catalogue, tags, statuts, éditeurs) ; la vue *Projects* est une vue GPUI.
+- La liste est virtualisée (`uniform_list` de GPUI) ; la recherche floue utilise `nucleo-matcher`, avec le même surlignage des correspondances.
 - Les raccourcis (`Ctrl+P`, `F`, `Entrée`, `Ctrl+Entrée`, `Ctrl+`` `), les vues sauvegardées et les actions groupées sont repris à l'identique.

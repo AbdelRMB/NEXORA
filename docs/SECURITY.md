@@ -1,6 +1,6 @@
 # Sécurité — mesures implémentées
 
-> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md), interface avec GPUI : [ADR-0012](./adr/0012-interface-gpui.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
 
 Ce document décrit les protections **réellement en place**. La politique de signalement des vulnérabilités est dans [../SECURITY.md](../SECURITY.md) ; les exigences prévues sont dans le README (section 18).
 
@@ -288,5 +288,5 @@ Mesures qui changent avec la version Rust (les autres sont reprises à l'identiq
 - **`unsafe` confiné** à `nexora-platform` (appels Windows), chaque bloc justifié et testé ; `unsafe_code = "deny"` partout, seule la plateforme le lève (vérifié par `cargo xtask check-layers`).
 - **Contenu affiché** : Markdown rendu sans HTML brut ; la Content Security Policy n'a plus d'objet.
 - **Dépendances** : `cargo deny` (licences acceptées, failles RustSec, doublons) et `cargo audit` à la place de `govulncheck`, `gosec` et `pnpm audit`.
-- **Binaires Skia précompilés** téléchargés au build : version figée, empreintes vérifiées ; compilation depuis les sources possible.
+- **GPUI** (Apache-2.0) n'est pas en version 1.0 : sa version est figée dans `Cargo.lock` et chaque montée de version passe par `cargo deny` et les tests de l'interface.
 - **Inchangé** : exécution sans shell, `pathguard`, secrets dans le coffre uniquement, consentement des commandes par empreinte, lecture seule de la découverte, confirmations des opérations destructrices, Git sans invite d'identifiants.

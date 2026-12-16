@@ -1,6 +1,6 @@
 # Guide de développement
 
-> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). Pendant la migration, le code Rust vit dans `crates/` à côté du code Go, qui reste la version distribuée. La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md), interface avec GPUI : [ADR-0012](./adr/0012-interface-gpui.md)) : ce document décrit la version actuelle (Go, Wails, React). Pendant la migration, le code Rust vit dans `crates/` à côté du code Go, qui reste la version distribuée. La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
 
 ## 1. Installation
 

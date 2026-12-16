@@ -1,6 +1,6 @@
 # Découverte des projets
 
-> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md), interface avec GPUI : [ADR-0012](./adr/0012-interface-gpui.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
 
 La découverte recherche les **dépôts GitHub** de l'ordinateur. Elle se lance **toute seule à chaque ouverture de NEXORA**, en arrière-plan, et peut être relancée sans redémarrer (bouton « Refresh » de la vue *Projects*, ou commande « Refresh GitHub projects »). Le scan ne fait **que lire** : aucun fichier n'est créé ou modifié, et aucune donnée ne quitte l'ordinateur. Seuls les dépôts dont le remote principal est sur `github.com` sont gardés ; les autres dépôts et les dossiers sans Git ne sont pas importés. Un dossier peut être ajouté à la main, qu'il soit sur GitHub ou non.
 

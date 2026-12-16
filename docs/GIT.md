@@ -1,6 +1,6 @@
 # Git
 
-> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md), interface avec GPUI : [ADR-0012](./adr/0012-interface-gpui.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
 
 Le module Git (Phase 05) : l'état des dépôts, la vue Git d'un projet et les opérations quotidiennes, sans terminal externe. NEXORA exécute uniquement le Git installé sur l'ordinateur ([ADR-0007](./adr/0007-git-cli-uniquement.md)) : hooks, signature, Git Credential Manager et configuration de l'utilisateur sont respectés.
 
@@ -74,4 +74,4 @@ Stage par bloc ou par ligne, amend avec contrôle du push, merge, rebase, assist
 
 - Le module devient le crate `nexora-git`. Git reste exécuté **en ligne de commande uniquement** ([ADR-0007](./adr/0007-git-cli-uniquement.md)), par `nexora-process`, avec les mêmes protections (arguments séparés, `--`, références validées, aucune invite d'identifiants, écritures sérialisées).
 - Les parsers (porcelaine v2, historique, diff) et leurs tests de fuzzing sont portés (`cargo-fuzz`, `proptest`).
-- Le diff coloré est dessiné par `nexora-ui` : coloration `syntect`, différences intra-ligne `imara-diff`, images décodées par Skia (SVG toujours exclu des diffs).
+- Le diff coloré est une vue GPUI : coloration `syntect`, différences intra-ligne `imara-diff`, images affichées par GPUI (SVG toujours exclu des diffs).

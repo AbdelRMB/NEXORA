@@ -41,11 +41,11 @@ Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à j
 
 Les fondations techniques, le design system et le cœur de l'application (erreurs, événements, logs, base de données, processus, secrets, tâches de fond, paramètres) sont en place. La **découverte des projets** (Phase 03) parcourt les disques et range les dépôts GitHub trouvés. La **liste des projets** (début de la Phase 04) affiche leur langage, leur branche et leur **statut Git**, lu par `git` (début de la Phase 05) ; les projets favoris sont épinglés dans la barre latérale. Le **gestionnaire de terminaux** (MVP de la Phase 07) ouvre plusieurs terminaux en onglets et en splits, rattachés aux projets, avec des profils, des commandes enregistrées soumises au consentement et la restauration au démarrage. Les autres modules (tâches, notes, snippets, environnements, workspaces…) ne sont pas encore implémentés : leurs vues indiquent qu'ils ne sont pas disponibles.
 
-> **Migration vers Rust décidée** ([ADR-0011](./docs/adr/0011-migration-rust-skia.md)) : NEXORA sera réécrit en Rust, avec une interface native dessinée par Skia, sans WebView. **Aucune fonctionnalité n'est encore portée** (seul l'outillage Rust existe, section 4) : ce document décrit la version actuelle en Go, Wails et React, et sera mis à jour au fil de la migration, seulement pour ce qui est réellement livré.
+> **Migration vers Rust décidée** ([ADR-0011](./docs/adr/0011-migration-rust-skia.md), [ADR-0012](./docs/adr/0012-interface-gpui.md)) : NEXORA sera réécrit en Rust, avec une interface native écrite avec GPUI, sans WebView. **Aucune fonctionnalité n'est encore portée** (seul l'outillage Rust existe, section 4) : ce document décrit la version actuelle en Go, Wails et React, et sera mis à jour au fil de la migration, seulement pour ce qui est réellement livré.
 
 | Élément | État |
 |---|---|
-| Migration vers Rust | Phase R00 terminée : espace de travail Cargo (16 crates vides et `xtask`), outillage (`cargo xtask`), règles de couches, contrôle des licences (`cargo-deny`), job CI. **Aucune fonctionnalité n'est encore portée** : l'application distribuée reste la version Go |
+| Migration vers Rust | Interface avec GPUI (ADR-0012). Prototype de la phase R01 mesuré (`prototypes/r01`, voir docs/PERFORMANCE.md). Phase R00 terminée : espace de travail Cargo (16 crates vides et `xtask`), outillage (`cargo xtask`), règles de couches, contrôle des licences (`cargo-deny`), job CI. **Aucune fonctionnalité n'est encore portée** : l'application distribuée reste la version Go |
 | Application desktop (Go + Wails v3) | Fenêtre principale qui retient sa taille et sa position ; instance unique |
 | Frontend (React 19 + TypeScript strict) | Shell d'application, routage, palette de commandes, raccourcis clavier ; tableau de bord et paramètres (langue, apparence) enregistrés par le backend ; tâches de fond dans la barre de statut ; erreur de vue contenue dans sa route |
 | Design system | Tokens, thèmes sombre et clair, couleur d'accent, polices embarquées, bibliothèque de composants accessibles (`shared/ui`), galerie en développement ; `CodeBlock` (code coloré par Shiki chargé à la demande, copie, numéros de ligne) ; captures de contrôle en pseudo-langue |
@@ -141,6 +141,7 @@ Espace de travail Rust de la migration ([ADR-0011](./docs/adr/0011-migration-rus
 ├── deny.toml                   # cargo-deny : licences acceptées, failles, sources, crates interdits
 ├── .cargo/config.toml          # Alias cargo xtask
 ├── crates/                     # 16 crates vides (nexora-core … nexora-app), rôle documenté dans leur lib.rs
+├── prototypes/r01/             # Prototype jetable de la phase R01 (GPUI) et son mode de mesure --measure
 └── xtask/                      # Tâches de développement en Rust
 ```
 
@@ -618,3 +619,5 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-16 | 0.0.0 | MVP, Phase 07 : gestionnaire de terminaux (onglets, splits, vue *Terminals*, onglet *Terminals* d'un projet, recherche dans la sortie), tampon de défilement rejoué (trame `r`), programme actif (`process.Descendants`), profils, commandes enregistrées et suggérées avec consentement, historique, restauration au démarrage, confirmation de fermeture ; migration `00011_terminal.sql`, requêtes `terminal.sql`, paramètres `terminal.defaultShell`, `terminal.maxSessions`, `terminal.scrollbackMB`, `terminal.restore*`, `terminal.runStartupOnRestore` ; méthodes `TerminalService` ; événement `terminal.closeRequested` ; code `TERMINAL_CONSENT_REQUIRED` |
 | 2026-12-16 | 0.0.0 | Décision de migrer vers Rust et un rendu natif Skia, sans WebView (ADR-0011) ; aucun changement de l'application |
 | 2026-12-16 | 0.0.0 | Migration, phase R00 : espace de travail Cargo, `cargo xtask` (build, tests, lint, couches, licences, diagnostic), `deny.toml`, job Rust de la CI et de l'audit ; aucune fonctionnalité portée |
+| 2026-12-16 | 0.0.0 | Interface de la version Rust : GPUI à la place de Skia (ADR-0012), composants écrits dans le projet ; licence zlib acceptée (dépendances de GPUI) |
+| 2026-12-16 | 0.0.0 | Migration, phase R01 : prototype jetable GPUI (`prototypes/r01`) et ses mesures dans `docs/PERFORMANCE.md` ; un premier prototype Skia, abandonné, sert de comparaison |

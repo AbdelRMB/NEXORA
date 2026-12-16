@@ -1,6 +1,6 @@
 # Tests
 
-> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md), interface avec GPUI : [ADR-0012](./adr/0012-interface-gpui.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
 
 Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md](./DEVELOPMENT.md#2-commandes).
 
@@ -68,7 +68,7 @@ Contrôles propres au frontend : `src/app/pseudo.test.tsx` vérifie qu'aucun tex
 |---|---|
 | `go test`, tests en table, fuzzing natif | `cargo test`, `proptest`, `cargo-fuzz` |
 | `internal/testutil` (`testdb`, `fstree`, `gitrepo`) | Crate de test équivalent, mêmes fabriques |
-| Vitest, Testing Library, mocks des bindings | Rendu sans écran (CPU), captures `insta`, recherche des éléments par rôle et par nom dans l'arbre AccessKit, injection d'événements |
+| Vitest, Testing Library, mocks des bindings | `TestAppContext` de GPUI (sans fenêtre visible), simulation de frappes et de clics, recherche des éléments par rôle et par nom d'accessibilité, captures `insta` |
 | axe-core | Vérification de l'arbre d'accessibilité (rôle, nom, état de chaque contrôle) et contraste AA des tokens |
 | Pseudo-localisation (captures) | Reprise sur le rendu natif |
 | Mesures de performance | Bancs `criterion`, mesures de mémoire et de latence (voir [PERFORMANCE.md](./PERFORMANCE.md#migration-vers-rust)) |

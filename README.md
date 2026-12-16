@@ -5,14 +5,14 @@
 
 > [!WARNING]
 > **Statut du projet : en développement, migration vers Rust décidée.**
-> La version actuelle (Go, Wails, React) couvre la découverte et la gestion des projets, Git, GitHub et les terminaux (section 5). NEXORA est en cours de **réécriture en Rust, avec une interface native dessinée par Skia, sans WebView** ([ADR-0011](./docs/adr/0011-migration-rust-skia.md)). Les sections techniques ci-dessous décrivent cette **architecture cible**. Ce qui existe réellement est décrit dans [Documentation.md](./Documentation.md).
+> La version actuelle (Go, Wails, React) couvre la découverte et la gestion des projets, Git, GitHub et les terminaux (section 5). NEXORA est en cours de **réécriture en Rust, avec une interface native écrite avec GPUI, sans WebView** ([ADR-0011](./docs/adr/0011-migration-rust-skia.md), [ADR-0012](./docs/adr/0012-interface-gpui.md)). Les sections techniques ci-dessous décrivent cette **architecture cible**. Ce qui existe réellement est décrit dans [Documentation.md](./Documentation.md).
 
 | | |
 |---|---|
 | **Version** | `0.0.0` (développement du socle) |
 | **Plateforme cible initiale** | Windows 10 (1809+) et Windows 11 |
 | **Plateformes futures** | Linux et macOS (architecture prévue dès le départ) |
-| **Stack** | Cible : Rust · Skia (rendu natif, sans WebView) · SQLite (migrations au format goose). Version actuelle : Go · Wails · React |
+| **Stack** | Cible : Rust · GPUI (interface native, sans WebView) · SQLite (migrations au format goose). Version actuelle : Go · Wails · React |
 | **Licence** | [PolyForm Strict 1.0.0](./LICENSE) : usage non commercial, modification par Pull Request uniquement (voir [Licence](#25-licence)) |
 | **Documentation** | [Documentation.md](./Documentation.md) |
 | **Roadmap** | [ROADMAP.md](./ROADMAP.md) |
@@ -363,17 +363,18 @@ Pour éviter les fonctionnalités redondantes, ces règles s'appliquent à toute
 
 ## 8. Architecture technique
 
-> **Architecture cible (Rust).** L'application distribuée aujourd'hui est encore écrite en Go avec Wails et React ; son architecture réelle est décrite dans [Documentation.md](./Documentation.md#3-architecture). La migration suit `ROADMAP_MIGRATION.md` et l'[ADR-0011](./docs/adr/0011-migration-rust-skia.md).
+> **Architecture cible (Rust).** L'application distribuée aujourd'hui est encore écrite en Go avec Wails et React ; son architecture réelle est décrite dans [Documentation.md](./Documentation.md#3-architecture). La migration suit `ROADMAP_MIGRATION.md` ([ADR-0011](./docs/adr/0011-migration-rust-skia.md), [ADR-0012](./docs/adr/0012-interface-gpui.md)).
 
 ### 8.1 Vue d'ensemble
 
-Un seul processus, un seul langage, **aucune WebView** : l'interface est dessinée directement par la carte graphique avec Skia.
+Un seul processus, un seul langage, **aucune WebView** : l'interface est écrite avec **GPUI**, le framework de l'éditeur Zed, et dessinée par la carte graphique (Direct3D 11 sous Windows).
 
 ```
 ┌──────────────────────── Interface native (nexora-app::views) ─────────────────────────┐
 │ Vues : dashboard, projets, Git, GitHub, terminaux, paramètres…                         │
-│ nexora-widgets (design system)   nexora-ui (arbre d'éléments, signaux, mise en page,   │
-│ focus, raccourcis, accessibilité AccessKit, animations)   Skia (Direct3D 12) · winit   │
+│ nexora-widgets (composants écrits dans le projet)   nexora-ui (thème, textes traduits, │
+│ raccourcis, état de la fenêtre, tests)   GPUI (rendu, mise en page, saisie, focus,     │
+│ accessibilité AccessKit, animations ; Direct3D 11 sous Windows)                         │
 └───────────────▲──────────────────────────────┬────────────────────────────────────────┘
                 │ événements du bus             │ appels de fonctions (services)
 ┌───────────────┴──────────────────────────────▼────────────────────────────────────────┐
@@ -404,8 +405,8 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est dessin�
 | **Git Manager** | `nexora-git` | Git en ligne de commande, parsers, file de statuts | Aucun appel à l'API GitHub |
 | **GitHub Integration** | `nexora-github` | Device Flow, client REST, cache ETag, limites | N'exécute aucune commande Git |
 | **Terminal Manager** | `nexora-terminal` | Shells, sessions, tampon, profils, commandes, consentement | Ne lance aucune commande sans accord |
-| **Framework d'interface** | `nexora-ui` | Boucle de rendu à la demande, arbre d'éléments, signaux, mise en page `taffy`, dessin Skia, texte, saisie, focus, raccourcis, accessibilité, animations | Aucune logique métier |
-| **Design system** | `nexora-widgets` | Composants (boutons, champs, menus, dialogues, listes, onglets, code, Markdown) | — |
+| **Interface (intégration)** | `nexora-ui` | Couche fine sur GPUI : thème, textes traduits (`Msg`), registre des raccourcis, état de la fenêtre, outils de test | Aucune logique métier |
+| **Design system** | `nexora-widgets` | Composants écrits dans le projet sur GPUI (boutons, champs, menus, dialogues, listes, onglets, code, Markdown) | — |
 | **Application** | `nexora-app` | Binaire `nexora.exe`, services, vues, routeur, palette | — |
 | Modules à venir | `nexora-knowledge`, `nexora-environments`, `nexora-files`, `nexora-search`, `nexora-workspaces`, `nexora-notifications`, `nexora-plugins`, `nexora-monitoring`, `nexora-updates` | Voir [ROADMAP.md](./ROADMAP.md) | — |
 
@@ -439,8 +440,8 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est dessin�
 
 | Sujet | Windows (cible V1) | Linux (futur) | macOS (futur) |
 |---|---|---|---|
-| Rendu | Skia sur Direct3D 12, repli CPU | Skia sur Vulkan ou OpenGL | Skia sur Metal |
-| Fenêtres | `winit`, barre de titre native, Mica (Windows 11) | `winit` (Wayland, X11) | `winit` |
+| Rendu | GPUI sur Direct3D 11 | GPUI (Vulkan) | GPUI (Metal) |
+| Fenêtres | GPUI, barre de titre native, Mica (Windows 11) | GPUI (Wayland, X11) | GPUI |
 | Accessibilité | UI Automation (AccessKit) | AT-SPI (AccessKit) | NSAccessibility (AccessKit) |
 | PTY | ConPTY (Windows 10 1809+) | Unix PTY | Unix PTY |
 | Coffre de secrets | Credential Manager | Secret Service | Keychain |
@@ -454,12 +455,9 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est dessin�
 | Domaine | Choix | Justification |
 |---|---|---|
 | Langage | **Rust** stable, édition 2024 (`rust-toolchain.toml`) | Performance native, mémoire maîtrisée sans ramasse-miettes, sûreté mémoire, un seul langage |
-| Fenêtres et entrées | **winit** | Fenêtres, clavier, souris, IME, DPI, multiplateforme |
-| Rendu | **Skia** (`skia-safe`), Direct3D 12, repli CPU | Moteur de Chrome, d'Android et de Flutter : aucun plafond visuel (flous, ombres, dégradés, shaders SkSL), rendu GPU |
-| Texte | Paragraphes Skia (HarfBuzz) | Toutes les écritures, emojis, ligatures, sélection |
-| Mise en page | **taffy** | Flexbox et grille, sans navigateur |
-| Accessibilité | **AccessKit** | Lecteurs d'écran (UI Automation sous Windows) |
-| Framework d'interface | **`nexora-ui`** (maison) | Rendu à la demande, couches en cache, signaux fins : 0 % de processeur au repos |
+| Interface | **GPUI** (`gpui`, `gpui_platform`), Apache-2.0 | Framework de l'éditeur Zed : rendu par la carte graphique (Direct3D 11), mise en page flexbox, texte (DirectWrite), IME, focus, actions et raccourcis, listes virtualisées, animations, accessibilité AccessKit, tests sans fenêtre ([ADR-0012](./docs/adr/0012-interface-gpui.md)) |
+| Composants | **`nexora-widgets`**, écrits dans le projet | Aspect et comportement propres à NEXORA, sans bibliothèque de composants tierce |
+| Intégration | **`nexora-ui`** (couche fine) | Thème, textes traduits, raccourcis, état de la fenêtre : les vues ne dépendent pas partout des détails de GPUI |
 | API système | **`windows`** | ConPTY, Job Objects, Credential Manager, DWM, Shell, volumes |
 | Concurrence | Threads standard, pool borné, `crossbeam-channel` | Aucun runtime async : moins de mémoire, comportement prévisible |
 | Base de données | **SQLite** via `rusqlite` (SQLite intégré, FTS5) | Un fichier local, rapide, éprouvé |
@@ -469,7 +467,7 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est dessin�
 | Logs | `tracing` + rotation + masquage | Logs structurés sans secrets |
 | Git | **Git en ligne de commande** uniquement ([ADR-0007](./docs/adr/0007-git-cli-uniquement.md)) | Compatibilité totale (hooks, identifiants, configuration) |
 | HTTP | `ureq` + `native-tls` (SChannel) | Léger, certificats du système |
-| Terminal | `alacritty_terminal` + ConPTY maison | Émulateur éprouvé, rendu par `nexora-ui` |
+| Terminal | `alacritty_terminal` + ConPTY maison | Émulateur éprouvé, rendu par GPUI (modèle du terminal de Zed) |
 | Recherche floue | `nucleo-matcher` | Très rapide (moteur de Helix) |
 | Coloration | `syntect` | Syntaxes chargées à la demande |
 | Markdown | `pulldown-cmark` | Rendu sûr, sans HTML brut |
@@ -505,8 +503,8 @@ NEXORA/
 │   ├── nexora-i18n/
 │   │   └── locales/en|fr/         # Catalogues Fluent (.ftl)
 │   ├── nexora-discovery/  nexora-projects/  nexora-git/  nexora-github/  nexora-terminal/
-│   ├── nexora-ui/                 # Framework d'interface (rendu, mise en page, saisie, accessibilité)
-│   ├── nexora-widgets/            # Design system
+│   ├── nexora-ui/                 # Intégration de GPUI : thème, textes traduits, raccourcis, tests
+│   ├── nexora-widgets/            # Composants écrits sur GPUI
 │   └── nexora-app/                # Binaire nexora.exe : services, vues, routeur
 │       ├── assets/                # Polices, icônes, logos
 │       └── src/views/             # dashboard, projects, git, github, terminals, settings…
@@ -528,7 +526,7 @@ Chaque crate contient ses tests unitaires (`#[cfg(test)]`) ; les tests d'intégr
 | Git | ≥ 2.40 | Développement et exécution (requis à l'exécution) |
 | NSIS | ≥ 3 (optionnel) | Installateur |
 
-Aucun Node.js, pnpm, Go ni WebView2 n'est nécessaire. Les binaires Skia précompilés sont téléchargés par Cargo au premier build (version figée, empreintes vérifiées).
+Aucun Node.js, pnpm, Go ni WebView2 n'est nécessaire.
 
 **Linux (futur)** : `libxkbcommon`, `libwayland`, pilotes Vulkan. **macOS (futur)** : Xcode Command Line Tools.
 
@@ -692,7 +690,7 @@ La roadmap complète (24 phases, identifiants de tâches, priorités, estimation
 
 | Jalon | Contenu principal |
 |---|---|
-| **Migration** | Réécriture en Rust et Skia, sans WebView, à périmètre égal ([ADR-0011](./docs/adr/0011-migration-rust-skia.md)) |
+| **Migration** | Réécriture en Rust avec une interface GPUI, sans WebView, à périmètre égal ([ADR-0011](./docs/adr/0011-migration-rust-skia.md), [ADR-0012](./docs/adr/0012-interface-gpui.md)) |
 | **Prototype** | Shell d'application, base SQLite et goose, scan de tout l'ordinateur (version de base), liste des projets, terminal PowerShell, statut Git en lecture |
 | **MVP** | Découverte complète, incrémentale et reprenable ; Project Manager ; Git quotidien ; terminaux multiples ; connexion GitHub et page GitHub globale ; dashboard de base |
 | **Beta** | PR, issues, Actions, merge/rebase/conflits, tâches, notes, snippets, environnements, fichiers, recherche globale, workspaces, notifications |
@@ -735,10 +733,10 @@ La documentation de ce qui est réellement implémenté se trouve dans [Document
 - Toute exécution de processus passe par `nexora-process`, tout chemin venant de l'extérieur par `pathguard`, tout schéma par une migration.
 
 **Interface**
-- Composants accessibles : navigation clavier, rôle et nom exposés à AccessKit, contraste AA.
+- Composants accessibles : navigation clavier, rôle et nom exposés à l'accessibilité de GPUI (AccessKit), contraste AA.
 - Aucun texte d'interface en dur : les composants n'acceptent que des `Msg` (clé de traduction), rédigées en anglais et traduites en français dans le même commit.
 - Les domaines ne renvoient jamais de phrase destinée à l'utilisateur, seulement des codes et des paramètres traduits par l'interface.
-- Rendu à la demande : aucune animation ni minuterie ne tourne quand rien ne change ; tout cache a une taille maximale.
+- Aucune image redessinée sans changement : aucune animation ni minuterie ne tourne quand rien ne change ; tout cache a une taille maximale.
 
 ## 24. Gestion des versions
 
@@ -781,8 +779,9 @@ Toute autre utilisation nécessite un accord écrit du titulaire, à demander vi
 | Perception d'intrusion du scan complet | Méfiance des utilisateurs | Écran de consentement, lecture seule, données locales, mode « Dossiers choisis » |
 | Particularités de ConPTY (redimensionnement, séquences, anciens Windows 10) | Terminaux instables | Prototype précoce, version minimale de Windows documentée |
 | Durée de la réécriture en Rust (framework d'interface maison) | Retard des modules suivants | Prototype décisif (R01), gel fonctionnel de la version Go, composants priorisés |
-| Saisie de texte (IME, touches mortes) et accessibilité d'une interface native | Utilisateurs exclus | Testées dès le prototype ; AccessKit ; parcours au Narrateur avant la bascule |
-| Pilotes graphiques anciens sans Direct3D 12 | Interface non affichée | Repli automatique en rendu CPU |
+| GPUI n'est pas en version 1.0 (changements d'API) | Travail de mise à niveau | Version figée, montées de version dédiées et testées, vues isolées derrière `nexora-ui` |
+| Saisie de texte (IME, touches mortes) et accessibilité d'une interface native | Utilisateurs exclus | Testées dès le prototype ; accessibilité de GPUI ; parcours au Narrateur avant la bascule |
+| Mémoire du pilote graphique | Objectif de mémoire au repos difficile à tenir | Mesurée dès le prototype ; objectif révisé avec les mesures si nécessaire |
 | Prompts d'identifiants Git bloquants (HTTPS, passphrase SSH) | Opérations figées | `GIT_TERMINAL_PROMPT=0`, timeouts, annulation, délégation au Git Credential Manager |
 | Rate limits GitHub avec des centaines de dépôts découverts | Données incomplètes | ETag, cache, priorisation, synchronisation manuelle, affichage du quota |
 | Coût et réputation de la signature de code (SmartScreen) | Avertissements à l'installation | Budget certificat ou Azure Trusted Signing anticipé en Phase 22 |

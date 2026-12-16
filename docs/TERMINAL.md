@@ -1,6 +1,6 @@
 # Terminal intégré
 
-> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md), interface avec GPUI : [ADR-0012](./adr/0012-interface-gpui.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
 
 Le gestionnaire de terminaux (Phase 07, jalon `MVP`) ouvre **plusieurs terminaux**, en onglets et en splits, rattachés ou non à un projet. Ils s'affichent dans le panneau inférieur (`Ctrl+J`), dans la vue *Terminals* et dans l'onglet *Terminals* d'un projet. Les profils, les commandes enregistrées (lancées seulement après consentement) et la restauration au démarrage complètent l'ensemble.
 
@@ -136,7 +136,7 @@ Résultats : [PERFORMANCE.md](./PERFORMANCE.md#1-terminal-r-01-r-14).
 
 ## Migration vers Rust
 
-- **Émulation** : `alacritty_terminal` (grille VT, couleurs, sélection, recherche) remplace xterm.js ; le rendu est fait par `nexora-ui` avec un atlas de glyphes Skia, uniquement pour les lignes modifiées.
+- **Émulation** : `alacritty_terminal` (grille VT, couleurs, sélection, recherche) remplace xterm.js ; la grille est dessinée par GPUI, sur le modèle du terminal de Zed.
 - **Pseudo-terminal** : ConPTY direct et Job Object, portés de `internal/process` vers `nexora-process` ([ADR-0010](./adr/0010-pty-et-transport-du-terminal.md) pour la partie ConPTY).
 - **Transport** : le stream Wails et ses trames disparaissent ; la sortie passe par un canal interne borné, avec le même contrôle de flux et le même tampon circulaire rejoué.
 - **Inchangé** : shells détectés, profils, commandes enregistrées et consentement, restauration, raccourcis, paramètres `terminal.*`, tables de la base.

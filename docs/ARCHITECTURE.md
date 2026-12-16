@@ -1,6 +1,6 @@
 # Architecture
 
-> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md), interface avec GPUI : [ADR-0012](./adr/0012-interface-gpui.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
 
 ## Vue d'ensemble
 
@@ -127,7 +127,7 @@ ESLint interdit les textes en dur dans le JSX, l'import direct des bindings (sau
 
 ## Migration vers Rust
 
-NEXORA sera un **seul processus Rust**, sans WebView : l'interface est dessinée par Skia et appelle directement les domaines. Plan : `ROADMAP_MIGRATION.md`.
+NEXORA sera un **seul processus Rust**, sans WebView : l'interface est écrite avec **GPUI** (le framework de l'éditeur Zed) et appelle directement les domaines. Plan : `ROADMAP_MIGRATION.md`.
 
 ### Crates et couches
 
@@ -135,22 +135,23 @@ NEXORA sera un **seul processus Rust**, sans WebView : l'interface est dessinée
 nexora-core ─► nexora-platform · nexora-process · nexora-db · nexora-secrets · nexora-settings · nexora-jobs · nexora-i18n
            ─► nexora-discovery · nexora-projects · nexora-git · nexora-github · nexora-terminal
            ─► nexora-app (services, vues, binaire nexora.exe)
-nexora-ui (framework d'interface) ─► nexora-widgets (design system) ─► nexora-app
+GPUI ─► nexora-ui (thème, textes traduits, raccourcis) ─► nexora-widgets (composants écrits dans le projet) ─► nexora-app
 ```
 
 - Les règles de couches actuelles (`scripts/checklayers`) deviennent `cargo xtask check-layers`. `nexora-ui` et `nexora-widgets` ne connaissent aucun domaine.
 - `unsafe` n'est permis que dans `nexora-platform`.
 - Les services liés Wails et les bindings TypeScript disparaissent : les vues appellent les services de `nexora-app`, exécutés sur un pool de threads borné. Le pont d'événements devient un abonnement direct au bus.
 
-### Pipeline de rendu
+### Interface
 
 ```
-événement (clavier, souris, bus) ─► signaux ─► vues invalidées ─► mise en page taffy (partielle)
-   ─► dessin Skia des seules couches modifiées (SkPicture en cache) ─► Direct3D 12 ─► écran
+événement (clavier, souris, bus) ─► entités GPUI (cx.notify) ─► vues redessinées ─► mise en page (taffy interne à GPUI)
+   ─► scène GPUI ─► Direct3D 11 ─► écran
 ```
 
-- **Rendu à la demande** : aucune image quand rien ne change (0 % de processeur au repos) ; cadence de l'écran seulement pendant une animation ou un défilement.
-- **Accessibilité** : un arbre AccessKit est construit depuis l'arbre d'éléments et exposé à UI Automation.
+- **Aucune image sans changement** : une vue n'est redessinée que si son état change (`cx.notify`) ; 0 % de processeur au repos.
+- **Composants** : tous écrits dans le projet sur GPUI (`nexora-widgets`), sans bibliothèque tierce ; `nexora-ui` regroupe le thème, les textes traduits, les raccourcis et les outils de test.
+- **Accessibilité** : rôles, noms et actions AccessKit déclarés sur les éléments GPUI, exposés à UI Automation.
 - **Threads** : un thread pour l'interface ; un pool borné pour les services ; un thread de lecture par terminal ; aucun runtime async.
 
 ### Terminal
@@ -159,7 +160,7 @@ nexora-ui (framework d'interface) ─► nexora-widgets (design system) ─► n
 nexora-terminal::Session ◄─► ConPTY (Job Object)          (thread de lecture, tampon circulaire)
         │ canal borné, contrôle de flux par image affichée
         ▼
-alacritty_terminal (grille VT) ─► rendu nexora-ui (atlas de glyphes Skia)
+alacritty_terminal (grille VT) ─► rendu GPUI (modèle du terminal de Zed)
 ```
 
 Le protocole actuel par trames (stream Wails) n'a plus de raison d'être : la sortie passe par un canal interne qui garde l'ordre, ne perd rien et ralentit le programme quand l'interface est en retard, comme aujourd'hui.
