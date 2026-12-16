@@ -1,6 +1,6 @@
 # ADR-0011 : Migration vers Rust et un rendu natif Skia, sans WebView
 
-- **Statut** : Accepté (migration à réaliser)
+- **Statut** : Accepté pour la migration vers Rust ; **interface remplacée par [ADR-0012](./0012-interface-gpui.md)** (GPUI à la place de Skia, `winit`, `taffy`, AccessKit direct et du framework `nexora-ui` complet)
 - **Date** : 2026-12-16
 - **Tâche** : MIG-001
 
