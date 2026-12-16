@@ -41,6 +41,9 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Vue d'un projet : en-tête, vue d'ensemble, terminal, paramètres, activité récente ; le dernier onglet est rouvert.
 - Onglet Git d'un projet : modifications par section, diff coloré unifié ou côte à côte, stage et unstage (Espace, glisser-déposer), annulation confirmée, zone de commit (brouillon, amend, Ctrl+Entrée, avertissements), fetch, pull, push, historique avec recherche, branches et stashes.
 - `Ctrl+Maj+B` pour changer de branche ; tableau de tous les dépôts Git avec fetch groupé ; fetch automatique optionnel.
+- Connexion à GitHub par le navigateur (code à saisir) ou par jeton personnel, gardé dans le coffre du système ; quota de l'API dans la barre d'état.
+- Section GitHub : tous les dépôts GitHub de l'ordinateur avec leur état de synchronisation vérifié, et une vue façon GitHub Desktop (bouton unique, co-auteurs, annulation du dernier commit, conflits, cherry-pick, revert, tags, merge, squash, rebase, comparaison de branches, « laisser ou emporter » les modifications).
+- Cloner, créer et publier un dépôt, forker et synchroniser un fork ; onglet GitHub de la vue projet.
 
 ### Corrigé
 

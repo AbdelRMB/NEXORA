@@ -1,5 +1,140 @@
 # Intégration GitHub
 
-> Squelette : ce document sera complété avec l'implémentation.
+La Phase 06 (MVP) ajoute la connexion du compte, l'inventaire GitHub de tous les dépôts de l'ordinateur, une synchronisation honnête et la section GitHub façon GitHub Desktop. Les Pull Requests, issues, Actions et releases arrivent en Bêta.
 
-Non implémentée (Phase 06). Conception : README, section 17.
+## Identification des dépôts
+
+Aucun scan supplémentaire : chaque dépôt trouvé par la découverte est classé d'après ses remotes.
+
+| Niveau | Sens |
+|---|---|
+| 1 | Aucun remote GitHub (compté sur la page GitHub, non listé) |
+| 2 | Remote GitHub, pas encore vérifié (pas de compte connecté, ou pas encore lu) |
+| 3 | Vérifié : accessible avec le compte connecté |
+| 4 | Indisponible, avec la raison : introuvable (supprimé, ou privé sans accès), accès refusé, restriction de l'organisation, injoignable, archivé |
+
+- **Remote principal** : `origin`, sinon le remote de l'upstream de la branche courante, sinon le premier remote GitHub.
+- **Alias SSH** (`git@github-work:owner/repo`) : ils sont résolus avec `ssh -G <alias>`, qui lit la configuration SSH sans se connecter. Le résultat est gardé 24 h (`github_ssh_aliases`).
+- **Dépôt renommé ou transféré** : GitHub redirige, et le nouveau nom est enregistré. La vue projet propose alors de mettre à jour l'URL du remote (`git remote set-url`), après confirmation.
+- **Clones multiples** : le nombre de clones d'un même dépôt est affiché, et un filtre les regroupe.
+
+## Client API
+
+Le client est écrit dans le projet (`internal/github`, [ADR-0008](./adr/0008-client-github-maison.md)) et utilise `net/http`. Chaque requête envoie `User-Agent: Nexora/<version>`, `Accept: application/vnd.github+json` et `X-GitHub-Api-Version: 2022-11-28`.
+
+- **Cache persistant** (`github_api_cache`) : la clé combine compte, méthode et URL, et l'entrée garde l'ETag. Une copie fraîche est servie sans requête ; au-delà, une requête conditionnelle `If-None-Match` est envoyée, et une réponse 304 reprend la copie sans consommer de quota.
+  - Durées de fraîcheur : dépôt 1 h, branche 2 min, listes 5 min, profil 6 h.
+  - Purge quotidienne des entrées expirées depuis 30 jours.
+- **File à priorités** : action de l'utilisateur, vue affichée, page globale, puis fond. 4 requêtes au plus en même temps ; les lectures identiques en cours sont partagées ; les écritures passent une à une.
+- **Limites** :
+  - en-têtes `X-RateLimit-*` lus ;
+  - sous 10 % du quota, les requêtes de la page globale et de fond attendent le renouvellement ;
+  - limite secondaire (403 ou 429, `Retry-After`) : pause obligatoire ;
+  - événement `github.rateLimited` ; quota affiché dans *Settings › GitHub* et dans la barre d'état.
+- **Erreurs** :
+
+  | Cause | Code |
+  |---|---|
+  | Réseau | `GITHUB_OFFLINE` (3 essais, backoff exponentiel avec gigue) |
+  | 401 | `GITHUB_AUTH_EXPIRED` (le compte passe à « expiré ») |
+  | 403 | `GITHUB_FORBIDDEN`, `GITHUB_ORG_RESTRICTED` (organisation qui restreint les OAuth Apps) |
+  | 404 | `GITHUB_NOT_FOUND` |
+  | 409, 422 | `GITHUB_VALIDATION`, avec le message de GitHub |
+  | 5xx | `GITHUB_UNAVAILABLE`, après plusieurs essais |
+
+  Quand GitHub est injoignable, la copie en cache est rendue.
+- **Hors ligne** : après 3 échecs réseau consécutifs, un bandeau s'affiche et les rafraîchissements de fond sont suspendus. Une sonde (`GET /rate_limit`, gratuite) relance la connexion chaque minute (`github.connectionChanged`).
+
+## Authentification
+
+Voir [ADR-0009](./adr/0009-authentification-github.md).
+
+- **Device Flow** (OAuth App, identifiant client injecté à la construction par `NEXORA_GITHUB_CLIENT_ID`) :
+  - le code est affiché en grand, avec un bouton « Copier le code et ouvrir GitHub » et un compte à rebours ;
+  - l'attente respecte `interval` et `slow_down`, et gère `authorization_pending`, `expired_token`, `access_denied` ainsi que l'annulation.
+  - Sans identifiant client, seul le jeton est proposé.
+- **Personal Access Token** : saisie masquée, puis validation par `GET /user` avec lecture des scopes. Un jeton refusé donne `GITHUB_TOKEN_INVALID`, sans toucher au compte déjà connecté.
+- **Scopes** : `repo`, `read:org` et `user:email` à la connexion ; les autres sont accordés depuis *Settings › GitHub* par un nouveau Device Flow.
+- **Stockage** :
+  - le jeton est gardé uniquement dans le coffre système (`github:<id>`) ;
+  - `github_accounts` garde le login, le nom, l'avatar, les scopes et la méthode, jamais le jeton ;
+  - le jeton n'est injecté que dans l'en-tête `Authorization`, par le client Go. Des tests vérifient qu'il n'apparaît ni en base ni dans les DTO.
+- **Compte** : relu au démarrage (après 1 min) puis toutes les 6 h. L'avatar et le login s'affichent dans la barre d'état et dans *Settings › GitHub*.
+- **Déconnexion** : elle supprime le jeton, le compte et le cache, puis propose la page de révocation de github.com.
+
+## Synchronisation
+
+L'état combine :
+
+- la vue **locale** : avance et retard sur la branche de suivi, date du dernier fetch (`FETCH_HEAD`) ;
+- la vue **vérifiée** : commit de la branche sur GitHub comparé au commit de la branche de suivi locale, puis `GET /compare` pour compter les nouveaux commits.
+
+| État | Sens |
+|---|---|
+| `SYNCED` | Vérifié depuis moins d'une heure, identique |
+| `AHEAD`, `BEHIND`, `DIVERGED` | D'après les références locales, ou vérifié |
+| `REMOTE_CHANGED_SINCE_FETCH` | GitHub a de nouveaux commits depuis le dernier fetch |
+| `NO_UPSTREAM`, `DETACHED` | Pas de branche de suivi, HEAD détaché |
+| `UNKNOWN` | Non vérifié |
+
+Un dépôt n'est jamais « synchronisé » sans upstream et sans vérification récente. La source (« vérifié sur GitHub » ou « d'après le dernier fetch ») et la date sont affichées.
+
+Le rafraîchissement est manuel (« Rafraîchir », « Tout rafraîchir ») ou périodique (`github.syncInterval` : jamais, 15 min, 1 h par défaut, 6 h). Il ne lance **jamais** `git fetch`. Un changement de remotes (`git.remotesChanged`) reclasse le dépôt.
+
+## Section GitHub (`/github`)
+
+- **Dépôts** : tableau de tous les dépôts liés à GitHub, quel que soit le disque.
+  - Colonnes : nom et description, emplacement, branche locale et upstream, synchronisation avec source et date, avance et retard, dernier commit local, visibilité, accès.
+  - Filtres : tous, synchronisés, en avance, en retard, divergents, modifications locales, privés, publics, indisponibles, plusieurs clones, archivés, forks.
+  - Regroupements par propriétaire ou par disque.
+  - Actions : ouvrir le projet, l'ouvrir dans la section, l'afficher sur GitHub, fetch, pull, push, rafraîchir ; fetch groupé de la sélection.
+  - Hors connexion, un bandeau invite à se connecter.
+- **Dépôt courant** (GitHub Desktop) : sélecteur de dépôt, sélecteur de branche, et un bouton unique selon l'état (*Publish branch*, *Pull n*, *Push n*, *Fetch origin*). En dessous, la vue Git (Phase 05) et ses ajouts :
+  - **Changes** : co-auteurs choisis parmi les collaborateurs (trailer reconnu par GitHub) ; annulation du dernier commit non poussé (`GIT_COMMIT_PUSHED` sinon) ; avertissement si l'e-mail de l'identité Git n'est pas lié au compte, avec l'adresse `noreply` proposée.
+  - **Conflits** : garder ma version ou la leur, ouvrir dans l'éditeur, continuer ou abandonner le merge, le rebase, le cherry-pick ou le revert (abandon confirmé).
+  - **Fichiers** : ignorer un fichier ou une extension (`.gitignore`). Annuler des modifications en garde une copie dans `<données>/discarded/`.
+  - **History** : cherry-pick, revert, nouvelle branche ou tag depuis un commit.
+  - **Branches** :
+    - merge, squash and merge, rebase de la branche courante, comparaison (commits et fichiers) ;
+    - suppression d'une branche distante après saisie de son nom ;
+    - changement de branche avec des modifications : « Les laisser sur la branche » (stash rattaché, proposé au retour) ou « Les emporter ».
+- **Cloner** : depuis les dépôts du compte et des organisations (recherche), ou depuis une URL HTTPS ou SSH, dans un dossier choisi. Le dépôt rejoint *Projects*.
+- **Nouveau dépôt** :
+  - nom, description, README, `.gitignore` et licence tirés des modèles de GitHub ;
+  - premier commit ;
+  - publication possible sur le compte ou une organisation, en public ou en privé.
+
+## Vue projet, onglet *GitHub*
+
+Elle affiche le dépôt, la visibilité, l'accès, la description, le remote, la synchronisation, la branche par défaut, le dépôt parent, les étoiles et les clones. Elle offre ces actions :
+
+- ouvrir dans la section GitHub, afficher sur GitHub, rafraîchir ;
+- **Publier** un projet sans dépôt GitHub ;
+- **Fork** d'un dépôt sans droit d'écriture : le fork devient `origin` et l'original devient `upstream`, après confirmation ;
+- **Synchroniser le fork** (`merge-upstream`) ;
+- mettre à jour le remote d'un dépôt renommé.
+
+## Règles
+
+- Toute écriture sur GitHub affiche ce qui va changer et demande une confirmation.
+- Les contenus venant de GitHub (descriptions, noms, messages) sont affichés comme du texte.
+- Un lien vers github.com ne s'ouvre qu'après une confirmation qui montre l'adresse (https et domaines GitHub uniquement).
+- Les avatars sont chargés depuis `avatars.githubusercontent.com`, seul domaine externe autorisé par la politique de contenu (CSP).
+
+## Ce qui reste à faire
+
+- **Bêta** : Pull Requests, issues, Actions, releases, notifications, commits distants et timeline.
+- **Parité GitHub Desktop** : stage et annulation par bloc ou par ligne, réordonner ou fusionner des commits par glisser-déposer, créer une branche depuis une PR.
+- **Page globale** : colonne du dernier commit distant, liste des dépôts sans remote GitHub (comptés seulement), vue de comparaison des clones.
+- **Autres** : taille maximale configurable du cache ; demande automatique d'un scope au premier usage d'une fonctionnalité.
+
+## Faisable sans le site
+
+| Action | État |
+|---|---|
+| Se connecter, se déconnecter, voir le quota | Fait |
+| Lister, filtrer et rafraîchir ses dépôts locaux liés à GitHub | Fait |
+| Cloner, créer, publier, forker, synchroniser un fork | Fait |
+| Commit, push, pull, fetch, branches, merge, rebase, stash, conflits | Fait (Phase 05 et 06) |
+| Pull Requests, issues, Actions, releases, notifications, gists | Pas encore (Bêta) |
+| Facturation, sécurité du compte (2FA, mot de passe, sessions) | Impossible par l'API : lien vers github.com |

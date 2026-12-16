@@ -66,6 +66,17 @@ fin d'une recherche, bouton « Refresh » ─► GitService.Refresh ─► tâch
 
 `GitService.Details(projectId)` lit un seul dépôt (vue Git d'un projet). Les écritures (`Stage`, `Commit`, `Push`…) sont sérialisées par dépôt, publient `git.operationCompleted` et relisent le statut. Détail : [GIT.md](./GIT.md), [ADR-0007](./adr/0007-git-cli-uniquement.md).
 
+## GitHub
+
+```
+GitHubService ─► github.Client : file à priorités (4), cache ETag (SQLite), limites, hors ligne
+                 └─ jeton : github.Auth ◄─ coffre système (jamais la base ni l'interface)
+rafraîchissement (manuel, périodique, remotes modifiés) ─► GET /repos, /branches, /compare ─► github_repositories
+Repositories() : remotes (discovery) + cache GitHub + références locales ─► niveau, accès, synchronisation
+```
+
+Détail : [GITHUB_INTEGRATION.md](./GITHUB_INTEGRATION.md), [ADR-0008](./adr/0008-client-github-maison.md), [ADR-0009](./adr/0009-authentification-github.md).
+
 ## Terminal
 
 ```

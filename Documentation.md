@@ -12,6 +12,7 @@ Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à j
 - Traductions : [docs/I18N.md](./docs/I18N.md)
 - Projets : [docs/PROJECTS.md](./docs/PROJECTS.md)
 - Git : [docs/GIT.md](./docs/GIT.md)
+- GitHub : [docs/GITHUB_INTEGRATION.md](./docs/GITHUB_INTEGRATION.md)
 - Tests : [docs/TESTING.md](./docs/TESTING.md) ; mesures du prototype : [docs/PERFORMANCE.md](./docs/PERFORMANCE.md)
 - Sécurité : [docs/SECURITY.md](./docs/SECURITY.md) (mesures) et [SECURITY.md](./SECURITY.md) (signalement)
 - Licence : [LICENSE](./LICENSE) ; licences tierces : [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)
@@ -51,6 +52,7 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 | Découverte des projets | Recherche automatique des dépôts GitHub de tout l'ordinateur à chaque lancement (lecture seule, priorité basse, pause et annulation), relançable sans redémarrer ; exclusions système, par défaut et de l'utilisateur ; branche et remotes lus sans lancer `git` ; clones d'un même dépôt ; projets disparus ; ajout manuel d'un dossier ; suppression d'un projet de l'ordinateur (Corbeille, confirmation). Indicateur dans la barre de statut. Voir [docs/DISCOVERY.md](./docs/DISCOVERY.md) |
 | Projets | Liste de tous les projets : recherche floue surlignée, filtres combinables (favoris, récents, tags, langages, technologies, disques, GitHub, état Git), tris, regroupements, liste ou cartes, vues sauvegardées, sélection multiple et actions groupées, menu contextuel, raccourcis (`Ctrl+P`, `F`, `Entrée`, `Ctrl+Entrée`, ``Ctrl+` ``) ; statuts archivé et masqué ; tags (création, renommage, fusion, suppression) ; retrait sans toucher au disque ; ouverture dans l'éditeur (VS Code, Cursor, JetBrains, Visual Studio, Sublime Text, commande personnalisée) ou l'Explorateur ; projet disparu à relocaliser ; vue projet (en-tête, onglets Overview, Terminals et Settings, autres onglets annoncés), dernier onglet retenu, activité récente. Voir [docs/PROJECTS.md](./docs/PROJECTS.md) |
 | Git | Détection de `git` (version 2.30 minimum, chemin réglable), exécuteur sécurisé ; file à priorités des statuts (projet affiché, visibles, favoris, reste ; démarrage étalé) ; dernier commit, remotes synchronisés. Vue Git d'un projet : modifications par section (liste ou arborescence, filtre, sélection multiple, `Espace`, `Suppr`, glisser-déposer), diff unifié ou côte à côte coloré (images, gros fichiers à la demande), zone de commit (compteur 50/72, amend, `Ctrl+Entrée`, brouillon, avertissements identité, branche protégée, secrets et gros fichiers), fetch, pull (stratégie, stash automatique), push (publication, refus expliqué, push forcé `--force-with-lease` confirmé), historique paginé et recherche, branches (création, bascule, renommage, suppression locale et distante, sélecteur `Ctrl+Maj+B`), stashes ; fetch automatique optionnel ; tableau de tous les dépôts. Voir [docs/GIT.md](./docs/GIT.md) |
+| GitHub | Connexion (Device Flow ou jeton, coffre système), client REST avec cache ETag, limites et file à priorités, mode hors ligne ; classement des dépôts sur 4 niveaux (alias SSH, renommages, clones multiples) ; synchronisation vérifiée (source et date affichées) ; section GitHub : tableau de tous les dépôts, dépôt courant façon GitHub Desktop (bouton unique, co-auteurs, annulation du dernier commit, attribution, conflits, cherry-pick, revert, tags, merge, squash, rebase, comparaison, « laisser ou emporter » les modifications, `.gitignore`) ; cloner, créer, publier, forker ; onglet GitHub de la vue projet. Voir [docs/GITHUB_INTEGRATION.md](./docs/GITHUB_INTEGRATION.md) |
 | Terminal | Un terminal dans le panneau inférieur, ouvert dans le dossier personnel ou dans celui d'un projet (« Open in terminal ») ; chemins de fichiers de la sortie cliquables (Visual Studio Code à la ligne, sinon Explorateur) : PowerShell 7, Windows PowerShell, invite de commandes, Git Bash, distributions WSL et shell personnalisé détectés ; pseudo-terminal ConPTY dont tous les processus meurent avec le terminal ou NEXORA ; xterm.js (couleurs du thème, liens, Unicode, rendu WebGL quand il est visible) ; copier-coller avec confirmation des collages de plusieurs lignes ; police, curseur et clic droit réglables. Voir [docs/TERMINAL.md](./docs/TERMINAL.md) |
 | Paquets Go des domaines | `discovery`, `git`, `git/config`, `github/remoteurl`, `projects` et `terminal` sont implémentés ; les autres sont vides, avec leurs règles de dépendances |
 | Qualité | golangci-lint (dont gosec), contrôle des couches, ESLint (dont textes en dur), Prettier, tests Go et Vitest |
@@ -107,6 +109,7 @@ Les fondations techniques, le design system et le cœur de l'application (erreur
 │   ├── process/            # Exécution de programmes sans shell, arbre de processus confiné
 │   ├── projects/           # Catalogue des projets, tags, activité, marqueurs, langage, monorepos
 │   ├── editors/            # Éditeurs installés, ouverture d'un dossier ou d'un fichier
+│   ├── github/             # Client REST, cache, limites, authentification, dépôts, alias SSH
 │   ├── secrets/            # Coffre de secrets du système, masquage dans les logs
 │   ├── settings/           # Registre des paramètres
 │   ├── terminal/           # Shells détectés, sessions de terminal, protocole du stream, chemins cliqués
@@ -280,6 +283,7 @@ Stockés dans la table `settings` de la base (valeurs différentes du défaut un
 | `discovery.rescanWhenIdle` · `discovery.rescanOnPower` | Booléen | Scan planifié seulement après 5 minutes sans saisie · seulement sur secteur | `true` · `true` |
 | `discovery.pauseOnBattery` | Booléen | Mettre en pause un scan sur batterie | `true` |
 | `discovery.throttleWhenBusy` | Booléen | Ralentir un scan quand l'ordinateur est occupé | `true` |
+| `github.syncInterval` | `off` · `15` · `60` · `360` | Rafraîchissement périodique des dépôts sur GitHub (jamais de `git fetch`) | `60` |
 | `git.path` | Texte | Chemin de l'exécutable `git` (1 024 caractères au plus) ; vide : `git` du `PATH` | vide ; appliqué sans redémarrage |
 | `git.pullStrategy` | `ff-only` · `rebase` · `merge` | Stratégie du pull | `ff-only` |
 | `git.autoFetch` · `git.autoFetchInterval` | Booléen · Entier | Fetch périodique des dépôts favoris et ouverts · intervalle en minutes (5 à 1 440) | non · 15 |
@@ -339,6 +343,7 @@ Enregistrées par la WebView dans son stockage local (conservé entre les lancem
 | `00004_git_status.sql` | Statut Git ajouté à `git_repositories` : dépôt sans commit, upstream, avance, retard, nombres de fichiers indexés, modifiés, non suivis et en conflit, date de lecture, code d'erreur de la dernière lecture |
 | `00005_exclusion_scope.sql` | `discovery_exclusions` reconstruite : tous les types de règles (`path`, `name`, `glob`, `suffix`, `buildOutput`, pour désactiver une règle par défaut), dossier de portée (`scope_path`, `scope_key`) à la place du volume |
 | `00006_detected_language.sql` | `projects.detected_language` (langage de l'échantillon de fichiers), `language_checked_at` (index) |
+| `00010_github.sql` | `github_accounts` (compte, jamais le jeton), `github_api_cache` (réponses et ETag), `github_repositories` (métadonnées, accès, vérification), `github_ssh_aliases` |
 | `00009_git_last_commit.sql` | `git_repositories.last_commit_at`, `last_commit_subject`, `last_commit_author` |
 | `00008_project_notes.sql` | `projects.short_notes` (notes courtes) |
 | `00007_project_modules.sql` | `projects.workspace_kind` ; `project_modules` (modules d'un monorepo, chemins relatifs) |
@@ -350,6 +355,7 @@ Enregistrées par la WebView dans son stockage local (conservé entre les lancem
 | `ListSettings` · `UpsertSetting` · `DeleteSetting` | Lecture et écriture des paramètres |
 | `discovery.sql` | Volumes, racines, exclusions (de l'utilisateur, règles par défaut désactivées), scans, chemins ignorés (liste, rétablissement) ; vérification des projets (`ListProjectsToVerify`, `GetProjectToVerify`), sous-modules (`SetProjectParent`), modules de monorepo, langages à calculer (`ListLanguageCandidates`, `SetDetectedLanguage`) ; création, mise à jour et statut des projets découverts, technologies, dépôts et remotes ; `ListDiscoveredProjects` (projet, dépôt, remote principal, nombre de clones, technologies) |
 | `projects.sql` | `ListProjects` (filtres, tri, pagination et total en une requête, métadonnées, sous-modules, monorepo), tags (`ListTags`, `InsertTag`, `UpdateTag`, `DeleteTag`, `AddProjectTag`, `RemoveProjectTag`, `MoveTagProjects`), activité (`InsertActivity`, `ListProjectActivity`, `PurgeActivity`), `SetProjectOpened`, `SetProjectModified`, `GetProject`, `InsertProject`, `UpdateProjectMetadata`, `SetProjectFavorite`, `SetProjectUserStatus`, `RemoveProject` |
+| `github.sql` | Compte (`GetGitHubAccount`, `UpsertGitHubAccount`…), cache (`GetGitHubCache`, `PutGitHubCache`, `TouchGitHubCache`, `PurgeGitHubCache`), `ListGitHubRemotes` (remotes GitHub et alias), `CountLocalOnlyRepositories`, métadonnées et vérification des dépôts, alias SSH |
 | `git.sql` | `ListStatusRepositories` · `GetStatusRepository` (dépôts à lire), `UpdateGitStatus`, `SetGitStatusError`, `GetLastCommit` · `SetLastCommit`, `GetGitRepositoryID` · `ListGitRemotes` (synchronisation des remotes), `ListWatchTargets` (dépôts favoris et ouverts récemment à surveiller) |
 
 ## 7. API interne (services liés et événements)
@@ -411,6 +417,13 @@ Enregistrées par la WebView dans son stockage local (conservé entre les lancem
 | `GitService` | `Branches` · `Switch(projectId, branch, remote, stash)` · `CreateBranch` · `DeleteBranch(projectId, name, force)` · `DeleteRemoteBranch` · `RenameBranch` | `dto.GitBranch[]` · — | Branches locales et distantes ; `GIT_BRANCH_NOT_MERGED` (`branch`, `commits`) sans `force` |
 | `GitService` | `Log(projectId, req)` · `CommitDetail(projectId, hash)` | `dto.GitCommit[]` · `dto.GitCommitDetail` | Historique paginé (recherche, toutes les branches, un fichier) ; fichiers et diff d'un commit |
 | `GitService` | `Stashes` · `StashPush` · `StashDiff` · `StashApply(projectId, index, pop)` · `StashDrop` | `dto.GitStash[]` · — | Stash |
+| `GitService` | `UndoCommit` · `CherryPick` · `Revert` · `CreateTag` · `Merge(projectId, branch, squash)` · `Rebase` · `ContinueOperation(projectId, abort)` · `ResolveConflict(projectId, path, side)` · `Ignore` · `CompareBranches` · `LeftChanges` | — · `dto.GitBranchComparison` · index | Parité GitHub Desktop (voir docs/GITHUB_INTEGRATION.md) ; `Discard` garde une copie dans `<données>/discarded` ; `Switch` avec stash crée « NEXORA: changes left on <branche> » |
+| `GitHubService` | `Status()` | `dto.GitHubStatus` | Compte, Device Flow disponible, en ligne, quota, scopes |
+| `GitHubService` | `LoginWithToken(token)` · `DeviceStart(extraScopes)` · `DeviceWait(id)` · `DeviceCancel(id)` · `Logout()` | `dto.GitHubAccount` · `dto.GitHubDevice` | Connexion (le jeton va au coffre, jamais dans une réponse) et déconnexion |
+| `GitHubService` | `Repositories()` · `Project(projectId)` · `Refresh(projectId)` · `RefreshAll()` | `dto.GitHubRepositories` · `dto.GitHubRepo` · tâche | Dépôts liés à GitHub, niveau, accès, synchronisation |
+| `GitHubService` | `UserRepositories(force)` · `Organizations()` · `Collaborators(projectId)` · `Attribution(projectId)` | listes · `dto.GitHubAttribution` | Clonage, co-auteurs, attribution des commits |
+| `GitHubService` | `Clone(url, parent, name)` · `CreateRepository(req)` · `Publish(projectId, req)` · `Fork(projectId, org)` · `SyncFork` · `UpdateRemoteURL` | identifiant de projet · — | Opérations de GitHub Desktop |
+| `ProjectsService` | `OpenFile(id, path)` | — | Ouvre un fichier du projet dans son éditeur |
 | `GitService` | `Refresh()` | identifiant de tâche | Relit le statut de tous les dépôts (tâche `git.status`, 4 à la fois) ; renvoie la tâche en cours s'il y en a une. Lancé aussi après chaque recherche de projets |
 
 `dto.AppInfo` : `version`, `commit`, `os`, `arch`, `goVersion`, `paths` (`data`, `logs`, `cache`).
@@ -446,6 +459,10 @@ Les événements sont publiés sur le bus Go ; seuls ceux de la liste suivante s
 | `git.statusChanged` | `projectIds` | Immédiat, par lot de 25 projets (file : groupés sur 300 ms) |
 | `git.remotesChanged` | `projectId` | Immédiat |
 | `git.commitCreated` | `projectId`, `hash`, `subject` | Immédiat |
+| `github.accountChanged` | `connected`, `status` | Immédiat |
+| `github.connectionChanged` | `online` | Immédiat |
+| `github.rateLimited` | `limit`, `remaining`, `reset`, `pausedUntil` | Immédiat |
+| `github.repositoriesChanged` | `projectIds` | Immédiat |
 | `git.operationCompleted` | `projectId`, `operation`, `ok`, `code` | Immédiat |
 | `projects.opened` | `projectId` | Immédiat : la liste se met à jour |
 | `app.databaseDamaged` | `code` | Immédiat : message d'erreur persistant invitant à restaurer une sauvegarde |
@@ -465,7 +482,8 @@ Une méthode liée en échec renvoie `{"code": "...", "params": {...}, "retryabl
 | Secrets | `SECRET_STORE_UNAVAILABLE`, `SECRET_NOT_FOUND`, `SECRET_TOO_LARGE` (paramètre `ref`) |
 | Tâches de fond | `JOB_ALREADY_RUNNING` (`kind`) |
 | Terminal | `TERMINAL_LIMIT_REACHED` (`limit`) |
-| Git | `GIT_NOT_INSTALLED` (`minimum`), `GIT_VERSION_UNSUPPORTED` (`version`, `minimum`), `GIT_NOT_A_REPO`, `GIT_DUBIOUS_OWNERSHIP`, `GIT_LOCKED`, `GIT_CONFLICT`, `GIT_AUTH_REQUIRED`, `GIT_NON_FAST_FORWARD`, `GIT_NETWORK` (relançable), `GIT_REF_INVALID` (`ref`), `GIT_FAILED` (`output` : sortie de Git et des hooks, identifiants masqués), `GIT_DIRTY`, `GIT_NOTHING_TO_COMMIT`, `GIT_IDENTITY_MISSING`, `GIT_NO_UPSTREAM`, `GIT_DIVERGED`, `GIT_BRANCH_NOT_MERGED` (`branch`, `commits`), `GIT_BRANCH_EXISTS` (`branch`) |
+| Git | `GIT_NOT_INSTALLED` (`minimum`), `GIT_VERSION_UNSUPPORTED` (`version`, `minimum`), `GIT_NOT_A_REPO`, `GIT_DUBIOUS_OWNERSHIP`, `GIT_LOCKED`, `GIT_CONFLICT`, `GIT_AUTH_REQUIRED`, `GIT_NON_FAST_FORWARD`, `GIT_NETWORK` (relançable), `GIT_REF_INVALID` (`ref`), `GIT_FAILED` (`output` : sortie de Git et des hooks, identifiants masqués), `GIT_DIRTY`, `GIT_NOTHING_TO_COMMIT`, `GIT_IDENTITY_MISSING`, `GIT_NO_UPSTREAM`, `GIT_DIVERGED`, `GIT_BRANCH_NOT_MERGED` (`branch`, `commits`), `GIT_BRANCH_EXISTS` (`branch`), `GIT_COMMIT_PUSHED` |
+| GitHub | `GITHUB_NOT_CONNECTED`, `GITHUB_OFFLINE` (relançable), `GITHUB_AUTH_EXPIRED`, `GITHUB_FORBIDDEN` (`scopes`), `GITHUB_ORG_RESTRICTED` (`org`), `GITHUB_NOT_FOUND`, `GITHUB_VALIDATION` (`message` de GitHub), `GITHUB_RATE_LIMITED` (`reset`), `GITHUB_UNAVAILABLE` (relançable), `GITHUB_TOKEN_INVALID`, `GITHUB_DEVICE_FLOW_UNAVAILABLE`, `GITHUB_DEVICE_EXPIRED`, `GITHUB_DEVICE_DENIED` |
 | Projets | `TAG_NAME_TAKEN` (`name`), `EDITOR_NOT_FOUND` |
 | Découverte | `DISCOVERY_ALREADY_RUNNING`, `DISCOVERY_NO_ROOTS` (rien à parcourir), `PROJECT_DELETE_REFUSED` (`reason` : `volumeRoot`, `protectedFolder`, `notRepository`, `link`), `TRASH_FAILED` |
 
@@ -552,3 +570,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-16 | 0.0.0 | MVP, phases 01 et 02 : `CodeBlock` (Shiki à la demande), captures de contrôle en pseudo-langue (`screenshots:pseudo`, tâche de CI), extraction des clés (`i18n:extract`) et refus des traductions vides ; sauvegardes quotidiennes et manuelles, restauration au redémarrage, vérification d'intégrité, `BackupService` ; état de l'alimentation et de l'inactivité, planificateur |
 | 2026-12-16 | 0.0.0 | MVP, Phase 04 : liste des projets (recherche floue, filtres, tris, regroupements, cartes, vues sauvegardées, actions groupées, menu contextuel, raccourcis, `Ctrl+P`), métadonnées, tags, statuts, retrait, relocalisation, ouverture dans l'éditeur (`internal/editors`) ou l'Explorateur, activité et dernière modification, vue projet ; paramètres `editor.*` ; migration 00008 ; `docs/PROJECTS.md` |
 | 2026-12-16 | 0.0.0 | MVP, Phase 05 : file de statuts à priorités, écritures sérialisées, vue Git d'un projet (modifications, diff, commit, historique, branches, stashes), fetch, pull, push, fetch automatique, tableau de tous les dépôts ; paramètres `git.*` ; migration 00009 ; codes Git ; `docs/GIT.md`, ADR-0007 |
+| 2026-12-16 | 0.0.0 | MVP, Phase 06 : connexion GitHub (Device Flow, jeton), client REST (cache ETag, limites, priorités, hors ligne), classement des dépôts, synchronisation vérifiée, section GitHub (tableau, dépôt courant façon GitHub Desktop), clone, création, publication, fork ; opérations Git de parité Desktop ; paramètre `github.syncInterval` ; migration 00010 ; `docs/GITHUB_INTEGRATION.md`, ADR-0008 et ADR-0009 |

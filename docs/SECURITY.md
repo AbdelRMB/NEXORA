@@ -58,6 +58,7 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `ProjectsService` | `List` | `context.Context`, `dto.ProjectFilter` | `dto.ProjectPage`, `error` |
 | `ProjectsService` | `MergeTags` | `context.Context`, `string`, `string` | `error` |
 | `ProjectsService` | `Open` | `context.Context`, `string`, `string` | `error` |
+| `ProjectsService` | `OpenFile` | `context.Context`, `string`, `string` | `error` |
 | `ProjectsService` | `Relocate` | `context.Context`, `string`, `string` | `error` |
 | `ProjectsService` | `Remove` | `context.Context`, `[]string`, `bool` | `error` |
 | `ProjectsService` | `SetFavorite` | `context.Context`, `string`, `bool` | `error` |
@@ -68,10 +69,14 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `ProjectsService` | `Update` | `context.Context`, `string`, `dto.ProjectMetadata` | `error` |
 | `ProjectsService` | `UpdateTag` | `context.Context`, `string`, `string`, `string` | `error` |
 | `GitService` | `Branches` | `context.Context`, `string` | `[]dto.GitBranch`, `error` |
+| `GitService` | `CherryPick` | `context.Context`, `string`, `string` | `error` |
 | `GitService` | `Commit` | `context.Context`, `string`, `string`, `bool` | `string`, `error` |
 | `GitService` | `CommitDetail` | `context.Context`, `string`, `string` | `dto.GitCommitDetail`, `error` |
 | `GitService` | `CommitWarnings` | `context.Context`, `string` | `[]dto.GitWarning`, `error` |
+| `GitService` | `CompareBranches` | `context.Context`, `string`, `string`, `string` | `dto.GitBranchComparison`, `error` |
+| `GitService` | `ContinueOperation` | `context.Context`, `string`, `bool` | `error` |
 | `GitService` | `CreateBranch` | `context.Context`, `string`, `string`, `string`, `bool` | `error` |
+| `GitService` | `CreateTag` | `context.Context`, `string`, `string`, `string`, `string` | `error` |
 | `GitService` | `DeleteBranch` | `context.Context`, `string`, `string`, `bool` | `error` |
 | `GitService` | `DeleteRemoteBranch` | `context.Context`, `string`, `string` | `error` |
 | `GitService` | `Details` | `context.Context`, `string` | `dto.GitDetails`, `error` |
@@ -79,14 +84,20 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `GitService` | `Discard` | `context.Context`, `string`, `[]string`, `[]string`, `bool` | `error` |
 | `GitService` | `Fetch` | `context.Context`, `string`, `string` | `error` |
 | `GitService` | `FetchMany` | `context.Context`, `[]string` | `string`, `error` |
+| `GitService` | `Ignore` | `context.Context`, `string`, `string` | `error` |
 | `GitService` | `Images` | `context.Context`, `string`, `string`, `bool` | `dto.GitImages`, `error` |
 | `GitService` | `Info` | `context.Context` | `dto.GitInfo` |
+| `GitService` | `LeftChanges` | `context.Context`, `string` | `int`, `error` |
 | `GitService` | `Log` | `context.Context`, `string`, `dto.GitLogRequest` | `[]dto.GitCommit`, `error` |
+| `GitService` | `Merge` | `context.Context`, `string`, `string`, `bool` | `error` |
 | `GitService` | `Pull` | `context.Context`, `string`, `bool` | `error` |
 | `GitService` | `Push` | `context.Context`, `string`, `dto.GitPushRequest` | `error` |
+| `GitService` | `Rebase` | `context.Context`, `string`, `string` | `error` |
 | `GitService` | `Refresh` | `context.Context` | `string`, `error` |
 | `GitService` | `RenameBranch` | `context.Context`, `string`, `string`, `string` | `error` |
 | `GitService` | `RequestStatuses` | `context.Context`, `[]string` | `error` |
+| `GitService` | `ResolveConflict` | `context.Context`, `string`, `string`, `string` | `error` |
+| `GitService` | `Revert` | `context.Context`, `string`, `string` | `error` |
 | `GitService` | `SetIdentity` | `context.Context`, `string`, `string`, `string`, `bool` | `error` |
 | `GitService` | `Stage` | `context.Context`, `string`, `[]string` | `error` |
 | `GitService` | `StageAll` | `context.Context`, `string` | `error` |
@@ -97,6 +108,7 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `GitService` | `Stashes` | `context.Context`, `string` | `[]dto.GitStash`, `error` |
 | `GitService` | `Status` | `context.Context`, `string` | `dto.GitStatus`, `error` |
 | `GitService` | `Switch` | `context.Context`, `string`, `string`, `bool`, `bool` | `error` |
+| `GitService` | `UndoCommit` | `context.Context`, `string` | `error` |
 | `GitService` | `Unstage` | `context.Context`, `string`, `[]string` | `error` |
 | `TerminalService` | `Close` | `context.Context`, `string` | `error` |
 | `TerminalService` | `OpenPath` | `context.Context`, `string`, `string`, `int`, `int` | `error` |
@@ -108,6 +120,26 @@ La liste ci-dessous est générée par `task generate` (`go run ./scripts/ipcsur
 | `BackupService` | `List` | `context.Context` | `[]db.BackupFile`, `error` |
 | `BackupService` | `Restore` | `context.Context`, `string` | `error` |
 | `BackupService` | `Reveal` | `context.Context` | `error` |
+| `GitHubService` | `Attribution` | `context.Context`, `string` | `dto.GitHubAttribution`, `error` |
+| `GitHubService` | `Clone` | `context.Context`, `string`, `string`, `string` | `string`, `error` |
+| `GitHubService` | `Collaborators` | `context.Context`, `string` | `[]dto.GitHubCollaborator`, `error` |
+| `GitHubService` | `CreateRepository` | `context.Context`, `dto.GitHubCreateRequest` | `string`, `error` |
+| `GitHubService` | `DeviceCancel` | `context.Context`, `string` | `error` |
+| `GitHubService` | `DeviceStart` | `context.Context`, `[]string` | `dto.GitHubDevice`, `error` |
+| `GitHubService` | `DeviceWait` | `context.Context`, `string` | `dto.GitHubAccount`, `error` |
+| `GitHubService` | `Fork` | `context.Context`, `string`, `string` | `error` |
+| `GitHubService` | `LoginWithToken` | `context.Context`, `string` | `dto.GitHubAccount`, `error` |
+| `GitHubService` | `Logout` | `context.Context` | `error` |
+| `GitHubService` | `Organizations` | `context.Context` | `[]dto.GitHubOrg`, `error` |
+| `GitHubService` | `Project` | `context.Context`, `string` | `dto.GitHubRepo`, `error` |
+| `GitHubService` | `Publish` | `context.Context`, `string`, `dto.GitHubPublishRequest` | `error` |
+| `GitHubService` | `Refresh` | `context.Context`, `string` | `dto.GitHubRepo`, `error` |
+| `GitHubService` | `RefreshAll` | `context.Context` | `string`, `error` |
+| `GitHubService` | `Repositories` | `context.Context` | `dto.GitHubRepositories`, `error` |
+| `GitHubService` | `Status` | `context.Context` | `dto.GitHubStatus`, `error` |
+| `GitHubService` | `SyncFork` | `context.Context`, `string` | `error` |
+| `GitHubService` | `UpdateRemoteURL` | `context.Context`, `string` | `error` |
+| `GitHubService` | `UserRepositories` | `context.Context`, `bool` | `[]dto.GitHubRemoteRepo`, `error` |
 <!-- ipc-surface:end -->
 
 ## Exécution de programmes
@@ -133,9 +165,17 @@ Le terminal est le seul endroit où l'utilisateur fait exécuter ce qu'il veut, 
 - `TerminalService.Start` n'accepte comme dossier que celui d'un projet du catalogue, désigné par son identifiant ;
 - `TerminalService.OpenPath` (chemin cliqué dans la sortie) exige une session ouverte et un chemin existant (`pathguard`) ; il n'exécute jamais rien : un fichier s'ouvre dans Visual Studio Code (`Code.exe`, jamais le script `code.cmd`, que `cmd.exe` interpréterait), sinon le fichier ou le dossier est montré dans l'Explorateur par l'API du shell (`SHOpenFolderAndSelectItems`).
 
+### GitHub
+
+- **Jeton** : il est gardé uniquement dans le coffre système (`github:<id du compte>`). Il n'apparaît ni en base, ni dans les logs, ni dans les événements, ni dans les DTO, ni dans l'interface ; des tests vérifient la base et les DTO. Le client Go l'injecte seulement dans l'en-tête `Authorization`, et les erreurs réseau sont réduites à leur nature.
+- **Validation** : un jeton saisi est validé (`GET /user`) avant d'être enregistré. Un refus ne touche pas au compte déjà connecté.
+- **Déconnexion** : elle supprime le jeton, le compte et le cache.
+- **Entrées** : noms de propriétaires et de dépôts validés avant d'entrer dans une URL ; URL de clonage limitées à https, ssh et `utilisateur@hôte:chemin` (chemins locaux, `file:` et `ext::` refusés) ; alias SSH résolus par `ssh -G` (aucune connexion), nom d'alias validé.
+- **Liens et images** : les liens vers github.com s'ouvrent après une confirmation qui montre l'adresse. La CSP autorise uniquement `https://avatars.githubusercontent.com` pour les images d'avatar.
+
 ### Opérations Git
 
-Les chemins reçus de l'interface sont relatifs au dépôt (refus des chemins absolus et de `..`), passés après `--` ou par l'entrée standard avec `GIT_LITERAL_PATHSPECS=1`. Les noms de branches, de remotes et de références sont validés avant Git ; le message de commit passe par l'entrée standard. Les écritures d'un dépôt sont sérialisées. Les opérations destructrices (annulation des modifications, suppression d'une branche non fusionnée ou distante, push forcé, suppression d'un stash) demandent une confirmation qui en décrit les conséquences ; le push forcé n'existe qu'en `--force-with-lease` et exige de taper le nom de la branche. Les fichiers non suivis annulés vont à la corbeille. Aucune demande d'identifiants dans un terminal invisible ; les identifiants écrits dans les URL sont masqués dans les messages et les logs. Les images d'un diff ne sont rendues qu'après reconnaissance de leur format (SVG exclu).
+Les chemins reçus de l'interface sont relatifs au dépôt (refus des chemins absolus et de `..`), passés après `--` ou par l'entrée standard avec `GIT_LITERAL_PATHSPECS=1`. Les noms de branches, de remotes et de références sont validés avant Git ; le message de commit passe par l'entrée standard. Les écritures d'un dépôt sont sérialisées. Les opérations destructrices (annulation des modifications, suppression d'une branche non fusionnée ou distante, push forcé, suppression d'un stash) demandent une confirmation qui en décrit les conséquences ; le push forcé n'existe qu'en `--force-with-lease` et exige de taper le nom de la branche. Les fichiers non suivis annulés vont à la corbeille ; une copie des fichiers suivis dont on annule les modifications est gardée dans `<données>/discarded/` (64 Mo au plus par annulation). La suppression d'une branche distante exige la saisie de son nom. Aucune demande d'identifiants dans un terminal invisible ; les identifiants écrits dans les URL sont masqués dans les messages et les logs. Les images d'un diff ne sont rendues qu'après reconnaissance de leur format (SVG exclu).
 
 ### Éditeurs
 

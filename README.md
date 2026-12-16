@@ -146,6 +146,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Projets | Liste des projets avec recherche floue, filtres, tris, regroupements, cartes et vues sauvegardées ; tags, archivage, ouverture dans l'éditeur ou l'Explorateur, vue projet ; liste des projets (langage, branche, état Git, dépôt GitHub, clones), favoris épinglés dans la barre latérale | 🚧 |
 | Git | Onglet Git d'un projet : modifications, diff coloré, stage, commit (brouillon, amend, avertissements), fetch, pull, push, historique avec recherche, branches (Ctrl+Maj+B), stashes ; tableau de tous les dépôts avec fetch groupé ; statuts lus en arrière-plan par ordre de priorité | 🚧 |
 | Terminal | Un terminal dans le panneau inférieur (PowerShell, invite de commandes, Git Bash, WSL, shell personnalisé), copier-coller, liens, couleurs du thème ; processus nettoyés à la fermeture | 🚧 |
+| GitHub | Connexion (navigateur ou jeton), tous les dépôts GitHub de l'ordinateur avec leur synchronisation vérifiée, vue façon GitHub Desktop, cloner, créer, publier, forker | 🚧 |
 | Recherche | Palette de commandes (Ctrl+K) : commandes de navigation, de disposition, d'apparence et de découverte | 🚧 |
 
 ### Fonctionnalités expérimentales
@@ -165,7 +166,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Projets | Inventaire, fiche projet, favoris, tags, filtres | ✅ | MVP | Essentielle |
 | Git | Status, diff, stage, commit, push, pull, fetch, branches, stash, historique | ✅ | MVP | Essentielle |
 | Git | Merge, rebase, assistant de conflits, comparaison de branches | 📋 | Beta | Importante |
-| GitHub | Connexion (Device Flow), page GitHub globale, état de synchronisation | 📋 | MVP | Essentielle |
+| GitHub | Connexion (Device Flow), page GitHub globale, état de synchronisation | ✅ | MVP | Essentielle |
 | GitHub | Commits distants, Pull Requests, Issues, Actions | 📋 | Beta | Importante |
 | Terminaux | Terminaux multiples, onglets, splits, profils, terminaux par projet | 📋 | Prototype → MVP | Essentielle |
 | Dashboard | Widgets (récents, favoris, Git, tâches, terminaux) | 📋 | MVP → Beta | Importante |
@@ -670,7 +671,7 @@ Le schéma détaillé (colonnes, contraintes, index, cascades) figure en **annex
 
 ## 17. Configuration GitHub
 
-> Prévu, non implémenté.
+> Implémenté (Phase 06, MVP) : voir [docs/GITHUB_INTEGRATION.md](./docs/GITHUB_INTEGRATION.md).
 
 **Méthode principale : OAuth Device Flow**
 
@@ -683,7 +684,7 @@ Cette méthode ne nécessite **aucun secret client** embarqué dans l'applicatio
 
 **Méthode alternative** : Personal Access Token *fine-grained* saisi manuellement, utile en entreprise ou pour restreindre l'accès à certains dépôts.
 
-**Autorisations demandées** (OAuth App) : `repo` (lecture des dépôts privés, PR, issues), `read:org` (dépôts d'organisation), et `workflow` uniquement si l'utilisateur active des actions sur les workflows. Le choix définitif entre *OAuth App* et *GitHub App* (permissions plus fines et tokens expirants, mais installation requise par organisation) fera l'objet d'un ADR en Phase 06.
+**Autorisations demandées** (OAuth App) : `repo` (lecture des dépôts privés, PR, issues), `read:org` (dépôts d'organisation), et `workflow` uniquement si l'utilisateur active des actions sur les workflows. Le choix d'une *OAuth App* plutôt qu'une *GitHub App* est expliqué dans l'[ADR-0009](./docs/adr/0009-authentification-github.md) ; `user:email` est aussi demandé (attribution des commits), et les autres scopes ne le sont qu'au besoin.
 
 **Pour les contributeurs** : créer une OAuth App de développement sur GitHub (*Settings › Developer settings › OAuth Apps*), activer *Device Flow*, puis renseigner `NEXORA_GITHUB_CLIENT_ID`.
 
