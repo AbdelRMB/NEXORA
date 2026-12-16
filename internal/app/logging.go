@@ -26,8 +26,8 @@ const (
 )
 
 // Logging is the application logger: JSON lines in a rotating file, plus
-// readable text on stderr in development. Every record goes through the
-// secret redaction handler.
+// readable, coloured text on stderr in development. Every record goes
+// through the secret redaction handler.
 type Logging struct {
 	Logger *slog.Logger
 	level  slog.LevelVar
@@ -62,7 +62,9 @@ func NewLogging(dir string, dev bool, clock core.Clock, getenv func(string) stri
 	opts := &slog.HandlerOptions{Level: &l.level}
 	var handler slog.Handler = slog.NewJSONHandler(l.file, opts)
 	if dev {
-		handler = slog.NewMultiHandler(handler, slog.NewTextHandler(os.Stderr, opts))
+		// Readable, coloured lines in the terminal (NO_COLOR turns colours off).
+		console := newConsoleHandler(os.Stderr, &l.level, getenv("NO_COLOR") == "")
+		handler = slog.NewMultiHandler(handler, console)
 	}
 	l.Logger = slog.New(secrets.NewRedactingHandler(handler))
 	go l.rotateDaily(clock)
