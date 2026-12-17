@@ -1,0 +1,33 @@
+# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
+
+commands-dev-uiGallery = Ouvrir la galerie de composants
+commands-git-repositories = Afficher tous les dépôts Git
+commands-git-switchBranch = Changer de branche…
+commands-groups-appearance = Apparence
+commands-groups-developer = Développement
+commands-groups-general = Général
+commands-groups-git = Git
+commands-groups-layout = Disposition
+commands-groups-navigation = Aller à
+commands-groups-projects = Projets
+commands-groups-terminal = Terminal
+commands-layout-customizeSidebar = Personnaliser la barre latérale
+commands-layout-toggleBottomPanel = Afficher ou masquer le panneau inférieur
+commands-layout-toggleRightPanel = Afficher ou masquer le panneau de détails
+commands-layout-toggleSidebar = Afficher ou masquer la barre latérale
+commands-navigation-back = Revenir en arrière
+commands-navigation-forward = Aller en avant
+commands-palette-empty = Aucune commande correspondante
+commands-palette-label = Palette de commandes
+commands-palette-open = Ouvrir la palette de commandes
+commands-palette-placeholder = Tapez une commande…
+commands-projects-goTo = Aller à un projet…
+commands-projects-refresh = Rafraîchir les projets GitHub
+commands-projects-scanFolder = Rechercher des projets dans un dossier…
+commands-projects-scanFolderDialog = Choisir le dossier ou le disque à parcourir
+commands-shortcuts-help = Afficher les raccourcis clavier
+commands-terminal-new = Nouveau terminal
+commands-terminal-run = Lancer : { $name }
+commands-theme-dark = Utiliser le thème sombre
+commands-theme-light = Utiliser le thème clair
+commands-theme-system = Utiliser le thème du système

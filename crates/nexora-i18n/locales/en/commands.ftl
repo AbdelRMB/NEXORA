@@ -1,0 +1,33 @@
+# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
+
+commands-dev-uiGallery = Open component gallery
+commands-git-repositories = Show every Git repository
+commands-git-switchBranch = Switch branch…
+commands-groups-appearance = Appearance
+commands-groups-developer = Developer
+commands-groups-general = General
+commands-groups-git = Git
+commands-groups-layout = Layout
+commands-groups-navigation = Go to
+commands-groups-projects = Projects
+commands-groups-terminal = Terminal
+commands-layout-customizeSidebar = Customize sidebar
+commands-layout-toggleBottomPanel = Toggle bottom panel
+commands-layout-toggleRightPanel = Toggle details panel
+commands-layout-toggleSidebar = Toggle sidebar
+commands-navigation-back = Go back
+commands-navigation-forward = Go forward
+commands-palette-empty = No matching command
+commands-palette-label = Command palette
+commands-palette-open = Open command palette
+commands-palette-placeholder = Type a command…
+commands-projects-goTo = Go to a project…
+commands-projects-refresh = Refresh GitHub projects
+commands-projects-scanFolder = Search a folder for projects…
+commands-projects-scanFolderDialog = Choose the folder or drive to search
+commands-shortcuts-help = Show keyboard shortcuts
+commands-terminal-new = New terminal
+commands-terminal-run = Run: { $name }
+commands-theme-dark = Use dark theme
+commands-theme-light = Use light theme
+commands-theme-system = Use system theme

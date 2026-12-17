@@ -1,0 +1,30 @@
+# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
+
+ui-codeBlock-copied = Copied
+ui-codeBlock-copy = Copy the code
+ui-combobox-empty = No result
+ui-combobox-search = Search…
+ui-confirm-cancel = Cancel
+ui-confirm-typeToConfirm = Type { $text } to confirm
+ui-dataList-empty = No items
+ui-dialog-close = Close
+ui-errorState-details = Technical details
+ui-errorState-retry = Retry
+ui-errorState-title = Something went wrong
+ui-keys-alt = Alt
+ui-keys-ctrl = Ctrl
+ui-keys-delete = Del
+ui-keys-enter = Enter
+ui-keys-escape = Esc
+ui-keys-shift = Shift
+ui-keys-space = Space
+ui-keys-tab = Tab
+ui-multiSelect-remove = Remove { $label }
+ui-numberInput-decrement = Decrease
+ui-numberInput-increment = Increase
+ui-offline-message = You are offline. GitHub and updates are unavailable.
+ui-searchInput-clear = Clear search
+ui-tabs-close = Close { $label }
+ui-toast-dismiss = Dismiss
+ui-toast-region = Notifications
+ui-tree-loadError = Failed to load

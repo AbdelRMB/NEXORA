@@ -1,0 +1,82 @@
+# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
+
+common-errors-CANCELLED = L'opération a été annulée.
+common-errors-CONFLICT = L'opération entre en conflit avec l'état actuel. Actualisez et réessayez.
+common-errors-DB_BACKUP_FAILED = La sauvegarde de la base de données a échoué.
+common-errors-DB_BUSY = La base de données est occupée. Réessayez dans un instant.
+common-errors-DB_CORRUPTED = La base de données est endommagée. Restaurez une sauvegarde dans Paramètres › Général.
+common-errors-DB_MIGRATION_FAILED = La base de données n'a pas pu être mise à jour. Une sauvegarde a été conservée dans le dossier des sauvegardes.
+common-errors-DB_NEWER_THAN_APP = La base de données a été créée par une version plus récente de NEXORA (schéma { $version }, cette version prend en charge { $supported }). Installez la dernière version. Vos données n'ont pas été modifiées.
+common-errors-DB_UNAVAILABLE = La base de données ne peut pas être ouverte. Vérifiez que le disque est disponible et qu'il n'est pas plein.
+common-errors-DISCOVERY_ALREADY_RUNNING = Une analyse est déjà en cours.
+common-errors-DISCOVERY_NO_ROOTS = Rien à analyser : choisissez au moins un disque ou un dossier.
+common-errors-EDITOR_NOT_FOUND = Aucun éditeur de code n'a été trouvé. Choisissez-en un, ou une ligne de commande personnalisée, dans Paramètres › Général.
+common-errors-GITHUB_AUTH_EXPIRED = Votre connexion GitHub a expiré ou a été révoquée. Reconnectez-vous.
+common-errors-GITHUB_DEVICE_DENIED = L'autorisation a été refusée sur GitHub.
+common-errors-GITHUB_DEVICE_EXPIRED = Le code a expiré avant d'être approuvé. Recommencez.
+common-errors-GITHUB_DEVICE_FLOW_UNAVAILABLE = Cette version ne peut pas se connecter par le navigateur : utilisez un jeton personnel.
+common-errors-GITHUB_FORBIDDEN = GitHub a refusé : votre connexion ou votre compte n'a pas l'autorisation nécessaire pour cette action.
+common-errors-GITHUB_NOT_CONNECTED = Connectez d'abord votre compte GitHub (Paramètres › GitHub).
+common-errors-GITHUB_NOT_FOUND = GitHub ne le trouve pas : il a été supprimé, ou il est privé et votre compte n'y a pas accès.
+common-errors-GITHUB_OFFLINE = GitHub est injoignable. Les dernières informations connues sont affichées.
+common-errors-GITHUB_ORG_RESTRICTED = L'organisation { $org } restreint les applications tierces. Demandez à ses propriétaires d'approuver NEXORA, ou utilisez un jeton personnel.
+common-errors-GITHUB_RATE_LIMITED = Le quota de l'API GitHub est épuisé. Réessayez dans quelques minutes.
+common-errors-GITHUB_TOKEN_INVALID = GitHub refuse ce jeton. Vérifiez qu'il est complet et non expiré.
+common-errors-GITHUB_UNAVAILABLE = GitHub a répondu par une erreur. Réessayez plus tard.
+common-errors-GITHUB_VALIDATION = GitHub a refusé la demande : { $message }
+common-errors-GIT_AUTH_REQUIRED = Git n'a pas pu s'authentifier auprès du remote. Vérifiez que Git Credential Manager est configuré (HTTPS), que votre clé SSH est chargée dans l'agent SSH et que votre compte a accès à ce dépôt.
+common-errors-GIT_BRANCH_EXISTS = Une branche nommée « { $branch } » existe déjà.
+common-errors-GIT_BRANCH_NOT_MERGED =
+    { $commits ->
+         [one] { $commits } commit de { $branch } n'existe nulle part ailleurs.
+        *[other] { $commits } commits de { $branch } n'existent nulle part ailleurs.
+    }
+common-errors-GIT_COMMIT_PUSHED = Ce commit est déjà sur GitHub : l'annuler réécrirait l'historique partagé.
+common-errors-GIT_CONFLICT = Le dépôt contient des conflits à résoudre d'abord.
+common-errors-GIT_DIRTY = Des modifications locales seraient écrasées. Faites un commit ou mettez-les de côté (stash) d'abord.
+common-errors-GIT_DIVERGED = La branche et son upstream ont toutes deux de nouveaux commits : un pull en avance rapide est impossible.
+common-errors-GIT_DUBIOUS_OWNERSHIP = Git refuse ce dépôt car le dossier appartient à un autre utilisateur. Ajoutez-le à safe.directory dans votre configuration Git pour lui faire confiance.
+common-errors-GIT_FAILED = Git n'a pas pu terminer l'opération.
+common-errors-GIT_IDENTITY_MISSING = Git ne sait pas qui vous êtes : indiquez votre nom et votre adresse e-mail.
+common-errors-GIT_LOCKED = Une autre application utilise ce dépôt. Réessayez quand elle aura terminé.
+common-errors-GIT_NETWORK = Git n'a pas pu joindre le remote. Vérifiez votre connexion.
+common-errors-GIT_NON_FAST_FORWARD = Le remote contient des commits que vous n'avez pas en local. Récupérez-les d'abord avec un pull.
+common-errors-GIT_NOTHING_TO_COMMIT = Il n'y a rien à committer.
+common-errors-GIT_NOT_A_REPO = Ce dossier n'est pas un dépôt Git.
+common-errors-GIT_NOT_INSTALLED = Git est introuvable sur cet ordinateur. Installez Git { $minimum } ou plus récent depuis git-scm.com, puis redémarrez NEXORA.
+common-errors-GIT_NO_UPSTREAM = Cette branche n'est pas encore publiée : elle n'a pas de branche upstream.
+common-errors-GIT_REF_INVALID = « { $ref } » n'est pas un nom de branche ou de référence valide.
+common-errors-GIT_VERSION_UNSUPPORTED = Git { $version } est trop ancien. NEXORA a besoin de Git { $minimum } ou plus récent.
+common-errors-INTERNAL = Une erreur inattendue s'est produite. Les détails ont été écrits dans le fichier de log.
+common-errors-INVALID_ARGUMENT = La demande contient une valeur non valide.
+common-errors-JOB_ALREADY_RUNNING = Cette tâche est déjà en cours.
+common-errors-NOT_FOUND = L'élément demandé n'existe plus.
+common-errors-PATH_ACCESS_DENIED = L'accès à ce fichier ou à ce dossier a été refusé.
+common-errors-PATH_INVALID = Ce chemin n'est pas valide.
+common-errors-PATH_NOT_FOUND = Ce fichier ou ce dossier n'existe pas.
+common-errors-PATH_OUTSIDE_ROOT = Ce chemin est en dehors du dossier autorisé.
+common-errors-PATH_TOO_LONG = Ce chemin est trop long.
+common-errors-PERMISSION_DENIED = Vous n'avez pas l'autorisation de faire cela.
+common-errors-PROCESS_FAILED = Le programme { $program } a échoué.
+common-errors-PROCESS_NOT_FOUND = Le programme { $program } est introuvable. Vérifiez qu'il est installé et présent dans le PATH.
+common-errors-PROCESS_OUTPUT_TOO_LARGE = Le programme { $program } a produit trop de sortie et a été arrêté.
+common-errors-PROCESS_TIMEOUT = Le programme { $program } a pris trop de temps et a été arrêté.
+common-errors-PROJECT_DELETE_REFUSED =
+    Ce dossier ne peut pas être supprimé depuis NEXORA { $reason ->
+         [volumeRoot] : c'est un disque entier.
+         [protectedFolder] : c'est votre dossier utilisateur ou un dossier de NEXORA.
+         [notRepository] : ce n'est pas un dépôt Git.
+         [link] : c'est un lien vers un autre dossier.
+        *[other] .
+    }
+common-errors-SECRET_NOT_FOUND = L'identifiant est introuvable. Reconnectez-vous.
+common-errors-SECRET_STORE_UNAVAILABLE = Le coffre d'identifiants du système n'est pas disponible. Les secrets ne peuvent pas être enregistrés.
+common-errors-SECRET_TOO_LARGE = Cette valeur est trop grande pour le coffre d'identifiants du système.
+common-errors-TAG_NAME_TAKEN = Un tag nommé « { $name } » existe déjà. Fusionnez plutôt les deux tags.
+common-errors-TERMINAL_CONSENT_REQUIRED = Cette commande ne s'exécute qu'après votre accord.
+common-errors-TERMINAL_LIMIT_REACHED = { $limit } terminaux sont déjà ouverts. Fermez-en un pour en ouvrir un autre.
+common-errors-TIMEOUT = L'opération a pris trop de temps et a été arrêtée.
+common-errors-TRASH_FAILED = Windows n'a pas pu envoyer le dossier dans la Corbeille. Un fichier est peut-être ouvert dans une autre application.
+common-errors-UNKNOWN = Une erreur inattendue s'est produite.
+common-errors-UNSUPPORTED_PLATFORM = Cette fonctionnalité n'est pas disponible sur ce système.
+common-startup-failed = NEXORA n'a pas pu démarrer

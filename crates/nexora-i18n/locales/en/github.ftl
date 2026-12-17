@@ -1,0 +1,248 @@
+# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
+
+github-access-accessible = Accessible
+github-access-archived = Archived
+github-access-forbidden = Access refused
+github-access-network = Unreachable
+github-access-not_found = Not found
+github-access-org_restricted = Organisation restriction
+github-access-unavailable = Unavailable
+github-access-unknown = Not verified
+github-access-unverified = Not verified
+github-commit-coAuthors = Co-authors
+github-commit-notAttributed = Commits with { $email } are not linked to your GitHub account.
+github-commit-useNoReply = Use { $email } for this repository
+github-connect-browser = With the browser
+github-connect-check = Check and connect
+github-connect-code = Code to enter
+github-connect-connected = Connected as { $login }
+github-connect-copyAndOpen = Copy the code and open GitHub
+github-connect-description = NEXORA reads your repositories, their state and your organisations. Git keeps using your own credentials for push and pull.
+github-connect-deviceIntro = GitHub shows an authorisation page; enter the code NEXORA gives you. No password is typed in NEXORA.
+github-connect-enterCode = Enter this code on GitHub:
+github-connect-expiresIn = Expires in { $time }
+github-connect-extra = NEXORA needs more permissions for this feature: { $scopes }.
+github-connect-method = Connection method
+github-connect-start = Get a code
+github-connect-title = Connect to GitHub
+github-connect-token = Personal access token
+github-connect-tokenIntro = Create a personal access token on GitHub (fine-grained, or classic with the repo and read:org scopes), then paste it here. It is kept in the system vault, never in NEXORA's files.
+github-connect-tokenMethod = With a token
+github-connect-waiting = Waiting for your approval on GitHub…
+github-current-actions-fetch = Fetch origin
+github-current-actions-publish = Publish branch
+github-current-actions-pull =
+    { $count ->
+         [one] Pull { $count } commit
+        *[other] Pull { $count } commits
+    }
+github-current-actions-push =
+    { $count ->
+         [one] Push { $count } commit
+        *[other] Push { $count } commits
+    }
+github-current-done-fetch = Fetched
+github-current-done-publish = Branch published
+github-current-done-pull = Pulled
+github-current-done-push = Pushed
+github-current-lastFetch = Last fetch
+github-current-none = No GitHub repository to show.
+github-current-repository = Repository
+github-dialogs-choose = Choose…
+github-dialogs-clone = Clone
+github-dialogs-cloneTitle = Clone a repository
+github-dialogs-cloned = { $name } cloned
+github-dialogs-connectToList = Connect to GitHub to list your repositories, or give a URL.
+github-dialogs-create = Create
+github-dialogs-createAndPublish = Create and publish
+github-dialogs-createTitle = New repository
+github-dialogs-created = { $name } created
+github-dialogs-createdPublished = { $name } created and published
+github-dialogs-description = Description
+github-dialogs-folderName = Folder name
+github-dialogs-fromAccount = Your repositories
+github-dialogs-fromURL = URL
+github-dialogs-gitignore = .gitignore
+github-dialogs-invalidName = Letters, numbers, dots, dashes and underscores only.
+github-dialogs-license = Licence
+github-dialogs-name = Name
+github-dialogs-noFolder = No folder chosen
+github-dialogs-noRepo = No repository found.
+github-dialogs-none = None
+github-dialogs-owner = Owner
+github-dialogs-parent = Into the folder
+github-dialogs-private = Private repository
+github-dialogs-publish = Publish
+github-dialogs-publishDescription = Creates the repository on GitHub, adds it as origin and pushes the current branch.
+github-dialogs-publishTitle = Publish on GitHub
+github-dialogs-publishToo = Publish it on GitHub
+github-dialogs-published = { $name } published
+github-dialogs-readme = Add a README
+github-dialogs-searchRepos = Search your repositories
+github-dialogs-source = Source
+github-dialogs-templatesNeedAccount = The .gitignore and licence templates come from GitHub: connect to choose them.
+github-dialogs-url = Repository URL
+github-dialogs-urlHelp = HTTPS or SSH address.
+github-dialogs-urlPlaceholder = https://github.com/owner/repository.git
+github-dialogs-yourRepos = Repositories of your account and organisations
+github-external-description = This page has no view in NEXORA yet. It opens in your default browser:
+github-external-open = Open
+github-external-title = Open in your browser?
+github-filters-ahead = Ahead
+github-filters-all = All
+github-filters-archived = Archived on GitHub
+github-filters-behind = Behind
+github-filters-changes = Local changes
+github-filters-clones = Several clones
+github-filters-diverged = Diverged
+github-filters-forks = Forks
+github-filters-private = Private
+github-filters-public = Public
+github-filters-synced = Synced
+github-filters-unavailable = Unavailable
+github-groups-disk = Drive
+github-groups-none = No grouping
+github-groups-owner = Owner
+github-page-clone = Clone
+github-page-create = New repository
+github-page-current = Current repository
+github-page-description = Every GitHub repository on this computer, and GitHub Desktop in NEXORA
+github-page-repositories = Repositories
+github-page-sections = GitHub sections
+github-project-branch = Branch
+github-project-clones = On this computer
+github-project-connectHint = Connect to GitHub to verify the repository and see its details.
+github-project-defaultBranch = default branch on GitHub: { $branch }
+github-project-description = Description
+github-project-fork = Fork
+github-project-forkCreates = A copy of the repository is created in your account on GitHub.
+github-project-forkRemotes = Your fork becomes origin and the original repository becomes upstream.
+github-project-forkSynced = Fork synced with its parent on GitHub
+github-project-forkTitle = Fork { $name }?
+github-project-forked = Fork created: origin now points to your fork
+github-project-notOnGitHub = This project is not on GitHub
+github-project-openSection = Open in the GitHub section
+github-project-parent = Forked from
+github-project-publishHint = Publish it to create the repository on GitHub and push the current branch.
+github-project-remote = Remote
+github-project-renamed = This repository was renamed or transferred: it is now { $name }.
+github-project-soon = Pull requests, issues, Actions and releases arrive in the beta.
+github-project-stars = Stars
+github-project-sync = Sync
+github-project-syncFork = Sync the fork
+github-project-updateRemote = Update the remote
+github-project-updateRemoteTitle = Update the remote URL?
+github-project-updateRemoteWhat = The remote { $remote } will point to { $name } (git remote set-url).
+github-scopes-admin_org = Organisations (admin:org)
+github-scopes-admin_public_key = SSH keys (admin:public_key)
+github-scopes-admin_repo_hook = Webhooks (admin:repo_hook)
+github-scopes-delete_repo = Delete repositories (delete_repo)
+github-scopes-gist = Gists (gist)
+github-scopes-notifications = Notifications (notifications)
+github-scopes-project = Projects (project)
+github-scopes-workflow = Manage GitHub Actions workflows (workflow)
+github-scopes-write_discussion = Discussions (write:discussion)
+github-settings-checked = Profile checked
+github-settings-connect = Connect to GitHub
+github-settings-connected = Connected
+github-settings-expired = Expired
+github-settings-fineGrained = Fine-grained token: the permissions are set on GitHub.
+github-settings-grant = Grant on GitHub
+github-settings-logout = Disconnect
+github-settings-logoutCache = What NEXORA learnt from GitHub is forgotten.
+github-settings-logoutRevoke = GitHub still knows the authorisation: revoke it on github.com (the page opens next).
+github-settings-logoutTitle = Disconnect from GitHub?
+github-settings-logoutToken = The token is removed from the system vault.
+github-settings-manageTokens = Manage your tokens on GitHub
+github-settings-method-device = browser
+github-settings-method-pat = personal access token
+github-settings-moreIntro = Some features need more permissions. Choose the ones to grant:
+github-settings-notConnected = No GitHub account is connected. The repositories found on this computer are listed anyway, from their remotes.
+github-settings-offline = Offline
+github-settings-permissions = Permissions
+github-settings-quota = API quota
+github-settings-quotaLeft = { $remaining } of { $limit } requests left this hour.
+github-settings-quotaReset = Renewed { $when }.
+github-settings-quotaUnknown = Known after the first request.
+github-settings-reconnect = Connect again
+github-settings-refreshAll = Refresh every repository
+github-settings-refreshStarted = Refreshing the repositories in the background
+github-settings-tokenOnly = This build cannot sign in through the browser: use a personal access token.
+github-status-expired = GitHub connection expired
+github-status-offline = GitHub cannot be reached
+github-status-quota = GitHub API: { $remaining } / { $limit } requests left
+github-sync-AHEAD = Ahead
+github-sync-BEHIND = Behind
+github-sync-DETACHED = Detached HEAD
+github-sync-DIVERGED = Diverged
+github-sync-NO_UPSTREAM = Not published
+github-sync-REMOTE_CHANGED_SINCE_FETCH =
+    { $count ->
+         [0] Changed on GitHub
+         [one] { $count } new commit on GitHub
+        *[other] { $count } new commits on GitHub
+    }
+github-sync-SYNCED = Synced
+github-sync-UNKNOWN = Not verified
+github-sync-changes =
+    { $count ->
+         [one] { $count } change
+        *[other] { $count } changes
+    }
+github-sync-fromFetch = From the last fetch,
+github-sync-neverFetched = Never fetched
+github-sync-verified = Verified on GitHub
+github-table-actions = Actions of { $name }
+github-table-archived = Archived
+github-table-clones =
+    { $count ->
+         [one] { $count } clone
+        *[other] { $count } clones
+    }
+github-table-columns-access = Access
+github-table-columns-actions = Actions
+github-table-columns-aheadBehind = Ahead/behind
+github-table-columns-branch = Branch
+github-table-columns-lastCommit = Last local commit
+github-table-columns-location = Location
+github-table-columns-name = Repository
+github-table-columns-sync = Sync
+github-table-columns-visibility = Visibility
+github-table-count =
+    { $count ->
+         [0] No repository
+         [one] { $count } repository
+        *[other] { $count } repositories
+    }
+github-table-detached = Detached HEAD
+github-table-fetch = Fetch
+github-table-fetchSelection =
+    { $count ->
+         [one] Fetch { $count } repository
+        *[other] Fetch { $count } repositories
+    }
+github-table-filter = Filter
+github-table-fork = Fork
+github-table-group = Group by
+github-table-label = GitHub repositories
+github-table-localOnly =
+    { $count ->
+         [one] { $count } Git repository without a GitHub remote
+        *[other] { $count } Git repositories without a GitHub remote
+    }
+github-table-noMatch = No repository matches.
+github-table-noUpstream = No upstream
+github-table-none = No GitHub repository found on this computer.
+github-table-notConnected = Not connected: the repositories come from their remotes and are not verified on GitHub.
+github-table-offline = GitHub cannot be reached: the last known information is shown. Refreshes resume when the connection is back.
+github-table-openHere = Open in the GitHub section
+github-table-openOnGitHub = Show on GitHub
+github-table-openProject = Open the project
+github-table-pull = Pull
+github-table-push = Push
+github-table-refresh = Refresh from GitHub
+github-table-renamed = Now { $name }
+github-table-search = Search repositories
+github-visibility-internal = Internal
+github-visibility-private = Private
+github-visibility-public = Public

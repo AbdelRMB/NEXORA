@@ -1,0 +1,355 @@
+# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
+
+git-all-columns-branch = Branche
+git-all-columns-changes = Modifications
+git-all-columns-lastCommit = Dernier commit
+git-all-columns-name = Dépôt
+git-all-columns-sync = Synchro
+git-all-description =
+    { $count ->
+         [0] Aucun dépôt
+         [one] { $count } dépôt
+        *[other] { $count } dépôts
+    } sur cet ordinateur
+git-all-fetchSelection =
+    { $count ->
+         [0] Fetch
+         [one] Fetch de { $count } dépôt
+        *[other] Fetch de { $count } dépôts
+    }
+git-all-fetchStarted =
+    { $count ->
+         [one] Fetch de { $count } dépôt lancé
+        *[other] Fetch de { $count } dépôts lancé
+    }
+git-all-filter-behind = En retard
+git-all-filter-conflicts = Conflits
+git-all-filter-detached = HEAD détaché
+git-all-filter-modified = Modifiés
+git-all-filter-unpushed = Non poussés
+git-all-filters = Filtres
+git-all-label = Dépôts
+git-all-noMatch = Aucun dépôt ne correspond aux filtres.
+git-all-noUpstream = Pas d'upstream
+git-all-none = Aucun dépôt Git pour l'instant.
+git-all-search = Rechercher un dépôt
+git-all-title = Dépôts Git
+git-branches-actions = Actions de { $branch }
+git-branches-aheadBehind = ↑{ $ahead } ↓{ $behind }
+git-branches-bring = Les emporter
+git-branches-changesDescription = Que deviennent vos modifications sur { $branch } ?
+git-branches-changesHelp = Les modifications laissées sont gardées dans un stash rattaché à cette branche et vous sont proposées à votre retour.
+git-branches-changesTitle = Vous avez des modifications locales
+git-branches-checkout = Checkout
+git-branches-compareWith = Comparer avec { $branch }
+git-branches-create = Créer
+git-branches-created = Branche { $branch } créée
+git-branches-current = Actuelle
+git-branches-deleteAction = Supprimer…
+git-branches-deleteAnyway = Supprimer quand même
+git-branches-deleteOnRemote = Supprimer sur le remote
+git-branches-deleteRemoteAction = Supprimer sur le remote…
+git-branches-deleted = Branche { $branch } supprimée
+git-branches-dirtyDescription = Vos modifications seraient écrasées par cette branche. Les mettre de côté (stash), puis changer de branche ? Vous les retrouverez dans l'onglet Stashes.
+git-branches-dirtyTitle = Des modifications locales gênent
+git-branches-fromHead = Le commit actuel (HEAD)
+git-branches-gone = Upstream supprimée
+git-branches-invalidName = Ce nom de branche n'est pas valide.
+git-branches-leave = Les laisser sur { $branch }
+git-branches-local = Locales
+git-branches-merge = Merger
+git-branches-mergeInto = Merger { $branch } dans { $current }
+git-branches-mergeTitle = Merger { $branch } dans { $current } ?
+git-branches-mergeWhat = Les commits de la branche rejoignent la branche courante par un commit de merge (ou une avance rapide).
+git-branches-merged = { $branch } mergée
+git-branches-name = Nom
+git-branches-new = Nouvelle branche
+git-branches-newFrom = Nouvelle branche depuis { $branch }…
+git-branches-newName = Nouveau nom
+git-branches-newTitle = Nouvelle branche
+git-branches-none = Aucune branche
+git-branches-publishRenamed = La publier sous le nouveau nom
+git-branches-rebase = Rebaser
+git-branches-rebaseOnto = Rebaser { $current } sur { $branch }
+git-branches-rebasePushed = S'ils étaient déjà poussés, un push forcé sera nécessaire.
+git-branches-rebaseTitle = Rebaser { $current } sur { $branch } ?
+git-branches-rebaseWhat = Vos commits sont rejoués après ceux de la branche : leurs hashs changent.
+git-branches-rebased = Rebasé sur { $branch }
+git-branches-recent = Récentes
+git-branches-remote = Distantes
+git-branches-remoteDeleteEveryone = La branche disparaît pour tous ceux qui utilisent ce remote.
+git-branches-remoteDeleteTitle = Supprimer { $branch } sur le remote ?
+git-branches-rename = Renommer
+git-branches-renameAction = Renommer…
+git-branches-renameTitle = Renommer { $branch }
+git-branches-renamed = Branche renommée en { $branch }
+git-branches-search = Rechercher une branche
+git-branches-squash = Squash and merge
+git-branches-squashInto = Squash and merge de { $branch } dans { $current }
+git-branches-squashTitle = Squash de { $branch } dans { $current } ?
+git-branches-squashWhat = Toutes les modifications de la branche sont indexées sur la branche courante ; vous écrivez ensuite un seul commit.
+git-branches-squashed = Modifications de { $branch } indexées : écrivez le commit
+git-branches-startPoint = À partir de
+git-branches-stashAndSwitch = Stash et changer de branche
+git-branches-switchToIt = Passer sur la nouvelle branche
+git-branches-switched = Vous êtes sur { $branch }
+git-branches-unmergedLost =
+    { $count ->
+         [one] { $count } commit de cette branche n'existe nulle part ailleurs : il sera perdu.
+        *[other] { $count } commits de cette branche n'existent nulle part ailleurs : ils seront perdus.
+    }
+git-branches-unmergedTitle = Supprimer { $branch } ?
+git-changes-asList = Afficher en liste
+git-changes-asTree = Afficher en arborescence
+git-changes-clean = Aucune modification : l'arbre de travail est propre.
+git-changes-discard =
+    { $count ->
+         [one] Annuler les modifications…
+        *[other] Annuler les modifications de { $count } fichiers…
+    }
+git-changes-dropHere = Glissez des fichiers ici
+git-changes-filter = Filtrer les fichiers
+git-changes-history = Historique de ce fichier
+git-changes-ignoreExtension = Ignorer tous les fichiers { $pattern }
+git-changes-ignoreFile = Ignorer ce fichier
+git-changes-ignored = { $pattern } ajouté au .gitignore
+git-changes-label = Fichiers modifiés
+git-changes-openInEditor = Ouvrir dans l'éditeur
+git-changes-root = Dossier racine
+git-changes-sections-changes = Modifications
+git-changes-sections-conflicts = Conflits
+git-changes-sections-staged = Indexés (staged)
+git-changes-sections-untracked = Non suivis
+git-changes-stage = Stage
+git-changes-stageEverything = Stage toutes les modifications
+git-changes-stageFile = Stage { $path }
+git-changes-stageSection = Stage tous les fichiers de « { $section } »
+git-changes-unstage = Unstage
+git-changes-unstageAll = Tout unstage
+git-changes-unstageFile = Unstage { $path }
+git-commit-amend = Modifier le dernier commit (amend)
+git-commit-amendButton = Modifier le commit sur { $branch }
+git-commit-author = En tant que { $name } <{ $email }>
+git-commit-button = Commit sur { $branch }
+git-commit-change = Modifier
+git-commit-confirm = Commit
+git-commit-confirmTitle = Faire le commit quand même ?
+git-commit-conflicts = Résolvez d'abord les conflits : faites un stage de chaque fichier résolu.
+git-commit-counter = Gardez le titre sous { $soft } caractères, { $max } au plus.
+git-commit-description = Description du commit
+git-commit-descriptionPlaceholder = Description
+git-commit-done = Commit enregistré sur { $branch }
+git-commit-failedOutput = Ce que Git a affiché :
+git-commit-label = Commit
+git-commit-lastUnpushed = Dernier commit, non poussé : { $subject }
+git-commit-noIdentity = Git ne connaît pas encore votre nom ni votre adresse e-mail.
+git-commit-protected = { $branch } est une branche protégée : les commits passent d'habitude par une pull request.
+git-commit-setIdentity = Les indiquer
+git-commit-title = Titre du commit
+git-commit-titlePlaceholder = Résumé (obligatoire)
+git-commit-undo = Annuler
+git-commit-undoTitle = Annuler le dernier commit ?
+git-commit-undoWhat = « { $subject } » est retiré ; ses modifications restent indexées.
+git-commit-undone = Commit annulé : ses modifications sont indexées
+git-commit-warnLarge = { $path } est volumineux ({ $size })
+git-commit-warnSecret = { $path } contient peut-être des identifiants
+git-compare-commits = Commits
+git-compare-noCommit = Aucun commit.
+git-compare-summary =
+    { $head } a { $ahead ->
+         [0] aucun commit
+         [one] { $ahead } commit
+        *[other] { $ahead } commits
+    } que { $base } n'a pas, et il lui manque { $behind ->
+         [0] aucun de ses commits
+         [one] { $behind } de ses commits
+        *[other] { $behind } de ses commits
+    }.
+git-compare-title = { $head } comparée à { $base }
+git-conflicts-ours = Garder ma version
+git-conflicts-theirs = Garder leur version
+git-diff-added = Ajouté
+git-diff-after = Après
+git-diff-before = Avant
+git-diff-binary = Fichier binaire : pas de texte à comparer.
+git-diff-copied = Copié de { $from } en { $to } ({ $similarity } % de similarité)
+git-diff-deleted = Supprimé
+git-diff-empty = Aucune différence à afficher.
+git-diff-ignoreWhitespace = Ignorer les espaces
+git-diff-label = Modifications de { $path }
+git-diff-layout = Présentation du diff
+git-diff-mode = Mode modifié de { $from } à { $to }
+git-diff-modified = Modifié
+git-diff-noImage = Absent
+git-diff-noNewline = Pas de saut de ligne en fin de fichier
+git-diff-renamed = Renommé de { $from } en { $to } ({ $similarity } % de similarité)
+git-diff-showAnyway = L'afficher quand même
+git-diff-split = Côte à côte
+git-diff-tooLarge = Gros diff ({ $size }) : non chargé automatiquement.
+git-diff-unified = Unifié
+git-discard-confirm = Annuler les modifications
+git-discard-description = Les modifications des fichiers suivis sont perdues pour Git ; NEXORA en garde une copie dans son dossier de données (discarded). Les fichiers non suivis vont à la corbeille.
+git-discard-more =
+    { $count ->
+         [one] et { $count } autre fichier
+        *[other] et { $count } autres fichiers
+    }
+git-discard-title =
+    { $count ->
+         [one] Annuler les modifications de ce fichier ?
+        *[other] Annuler les modifications de { $count } fichiers ?
+    }
+git-discard-tracked = { $path } : modifications perdues
+git-discard-untracked = { $path } : déplacé dans la corbeille
+git-header-aheadTitle =
+    { $count ->
+         [0] Rien à pousser
+         [one] { $count } commit à pousser
+        *[other] { $count } commits à pousser
+    }
+git-header-behindTitle =
+    { $count ->
+         [0] Rien à récupérer
+         [one] { $count } commit à récupérer
+        *[other] { $count } commits à récupérer
+    }
+git-header-detached = HEAD détaché
+git-header-fetch = Fetch
+git-header-fetched = Fetch terminé
+git-header-fetchedAt = Fetch { $when }
+git-header-forcePush = Push forcé…
+git-header-lastCommit = Dernier commit par { $author }
+git-header-neverFetched = Jamais de fetch
+git-header-noBranch = Aucune branche
+git-header-noRemote = Aucun remote
+git-header-notPublished = Non publiée
+git-header-publish = Publier
+git-header-pull = Pull
+git-header-pulled = Pull terminé
+git-header-push = Push
+git-header-pushOptions = Options du push
+git-header-pushTags = Push avec les tags
+git-header-pushed = { $branch } poussée
+git-header-switchBranch = Changer de branche (Ctrl+Maj+B)
+git-header-tracking = Suit { $upstream }
+git-history-actions = Actions de { $hash }
+git-history-allBranches = Toutes les branches
+git-history-branchHere = Nouvelle branche depuis ce commit…
+git-history-branchTitle = Nouvelle branche depuis { $hash }
+git-history-cherryPick = Cherry-pick sur la branche courante
+git-history-cherryPicked = { $hash } appliqué
+git-history-cherryTitle = Cherry-pick de { $hash } ?
+git-history-cherryWhat = Les modifications de « { $subject } » sont appliquées sur la branche courante dans un nouveau commit.
+git-history-clearFile = Afficher tous les fichiers
+git-history-copyHash = Copier le hash
+git-history-createTag = Créer le tag
+git-history-currentBranch = Cette branche
+git-history-empty = Aucun commit pour l'instant.
+git-history-fileFilter = Fichier : { $path }
+git-history-files = Fichiers modifiés
+git-history-hashCopied = Hash copié
+git-history-label = Commits
+git-history-merge = Merge
+git-history-noResult = Aucun commit trouvé.
+git-history-revert = Revert de ce commit
+git-history-revertTitle = Revert de { $hash } ?
+git-history-revertWhat = Un nouveau commit annule les modifications de « { $subject } ».
+git-history-reverted = { $hash } annulé (revert)
+git-history-scope = Historique de
+git-history-search = Rechercher messages, auteurs, hashs
+git-history-tagHere = Taguer ce commit…
+git-history-tagMessage = Message
+git-history-tagMessageHelp = Avec un message, le tag est annoté.
+git-history-tagTitle = Taguer { $hash }
+git-history-tagged = Tag { $tag } créé
+git-history-truncated = Ce commit est trop gros : ses fichiers sont listés sans leurs modifications.
+git-identity-description = Enregistrée comme auteur de vos commits.
+git-identity-email = Adresse e-mail
+git-identity-global = Tous les dépôts (configuration globale)
+git-identity-name = Nom
+git-identity-repository = Ce dépôt seulement
+git-identity-save = Enregistrer
+git-identity-scope = S'applique à
+git-identity-title = Identité Git
+git-left-discard = Abandonner
+git-left-discardTitle = Abandonner les modifications laissées ?
+git-left-discardWhat = Les modifications laissées sur { $branch } sont perdues.
+git-left-message = Vous avez laissé des modifications sur { $branch }.
+git-left-restore = Les restaurer
+git-left-restored = Modifications restaurées
+git-letters-A = Ajouté
+git-letters-C = Copié
+git-letters-D = Supprimé
+git-letters-M = Modifié
+git-letters-R = Renommé
+git-letters-T = Type modifié
+git-letters-U = Conflit
+git-letters-untracked = Non suivi
+git-operation-abort = Abandonner
+git-operation-abortTitle = Abandonner l'opération ?
+git-operation-abortWhat = Le dépôt revient à son état d'avant l'opération ; les résolutions en cours sont perdues.
+git-operation-aborted = Opération abandonnée
+git-operation-conflictsLeft =
+    { $count ->
+         [one] { $count } fichier encore en conflit.
+        *[other] { $count } fichiers encore en conflit.
+    }
+git-operation-continue = Continuer
+git-operation-continued = Opération poursuivie
+git-picker-create = Créer une branche de ce nom…
+git-picker-empty = Aucune branche trouvée.
+git-picker-label = Changer de branche
+git-picker-noProject = Ouvrez un projet pour changer sa branche.
+git-picker-placeholder = Nom de la branche
+git-pull-autostash = Stash, pull et restaurer
+git-pull-dirtyDescription = Les mettre de côté pendant le pull et les restaurer ensuite (stash automatique) ?
+git-pull-dirtyTitle = Vous avez des modifications locales
+git-push-forceConfirm = Push forcé
+git-push-forceLease = Les commits de { $upstream } sont remplacés par les vôtres, seulement si personne n'a poussé depuis votre dernier fetch (--force-with-lease).
+git-push-forceLost = Les commits présents uniquement sur le remote sont perdus pour tout le monde.
+git-push-forceTitle = Push forcé de { $branch } ?
+git-push-publish = Publier
+git-push-publishDescription = La branche est envoyée sur { $remote } sous le nom { $branch } et la suit désormais.
+git-push-publishTitle = Publier { $branch } ?
+git-push-pullThenPush = Pull, puis push
+git-push-rejectedDescription = { $upstream } contient des commits que vous n'avez pas encore. Récupérez-les d'abord (pull), puis refaites le push.
+git-push-rejectedTitle = Push refusé
+git-stash-applied = Stash appliqué
+git-stash-apply = Appliquer
+git-stash-description = Vos modifications sont mises de côté et l'arbre de travail redevient propre. Restaurez-les plus tard depuis cet onglet.
+git-stash-drop = Supprimer
+git-stash-dropConfirm = Supprimer
+git-stash-dropLost = Les modifications de « { $message } » sont perdues.
+git-stash-dropTitle = Supprimer ce stash ?
+git-stash-empty = Aucun stash
+git-stash-emptyDescription = Un stash met vos modifications de côté pour changer de branche ou faire un pull.
+git-stash-label = Stashes
+git-stash-message = Message
+git-stash-new = Mettre de côté (stash)
+git-stash-pop = Restaurer (pop)
+git-stash-popped = Stash restauré et retiré
+git-stash-save = Stash
+git-stash-saved = Modifications mises de côté
+git-stash-stagedOnly = Seulement les modifications indexées
+git-stash-title = Mettre les modifications de côté
+git-stash-untracked = Inclure les fichiers non suivis
+git-view-branches = Branches
+git-view-changes =
+    { $count ->
+         [0] Modifications
+        *[other] Modifications ({ $count })
+    }
+git-view-history = Historique
+git-view-installGit = Installez Git pour Windows, puis relancez NEXORA, ou choisissez git.exe dans Paramètres › Git.
+git-view-large = Gros dépôt : { $files } fichiers suivis, { $size }. Certaines lectures peuvent prendre du temps.
+git-view-notARepo = Ce projet n'est pas un dépôt Git
+git-view-notARepoDescription = Son dossier n'a pas d'arbre de travail lisible par NEXORA (dépôt bare, ou dossier absent).
+git-view-operation-bisect = Un bisect est en cours (git bisect reset le termine).
+git-view-operation-cherry-pick = Un cherry-pick est en cours. Terminez-le dans un terminal (git cherry-pick --continue ou --abort).
+git-view-operation-merge = Un merge est en cours. Résolvez les conflits, puis faites un commit ; l'assistant de conflits arrive dans une prochaine version.
+git-view-operation-rebase = Un rebase est en cours. Terminez-le dans un terminal (git rebase --continue ou --abort).
+git-view-operation-revert = Un revert est en cours. Terminez-le dans un terminal (git revert --continue ou --abort).
+git-view-pickFile = Sélectionnez un fichier pour voir ses modifications.
+git-view-sections = Sections Git
+git-view-stashes = Stashes
+git-view-truncated = Seuls les { $count } premiers fichiers modifiés sont listés.

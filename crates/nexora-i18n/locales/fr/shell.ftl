@@ -1,0 +1,72 @@
+# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
+
+shell-breadcrumb = Emplacement
+shell-customizeSidebar-description = Faites glisser les entrées pour les réordonner, ou désactivez-les pour les masquer. Paramètres reste toujours visible.
+shell-customizeSidebar-done = Terminé
+shell-customizeSidebar-move = Déplacer { $item }
+shell-customizeSidebar-reset = Réinitialiser
+shell-customizeSidebar-title = Personnaliser la barre latérale
+shell-github-connected = GitHub : connecté
+shell-github-disconnected = GitHub : non connecté
+shell-github-error = GitHub : problème de connexion
+shell-jobs-cancel = Annuler
+shell-jobs-kinds-discovery-scan = Découverte des projets
+shell-jobs-pause = Mettre en pause
+shell-jobs-progress = Progression de { $kind }
+shell-jobs-resume = Reprendre
+shell-jobs-states-cancelled = Annulée
+shell-jobs-states-failed = Échec
+shell-jobs-states-paused = En pause
+shell-jobs-states-queued = En attente
+shell-jobs-states-running = En cours
+shell-jobs-states-succeeded = Terminée
+shell-jobs-title = Tâches de fond
+shell-nav-dashboard = Tableau de bord
+shell-nav-environments = Environnements
+shell-nav-extensions = Extensions
+shell-nav-github = GitHub
+shell-nav-notes = Notes
+shell-nav-projects = Projets
+shell-nav-search = Recherche
+shell-nav-settings = Paramètres
+shell-nav-snippets = Snippets
+shell-nav-tasks = Tâches
+shell-nav-terminals = Terminaux
+shell-notifications-open =
+    { $count ->
+         [0] Notifications
+         [one] Notifications, { $count } non lue
+        *[other] Notifications, { $count } non lues
+    }
+shell-palette-trigger = Rechercher ou lancer une commande…
+shell-panels-bottomTitle = Terminaux
+shell-panels-close = Fermer le panneau
+shell-panels-rightEmpty = Sélectionnez un élément pour voir ses détails
+shell-panels-rightTitle = Détails
+shell-panels-toggleBottom = Afficher ou masquer le panneau inférieur
+shell-panels-toggleRight = Afficher ou masquer le panneau de détails
+shell-panels-toggleSidebar = Afficher ou masquer la barre latérale
+shell-shortcutsHelp-dialog = Boîtes de dialogue
+shell-shortcutsHelp-global = Partout
+shell-shortcutsHelp-terminal = Terminal
+shell-shortcutsHelp-title = Raccourcis clavier
+shell-shortcutsHelp-view = Vue courante
+shell-sidebar-customize = Personnaliser la barre latérale…
+shell-sidebar-hide = Masquer { $item }
+shell-sidebar-label = Navigation principale
+shell-statusBar-detached = HEAD détachée
+shell-statusBar-label = Barre de statut
+shell-statusBar-noProject = Aucun projet actif
+shell-statusBar-tasks =
+    { $count ->
+         [one] { $count } tâche de fond
+        *[other] { $count } tâches de fond
+    }
+shell-statusBar-terminals =
+    { $count ->
+         [0] Aucun terminal
+         [one] { $count } terminal
+        *[other] { $count } terminaux
+    }
+shell-workspace-default = Espace de travail par défaut
+shell-workspace-title = Espaces de travail

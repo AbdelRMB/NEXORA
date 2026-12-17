@@ -1,0 +1,72 @@
+# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
+
+shell-breadcrumb = Location
+shell-customizeSidebar-description = Drag the entries to reorder them, or turn them off to hide them. Settings always stays visible.
+shell-customizeSidebar-done = Done
+shell-customizeSidebar-move = Move { $item }
+shell-customizeSidebar-reset = Reset
+shell-customizeSidebar-title = Customize sidebar
+shell-github-connected = GitHub: connected
+shell-github-disconnected = GitHub: not connected
+shell-github-error = GitHub: connection problem
+shell-jobs-cancel = Cancel
+shell-jobs-kinds-discovery-scan = Project discovery
+shell-jobs-pause = Pause
+shell-jobs-progress = Progress of { $kind }
+shell-jobs-resume = Resume
+shell-jobs-states-cancelled = Cancelled
+shell-jobs-states-failed = Failed
+shell-jobs-states-paused = Paused
+shell-jobs-states-queued = Queued
+shell-jobs-states-running = Running
+shell-jobs-states-succeeded = Done
+shell-jobs-title = Background tasks
+shell-nav-dashboard = Dashboard
+shell-nav-environments = Environments
+shell-nav-extensions = Extensions
+shell-nav-github = GitHub
+shell-nav-notes = Notes
+shell-nav-projects = Projects
+shell-nav-search = Search
+shell-nav-settings = Settings
+shell-nav-snippets = Snippets
+shell-nav-tasks = Tasks
+shell-nav-terminals = Terminals
+shell-notifications-open =
+    { $count ->
+         [0] Notifications
+         [one] Notifications, { $count } unread
+        *[other] Notifications, { $count } unread
+    }
+shell-palette-trigger = Search or run a command…
+shell-panels-bottomTitle = Terminals
+shell-panels-close = Close panel
+shell-panels-rightEmpty = Select an item to see its details
+shell-panels-rightTitle = Details
+shell-panels-toggleBottom = Toggle bottom panel
+shell-panels-toggleRight = Toggle details panel
+shell-panels-toggleSidebar = Toggle sidebar
+shell-shortcutsHelp-dialog = Dialogs
+shell-shortcutsHelp-global = Everywhere
+shell-shortcutsHelp-terminal = Terminal
+shell-shortcutsHelp-title = Keyboard shortcuts
+shell-shortcutsHelp-view = Current view
+shell-sidebar-customize = Customize sidebar…
+shell-sidebar-hide = Hide { $item }
+shell-sidebar-label = Main navigation
+shell-statusBar-detached = detached HEAD
+shell-statusBar-label = Status bar
+shell-statusBar-noProject = No active project
+shell-statusBar-tasks =
+    { $count ->
+         [one] { $count } background task
+        *[other] { $count } background tasks
+    }
+shell-statusBar-terminals =
+    { $count ->
+         [0] No terminal
+         [one] { $count } terminal
+        *[other] { $count } terminals
+    }
+shell-workspace-default = Default workspace
+shell-workspace-title = Workspaces

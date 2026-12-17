@@ -1,0 +1,82 @@
+# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
+
+common-errors-CANCELLED = The operation was cancelled.
+common-errors-CONFLICT = The operation conflicts with the current state. Refresh and try again.
+common-errors-DB_BACKUP_FAILED = The database backup failed.
+common-errors-DB_BUSY = The database is busy. Try again in a moment.
+common-errors-DB_CORRUPTED = The database is damaged. Restore a backup in Settings › General.
+common-errors-DB_MIGRATION_FAILED = The database could not be updated. A backup was kept in the backups folder.
+common-errors-DB_NEWER_THAN_APP = The database was created by a newer version of NEXORA (schema { $version }, this version supports { $supported }). Install the latest version. Your data was not modified.
+common-errors-DB_UNAVAILABLE = The database cannot be opened. Check that the disk is available and not full.
+common-errors-DISCOVERY_ALREADY_RUNNING = A scan is already running.
+common-errors-DISCOVERY_NO_ROOTS = Nothing to scan: choose at least one drive or folder.
+common-errors-EDITOR_NOT_FOUND = No code editor was found. Choose one, or a custom command line, in Settings › General.
+common-errors-GITHUB_AUTH_EXPIRED = Your GitHub connection expired or was revoked. Connect again.
+common-errors-GITHUB_DEVICE_DENIED = The authorisation was refused on GitHub.
+common-errors-GITHUB_DEVICE_EXPIRED = The code expired before it was approved. Start again.
+common-errors-GITHUB_DEVICE_FLOW_UNAVAILABLE = This build cannot sign in through the browser: use a personal access token.
+common-errors-GITHUB_FORBIDDEN = GitHub refused: your connection or your account lacks the permission needed for this action.
+common-errors-GITHUB_NOT_CONNECTED = Connect your GitHub account first (Settings › GitHub).
+common-errors-GITHUB_NOT_FOUND = GitHub does not find it: it was deleted, or it is private and your account has no access.
+common-errors-GITHUB_OFFLINE = GitHub cannot be reached. The last known information is shown.
+common-errors-GITHUB_ORG_RESTRICTED = The organisation { $org } restricts third-party applications. Ask its owners to approve NEXORA, or use a personal access token.
+common-errors-GITHUB_RATE_LIMITED = The GitHub API quota is used up. Try again in a few minutes.
+common-errors-GITHUB_TOKEN_INVALID = GitHub refused this token. Check that it is complete and not expired.
+common-errors-GITHUB_UNAVAILABLE = GitHub answered with an error. Try again later.
+common-errors-GITHUB_VALIDATION = GitHub refused the request: { $message }
+common-errors-GIT_AUTH_REQUIRED = Git could not authenticate with the remote. Check that Git Credential Manager is set up (HTTPS), that your SSH key is loaded in the SSH agent, and that your account can access this repository.
+common-errors-GIT_BRANCH_EXISTS = A branch named “{ $branch }” already exists.
+common-errors-GIT_BRANCH_NOT_MERGED =
+    { $commits ->
+         [one] { $commits } commit of { $branch } exists nowhere else.
+        *[other] { $commits } commits of { $branch } exist nowhere else.
+    }
+common-errors-GIT_COMMIT_PUSHED = This commit is already on GitHub: undoing it would rewrite the shared history.
+common-errors-GIT_CONFLICT = The repository has conflicts to resolve first.
+common-errors-GIT_DIRTY = Local changes would be overwritten. Commit or stash them first.
+common-errors-GIT_DIVERGED = The branch and its upstream both have new commits: a fast-forward pull is not possible.
+common-errors-GIT_DUBIOUS_OWNERSHIP = Git refuses this repository because the folder belongs to another user. Add it to safe.directory in your Git configuration to trust it.
+common-errors-GIT_FAILED = Git could not complete the operation.
+common-errors-GIT_IDENTITY_MISSING = Git does not know who you are: set your name and e-mail address.
+common-errors-GIT_LOCKED = Another application is using this repository. Try again once it has finished.
+common-errors-GIT_NETWORK = Git could not reach the remote. Check your connection.
+common-errors-GIT_NON_FAST_FORWARD = The remote has commits that you do not have locally. Pull them first.
+common-errors-GIT_NOTHING_TO_COMMIT = There is nothing to commit.
+common-errors-GIT_NOT_A_REPO = This folder is not a Git repository.
+common-errors-GIT_NOT_INSTALLED = Git was not found on this computer. Install Git { $minimum } or later from git-scm.com, then restart NEXORA.
+common-errors-GIT_NO_UPSTREAM = This branch is not published yet: it has no upstream branch.
+common-errors-GIT_REF_INVALID = “{ $ref }” is not a valid branch or reference name.
+common-errors-GIT_VERSION_UNSUPPORTED = Git { $version } is too old. NEXORA needs Git { $minimum } or later.
+common-errors-INTERNAL = An unexpected error occurred. Details were written to the log file.
+common-errors-INVALID_ARGUMENT = The request contains an invalid value.
+common-errors-JOB_ALREADY_RUNNING = This task is already running.
+common-errors-NOT_FOUND = The requested item no longer exists.
+common-errors-PATH_ACCESS_DENIED = Access to this file or folder was denied.
+common-errors-PATH_INVALID = This path is not valid.
+common-errors-PATH_NOT_FOUND = This file or folder does not exist.
+common-errors-PATH_OUTSIDE_ROOT = This path is outside the allowed folder.
+common-errors-PATH_TOO_LONG = This path is too long.
+common-errors-PERMISSION_DENIED = You do not have permission to do this.
+common-errors-PROCESS_FAILED = The program { $program } failed.
+common-errors-PROCESS_NOT_FOUND = The program { $program } was not found. Check that it is installed and in the PATH.
+common-errors-PROCESS_OUTPUT_TOO_LARGE = The program { $program } produced too much output and was stopped.
+common-errors-PROCESS_TIMEOUT = The program { $program } took too long and was stopped.
+common-errors-PROJECT_DELETE_REFUSED =
+    This folder cannot be deleted from NEXORA { $reason ->
+         [volumeRoot] : it is a whole drive.
+         [protectedFolder] : it is your user folder or a folder of NEXORA.
+         [notRepository] : it is not a Git repository.
+         [link] : it is a link to another folder.
+        *[other] .
+    }
+common-errors-SECRET_NOT_FOUND = The credential was not found. Sign in again.
+common-errors-SECRET_STORE_UNAVAILABLE = The system credential store is not available. Secrets cannot be saved.
+common-errors-SECRET_TOO_LARGE = This value is too large for the system credential store.
+common-errors-TAG_NAME_TAKEN = A tag named “{ $name }” already exists. Merge the two tags instead.
+common-errors-TERMINAL_CONSENT_REQUIRED = This command runs only after you approved it.
+common-errors-TERMINAL_LIMIT_REACHED = { $limit } terminals are already open. Close one to open another.
+common-errors-TIMEOUT = The operation took too long and was stopped.
+common-errors-TRASH_FAILED = Windows could not move the folder to the Recycle Bin. A file may be open in another application.
+common-errors-UNKNOWN = An unexpected error occurred.
+common-errors-UNSUPPORTED_PLATFORM = This feature is not available on this system.
+common-startup-failed = NEXORA could not start
