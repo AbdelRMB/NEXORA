@@ -15,6 +15,7 @@ pub mod instance;
 pub mod keyboard;
 pub mod locale;
 pub mod paths;
+pub mod power;
 pub mod priority;
 pub mod procs;
 #[cfg(windows)]
