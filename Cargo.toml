@@ -18,6 +18,7 @@ nexora-db = { path = "crates/nexora-db" }
 nexora-settings = { path = "crates/nexora-settings" }
 nexora-ui = { path = "crates/nexora-ui" }
 nexora-i18n = { path = "crates/nexora-i18n" }
+nexora-widgets = { path = "crates/nexora-widgets" }
 crossbeam-channel = "0.5"
 proptest = "1"
 accesskit = "0.24"

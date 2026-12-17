@@ -1,0 +1,303 @@
+//! Interface tests of the components, without a visible window: elements are
+//! found by role and accessible name, driven by clicks and keys.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
+    Render, Role, SharedString, Styled, TestAppContext, VisualTestContext, Window, div,
+};
+use nexora_i18n::{Lang, Text, msg};
+use nexora_ui::testing::{self, Tree};
+use nexora_ui::theme::Theme;
+
+use crate::button::Button;
+use crate::choice::{Checkbox, Choice, RadioGroup, Switch};
+use crate::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
+use crate::input::SearchInput;
+use crate::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
+use crate::select::{Select, SelectChanged, SelectOption};
+
+type Builder = Box<dyn Fn(&mut Window, &mut Context<Harness>) -> AnyElement>;
+
+/// A window whose content is rebuilt by `build` on each frame; `log` keeps
+/// what the components reported.
+struct Harness {
+    build: Builder,
+    focus: gpui::FocusHandle,
+}
+
+impl Render for Harness {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .track_focus(&self.focus)
+            // Like the shell: Tab moves the focus, inside an open dialog if any.
+            .capture_key_down(|event: &gpui::KeyDownEvent, window, cx| {
+                if event.keystroke.key == "tab" {
+                    nexora_ui::layers::move_focus(!event.keystroke.modifiers.shift, window, cx);
+                    cx.stop_propagation();
+                }
+            })
+            .child((self.build)(window, cx))
+    }
+}
+
+fn setup(cx: &mut TestAppContext, lang: Lang) {
+    cx.update(|cx| {
+        cx.set_global(Theme::default());
+        nexora_ui::i18n::set_language(lang, cx);
+    });
+}
+
+fn window(
+    cx: &mut TestAppContext,
+    build: impl Fn(&mut Window, &mut Context<Harness>) -> AnyElement + 'static,
+) -> (Entity<Harness>, &mut VisualTestContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        Harness {
+            build: Box::new(build),
+            focus,
+        }
+    });
+    cx.run_until_parked();
+    (view, cx)
+}
+
+type Log = Rc<RefCell<Vec<String>>>;
+
+fn log() -> Log {
+    Rc::new(RefCell::new(Vec::new()))
+}
+
+#[gpui::test]
+fn a_button_is_found_by_name_and_runs_by_click_and_keyboard(cx: &mut TestAppContext) {
+    setup(cx, Lang::Fr);
+    let events = log();
+    let seen = events.clone();
+    let (_, cx) = window(cx, move |_, _| {
+        let seen = seen.clone();
+        Button::new("close", msg!("ui-dialog-close"))
+            .on_click(move |_, _, _| seen.borrow_mut().push("clicked".into()))
+            .into_any_element()
+    });
+    let tree = Tree::capture(cx);
+    assert!(
+        tree.find(Role::Button, "Fermer").is_some(),
+        "translated name: {:?}",
+        tree.names(Role::Button)
+    );
+    testing::keys(cx, "tab");
+    // The focused button listens to Enter from the next frame on.
+    testing::press(cx, "enter");
+    assert_eq!(events.borrow().len(), 1, "Tab reaches the button, Enter runs it");
+    assert!(testing::click(cx, Role::Button, "Fermer"));
+    assert_eq!(events.borrow().len(), 2, "{:?}", events.borrow());
+}
+
+#[gpui::test]
+fn the_pseudo_language_reaches_every_component_text(cx: &mut TestAppContext) {
+    setup(cx, Lang::Pseudo);
+    let (_, cx) = window(cx, |_, _| {
+        div()
+            .child(Button::new("b", msg!("ui-confirm-cancel")))
+            .child(Checkbox::new("c", msg!("ui-errorState-retry"), true))
+            .into_any_element()
+    });
+    let tree = Tree::capture(cx);
+    let names = tree.names(Role::Button);
+    assert!(names.iter().all(|n| n.starts_with('⟦')), "{names:?}");
+    assert!(tree.names(Role::CheckBox).iter().all(|n| n.starts_with('⟦')));
+}
+
+#[gpui::test]
+fn checkbox_switch_and_radio_group_report_their_new_value(cx: &mut TestAppContext) {
+    setup(cx, Lang::En);
+    let state = Rc::new(RefCell::new((false, false, SharedString::from("dark"))));
+    let s = state.clone();
+    let (_, cx) = window(cx, move |_, _| {
+        let (checked, on, theme) = s.borrow().clone();
+        let (a, b, c) = (s.clone(), s.clone(), s.clone());
+        div()
+            .child(
+                Checkbox::new("cb", Text::data("Favourites"), checked)
+                    .on_change(move |v, _, _| a.borrow_mut().0 = v),
+            )
+            .child(Switch::new("sw", Text::data("Fetch"), on).on_change(move |v, _, _| b.borrow_mut().1 = v))
+            .child(
+                RadioGroup::new(
+                    "rg",
+                    Text::data("Theme"),
+                    vec![
+                        Choice::new("system", Text::data("System")),
+                        Choice::new("dark", Text::data("Dark")),
+                        Choice::new("light", Text::data("Light")),
+                    ],
+                    theme,
+                )
+                .on_change(move |v, _, _| c.borrow_mut().2 = v),
+            )
+            .into_any_element()
+    });
+    assert!(testing::click(cx, Role::CheckBox, "Favourites"));
+    assert!(testing::click(cx, Role::Switch, "Fetch"));
+    assert!(testing::click(cx, Role::RadioButton, "Light"));
+    assert_eq!(*state.borrow(), (true, true, SharedString::from("light")));
+    let tree = Tree::capture(cx);
+    assert!(tree.find(Role::RadioGroup, "Theme").is_some());
+    // The arrows move inside the group (wrapping).
+    testing::click(cx, Role::RadioButton, "Light");
+    testing::keys(cx, "down");
+    assert_eq!(state.borrow().2, "system");
+}
+
+#[gpui::test]
+fn a_select_opens_moves_and_chooses_with_the_keyboard(cx: &mut TestAppContext) {
+    setup(cx, Lang::En);
+    let chosen = log();
+    let c = chosen.clone();
+    let select = Rc::new(RefCell::new(None::<Entity<Select>>));
+    let slot = select.clone();
+    let (_, cx) = window(cx, move |window, cx| {
+        let entity = slot
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                let options = ["System", "Dark", "Light"]
+                    .map(|l| SelectOption::new(l.to_lowercase(), Text::data(l)))
+                    .to_vec();
+                let entity =
+                    cx.new(|cx| Select::new("theme", Text::data("Theme"), options, Some("dark".into()), cx));
+                let c = c.clone();
+                cx.subscribe(&entity, move |_, _, e: &SelectChanged, _| {
+                    c.borrow_mut().push(e.0.to_string());
+                })
+                .detach();
+                window.focus(&entity.focus_handle(cx), cx);
+                entity
+            })
+            .clone();
+        entity.into_any_element()
+    });
+    let tree = Tree::capture(cx);
+    let combo = tree.find(Role::ComboBox, "Theme").cloned();
+    assert_eq!(
+        combo.map(|n| n.aria["value"].clone()),
+        Some(serde_json::json!("Dark"))
+    );
+    testing::keys(cx, "down");
+    assert!(Tree::capture(cx).find(Role::ListBox, "Theme").is_some(), "opened");
+    testing::keys(cx, "down enter");
+    assert_eq!(*chosen.borrow(), ["light"]);
+    assert!(Tree::capture(cx).find(Role::ListBox, "Theme").is_none(), "closed");
+    // Closed, a letter chooses directly.
+    testing::keys(cx, "s");
+    assert_eq!(*chosen.borrow(), ["light", "system"]);
+}
+
+#[gpui::test]
+fn a_menu_runs_the_highlighted_item_and_closes_on_escape(cx: &mut TestAppContext) {
+    setup(cx, Lang::En);
+    let chosen = log();
+    let c = chosen.clone();
+    let slot = Rc::new(RefCell::new(None::<Entity<Menu>>));
+    let s = slot.clone();
+    let (_, cx) = window(cx, move |_, cx| {
+        let menu = s
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                let entries = vec![
+                    MenuItem::new("open", Text::data("Open")).into(),
+                    MenuEntry::Separator,
+                    MenuItem::new("rename", Text::data("Rename"))
+                        .disabled(true)
+                        .into(),
+                    MenuItem::new("delete", Text::data("Delete")).danger().into(),
+                ];
+                let menu = cx.new(|cx| Menu::new(Text::data("Actions"), entries, cx));
+                let c = c.clone();
+                cx.subscribe(&menu, move |_, _, e: &MenuChosen, _| {
+                    c.borrow_mut().push(e.0.to_string());
+                })
+                .detach();
+                menu
+            })
+            .clone();
+        menu.into_any_element()
+    });
+    let menu = slot.borrow().clone().unwrap();
+    menu.update_in(cx, |m, window, cx| m.open_below(true, window, cx));
+    cx.run_until_parked();
+    let tree = Tree::capture(cx);
+    assert!(tree.find(Role::Menu, "Actions").is_some());
+    assert_eq!(tree.names(Role::MenuItem), ["Open", "Rename", "Delete"]);
+    testing::keys(cx, "down enter");
+    assert_eq!(*chosen.borrow(), ["delete"], "the disabled item is skipped");
+    menu.update_in(cx, |m, window, cx| m.open_below(true, window, cx));
+    testing::keys(cx, "escape");
+    assert!(!menu.read_with(cx, |m, _| m.is_open()));
+}
+
+#[gpui::test]
+fn a_confirmation_needs_the_typed_text_and_cancels_on_escape(cx: &mut TestAppContext) {
+    setup(cx, Lang::En);
+    let outcomes = Rc::new(RefCell::new(Vec::<ConfirmOutcome>::new()));
+    let slot = Rc::new(RefCell::new(None::<Entity<ConfirmDialog>>));
+    let (s, o) = (slot.clone(), outcomes.clone());
+    let (_, cx) = window(cx, move |window, cx| {
+        let dialog = s
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                let mut spec = Confirmation::new(Text::data("Delete the branch?"), Text::data("Delete"));
+                spec.confirmation_text = Some("main".into());
+                let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
+                let o = o.clone();
+                cx.subscribe(&dialog, move |_, _, e: &ConfirmOutcome, _| {
+                    o.borrow_mut().push(*e);
+                })
+                .detach();
+                dialog
+            })
+            .clone();
+        dialog.into_any_element()
+    });
+    let tree = Tree::capture(cx);
+    assert!(tree.find(Role::Dialog, "Delete the branch?").is_some());
+    // Blocked until the text is typed.
+    assert!(testing::click(cx, Role::Button, "Delete"));
+    assert!(outcomes.borrow().is_empty());
+    let dialog = slot.borrow().clone().unwrap();
+    assert!(dialog.read_with(cx, |d, _| d.blocked()));
+    testing::keys(cx, "shift-tab");
+    cx.simulate_input("main");
+    cx.run_until_parked();
+    assert!(!dialog.read_with(cx, |d, _| d.blocked()));
+    testing::keys(cx, "escape");
+    assert_eq!(*outcomes.borrow(), [ConfirmOutcome::Cancelled]);
+}
+
+#[gpui::test]
+fn escape_clears_a_search_then_lets_the_key_through(cx: &mut TestAppContext) {
+    setup(cx, Lang::En);
+    let slot = Rc::new(RefCell::new(None::<Entity<SearchInput>>));
+    let s = slot.clone();
+    let (_, cx) = window(cx, move |window, cx| {
+        s.borrow_mut()
+            .get_or_insert_with(|| {
+                let search = cx.new(|cx| SearchInput::new(Text::data("Search"), Text::data(""), window, cx));
+                window.focus(&search.focus_handle(cx), cx);
+                search
+            })
+            .clone()
+            .into_any_element()
+    });
+    cx.simulate_input("zed");
+    cx.run_until_parked();
+    let search = slot.borrow().clone().unwrap();
+    assert_eq!(search.read_with(cx, |s, cx| s.text(cx).to_string()), "zed");
+    assert!(Tree::capture(cx).find(Role::Button, "Clear search").is_some());
+    testing::keys(cx, "escape");
+    assert_eq!(search.read_with(cx, |s, cx| s.text(cx).to_string()), "");
+}

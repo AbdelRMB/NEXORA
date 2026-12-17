@@ -207,6 +207,10 @@ Les logos des langages et technologies (`frontend/src/shared/ui/tech-logos.ts`) 
 
 Ces logos restent des marques de leurs propriétaires ; ils servent uniquement à identifier la technologie d'un projet.
 
+## Icônes de l'interface (version Rust)
+
+La version Rust embarque 83 icônes de [Lucide](https://lucide.dev) 1.89.0, les mêmes que la version Go (`lucide-react`), copiées en SVG dans `crates/nexora-widgets/assets/icons`. Lucide est sous licence **ISC** ; sa licence est conservée à côté des fichiers (`crates/nexora-widgets/assets/icons/LICENSE`).
+
 ## Polices embarquées
 
 Les polices de l'interface sont embarquées dans l'application (aucun chargement réseau) :

@@ -51,30 +51,32 @@ fn main() {
     }
     let settings = Arc::clone(&services.settings);
     let bus = services.bus.clone();
-    gpui_platform::application().run(move |cx| {
-        nexora_ui::fonts::load(cx);
-        nexora_ui::i18n::set_language(shell::language_from(&settings), cx);
-        nexora_ui::state::BusBridge::install(&bus, cx);
-        cx.set_global(shell::AppShortcuts::default());
-        cx.set_global(nexora_ui::window::CloseGuard::default());
-        shell::open(settings, state_file, cx);
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
-        cx.spawn(async move |cx| {
-            while activate_rx.next().await.is_some() {
-                cx.update(|cx| {
-                    if let Some(window) = cx.windows().first() {
-                        let _ = window.update(cx, |_, window, _| window.activate_window());
-                    }
-                });
-            }
-        })
-        .detach();
-    });
+    gpui_platform::application()
+        .with_assets(nexora_widgets::Assets)
+        .run(move |cx| {
+            nexora_ui::fonts::load(cx);
+            nexora_ui::i18n::set_language(shell::language_from(&settings), cx);
+            nexora_ui::state::BusBridge::install(&bus, cx);
+            cx.set_global(shell::AppShortcuts::default());
+            cx.set_global(nexora_ui::window::CloseGuard::default());
+            shell::open(settings, state_file, cx);
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    cx.quit();
+                }
+            })
+            .detach();
+            cx.spawn(async move |cx| {
+                while activate_rx.next().await.is_some() {
+                    cx.update(|cx| {
+                        if let Some(window) = cx.windows().first() {
+                            let _ = window.update(cx, |_, window, _| window.activate_window());
+                        }
+                    });
+                }
+            })
+            .detach();
+        });
     drop(services);
     drop(instance);
 }

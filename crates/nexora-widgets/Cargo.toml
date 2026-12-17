@@ -11,3 +11,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+nexora-core.workspace = true
+nexora-i18n.workspace = true
+nexora-ui.workspace = true
+gpui.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+nexora-ui = { workspace = true, features = ["test-support"] }
+serde_json.workspace = true

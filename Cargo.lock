@@ -3140,6 +3140,7 @@ dependencies = [
  "nexora-secrets",
  "nexora-settings",
  "nexora-ui",
+ "nexora-widgets",
  "serde_json",
  "tempfile",
  "tracing",
@@ -3268,6 +3269,13 @@ dependencies = [
 [[package]]
 name = "nexora-widgets"
 version = "0.0.0"
+dependencies = [
+ "gpui",
+ "nexora-core",
+ "nexora-i18n",
+ "nexora-ui",
+ "serde_json",
+]
 
 [[package]]
 name = "no_std_io2"

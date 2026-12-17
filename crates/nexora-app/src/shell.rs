@@ -156,6 +156,7 @@ fn save_state(window: &Window, path: &std::path::Path) {
 pub struct Shell {
     settings: Arc<Registry>,
     focus: FocusHandle,
+    toaster: gpui::Entity<nexora_widgets::toast::Toaster>,
     _appearance: gpui::Subscription,
 }
 
@@ -179,6 +180,7 @@ impl Shell {
         Self {
             settings,
             focus,
+            toaster: cx.new(|_| nexora_widgets::toast::Toaster),
             _appearance: appearance,
         }
     }
@@ -246,5 +248,6 @@ impl Render for Shell {
             .font(nexora_ui::fonts::sans())
             .text_size(px(nexora_ui::theme::text::SM.size))
             .child(div())
+            .child(self.toaster.clone())
     }
 }
