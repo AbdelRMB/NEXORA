@@ -17,6 +17,7 @@ nexora-process = { path = "crates/nexora-process" }
 nexora-secrets = { path = "crates/nexora-secrets" }
 nexora-db = { path = "crates/nexora-db" }
 nexora-git = { path = "crates/nexora-git" }
+nexora-github = { path = "crates/nexora-github" }
 nexora-projects = { path = "crates/nexora-projects" }
 nexora-discovery = { path = "crates/nexora-discovery" }
 nexora-settings = { path = "crates/nexora-settings" }

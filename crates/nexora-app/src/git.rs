@@ -252,6 +252,27 @@ impl GitService {
         self.inner.statuses.dir(project_id)
     }
 
+    /// The commit a full reference points to in a project's repository;
+    /// empty when it does not exist.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, `GIT_*`.
+    pub(crate) fn head_of(&self, project_id: &str, reference: &str) -> Result<String, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git().head_of(&dir, reference, &CancelToken::new())
+    }
+
+    /// The author of the next commits of a project.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, `GIT_*`.
+    pub(crate) fn identity(&self, project_id: &str) -> Result<Identity, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git().read_identity(&dir, &CancelToken::new())
+    }
+
     /// Whether git is installed and recent enough. Never fails.
     #[must_use]
     pub fn info(&self) -> GitInfo {

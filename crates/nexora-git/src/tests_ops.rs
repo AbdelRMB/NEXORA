@@ -350,6 +350,11 @@ fn branches_and_stashes() {
     let r = Repo::new();
     r.commit("init", &[("a.txt", "a\n")]);
     git.create_branch(&r.dir, "feature", "", true, &n).unwrap();
+    let head = git.head_of(&r.dir, "refs/heads/feature", &n).unwrap();
+    assert_eq!(head.len(), 40);
+    assert_eq!(git.head_of(&r.dir, "refs/remotes/origin/none", &n).unwrap(), "");
+    assert_eq!(code(git.head_of(&r.dir, "HEAD", &n)), ErrorCode::GitRefInvalid);
+    assert_eq!(code(git.head_of(&r.dir, "refs/-x", &n)), ErrorCode::GitRefInvalid);
     assert_eq!(
         code(git.create_branch(&r.dir, "feature", "", false, &n)),
         ErrorCode::GitBranchExists

@@ -64,6 +64,8 @@ pub struct Services {
     pub projects: crate::projects::Projects,
     /// Git.
     pub git: crate::git::GitService,
+    /// GitHub.
+    pub github: crate::github::GitHubService,
 }
 
 /// Prepares the services: folders, pending restore, database (migrated,
@@ -130,8 +132,24 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         discovery: discovery.service().clone(),
         discarded: paths.data.join("discarded"),
     });
+    // Tests never touch the vault of the machine.
+    let store = if cfg!(test) {
+        nexora_secrets::Store::memory()
+    } else {
+        nexora_secrets::Store::system()
+    };
+    let github = crate::github::GitHubService::new(crate::github::Deps {
+        db: db.clone(),
+        bus: bus.clone(),
+        settings: settings.clone(),
+        jobs: jobs.clone(),
+        store: Arc::new(store),
+        git: git.clone(),
+        api_url: None,
+    });
     Ok(Services {
         git,
+        github,
         paths,
         jobs,
         discovery,
@@ -191,6 +209,7 @@ impl Services {
         );
         self.start_discovery();
         self.git.start_background(&self.scheduler);
+        self.github.start_background(&self.scheduler);
         self.scheduler.start(SCHEDULER_TICK);
     }
 
@@ -216,6 +235,7 @@ impl Services {
         self.scheduler.stop();
         self.discovery.stop_background();
         self.git.stop_background();
+        self.github.stop_background();
         if let Err(e) = self.jobs.shutdown(Duration::from_secs(5)) {
             tracing::warn!(error = %e, "jobs still running at exit");
         }

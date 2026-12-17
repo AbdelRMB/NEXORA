@@ -115,6 +115,23 @@ impl Git {
         Ok(parse_branches(&self.run(&c, cancel)?.stdout_text()))
     }
 
+    /// The commit a full reference points to (`refs/remotes/origin/main`);
+    /// empty when it does not exist.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_REF_INVALID`, and the `GIT_*` codes.
+    pub fn head_of(&self, dir: &str, reference: &str, cancel: &CancelToken) -> Result<String, AppError> {
+        let name = reference
+            .strip_prefix("refs/")
+            .ok_or_else(|| AppError::new(ErrorCode::GitRefInvalid))?;
+        validate_ref(name)?;
+        let c = Command::new(OpKind::Read, Some(dir), &["rev-parse", "--verify", "-q"])
+            .arg(format!("{reference}^{{commit}}"))
+            .exit_ok(&[1]);
+        Ok(self.run(&c, cancel)?.stdout_text().trim().to_string())
+    }
+
     fn branch_exists(&self, dir: &str, name: &str, cancel: &CancelToken) -> Result<bool, AppError> {
         let c = Command::new(OpKind::Read, Some(dir), &["rev-parse", "--verify", "-q"])
             .arg(format!("refs/heads/{name}"))

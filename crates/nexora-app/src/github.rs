@@ -1,0 +1,956 @@
+//! What the views know of GitHub: the account, the local repositories
+//! linked to GitHub with their verified sync state, and the background
+//! work (periodic verification, profile, probe while offline, cache purge,
+//! SSH aliases). Never runs `git fetch`.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use nexora_core::clock::unix_millis;
+use nexora_core::{AppError, Bus, CancelToken, Clock, ErrorCode, EventName, Id, SystemClock};
+use nexora_db::queries::github::{self as q, ListGitHubRemotesRow};
+use nexora_db::queries::models::GithubRepository;
+use nexora_db::{Db, DbResultExt};
+use nexora_discovery::events::{REMOTES_CHANGED, RemotesChanged};
+use nexora_github::{
+    Access, Account, Auth, AuthConfig, Client, Config, Device, Priority, RateLimit, key, no_reply_email,
+};
+use nexora_jobs::{Manager, PRIORITY_LOW, Scheduler, Spec, Task};
+use nexora_secrets::Store;
+use nexora_settings::{Registry, definitions as keys};
+
+use crate::git::GitService;
+
+/// OAuth App client ID of this build (`NEXORA_GITHUB_CLIENT_ID` when it
+/// was compiled); empty disables the Device Flow.
+pub const CLIENT_ID: &str = match option_env!("NEXORA_GITHUB_CLIENT_ID") {
+    Some(id) => id,
+    None => "",
+};
+
+/// What is known of the repositories changed. Payload: [`RepositoriesChanged`].
+pub const REPOSITORIES_CHANGED: EventName = EventName::new("github.repositoriesChanged");
+/// Kind of the job that verifies every repository.
+pub const JOB_SYNC: &str = "github.sync";
+/// A verification on GitHub stays recent this long.
+const VERIFIED_FOR: i64 = 3600 * 1000;
+/// Repositories verified at the same time.
+const SYNC_CONCURRENCY: usize = 4;
+
+/// Payload of [`REPOSITORIES_CHANGED`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RepositoriesChanged {
+    /// The projects concerned; empty: every one.
+    pub project_ids: Vec<String>,
+}
+
+/// The account, the connection and the quota.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GitHubStatus {
+    /// The connected account.
+    pub account: Option<Account>,
+    /// This build can use the Device Flow.
+    pub device_flow: bool,
+    /// GitHub was reachable at the last request.
+    pub online: bool,
+    /// The quota.
+    pub rate: RateLimit,
+}
+
+/// The sync state of a repository with GitHub.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SyncState {
+    /// Verified on GitHub: nothing to push or pull.
+    Synced,
+    /// Commits to push.
+    Ahead,
+    /// Commits to pull.
+    Behind,
+    /// Both.
+    Diverged,
+    /// The branch follows no remote branch.
+    NoUpstream,
+    /// Detached `HEAD`.
+    Detached,
+    /// GitHub has commits the last fetch did not bring.
+    RemoteChangedSinceFetch,
+    /// Not verified.
+    Unknown,
+}
+
+/// Where the sync state comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SyncSource {
+    /// The local remote-tracking refs (last fetch).
+    Fetch,
+    /// A recent verification on GitHub.
+    GitHub,
+}
+
+/// How far a repository is known on GitHub.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Level {
+    /// A GitHub remote, not verified.
+    Remote,
+    /// Readable on GitHub.
+    Accessible,
+    /// Unavailable (deleted, refused, restricted, archived, unreachable).
+    Unavailable,
+}
+
+/// A local repository linked to GitHub.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools, reason = "flags of the table")]
+pub struct Repo {
+    /// The project.
+    pub project_id: String,
+    /// Its name.
+    pub title: String,
+    /// Its folder.
+    pub path: String,
+    /// Its status (`active`, `missing`…).
+    pub project_status: String,
+    /// Owner on GitHub.
+    pub owner: String,
+    /// Name on GitHub.
+    pub name: String,
+    /// The remote linked to it.
+    pub remote: String,
+    /// Its URL, without credentials.
+    pub remote_url: String,
+    /// How far it is known.
+    pub level: Level,
+    /// `accessible`, `not_found`, `forbidden`, `org_restricted`, `network`,
+    /// `archived` or `unknown`.
+    pub access: String,
+    /// `owner/name` as GitHub says.
+    pub full_name: String,
+    /// Description.
+    pub description: String,
+    /// `public`, `private`, `internal`.
+    pub visibility: String,
+    /// Default branch.
+    pub default_branch: String,
+    /// A fork.
+    pub fork: bool,
+    /// Parent of a fork.
+    pub parent: String,
+    /// Archived.
+    pub archived: bool,
+    /// Stars.
+    pub stars: i64,
+    /// The account may push.
+    pub can_push: bool,
+    /// New name after a rename or a transfer.
+    pub renamed_to: String,
+    /// Page on GitHub.
+    pub html_url: String,
+    /// Last push, Unix milliseconds.
+    pub pushed_at: i64,
+    /// Last read on GitHub, Unix milliseconds.
+    pub checked_at: i64,
+    /// Current branch.
+    pub branch: String,
+    /// Its upstream (`origin/main`).
+    pub upstream: String,
+    /// Detached `HEAD`.
+    pub detached: bool,
+    /// Commits to push.
+    pub ahead: i64,
+    /// Commits to pull.
+    pub behind: i64,
+    /// `ahead` and `behind` are known.
+    pub has_ahead_behind: bool,
+    /// Changed files.
+    pub changes: i64,
+    /// Last commit, Unix milliseconds.
+    pub last_commit_at: i64,
+    /// Its subject.
+    pub last_commit_subject: String,
+    /// Last fetch, Unix milliseconds (0: never).
+    pub fetched_at: i64,
+    /// Sync state.
+    pub sync: SyncState,
+    /// Its source.
+    pub sync_source: SyncSource,
+    /// Verification on GitHub, Unix milliseconds.
+    pub verified_at: i64,
+    /// Commits on GitHub not fetched yet.
+    pub remote_behind: i64,
+    /// Local clones of the same repository.
+    pub clones: usize,
+}
+
+/// Every local repository linked to GitHub.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Repositories {
+    /// The repositories.
+    pub items: Vec<Repo>,
+    /// Repositories without any remote.
+    pub local_only: i64,
+    /// An account is connected.
+    pub connected: bool,
+}
+
+/// Whether the commits will be credited to the connected account.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Attribution {
+    /// E-mail of the Git identity of the repository.
+    pub identity_email: String,
+    /// An account is connected.
+    pub connected: bool,
+    /// Its private address.
+    pub no_reply: String,
+    /// Its verified addresses.
+    pub account_emails: Vec<String>,
+    /// The identity is one of them.
+    pub matches: bool,
+}
+
+/// A person who can be credited as co-author.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CoAuthor {
+    /// Login.
+    pub login: String,
+    /// Private address.
+    pub email: String,
+}
+
+/// The collaborators of [`GitHubService`].
+#[derive(Clone, Debug)]
+pub struct Deps {
+    /// The database.
+    pub db: Arc<Db>,
+    /// The event bus.
+    pub bus: Bus,
+    /// The settings.
+    pub settings: Arc<Registry>,
+    /// The background jobs.
+    pub jobs: Manager,
+    /// The vault of the token.
+    pub store: Arc<Store>,
+    /// Git (tracking refs, identity).
+    pub git: GitService,
+    /// The API (`None`: GitHub's).
+    pub api_url: Option<String>,
+}
+
+struct Inner {
+    auth: Arc<Auth>,
+    client: Client,
+    db: Arc<Db>,
+    bus: Bus,
+    clock: Arc<dyn Clock>,
+    settings: Arc<Registry>,
+    jobs: Manager,
+    git: GitService,
+    runner: nexora_process::Runner,
+    background: Mutex<Option<(CancelToken, JoinHandle<()>)>>,
+}
+
+/// The GitHub service of the views. Cheap to clone.
+#[derive(Clone)]
+pub struct GitHubService {
+    inner: Arc<Inner>,
+}
+
+impl std::fmt::Debug for GitHubService {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GitHubService").finish_non_exhaustive()
+    }
+}
+
+/// Owner and name of a GitHub remote, directly or through an SSH alias.
+fn github_remote(r: &ListGitHubRemotesRow) -> Option<(&str, &str)> {
+    if r.owner.is_empty() || r.repo_name.is_empty() || r.owner.contains('/') {
+        return None;
+    }
+    let github =
+        r.provider == "github" || matches!(r.alias_hostname.as_str(), "github.com" | "ssh.github.com");
+    github.then_some((r.owner.as_str(), r.repo_name.as_str()))
+}
+
+/// `origin`, else the remote of the upstream branch, else the first GitHub
+/// remote.
+fn primary_remote(rows: &[&ListGitHubRemotesRow]) -> Option<usize> {
+    let gh: Vec<usize> = (0..rows.len())
+        .filter(|i| github_remote(rows[*i]).is_some())
+        .collect();
+    let first = *gh.first()?;
+    if let Some(i) = gh.iter().find(|i| rows[**i].remote_name == "origin") {
+        return Some(*i);
+    }
+    if let Some((up, _)) = rows[first].upstream.split_once('/')
+        && let Some(i) = gh.iter().find(|i| rows[**i].remote_name == up)
+    {
+        return Some(*i);
+    }
+    Some(first)
+}
+
+/// The sync state and its source. Never `Synced` without an upstream and
+/// a recent verification on GitHub.
+fn sync_state(item: &Repo, cache: &GithubRepository, now: i64) -> (SyncState, SyncSource) {
+    if item.detached {
+        return (SyncState::Detached, SyncSource::Fetch);
+    }
+    let Some((_, branch)) = item.upstream.split_once('/') else {
+        return (SyncState::NoUpstream, SyncSource::Fetch);
+    };
+    let verified = cache.verified_at > 0
+        && now - cache.verified_at < VERIFIED_FOR
+        && cache.remote_branch == branch
+        && !cache.remote_sha.is_empty();
+    let source = if verified {
+        SyncSource::GitHub
+    } else {
+        SyncSource::Fetch
+    };
+    match () {
+        () if verified && cache.tracking_sha != cache.remote_sha => {
+            (SyncState::RemoteChangedSinceFetch, SyncSource::GitHub)
+        }
+        () if item.ahead > 0 && item.behind > 0 => (SyncState::Diverged, source),
+        () if item.ahead > 0 => (SyncState::Ahead, source),
+        () if item.behind > 0 => (SyncState::Behind, source),
+        () if verified => (SyncState::Synced, SyncSource::GitHub),
+        () => (SyncState::Unknown, SyncSource::Fetch),
+    }
+}
+
+/// Last fetch: the date of `FETCH_HEAD`.
+fn fetched_at(git_dir: &str) -> i64 {
+    std::fs::metadata(Path::new(git_dir).join("FETCH_HEAD"))
+        .and_then(|m| m.modified())
+        .map_or(0, unix_millis)
+}
+
+fn repo_item(
+    r: &ListGitHubRemotesRow,
+    owner: &str,
+    name: &str,
+    cache: Option<&GithubRepository>,
+    now: i64,
+) -> Repo {
+    let title = r
+        .display_name
+        .clone()
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| r.name.clone());
+    let mut item = Repo {
+        project_id: r.project_id.clone(),
+        title,
+        path: r.path.clone(),
+        project_status: r.project_status.clone(),
+        owner: owner.to_string(),
+        name: name.to_string(),
+        remote: r.remote_name.clone(),
+        remote_url: r.fetch_url.clone(),
+        level: Level::Remote,
+        access: Access::Unknown.as_str().to_string(),
+        full_name: format!("{owner}/{name}"),
+        description: String::new(),
+        visibility: String::new(),
+        default_branch: String::new(),
+        fork: false,
+        parent: String::new(),
+        archived: false,
+        stars: 0,
+        can_push: false,
+        renamed_to: String::new(),
+        html_url: String::new(),
+        pushed_at: 0,
+        checked_at: 0,
+        branch: r.head_branch.clone(),
+        upstream: r.upstream.clone(),
+        detached: r.is_detached == 1,
+        ahead: r.ahead.unwrap_or(0),
+        behind: r.behind.unwrap_or(0),
+        has_ahead_behind: r.ahead.is_some() && r.behind.is_some(),
+        changes: r.staged_count + r.unstaged_count + r.untracked_count + r.conflict_count,
+        last_commit_at: r.last_commit_at.unwrap_or(0),
+        last_commit_subject: r.last_commit_subject.clone(),
+        fetched_at: fetched_at(&r.git_dir),
+        sync: SyncState::Unknown,
+        sync_source: SyncSource::Fetch,
+        verified_at: 0,
+        remote_behind: 0,
+        clones: 1,
+    };
+    let empty = GithubRepository::default();
+    if let Some(c) = cache {
+        item.access.clone_from(&c.access);
+        item.checked_at = c.checked_at;
+        if !c.full_name.is_empty() {
+            item.full_name.clone_from(&c.full_name);
+        }
+        item.description.clone_from(&c.description);
+        item.visibility.clone_from(&c.visibility);
+        item.default_branch.clone_from(&c.default_branch);
+        item.fork = c.is_fork == 1;
+        item.parent.clone_from(&c.parent_full_name);
+        item.archived = c.is_archived == 1;
+        item.stars = c.stars;
+        item.can_push = c.can_push == 1;
+        item.renamed_to.clone_from(&c.renamed_to);
+        item.html_url.clone_from(&c.html_url);
+        item.pushed_at = c.pushed_at;
+        let accessible = c.access == Access::Accessible.as_str();
+        if accessible && c.is_archived == 1 {
+            item.level = Level::Unavailable;
+            item.access = "archived".into();
+        } else if accessible {
+            item.level = Level::Accessible;
+        } else if c.access != Access::Unknown.as_str() {
+            item.level = Level::Unavailable;
+        }
+    }
+    let cache = cache.unwrap_or(&empty);
+    (item.sync, item.sync_source) = sync_state(&item, cache, now);
+    if item.sync_source == SyncSource::GitHub {
+        item.verified_at = cache.verified_at;
+        item.remote_behind = cache.compare_behind.unwrap_or(0);
+    }
+    item
+}
+
+impl GitHubService {
+    /// The service, with the account's token in `deps.store`.
+    #[must_use]
+    pub fn new(deps: Deps) -> Self {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        let mut cfg = Config::new(deps.db.clone(), deps.bus.clone(), clock.clone());
+        if let Some(url) = deps.api_url {
+            cfg.base_url = url;
+        }
+        let client = Client::new(cfg);
+        let auth = Auth::new(
+            AuthConfig::new(deps.db.clone(), deps.store, deps.bus.clone(), CLIENT_ID),
+            &client,
+        );
+        Self {
+            inner: Arc::new(Inner {
+                auth,
+                client,
+                db: deps.db,
+                bus: deps.bus,
+                clock,
+                settings: deps.settings,
+                jobs: deps.jobs,
+                git: deps.git,
+                runner: nexora_process::Runner::new(),
+                background: Mutex::new(None),
+            }),
+        }
+    }
+
+    fn now(&self) -> i64 {
+        unix_millis(self.inner.clock.now())
+    }
+
+    /// The account, the connection and the quota. Never fails on the
+    /// network.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn status(&self) -> Result<GitHubStatus, AppError> {
+        Ok(GitHubStatus {
+            account: self.inner.auth.account()?,
+            device_flow: self.inner.auth.device_flow_available(),
+            online: self.inner.client.online(),
+            rate: self.inner.client.rate(),
+        })
+    }
+
+    /// Whether an account is connected and not expired.
+    #[must_use]
+    pub fn connected(&self) -> bool {
+        self.inner.auth.connected()
+    }
+
+    /// Connects with a personal access token; it goes to the vault and
+    /// never comes back. Every repository is verified afterwards.
+    ///
+    /// # Errors
+    ///
+    /// `GITHUB_TOKEN_INVALID`, `GITHUB_*`, vault and database errors.
+    pub fn login_with_token(&self, token: &str) -> Result<Account, AppError> {
+        let account = self.inner.auth.login_with_token(token)?;
+        self.after_login();
+        Ok(account)
+    }
+
+    /// Starts the Device Flow: the user enters the code on GitHub.
+    ///
+    /// # Errors
+    ///
+    /// `GITHUB_DEVICE_FLOW_UNAVAILABLE`, `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn device_start(&self, extra_scopes: &[String]) -> Result<Device, AppError> {
+        self.inner.auth.device_start(extra_scopes)
+    }
+
+    /// Waits for the approval of a Device Flow and connects (blocks: run
+    /// it off the interface thread).
+    ///
+    /// # Errors
+    ///
+    /// `CANCELLED`, `GITHUB_DEVICE_EXPIRED`, `GITHUB_DEVICE_DENIED`, `GITHUB_*`.
+    pub fn device_wait(&self, id: &str) -> Result<Account, AppError> {
+        let account = self.inner.auth.device_wait(id)?;
+        self.after_login();
+        Ok(account)
+    }
+
+    /// Stops a Device Flow.
+    pub fn device_cancel(&self, id: &str) {
+        self.inner.auth.device_cancel(id);
+    }
+
+    /// Disconnects: token, account and cache are removed.
+    ///
+    /// # Errors
+    ///
+    /// Vault and database errors.
+    pub fn logout(&self) -> Result<(), AppError> {
+        self.inner.auth.logout()?;
+        self.inner
+            .bus
+            .publish(REPOSITORIES_CHANGED, RepositoriesChanged::default());
+        Ok(())
+    }
+
+    fn after_login(&self) {
+        if let Err(e) = self.refresh_all() {
+            tracing::info!(error = %e, "GitHub repositories not verified");
+        }
+    }
+
+    /// The local repositories linked to GitHub, with what GitHub said of
+    /// them and their sync state.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn repositories(&self) -> Result<Repositories, AppError> {
+        Ok(Repositories {
+            items: self.items()?,
+            local_only: self.inner.db.read(|c| q::count_local_only_repositories(c).db())?,
+            connected: self.connected(),
+        })
+    }
+
+    fn items(&self) -> Result<Vec<Repo>, AppError> {
+        let rows = self.inner.db.read(|c| q::list_github_remotes(c).db())?;
+        let cache: HashMap<String, GithubRepository> = self
+            .inner
+            .db
+            .read(|c| q::list_github_repository_cache(c).db())?
+            .into_iter()
+            .map(|c| (c.repo_key.clone(), c))
+            .collect();
+        let mut order: Vec<&str> = Vec::new();
+        let mut by_project: HashMap<&str, Vec<&ListGitHubRemotesRow>> = HashMap::new();
+        for r in &rows {
+            let list = by_project.entry(r.project_id.as_str()).or_default();
+            if list.is_empty() {
+                order.push(r.project_id.as_str());
+            }
+            list.push(r);
+        }
+        let now = self.now();
+        let mut items = Vec::with_capacity(order.len());
+        let mut clones: HashMap<String, usize> = HashMap::new();
+        for id in order {
+            let list = &by_project[id];
+            let Some(i) = primary_remote(list) else { continue };
+            let Some((owner, name)) = github_remote(list[i]) else {
+                continue;
+            };
+            let repo_key = key(owner, name);
+            *clones.entry(repo_key.clone()).or_default() += 1;
+            items.push(repo_item(list[i], owner, name, cache.get(&repo_key), now));
+        }
+        for item in &mut items {
+            item.clones = clones.get(&key(&item.owner, &item.name)).copied().unwrap_or(1);
+        }
+        Ok(items)
+    }
+
+    /// What is known on GitHub of a project's repository.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND` (no GitHub remote), database errors.
+    pub fn project(&self, project_id: &str) -> Result<Repo, AppError> {
+        Id::parse(project_id)?;
+        self.items()?
+            .into_iter()
+            .find(|i| i.project_id == project_id)
+            .ok_or_else(|| AppError::new(ErrorCode::NotFound))
+    }
+
+    /// Reads a project's repository on GitHub now.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, `GITHUB_*` (an unavailable repository
+    /// is not an error: its access says why).
+    pub fn refresh(&self, project_id: &str) -> Result<Repo, AppError> {
+        let item = self.project(project_id)?;
+        if let Err(e) = self.refresh_one(Priority::User, &item, true)
+            && !matches!(
+                e.code(),
+                ErrorCode::GitHubNotFound | ErrorCode::GitHubForbidden | ErrorCode::GitHubOrgRestricted
+            )
+        {
+            return Err(e);
+        }
+        self.inner.bus.publish(
+            REPOSITORIES_CHANGED,
+            RepositoriesChanged {
+                project_ids: vec![project_id.to_string()],
+            },
+        );
+        self.project(project_id)
+    }
+
+    /// Reads the metadata of a repository and verifies the tracked branch
+    /// against GitHub.
+    fn refresh_one(&self, p: Priority, item: &Repo, force: bool) -> Result<(), AppError> {
+        let client = &self.inner.client;
+        client.repository(p, &item.owner, &item.name, force)?;
+        let Some((remote, branch)) = item.upstream.split_once('/') else {
+            return Ok(());
+        };
+        if remote != item.remote || item.detached {
+            return Ok(());
+        }
+        let remote_sha = match client.branch_head(p, &item.owner, &item.name, branch, force) {
+            Ok(sha) => sha,
+            // The branch was deleted on GitHub.
+            Err(e) if e.code() == ErrorCode::GitHubNotFound => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        let tracking = self
+            .inner
+            .git
+            .head_of(&item.project_id, &format!("refs/remotes/{}", item.upstream))
+            .unwrap_or_default();
+        let (mut ahead, mut behind) = (None, None);
+        if !tracking.is_empty()
+            && tracking != remote_sha
+            && let Ok(cmp) = client.compare(p, &item.owner, &item.name, &tracking, &remote_sha)
+        {
+            ahead = Some(cmp.behind_by);
+            behind = Some(cmp.ahead_by);
+        }
+        let params = q::SetGitHubVerificationParams {
+            remote_branch: branch.to_string(),
+            remote_sha,
+            tracking_sha: tracking,
+            compare_ahead: ahead,
+            compare_behind: behind,
+            verified_at: self.now(),
+            repo_key: key(&item.owner, &item.name),
+        };
+        self.inner
+            .db
+            .write(|tx| q::set_github_verification(tx, &params).db())
+    }
+
+    /// Verifies every repository on GitHub in a background job and returns
+    /// its ID (the running one if there is one). Never runs `git fetch`.
+    ///
+    /// # Errors
+    ///
+    /// `GITHUB_NOT_CONNECTED`, job errors.
+    pub fn refresh_all(&self) -> Result<Id, AppError> {
+        if !self.connected() {
+            return Err(AppError::new(ErrorCode::GitHubNotConnected));
+        }
+        let this = self.clone();
+        match self
+            .inner
+            .jobs
+            .submit(Spec::new(JOB_SYNC, "all", PRIORITY_LOW, move |job| {
+                this.sync_all(job.cancel_token(), &|done, total| {
+                    job.progress(done, total, "", "");
+                })
+            })) {
+            Err(e) if e.code() == ErrorCode::JobAlreadyRunning => self
+                .inner
+                .jobs
+                .list()
+                .into_iter()
+                .find(|j| j.kind == JOB_SYNC)
+                .map(|j| j.id)
+                .ok_or(e),
+            other => other,
+        }
+    }
+
+    /// Verifies the repositories, a few at a time.
+    fn sync_all(&self, cancel: &CancelToken, progress: &(dyn Fn(i64, i64) + Sync)) -> Result<(), AppError> {
+        if !self.connected() {
+            return Ok(());
+        }
+        let items = self.items()?;
+        let next = AtomicUsize::new(0);
+        let done = AtomicI64::new(0);
+        let total = i64::try_from(items.len()).unwrap_or(i64::MAX);
+        let ids = Mutex::new(Vec::new());
+        std::thread::scope(|s| {
+            for _ in 0..SYNC_CONCURRENCY.min(items.len()) {
+                s.spawn(|| {
+                    while !cancel.is_cancelled() {
+                        let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) else {
+                            break;
+                        };
+                        if let Err(e) = self.refresh_one(Priority::Background, item, false) {
+                            tracing::debug!(project = %item.project_id, error = %e, "repository not verified");
+                        }
+                        ids.lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .push(item.project_id.clone());
+                        progress(done.fetch_add(1, Ordering::Relaxed) + 1, total);
+                    }
+                });
+            }
+        });
+        self.inner.bus.publish(
+            REPOSITORIES_CHANGED,
+            RepositoriesChanged {
+                project_ids: ids.into_inner().unwrap_or_else(PoisonError::into_inner),
+            },
+        );
+        if cancel.is_cancelled() {
+            return Err(AppError::new(ErrorCode::Cancelled));
+        }
+        Ok(())
+    }
+
+    /// The repositories of the account and of its organisations.
+    ///
+    /// # Errors
+    ///
+    /// `GITHUB_*`.
+    pub fn user_repositories(&self, force: bool) -> Result<Vec<nexora_github::Repository>, AppError> {
+        self.inner.client.user_repositories(force)
+    }
+
+    /// The organisations of the account.
+    ///
+    /// # Errors
+    ///
+    /// `GITHUB_*`.
+    pub fn organizations(&self) -> Result<Vec<nexora_github::Organization>, AppError> {
+        self.inner.client.organizations()
+    }
+
+    /// The people who can be credited as co-authors of a commit, with
+    /// their private address.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GITHUB_*`.
+    pub fn co_authors(&self, project_id: &str) -> Result<Vec<CoAuthor>, AppError> {
+        let item = self.project(project_id)?;
+        Ok(self
+            .inner
+            .client
+            .collaborators(&item.owner, &item.name)?
+            .into_iter()
+            .map(|c| CoAuthor {
+                email: no_reply_email(c.id, &c.login),
+                login: c.login,
+            })
+            .collect())
+    }
+
+    /// Whether the commits of a repository will be credited to the
+    /// connected account (the e-mail of the Git identity is one of its
+    /// addresses, or its private address).
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GIT_*`, database errors.
+    pub fn attribution(&self, project_id: &str) -> Result<Attribution, AppError> {
+        Id::parse(project_id)?;
+        let identity = self.inner.git.identity(project_id)?;
+        let mut out = Attribution {
+            identity_email: identity.email,
+            ..Attribution::default()
+        };
+        let Some(acc) = self.inner.auth.account()? else {
+            return Ok(out);
+        };
+        out.connected = true;
+        out.no_reply = no_reply_email(acc.id.parse().unwrap_or(0), &acc.login);
+        if let Ok(emails) = self.inner.client.emails() {
+            out.account_emails = emails
+                .into_iter()
+                .filter(|e| e.verified)
+                .map(|e| e.email)
+                .collect();
+        }
+        let lower = out.identity_email.to_lowercase();
+        out.matches = !lower.is_empty()
+            && (lower == out.no_reply.to_lowercase()
+                || lower.ends_with(&format!("+{}@users.noreply.github.com", acc.login.to_lowercase()))
+                || out
+                    .account_emails
+                    .iter()
+                    .any(|e| e.eq_ignore_ascii_case(&out.identity_email)));
+        Ok(out)
+    }
+
+    fn sync_interval(&self) -> Option<Duration> {
+        self.inner
+            .settings
+            .string(keys::GITHUB_SYNC_INTERVAL)
+            .parse::<u64>()
+            .ok()
+            .filter(|m| *m > 0)
+            .map(|m| Duration::from_secs(m * 60))
+    }
+
+    /// Starts the background work: periodic verification (never a fetch),
+    /// profile check every 6 hours, probe while offline, cache purge, SSH
+    /// aliases, and the reclassification of a repository whose remotes
+    /// changed.
+    pub fn start_background(&self, scheduler: &Scheduler) {
+        let (this, due) = (self.clone(), self.clone());
+        scheduler.add(
+            Task::new(
+                "github.sync",
+                {
+                    let this = self.clone();
+                    move || this.sync_interval().unwrap_or(Duration::from_hours(1))
+                },
+                move |cancel| {
+                    this.resolve_aliases();
+                    this.sync_all(cancel, &|_, _| {})
+                },
+            )
+            .first_delay(Duration::from_mins(3))
+            .ready(move || due.sync_interval().is_some() && due.inner.client.online() && due.connected()),
+        );
+        let (this, due) = (self.clone(), self.clone());
+        scheduler.add(
+            Task::new(
+                "github.account",
+                || Duration::from_hours(6),
+                move |_| this.inner.auth.refresh_account().map(drop),
+            )
+            .first_delay(Duration::from_mins(1))
+            .ready(move || due.connected()),
+        );
+        let (this, due) = (self.clone(), self.clone());
+        scheduler.add(
+            Task::new(
+                "github.probe",
+                || Duration::from_mins(1),
+                move |_| this.inner.client.probe(),
+            )
+            .first_delay(Duration::from_mins(1))
+            .ready(move || !due.inner.client.online() && due.connected()),
+        );
+        let this = self.clone();
+        scheduler.add(
+            Task::new(
+                "github.cache",
+                || Duration::from_hours(24),
+                move |_| this.inner.client.purge_cache().map(drop),
+            )
+            .first_delay(Duration::from_mins(15)),
+        );
+        let this = self.clone();
+        scheduler.add(
+            Task::new(
+                "github.aliases",
+                || Duration::from_hours(24),
+                move |_| {
+                    this.resolve_aliases();
+                    Ok(())
+                },
+            )
+            .first_delay(Duration::from_mins(2)),
+        );
+        self.follow_remotes();
+    }
+
+    fn resolve_aliases(&self) {
+        if let Err(e) =
+            nexora_github::resolve_aliases(&self.inner.runner, &self.inner.db, self.inner.clock.as_ref())
+        {
+            tracing::debug!(error = %e, "SSH aliases not resolved");
+        }
+    }
+
+    /// A repository whose remotes changed is classified again.
+    fn follow_remotes(&self) {
+        let events = self
+            .inner
+            .bus
+            .subscribe(Some(Box::new(|name| name == REMOTES_CHANGED)), 32);
+        let cancel = CancelToken::new();
+        let (this, stop) = (self.clone(), cancel.clone());
+        let thread = std::thread::Builder::new()
+            .name("github-remotes".into())
+            .spawn(move || {
+                while !stop.is_cancelled() {
+                    let Ok(event) = events.recv_timeout(Duration::from_millis(200)) else {
+                        continue;
+                    };
+                    let Some(change) = event.payload::<RemotesChanged>() else {
+                        continue;
+                    };
+                    if this.connected()
+                        && let Ok(item) = this.project(&change.project_id)
+                        && let Err(e) = this.refresh_one(Priority::Background, &item, false)
+                    {
+                        tracing::debug!(error = %e, "repository not reclassified");
+                    }
+                    this.inner.bus.publish(
+                        REPOSITORIES_CHANGED,
+                        RepositoriesChanged {
+                            project_ids: vec![change.project_id.clone()],
+                        },
+                    );
+                }
+            });
+        match thread {
+            Ok(t) => {
+                *self
+                    .inner
+                    .background
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = Some((cancel, t));
+            }
+            Err(e) => tracing::warn!(error = %e, "cannot follow the remote changes"),
+        }
+    }
+
+    /// Stops the background thread.
+    pub fn stop_background(&self) {
+        let taken = self
+            .inner
+            .background
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some((cancel, thread)) = taken {
+            cancel.cancel();
+            let _ = thread.join();
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "github_tests.rs"]
+mod tests;
