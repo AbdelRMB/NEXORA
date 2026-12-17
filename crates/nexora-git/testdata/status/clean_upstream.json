@@ -1,0 +1,21 @@
+{
+  "head": {
+    "Branch": "main",
+    "Commit": "5e184e4387ee7344d3df038ebaff3fe20193a01b",
+    "Detached": false,
+    "Unborn": false
+  },
+  "upstream": "origin/main",
+  "hasAheadBehind": true,
+  "ahead": 0,
+  "behind": 0,
+  "entries": [],
+  "counts": {
+    "Staged": 0,
+    "Unstaged": 0,
+    "Untracked": 0,
+    "Conflicts": 0,
+    "Ignored": 0
+  },
+  "clean": true
+}

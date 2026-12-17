@@ -1,0 +1,20 @@
+{
+  "head": {
+    "Branch": "main",
+    "Commit": "",
+    "Detached": false,
+    "Unborn": true
+  },
+  "hasAheadBehind": false,
+  "ahead": 0,
+  "behind": 0,
+  "entries": [],
+  "counts": {
+    "Staged": 0,
+    "Unstaged": 0,
+    "Untracked": 0,
+    "Conflicts": 0,
+    "Ignored": 0
+  },
+  "clean": true
+}

@@ -11,6 +11,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+nexora-core.workspace = true
+nexora-db.workspace = true
+nexora-process.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
 proptest.workspace = true
+tempfile.workspace = true
