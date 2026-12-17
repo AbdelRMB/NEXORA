@@ -3215,6 +3215,17 @@ dependencies = [
 [[package]]
 name = "nexora-discovery"
 version = "0.0.0"
+dependencies = [
+ "nexora-core",
+ "nexora-db",
+ "nexora-git",
+ "nexora-platform",
+ "nexora-projects",
+ "regex",
+ "rusqlite",
+ "tempfile",
+ "tracing",
+]
 
 [[package]]
 name = "nexora-git"

@@ -11,3 +11,14 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+nexora-core.workspace = true
+nexora-db.workspace = true
+nexora-git.workspace = true
+nexora-platform.workspace = true
+nexora-projects.workspace = true
+regex.workspace = true
+rusqlite.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
