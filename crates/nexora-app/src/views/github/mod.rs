@@ -4,6 +4,7 @@
 pub mod badges;
 pub mod connect;
 pub mod create;
+pub mod current;
 pub mod dialogs;
 pub mod page;
 pub mod project;

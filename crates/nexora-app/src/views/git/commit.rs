@@ -194,7 +194,10 @@ impl GitView {
         let Some(details) = self.details.ready().cloned() else {
             return;
         };
-        let message = commit_message(&self.commit.draft.title, &self.commit.draft.body);
+        let message = super::coauthors::with_trailers(
+            commit_message(&self.commit.draft.title, &self.commit.draft.body),
+            &self.trailers(),
+        );
         let amend = self.commit.amend;
         let branch = details.status.head.branch.clone();
         self.commit.committing = true;
@@ -208,6 +211,7 @@ impl GitView {
                 match result {
                     Ok(_) => {
                         this.commit.amend = false;
+                        this.clear_co_authors();
                         this.commit.draft = Draft::default();
                         this.commit.title.update(cx, |f, cx| f.set_text("", window, cx));
                         this.commit.body.update(cx, |f, cx| f.set_text("", window, cx));
@@ -371,6 +375,7 @@ impl GitView {
                 )))
             })
             .child(self.commit.body.clone())
+            .children(self.render_extras(theme, cx))
             .children(warnings)
             .child(
                 Checkbox::new("git-amend", msg!("git-commit-amend"), self.commit.amend)

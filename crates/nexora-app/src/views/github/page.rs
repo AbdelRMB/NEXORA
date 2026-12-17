@@ -1,5 +1,6 @@
 //! The GitHub section: every repository linked to GitHub on this computer;
-//! clone a repository or create a new one.
+//! clone a repository or create a new one; the current repository, as in
+//! GitHub Desktop.
 
 use std::sync::Arc;
 
@@ -8,11 +9,13 @@ use gpui::{
     Window, div, px,
 };
 use nexora_i18n::msg;
-use nexora_widgets::navigation::ViewHeader;
+use nexora_widgets::navigation::{TabItem, Tabs, ViewHeader};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use super::create::{CloneDialog, CreateDialog, Done};
+use super::current::CurrentRepository;
 use super::repositories::{OpenProject, RepositoriesTable};
+use crate::git::GitService;
 use crate::github::GitHubService;
 use crate::nav::{Page, ProjectTab, Route};
 use crate::shell::Shell;
@@ -22,7 +25,11 @@ use crate::startup::Services;
 pub struct GitHubPage {
     shell: WeakEntity<Shell>,
     github: GitHubService,
+    git: GitService,
+    data: std::path::PathBuf,
     table: Entity<RepositoriesTable>,
+    current: Option<Entity<CurrentRepository>>,
+    showing_current: bool,
     clone: Option<Entity<CloneDialog>>,
     create: Option<Entity<CreateDialog>>,
     subscriptions: Vec<Subscription>,
@@ -47,7 +54,7 @@ impl GitHubPage {
         cx: &mut Context<Self>,
     ) -> Self {
         let (github, git) = (services.github.clone(), services.git.clone());
-        let table = cx.new(|cx| RepositoriesTable::new(github.clone(), git, window, cx));
+        let table = cx.new(|cx| RepositoriesTable::new(github.clone(), git.clone(), window, cx));
         let subscriptions = vec![cx.subscribe_in(
             &table,
             window,
@@ -58,7 +65,11 @@ impl GitHubPage {
         Self {
             shell,
             github,
+            git,
+            data: services.paths.data.clone(),
             table,
+            current: None,
+            showing_current: false,
             clone: None,
             create: None,
             subscriptions,
@@ -122,8 +133,47 @@ impl GitHubPage {
     }
 }
 
+impl GitHubPage {
+    /// Shows the repositories, or the current repository (created the
+    /// first time).
+    fn show_section(&mut self, current: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.showing_current = current;
+        if current && self.current.is_none() {
+            let (github, git, data) = (self.github.clone(), self.git.clone(), self.data.clone());
+            self.current = Some(cx.new(|cx| CurrentRepository::new(github, git, data, window, cx)));
+        }
+        cx.notify();
+    }
+
+    fn sections(&self, cx: &mut Context<Self>) -> Tabs {
+        let items = vec![
+            TabItem::new("repositories", msg!("github-page-repositories")),
+            TabItem::new("current", msg!("github-page-current")),
+        ];
+        let this = cx.entity().downgrade();
+        Tabs::new(
+            "github-sections",
+            msg!("github-page-sections"),
+            items,
+            if self.showing_current {
+                "current"
+            } else {
+                "repositories"
+            },
+        )
+        .on_select(move |value, window, cx| {
+            let current = value.as_ref() == "current";
+            let _ = this.update(cx, |this, cx| this.show_section(current, window, cx));
+        })
+    }
+}
+
 impl Render for GitHubPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body: gpui::AnyElement = match &self.current {
+            Some(current) if self.showing_current => current.clone().into_any_element(),
+            _ => self.table.clone().into_any_element(),
+        };
         let actions = div()
             .flex()
             .items_center()
@@ -152,14 +202,8 @@ impl Render for GitHubPage {
                     .description(msg!("github-page-description"))
                     .action(actions),
             )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .child(self.table.clone()),
-            )
+            .child(div().px(px(16.0)).pt(px(4.0)).child(self.sections(cx)))
+            .child(div().flex().flex_col().flex_1().min_h_0().child(body))
             .children(self.clone.clone())
             .children(self.create.clone())
     }

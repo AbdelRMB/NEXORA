@@ -527,3 +527,45 @@ fn a_branch_is_merged_from_its_menu_and_the_commit_can_be_undone(cx: &mut TestAp
         tree.names(Role::Button)
     );
 }
+
+#[gpui::test]
+fn the_current_repository_offers_the_next_step_of_its_branch(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let repo = tempfile::tempdir().unwrap();
+    let dir = repo.path();
+    git(dir, &["init", "-q", "-b", "main"]);
+    git(dir, &["config", "user.name", "Test"]);
+    git(dir, &["config", "user.email", "test@example.com"]);
+    std::fs::write(dir.join("a.txt"), "one\n").unwrap();
+    git(dir, &["add", "a.txt"]);
+    git(dir, &["commit", "-q", "-m", "first"]);
+    git(
+        dir,
+        &["remote", "add", "origin", "https://github.com/octo/demo.git"],
+    );
+    f.services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Page(Page::GitHub), window, cx);
+    });
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Tab, "Current repository"));
+    f.cx.run_until_parked();
+    f.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    // No upstream yet: the branch is to publish.
+    assert!(
+        tree.find(Role::Button, "Publish branch").is_some(),
+        "{:?}",
+        tree.names(Role::Button)
+    );
+    assert!(tree.find(Role::Button, "main").is_some());
+    assert!(tree.find(Role::Button, "Commit to main").is_some());
+}

@@ -4,6 +4,7 @@
 
 mod branches;
 mod changes;
+mod coauthors;
 mod commit;
 mod desktop;
 pub mod diff;
@@ -96,6 +97,7 @@ pub struct GitView {
     branches: branches::State,
     stashes: stash::State,
     desktop: desktop::State,
+    extras: Option<coauthors::Extras>,
     push_menu: Entity<Menu>,
     confirm: Option<Entity<ConfirmDialog>>,
     focus: FocusHandle,
@@ -184,6 +186,7 @@ impl GitView {
             branches,
             stashes,
             desktop,
+            extras: None,
             push_menu,
             confirm: None,
             focus: cx.focus_handle(),
