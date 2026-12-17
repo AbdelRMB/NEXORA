@@ -16,6 +16,8 @@ nexora-i18n.workspace = true
 nexora-ui.workspace = true
 gpui.workspace = true
 tracing.workspace = true
+syntect.workspace = true
+pulldown-cmark.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }

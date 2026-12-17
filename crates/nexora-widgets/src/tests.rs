@@ -500,3 +500,41 @@ fn a_relative_time_reads_the_full_date(cx: &mut TestAppContext) {
         tree.names(Role::Time)
     );
 }
+
+#[gpui::test]
+fn a_code_block_is_coloured_and_copied(cx: &mut TestAppContext) {
+    use crate::code::CodeBlock;
+    setup(cx, Lang::Fr);
+    let block = cx.update(|cx| cx.new(|cx| CodeBlock::new("fn main() {}\n", "rust", cx).line_numbers(1)));
+    let b = block.clone();
+    let (_, cx) = window(cx, move |_, _| b.clone().into_any_element());
+    assert!(block.read_with(cx, |b, _| b.is_coloured()));
+    assert!(testing::click(cx, Role::Button, "Copier le code"));
+    assert_eq!(
+        cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text())),
+        Some("fn main() {}\n".to_string())
+    );
+    assert!(Tree::capture(cx).find(Role::Button, "Copié").is_some());
+}
+
+#[gpui::test]
+fn markdown_code_blocks_become_coloured_blocks(cx: &mut TestAppContext) {
+    use crate::markdown::Markdown;
+    setup(cx, Lang::En);
+    let opened = log();
+    let o = opened.clone();
+    let doc = cx.update(|cx| {
+        cx.new(|cx| {
+            Markdown::new("# Readme\n\n```go\nfunc main() {}\n```\n", cx)
+                .on_link(move |url, _, _| o.borrow_mut().push(url.to_string()))
+        })
+    });
+    let d = doc.clone();
+    let (_, cx) = window(cx, move |_, _| d.clone().into_any_element());
+    assert_eq!(doc.read_with(cx, |d, _| d.blocks().len()), 2);
+    assert!(
+        Tree::capture(cx).find(Role::Button, "Copy the code").is_some(),
+        "the code block is drawn"
+    );
+    assert!(opened.borrow().is_empty());
+}

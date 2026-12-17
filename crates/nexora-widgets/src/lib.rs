@@ -10,6 +10,7 @@
 pub mod assets;
 pub mod button;
 pub mod choice;
+pub mod code;
 pub mod data;
 pub mod dialog;
 pub mod feedback;
@@ -17,6 +18,7 @@ pub mod field;
 pub mod icon;
 pub mod input;
 pub mod kbd;
+pub mod markdown;
 pub mod menu;
 pub mod navigation;
 pub mod select;

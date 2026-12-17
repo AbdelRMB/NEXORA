@@ -211,6 +211,10 @@ Ces logos restent des marques de leurs propriétaires ; ils servent uniquement �
 
 La version Rust embarque 83 icônes de [Lucide](https://lucide.dev) 1.89.0, les mêmes que la version Go (`lucide-react`), copiées en SVG dans `crates/nexora-widgets/assets/icons`. Lucide est sous licence **ISC** ; sa licence est conservée à côté des fichiers (`crates/nexora-widgets/assets/icons/LICENSE`).
 
+## Grammaires de coloration syntaxique (version Rust)
+
+La coloration du code utilise les grammaires embarquées par le crate `syntect` (licence MIT), compilées à partir des définitions de langages de Sublime Text ([sublimehq/Packages](https://github.com/sublimehq/Packages)). Aucun thème de couleurs tiers n'est embarqué : les couleurs viennent du thème de NEXORA.
+
 ## Polices embarquées
 
 Les polices de l'interface sont embarquées dans l'application (aucun chargement réseau) :
@@ -257,8 +261,11 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `avif-serialize` | 0.8.9 | BSD-3-Clause | https://github.com/kornelski/avif-serialize |
 | `backtrace` | 0.3.77 | MIT OR Apache-2.0 | https://github.com/rust-lang/backtrace-rs |
 | `base64` | 0.23.1 | MIT OR Apache-2.0 | https://github.com/marshallpierce/rust-base64 |
+| `bincode` | 1.3.3 | MIT | https://github.com/servo/bincode |
 | `bit-set` | 0.11.1 | Apache-2.0 OR MIT | https://github.com/contain-rs/bit-vec |
+| `bit-set` | 0.8.0 | Apache-2.0 OR MIT | https://github.com/contain-rs/bit-set |
 | `bit-vec` | 0.10.2 | Apache-2.0 OR MIT | https://github.com/contain-rs/bit-vec |
+| `bit-vec` | 0.8.0 | Apache-2.0 OR MIT | https://github.com/contain-rs/bit-vec |
 | `bit_field` | 0.10.4 | MIT OR Apache-2.0 | https://github.com/phil-opp/rust-bit-field |
 | `bitflags` | 2.13.2 | MIT OR Apache-2.0 | https://github.com/bitflags/bitflags |
 | `bitstream-io` | 4.10.0 | MIT/Apache-2.0 | https://github.com/tuffy/bitstream-io |
@@ -313,6 +320,7 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `exr` | 1.74.3 | BSD-3-Clause | https://github.com/johannesvollmer/exrs |
 | `fallible-iterator` | 0.3.0 | MIT/Apache-2.0 | https://github.com/sfackler/rust-fallible-iterator |
 | `fallible-streaming-iterator` | 0.1.9 | MIT/Apache-2.0 | https://github.com/sfackler/fallible-streaming-iterator |
+| `fancy-regex` | 0.16.2 | MIT | https://github.com/fancy-regex/fancy-regex |
 | `fastrand` | 2.5.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/fastrand |
 | `fax` | 0.2.7 | MIT | https://github.com/pdf-rs/fax |
 | `fdeflate` | 0.3.7 | MIT OR Apache-2.0 | https://github.com/image-rs/fdeflate |
@@ -457,6 +465,7 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `profiling-procmacros` | 1.0.18 | MIT OR Apache-2.0 | https://github.com/aclysma/profiling |
 | `proptest` | 1.12.0 | MIT OR Apache-2.0 | https://github.com/proptest-rs/proptest |
 | `proptest-macro` | 0.6.0 | MIT OR Apache-2.0 | https://github.com/proptest-rs/proptest |
+| `pulldown-cmark` | 0.13.6 | MIT | https://github.com/raphlinus/pulldown-cmark |
 | `pxfm` | 0.2.2 | BSD-3-Clause OR Apache-2.0 | https://github.com/awxkee/pxfm |
 | `qoi` | 0.4.1 | MIT/Apache-2.0 | https://github.com/aldanor/qoi-rust |
 | `quick-error` | 1.2.3 | MIT/Apache-2.0 | http://github.com/tailhook/quick-error |
@@ -523,6 +532,7 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `syn` | 2.0.119 | MIT OR Apache-2.0 | https://github.com/dtolnay/syn |
 | `syn` | 3.0.10 | MIT OR Apache-2.0 | https://github.com/dtolnay/syn |
 | `synstructure` | 0.14.0 | MIT | https://github.com/mystor/synstructure |
+| `syntect` | 5.3.0 | MIT | https://github.com/trishume/syntect |
 | `sysinfo` | 0.31.4 | MIT | https://github.com/GuillaumeGomez/sysinfo |
 | `taffy` | 0.16.1 | MIT | https://github.com/DioxusLabs/taffy |
 | `target-features` | 0.1.6 | MIT OR Apache-2.0 | https://github.com/calebzulawski/target-features |
@@ -555,6 +565,7 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `unarray` | 0.1.4 | MIT OR Apache-2.0 | https://github.com/cameron1024/unarray |
 | `unic-langid` | 0.9.6 | MIT OR Apache-2.0 | https://github.com/zbraniecki/unic-locale |
 | `unic-langid-impl` | 0.9.6 | MIT OR Apache-2.0 | https://github.com/zbraniecki/unic-locale |
+| `unicase` | 2.10.0 | MIT OR Apache-2.0 | https://github.com/seanmonstar/unicase |
 | `unicode-bidi` | 0.3.18 | MIT OR Apache-2.0 | https://github.com/servo/unicode-bidi |
 | `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/dtolnay/unicode-ident |
 | `unicode-script` | 0.5.9 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-script |
