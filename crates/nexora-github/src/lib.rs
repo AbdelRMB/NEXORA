@@ -1,1 +1,35 @@
-//! GitHub integration: Device Flow, REST client with `ETag` cache, rate limits and repository matching.
+//! GitHub integration: Device Flow, REST client with `ETag` cache, rate
+//! limits and repository matching.
+//!
+//! [`Client`] calls the REST API: GET responses are cached in the database
+//! with their `ETag` (a `304` costs no quota), requests wait for one of four
+//! slots by priority, identical reads in flight are shared, and the client
+//! switches to offline mode after three network failures. [`Auth`] connects
+//! the account (Device Flow or personal token) and keeps its token in the
+//! system vault.
+
+mod alias;
+mod auth;
+mod client;
+mod repos;
+mod slots;
+mod wire;
+
+#[cfg(test)]
+mod test_server;
+#[cfg(test)]
+mod tests;
+
+pub use alias::{parse_hostname, resolve_aliases, valid_alias};
+pub use auth::{
+    ACCOUNT_CHANGED, Account, AccountChanged, Auth, AuthConfig, BASE_SCOPES, DEFAULT_OAUTH_URL, Device,
+    EXTRA_SCOPES, User, valid_scopes,
+};
+pub use client::{
+    CONNECTION_CHANGED, Client, Config, ConnectionChanged, DEFAULT_API_URL, MAX_PAGES, Meta, Priority,
+    RATE_LIMITED, RateLimit, TTL_BRANCH, TTL_LIST, TTL_REPOSITORY, TTL_USER, Tokens,
+};
+pub use repos::{
+    Access, Collaborator, Comparison, Email, NewRepository, Organization, Repository, key, no_reply_email,
+    valid_name,
+};

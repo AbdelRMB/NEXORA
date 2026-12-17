@@ -66,6 +66,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
         &[
             "nexora-core",
             "nexora-platform",
+            "nexora-process",
             "nexora-db",
             "nexora-secrets",
             "nexora-settings",

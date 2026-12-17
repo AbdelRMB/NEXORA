@@ -48,6 +48,7 @@ nucleo-matcher = "0.3"
 uuid = { version = "1", features = ["v7", "std"] }
 windows = "0.101"
 imara-diff = "0.2"
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default", "gzip"] }
 
 [workspace.lints.rust]
 # Only nexora-platform may allow it, at its crate root (checked by `cargo xtask check-layers`).
