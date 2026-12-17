@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 nexora-core.workspace = true
 nexora-db.workspace = true
+nexora-platform.workspace = true
 nexora-process.workspace = true
 tracing.workspace = true
 

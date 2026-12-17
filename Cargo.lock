@@ -3279,6 +3279,7 @@ version = "0.0.0"
 dependencies = [
  "nexora-core",
  "nexora-db",
+ "nexora-platform",
  "nexora-process",
  "proptest",
  "serde_json",

@@ -3,26 +3,44 @@
 //! without running `git`, for discovery.
 //!
 //! Every command goes through [`Git`]: no shell, separate arguments, user
-//! paths after `--`, reference names validated, an environment where no
-//! program may ask for credentials, and the writes of a repository
-//! serialised.
+//! paths after `--` or on the standard input, read literally, reference
+//! names validated, an environment where no program may ask for
+//! credentials, and the writes of a repository serialised.
 
+mod branch;
 pub mod config;
+mod diff;
 mod exec;
 mod lock;
 mod log;
+mod ops;
+mod patch;
+mod paths;
 mod queue;
 mod refresh;
 mod refs;
 pub mod remote_url;
+mod repo;
+mod safety;
+mod stash;
 mod status;
 mod version;
 
-pub use exec::{Git, Info, PROCESS_CATEGORY, redact};
-pub use log::{Commit, parse_log};
+pub use branch::{Branch, parse_branches};
+pub use diff::{Diff, DiffOptions, DiffSide, LARGE_DIFF, MAX_FILE_VERSION, Versions};
+pub use exec::{Git, Info, PROCESS_CATEGORY, Progress, redact};
+pub use log::{Commit, LogOptions, MAX_LOG_PAGE, is_hash, parse_log};
+pub use ops::{MAX_MESSAGE, PullStrategy, PushOptions};
+pub use patch::{DiffLine, FileDiff, FileStatus, Hunk, LineKind, parse_patch, unquote};
+pub use paths::{MAX_PATHS, check_relative, repo_file};
 pub use queue::{Priority, Queue};
 pub use refresh::{DEFAULT_REFRESH_CONCURRENCY, STATUS_CHANGED, StatusChanged, Statuses};
 pub use refs::validate_ref;
+pub use repo::{
+    GitRemote, Identity, LARGE_GIT_BYTES, LARGE_TRACKED_FILES, Operation, Size, State, parse_remotes,
+};
+pub use safety::{LARGE_STAGED_FILE, MAX_BACKUP, Warning, WarningReason, backup, likely_secret};
+pub use stash::{MAX_STASHES, Stash, StashOptions, parse_stashes};
 pub use status::{
     AheadBehind, Counts, Entry, EntryKind, Head, MalformedOutput, Status, Submodule, UNCHANGED, parse_status,
 };
@@ -34,6 +52,8 @@ mod testgit;
 mod tests;
 #[cfg(test)]
 mod tests_exec;
+#[cfg(test)]
+mod tests_ops;
 #[cfg(test)]
 mod tests_real;
 #[cfg(test)]

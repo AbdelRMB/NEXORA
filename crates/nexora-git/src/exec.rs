@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use nexora_core::{AppError, CancelToken, ErrorCode, pathguard};
-use nexora_process::{Cmd, Output, Runner};
+use nexora_process::{Cmd, Encoding, Output, Runner, Stream};
 
 use crate::lock::{RepoLocks, index_locked};
 use crate::version::{MIN_VERSION, Version, parse_version};
@@ -27,11 +27,28 @@ pub(crate) enum OpKind {
     /// credential helpers never prompt.
     Read,
     /// Changes the repository locally.
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by the operations of MIG-101"))]
     Write,
     /// Talks to a remote: the Git Credential Manager may show its own
     /// window, never a terminal prompt.
     Network,
+}
+
+/// Receives the lines git prints on its standard error (progress of a
+/// network command), credentials of URLs removed.
+#[derive(Clone)]
+pub struct Progress(Arc<dyn Fn(&str) + Send + Sync>);
+
+impl Progress {
+    /// A progress receiver.
+    pub fn new(f: impl Fn(&str) + Send + Sync + 'static) -> Self {
+        Self(Arc::new(f))
+    }
+}
+
+impl std::fmt::Debug for Progress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Progress")
+    }
 }
 
 /// One git invocation.
@@ -46,6 +63,18 @@ pub(crate) struct Command {
     pub paths: Option<Vec<String>>,
     /// Most bytes kept per output stream (0: the runner default).
     pub max_output: usize,
+    /// Bytes written to the standard input (a message, a list of paths).
+    pub stdin: Option<Vec<u8>>,
+    /// Exit codes other than 0 that are not failures (`git diff
+    /// --no-index` exits with 1 when the files differ).
+    pub exit_ok: &'static [i32],
+    /// Binary standard output.
+    pub raw: bool,
+    /// Receives the lines of the standard error as they come.
+    pub progress: Option<Progress>,
+    /// Every path is literal (`*`, `:(exclude)`…): set for the commands
+    /// that receive user paths on the standard input.
+    pub literal: bool,
 }
 
 impl Command {
@@ -56,7 +85,59 @@ impl Command {
             args: args.iter().map(|a| (*a).to_string()).collect(),
             paths: None,
             max_output: 0,
+            stdin: None,
+            exit_ok: &[],
+            raw: false,
+            progress: None,
+            literal: false,
         }
+    }
+
+    /// Adds arguments built at run time (validated values).
+    pub fn arg(mut self, arg: impl Into<String>) -> Self {
+        self.args.push(arg.into());
+        self
+    }
+
+    /// User paths, placed after `--`.
+    pub fn paths<S: AsRef<str>>(mut self, paths: &[S]) -> Self {
+        self.paths = Some(paths.iter().map(|p| p.as_ref().to_string()).collect());
+        self
+    }
+
+    pub fn stdin(mut self, data: impl Into<Vec<u8>>) -> Self {
+        self.stdin = Some(data.into());
+        self
+    }
+
+    pub fn exit_ok(mut self, codes: &'static [i32]) -> Self {
+        self.exit_ok = codes;
+        self
+    }
+
+    pub fn max_output(mut self, bytes: usize) -> Self {
+        self.max_output = bytes;
+        self
+    }
+
+    pub fn raw(mut self) -> Self {
+        self.raw = true;
+        self
+    }
+
+    pub fn progress(mut self, progress: Option<&Progress>) -> Self {
+        self.progress = progress.cloned();
+        self
+    }
+
+    /// User paths given on the standard input, NUL-separated, read
+    /// literally (no command line limit).
+    pub fn pathspec_stdin(mut self, paths: &[String]) -> Self {
+        self.args.push("--pathspec-from-file=-".into());
+        self.args.push("--pathspec-file-nul".into());
+        self.stdin = Some(paths.join("\0").into_bytes());
+        self.literal = true;
+        self
     }
 }
 
@@ -83,6 +164,8 @@ pub struct Git {
     runner: Arc<Runner>,
     state: Mutex<State>,
     locks: RepoLocks,
+    /// Moves a file to the recycle bin (replaced in tests).
+    pub(crate) trash: fn(&Path) -> Result<(), AppError>,
     /// Variables set before those of [`environment`] (isolated configuration).
     #[cfg(test)]
     pub(crate) test_env: Vec<(&'static str, String)>,
@@ -99,6 +182,7 @@ impl Git {
                 detected: None,
             }),
             locks: RepoLocks::default(),
+            trash: nexora_platform::shell::move_to_trash,
             #[cfg(test)]
             test_env: Vec::new(),
         }
@@ -196,22 +280,43 @@ impl Git {
         for (k, v) in environment(c.kind) {
             cmd = cmd.env(k, v);
         }
-        if c.paths.is_some() {
+        if c.literal || c.paths.is_some() {
             cmd = cmd.env("GIT_LITERAL_PATHSPECS", "1");
         }
         if c.max_output > 0 {
             cmd = cmd.max_output(c.max_output);
         }
-        self.runner
-            .run(cmd)
-            .map_err(|e| classify(e.error, e.output.as_ref()))
+        if let Some(data) = &c.stdin {
+            cmd = cmd.stdin(data.clone());
+        }
+        if c.raw {
+            cmd = cmd.encoding(Encoding::Raw);
+        }
+        if let Some(progress) = c.progress.clone() {
+            cmd = cmd.on_line(move |stream, line| {
+                if stream == Stream::Stderr {
+                    (progress.0)(&redact(line));
+                }
+            });
+        }
+        match self.runner.run(cmd) {
+            Ok(output) => Ok(output),
+            Err(e) => match e.output {
+                Some(output)
+                    if e.error.code() == ErrorCode::ProcessFailed
+                        && c.exit_ok.contains(&output.exit_code) =>
+                {
+                    Ok(output)
+                }
+                output => Err(classify(e.error, output.as_ref())),
+            },
+        }
     }
 
     /// Runs a command that changes the repository at `c.dir`, after the
     /// other writes of the same repository (reads never wait). A lock left
     /// by another program is reported as `GIT_LOCKED` before git is even
     /// started.
-    #[cfg_attr(not(test), expect(dead_code, reason = "used by the operations of MIG-101"))]
     pub(crate) fn write(&self, c: &Command, cancel: &CancelToken) -> Result<Output, AppError> {
         let dir = c.dir.as_deref().unwrap_or_default();
         let _guard = self.locks.lock(dir, cancel)?;
