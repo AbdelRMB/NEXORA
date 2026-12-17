@@ -1,6 +1,7 @@
 //! The project catalogue: projects, tags, activity, and what a folder
 //! reveals about itself (markers, monorepo layout, main language).
 
+pub mod editors;
 mod glob;
 pub mod language;
 pub mod markers;
