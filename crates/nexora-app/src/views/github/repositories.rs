@@ -203,6 +203,9 @@ fn small(text_value: impl IntoElement, faint: bool, cx: &gpui::App) -> gpui::Div
         .child(text_value)
 }
 
+/// Height of a row: most cells have two lines.
+const TWO_LINES: f32 = 44.0;
+
 #[allow(clippy::too_many_lines, reason = "one closure per column")]
 fn columns() -> Vec<Column<Rc<Repo>>> {
     vec![
@@ -433,6 +436,7 @@ impl RepositoriesTable {
                 |r: &Rc<Repo>| r.project_id.clone().into(),
                 cx,
             )
+            .row_height(TWO_LINES)
             .sorted_by("last", false)
             .empty_text(msg!("github-table-noMatch"))
         });
@@ -772,6 +776,7 @@ impl Render for RepositoriesTable {
                 .flex_col()
                 .flex_1()
                 .min_h_0()
+                .min_w_0()
                 .child(self.list.clone())
                 .into_any_element(),
         };
@@ -780,6 +785,8 @@ impl Render for RepositoriesTable {
             .flex_col()
             .size_full()
             .min_h_0()
+            .min_w_0()
+            .overflow_hidden()
             .child(self.banners(cx))
             .child(self.toolbar(cx))
             .child(body)

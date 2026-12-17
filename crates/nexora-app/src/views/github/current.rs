@@ -336,7 +336,13 @@ impl CurrentRepository {
 impl Render for CurrentRepository {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
-        let root = div().flex().flex_col().size_full().min_h_0();
+        let root = div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_h_0()
+            .min_w_0()
+            .overflow_hidden();
         let Some(view) = self.view.clone() else {
             return root
                 .items_center()

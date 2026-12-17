@@ -196,6 +196,8 @@ impl Render for GitHubPage {
             .flex()
             .flex_col()
             .size_full()
+            .min_w_0()
+            .overflow_hidden()
             .min_h_0()
             .child(
                 ViewHeader::new(IconName::GitPullRequest, Page::GitHub.label())
@@ -203,7 +205,7 @@ impl Render for GitHubPage {
                     .action(actions),
             )
             .child(div().px(px(16.0)).pt(px(4.0)).child(self.sections(cx)))
-            .child(div().flex().flex_col().flex_1().min_h_0().child(body))
+            .child(div().flex().flex_col().flex_1().min_h_0().min_w_0().child(body))
             .children(self.clone.clone())
             .children(self.create.clone())
     }

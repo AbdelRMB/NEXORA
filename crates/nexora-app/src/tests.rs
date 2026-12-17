@@ -429,6 +429,17 @@ fn the_github_page_lists_the_repositories_linked_to_github(cx: &mut TestAppConte
         "{:?}",
         tree.names(Role::Row)
     );
+    // Rows are tall enough for their two lines, and the page fits the window.
+    let row = tree
+        .names(Role::Row)
+        .into_iter()
+        .find(|n| n.contains("octo/demo"))
+        .unwrap();
+    let bounds = testing::bounds(f.cx, Role::Row, &row).unwrap();
+    assert!(f32::from(bounds.size.height) >= 40.0, "{bounds:?}");
+    let width = f.cx.update(|window, _| window.viewport_size().width);
+    let button = testing::bounds(f.cx, Role::Button, "New repository").unwrap();
+    assert!(button.right() <= width, "{button:?} {width:?}");
 }
 
 #[gpui::test]

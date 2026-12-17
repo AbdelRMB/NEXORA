@@ -262,6 +262,7 @@ pub type GroupFn<T> = Rc<dyn Fn(&T) -> SharedString>;
 /// A virtualised list with columns.
 pub struct DataList<T: 'static> {
     label: Text,
+    row_height: f32,
     columns: Vec<Column<T>>,
     rows: Vec<T>,
     row_id: Rc<dyn Fn(&T) -> SharedString>,
@@ -304,6 +305,7 @@ impl<T: 'static> DataList<T> {
     ) -> Self {
         Self {
             label: label.into(),
+            row_height: ROW_HEIGHT,
             columns,
             rows: Vec::new(),
             row_id: Rc::new(row_id),
@@ -322,6 +324,14 @@ impl<T: 'static> DataList<T> {
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
         }
+    }
+
+    /// The height of every row, for cells of more than one line
+    /// ([`ROW_HEIGHT`] by default).
+    #[must_use]
+    pub fn row_height(mut self, height: f32) -> Self {
+        self.row_height = height.max(ROW_HEIGHT);
+        self
     }
 
     /// The initial sort.
@@ -534,7 +544,7 @@ impl<T: 'static> DataList<T> {
             clippy::cast_sign_loss,
             reason = "a small positive count"
         )]
-        let page = ((viewport / ROW_HEIGHT).floor() as usize)
+        let page = ((viewport / self.row_height).floor() as usize)
             .saturating_sub(1)
             .max(1);
         let a = self.active;
@@ -682,7 +692,7 @@ impl<T: 'static> DataList<T> {
                 .flex()
                 .items_center()
                 .gap(px(6.0))
-                .h(px(ROW_HEIGHT))
+                .h(px(self.row_height))
                 .px(px(8.0))
                 .bg(theme.palette.bg_subtle)
                 .font_weight(FontWeight::SEMIBOLD)
@@ -736,7 +746,7 @@ impl<T: 'static> DataList<T> {
                         .when(active, StatefulInteractiveElement::aria_active_descendant)
                         .flex()
                         .w_full()
-                        .h(px(ROW_HEIGHT))
+                        .h(px(self.row_height))
                         .text_color(theme.palette.text)
                         .map(|d| {
                             if selected {
