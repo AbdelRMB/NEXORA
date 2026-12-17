@@ -728,6 +728,7 @@ impl<T: 'static> DataList<T> {
                         .aria_row_index(r + 2)
                         .when(active, StatefulInteractiveElement::aria_active_descendant)
                         .flex()
+                        .w_full()
                         .h(px(ROW_HEIGHT))
                         .text_color(theme.palette.text)
                         .map(|d| {
