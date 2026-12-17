@@ -11,3 +11,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+nexora-core.workspace = true
+fluent-bundle.workspace = true
+unic-langid.workspace = true

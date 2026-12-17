@@ -315,6 +315,9 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `fixedbitset` | 0.5.9 | MIT OR Apache-2.0 | https://github.com/petgraph/fixedbitset |
 | `flate2` | 1.1.11 | MIT OR Apache-2.0 | https://github.com/rust-lang/flate2-rs |
 | `float-cmp` | 0.9.0 | MIT | https://github.com/mikedilger/float-cmp |
+| `fluent-bundle` | 0.16.0 | Apache-2.0 OR MIT | https://github.com/projectfluent/fluent-rs |
+| `fluent-langneg` | 0.13.1 | Apache-2.0 OR MIT | https://github.com/projectfluent/fluent-langneg-rs |
+| `fluent-syntax` | 0.12.0 | Apache-2.0 OR MIT | https://github.com/projectfluent/fluent-rs |
 | `flume` | 0.12.0 | Apache-2.0/MIT | https://github.com/zesterer/flume |
 | `fnv` | 1.0.7 | Apache-2.0 / MIT | https://github.com/servo/rust-fnv |
 | `foldhash` | 0.2.0 | Zlib | https://github.com/orlp/foldhash |
@@ -376,6 +379,8 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `imagesize` | 0.15.0 | MIT | https://github.com/Roughsketch/imagesize |
 | `imgref` | 1.12.3 | CC0-1.0 OR Apache-2.0 | https://github.com/kornelski/imgref |
 | `indexmap` | 2.15.0 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/indexmap |
+| `intl-memoizer` | 0.5.3 | Apache-2.0 OR MIT | https://github.com/projectfluent/fluent-rs |
+| `intl_pluralrules` | 7.0.2 | Apache-2.0/MIT | https://github.com/zbraniecki/pluralrules |
 | `inventory` | 0.3.26 | MIT OR Apache-2.0 | https://github.com/dtolnay/inventory |
 | `itertools` | 0.13.0 | MIT OR Apache-2.0 | https://github.com/rust-itertools/itertools |
 | `itertools` | 0.14.0 | MIT OR Apache-2.0 | https://github.com/rust-itertools/itertools |
@@ -483,6 +488,7 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `schemars_derive` | 1.2.3 | MIT | https://github.com/GREsau/schemars |
 | `scopeguard` | 1.2.0 | MIT OR Apache-2.0 | https://github.com/bluss/scopeguard |
 | `seahash` | 4.1.0 | MIT | https://gitlab.redox-os.org/redox-os/seahash |
+| `self_cell` | 1.3.0 | Apache-2.0 OR GPL-2.0-only | https://github.com/Voultapher/self_cell |
 | `serde` | 1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
 | `serde_core` | 1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
 | `serde_derive` | 1.0.230 | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
@@ -541,7 +547,10 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `tracing-serde` | 0.2.1 | MIT | https://github.com/tokio-rs/tracing |
 | `tracing-subscriber` | 0.3.24 | MIT | https://github.com/tokio-rs/tracing |
 | `ttf-parser` | 0.25.1 | MIT OR Apache-2.0 | https://github.com/harfbuzz/ttf-parser |
+| `type-map` | 0.5.1 | MIT/Apache-2.0 | https://github.com/kardeiz/type-map |
 | `unarray` | 0.1.4 | MIT OR Apache-2.0 | https://github.com/cameron1024/unarray |
+| `unic-langid` | 0.9.6 | MIT OR Apache-2.0 | https://github.com/zbraniecki/unic-locale |
+| `unic-langid-impl` | 0.9.6 | MIT OR Apache-2.0 | https://github.com/zbraniecki/unic-locale |
 | `unicode-bidi` | 0.3.18 | MIT OR Apache-2.0 | https://github.com/servo/unicode-bidi |
 | `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/dtolnay/unicode-ident |
 | `unicode-script` | 0.5.9 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-script |
