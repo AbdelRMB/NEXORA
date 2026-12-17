@@ -341,6 +341,13 @@ impl<T: 'static> DataList<T> {
         self
     }
 
+    /// Changes how rows are grouped (`None`: no groups).
+    pub fn set_group_by(&mut self, group: Option<GroupFn<T>>, cx: &mut Context<Self>) {
+        self.group_by = group;
+        self.rebuild();
+        cx.notify();
+    }
+
     /// Keys on the active row, before the list handles them.
     #[must_use]
     pub fn on_row_key(

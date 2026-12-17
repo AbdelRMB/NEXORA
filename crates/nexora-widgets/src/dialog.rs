@@ -264,6 +264,8 @@ pub struct ConfirmDialog {
     danger: bool,
     field: Option<Entity<TextField>>,
     typed: String,
+    option: Option<(Text, bool)>,
+    option_focus: FocusHandle,
     cancel_focus: FocusHandle,
     confirm_focus: FocusHandle,
     answered: bool,
@@ -295,6 +297,9 @@ pub struct Confirmation {
     pub confirmation_text: Option<SharedString>,
     /// Destructive (red button); default true.
     pub danger: bool,
+    /// A checkbox below the consequences and its initial state; read it
+    /// with [`ConfirmDialog::option_checked`] once confirmed.
+    pub option: Option<(Text, bool)>,
 }
 
 impl Confirmation {
@@ -308,6 +313,7 @@ impl Confirmation {
             confirm_label: confirm_label.into(),
             confirmation_text: None,
             danger: true,
+            option: None,
         }
     }
 }
@@ -317,6 +323,7 @@ impl ConfirmDialog {
     pub fn new(spec: Confirmation, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let cancel_focus = cx.focus_handle();
         let confirm_focus = cx.focus_handle();
+        let option_focus = cx.focus_handle();
         let mut subscriptions = Vec::new();
         let field = spec.confirmation_text.as_ref().map(|text| {
             let label: Text = msg!("ui-confirm-typeToConfirm", text = text.to_string()).into();
@@ -340,6 +347,9 @@ impl ConfirmDialog {
         if let Some(field) = &field {
             handles.push(field.focus_handle(cx));
         }
+        if spec.option.is_some() {
+            handles.push(option_focus.clone());
+        }
         handles.extend([cancel_focus.clone(), confirm_focus.clone()]);
         open(handles, window, cx);
         window.focus(&cancel_focus, cx);
@@ -352,11 +362,20 @@ impl ConfirmDialog {
             danger: spec.danger,
             field,
             typed: String::new(),
+            option: spec.option,
+            option_focus,
             cancel_focus,
             confirm_focus,
             answered: false,
             _subscriptions: subscriptions,
         }
+    }
+
+    /// The state of the checkbox of [`Confirmation::option`] (false without
+    /// one).
+    #[must_use]
+    pub fn option_checked(&self) -> bool {
+        self.option.as_ref().is_some_and(|(_, checked)| *checked)
     }
 
     /// Whether the text to type is still missing.
@@ -408,6 +427,21 @@ impl Render for ConfirmDialog {
                     text = self.confirmation.clone().unwrap_or_default().to_string()
                 );
                 d.child(crate::field::Field::new(label, field))
+            })
+            .when_some(self.option.clone(), |d, (label, checked)| {
+                let this = cx.entity().downgrade();
+                d.child(
+                    crate::choice::Checkbox::new("confirm-option", label, checked)
+                        .track_focus(&self.option_focus)
+                        .on_change(move |value, _, cx| {
+                            let _ = this.update(cx, |d, cx| {
+                                if let Some(option) = d.option.as_mut() {
+                                    option.1 = value;
+                                }
+                                cx.notify();
+                            });
+                        }),
+                )
             });
         let footer = div()
             .flex()
