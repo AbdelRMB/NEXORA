@@ -205,6 +205,8 @@ Après la migration vers Rust ([ADR-0011](./docs/adr/0011-migration-rust-skia.md
 
 Les logos des langages et technologies (`frontend/src/shared/ui/tech-logos.ts`) sont des tracés SVG repris de [Simple Icons](https://simpleicons.org) 16.41.0, sous **CC0 1.0** (domaine public), et embarqués dans l'application (aucun chargement réseau). Seules les icônes sans licence propre (couvertes par la licence CC0 du projet) ou explicitement sous CC0 sont reprises : Node.js, TypeScript, pnpm, npm, Bun, Go, Python, uv, Poetry, Gradle, Kotlin, .NET, F#, Dart, Swift, Elixir, CMake, Docker, Terraform, Wails, GitHub. Les icônes publiées sous une autre licence (CC-BY, CC-BY-SA, CC-BY-NC-ND, MIT, BSD) ne sont pas reprises : Yarn, Rust, PHP, Ruby, GNU Make, Tauri, Deno, OpenJDK utilisent une icône générique de Lucide.
 
+La version Rust embarque les mêmes logos, copiés en SVG dans `crates/nexora-widgets/assets/tech`.
+
 Ces logos restent des marques de leurs propriétaires ; ils servent uniquement à identifier la technologie d'un projet.
 
 ## Icônes de l'interface (version Rust)

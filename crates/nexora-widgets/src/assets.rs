@@ -1,10 +1,12 @@
-//! Embedded assets of the components: the Lucide icons (ISC licence, see
-//! `assets/icons/LICENSE`), the same set as the Go version, served to GPUI
-//! by [`Assets`].
+//! Embedded assets of the components, served to GPUI by [`Assets`]: the
+//! Lucide icons (ISC licence, see `assets/icons/LICENSE`) and the technology
+//! logos (Simple Icons, CC0), the same sets as the Go version.
 
 use std::borrow::Cow;
 
 use gpui::{AssetSource, SharedString};
+
+use crate::tech_icon::TechLogo;
 
 macro_rules! icons {
     ($($name:ident = $file:literal,)+) => {
@@ -127,16 +129,16 @@ pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
-        Ok(IconName::ALL
-            .iter()
-            .find(|i| i.path() == path)
-            .map(|i| Cow::Borrowed(i.bytes())))
+        let icon = IconName::ALL.iter().find(|i| i.path() == path).map(|i| i.bytes());
+        let logo = || TechLogo::ALL.iter().find(|l| l.path() == path).map(|l| l.bytes());
+        Ok(icon.or_else(logo).map(Cow::Borrowed))
     }
 
     fn list(&self, path: &str) -> gpui::Result<Vec<SharedString>> {
         Ok(IconName::ALL
             .iter()
             .map(|i| i.path())
+            .chain(TechLogo::ALL.iter().map(|l| l.path()))
             .filter(|p| p.starts_with(path))
             .map(SharedString::from)
             .collect())

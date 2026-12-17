@@ -24,6 +24,7 @@ pub mod navigation;
 pub mod select;
 pub mod splitter;
 pub mod style;
+pub mod tech_icon;
 pub mod toast;
 pub mod tooltip;
 pub mod tree;

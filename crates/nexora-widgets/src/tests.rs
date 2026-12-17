@@ -538,3 +538,22 @@ fn markdown_code_blocks_become_coloured_blocks(cx: &mut TestAppContext) {
     );
     assert!(opened.borrow().is_empty());
 }
+
+#[gpui::test]
+fn a_labelled_tech_icon_reads_the_technology_name(cx: &mut TestAppContext) {
+    use crate::tech_icon::TechIcon;
+    setup(cx, Lang::Fr);
+    let (_, cx) = window(cx, |_, _| {
+        div()
+            .child(TechIcon::new("go").labelled())
+            .child(TechIcon::new("rust").labelled())
+            .child(TechIcon::new("node"))
+            .into_any_element()
+    });
+    let tree = Tree::capture(cx);
+    assert_eq!(
+        tree.names(Role::Image),
+        ["Go", "Rust"],
+        "proper nouns, not translated; decorative otherwise"
+    );
+}
