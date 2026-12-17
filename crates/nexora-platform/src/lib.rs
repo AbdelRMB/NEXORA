@@ -13,6 +13,7 @@ pub mod files;
 #[cfg(windows)]
 pub mod instance;
 pub mod keyboard;
+pub mod locale;
 pub mod paths;
 pub mod priority;
 pub mod procs;

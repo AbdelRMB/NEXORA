@@ -1,4 +1,5 @@
-//! The Windows shell: showing an item in the file explorer.
+//! The Windows shell: showing an item in the file explorer, and the error
+//! box shown when the application cannot start.
 
 use std::path::Path;
 
@@ -37,4 +38,18 @@ pub fn reveal(path: &Path) -> Result<(), AppError> {
         unsafe { CoUninitialize() };
     }
     result
+}
+
+/// Shows a modal error box with an already translated `title` and `message`
+/// and waits for it to be closed. Used only when the window cannot exist
+/// (startup failed).
+#[cfg(windows)]
+pub fn error_box(title: &str, message: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+    use windows::core::HSTRING;
+
+    let (title, message) = (HSTRING::from(title), HSTRING::from(message));
+    // SAFETY: both strings are valid, null-terminated wide strings for the call;
+    // no owner window.
+    unsafe { MessageBoxW(None, &message, &title, MB_OK | MB_ICONERROR) };
 }
