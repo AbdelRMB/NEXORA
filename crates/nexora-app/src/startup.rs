@@ -145,6 +145,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         jobs: jobs.clone(),
         store: Arc::new(store),
         git: git.clone(),
+        discovery: discovery.service().clone(),
         api_url: None,
     });
     Ok(Services {

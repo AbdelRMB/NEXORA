@@ -173,3 +173,90 @@ fn the_repositories_linked_to_github_are_listed_without_an_account() {
     );
     gh.logout().unwrap();
 }
+
+#[test]
+fn urls_licences_and_readmes_of_new_repositories() {
+    use super::desktop::{fill_license, readme, same_form};
+    assert_eq!(
+        same_form("git@github.com:a/b.git", "me/b"),
+        "git@github.com:me/b.git"
+    );
+    assert_eq!(
+        same_form("SSH://git@github.com/a/b", "me/b"),
+        "git@github.com:me/b.git"
+    );
+    assert_eq!(
+        same_form("https://github.com/a/b.git", "me/b"),
+        "https://github.com/me/b.git"
+    );
+    assert_eq!(
+        fill_license("Copyright (c) [year] [fullname]", 2026, "Ada"),
+        "Copyright (c) 2026 Ada"
+    );
+    assert_eq!(readme("demo", ""), "# demo\n");
+    assert_eq!(readme("demo", "A tool"), "# demo\n\nA tool\n");
+}
+
+#[test]
+fn repositories_are_created_and_checked_before_github_is_called() {
+    if Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().to_string_lossy().into_owned();
+    let paths = AppPaths::resolve(|key| (key == "NEXORA_DATA_DIR").then(|| root.clone())).unwrap();
+    let services = crate::startup::start(paths).unwrap();
+    let gh = &services.github;
+    let parent = tempfile::tempdir().unwrap();
+    let parent_dir = parent.path().display().to_string();
+    let request = |name: &str| CreateRequest {
+        parent: parent_dir.clone(),
+        name: name.into(),
+        ..CreateRequest::default()
+    };
+    assert_eq!(
+        gh.create_repository(&request("bad name")).unwrap_err().code(),
+        ErrorCode::InvalidArgument
+    );
+    let templated = CreateRequest {
+        gitignore: "Rust".into(),
+        ..request("templated")
+    };
+    assert_eq!(
+        gh.create_repository(&templated).unwrap_err().code(),
+        ErrorCode::GitHubNotConnected,
+        "templates come from GitHub"
+    );
+    assert!(!parent.path().join("templated").exists(), "nothing created");
+    let id = gh.create_repository(&request("demo")).unwrap();
+    assert!(parent.path().join("demo").join(".git").exists());
+    assert!(services.git.status(&id).unwrap().head.unborn);
+    assert_eq!(
+        gh.create_repository(&request("demo")).unwrap_err().code(),
+        ErrorCode::Conflict
+    );
+    let publish = PublishRequest {
+        name: "demo".into(),
+        ..PublishRequest::default()
+    };
+    assert_eq!(
+        gh.publish(&id, &publish).unwrap_err().code(),
+        ErrorCode::GitHubNotConnected
+    );
+    assert_eq!(
+        gh.clone_repository(&parent_dir, &parent_dir, "copy")
+            .unwrap_err()
+            .code(),
+        ErrorCode::InvalidArgument,
+        "local paths are never cloned"
+    );
+    assert_eq!(
+        gh.fork(&id, "").unwrap_err().code(),
+        ErrorCode::GitHubNotConnected
+    );
+    assert_eq!(
+        gh.update_remote_url(&id).unwrap_err().code(),
+        ErrorCode::NotFound,
+        "not on GitHub"
+    );
+}

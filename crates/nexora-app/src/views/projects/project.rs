@@ -94,6 +94,7 @@ pub struct ProjectView {
     confirm: Option<Entity<ConfirmDialog>>,
     naming: Option<Entity<NameDialog>>,
     git: Option<Entity<crate::views::git::GitView>>,
+    github: Option<Entity<crate::views::github::project::ProjectGitHub>>,
     subscriptions: Vec<Subscription>,
 }
 
@@ -186,6 +187,7 @@ impl ProjectView {
             confirm: None,
             naming: None,
             git: None,
+            github: None,
             subscriptions,
         };
         view.load(cx);
@@ -194,6 +196,12 @@ impl ProjectView {
             let data = services.paths.data.clone();
             let id = view.id.clone();
             view.git = Some(cx.new(|cx| crate::views::git::GitView::new(id, git, &data, window, cx)));
+        }
+        if tab == ProjectTab::GitHub {
+            let github = services.github.clone();
+            let id = view.id.clone();
+            view.github =
+                Some(cx.new(|cx| crate::views::github::project::ProjectGitHub::new(github, id, cx)));
         }
         view
     }
@@ -1160,9 +1168,20 @@ impl Render for ProjectView {
                 Some(git) => git.clone().into_any_element(),
                 None => self.coming_soon(cx).into_any_element(),
             },
+            ProjectTab::GitHub if present(&project) => match &self.github {
+                Some(github) => {
+                    if github.read(cx).title != project.name {
+                        let name = project.name.clone();
+                        github.update(cx, |g, _| g.title = name);
+                    }
+                    github.clone().into_any_element()
+                }
+                None => self.coming_soon(cx).into_any_element(),
+            },
             _ => self.coming_soon(cx).into_any_element(),
         };
-        let full = self.tab == ProjectTab::Git && self.git.is_some();
+        let full = (self.tab == ProjectTab::Git && self.git.is_some())
+            || (self.tab == ProjectTab::GitHub && self.github.is_some());
         div()
             .id("project-view")
             .flex()

@@ -892,6 +892,93 @@ impl GitService {
         self.change(project_id, "stash", |g, dir, c| g.stash_drop(dir, index, c))
     }
 
+    /// The remotes of a project's repository.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, `GIT_*`.
+    pub(crate) fn remotes(&self, project_id: &str) -> Result<Vec<GitRemote>, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git().remotes(&dir, &CancelToken::new())
+    }
+
+    /// Adds a remote and records the remotes of the project.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_REF_INVALID`, `INVALID_ARGUMENT`, `GIT_*`.
+    pub(crate) fn add_remote(&self, project_id: &str, name: &str, url: &str) -> Result<(), AppError> {
+        self.change(project_id, "remote", |g, dir, c| g.add_remote(dir, name, url, c))?;
+        self.sync_remotes(project_id);
+        Ok(())
+    }
+
+    /// Renames a remote and records the remotes of the project.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_REF_INVALID`, `GIT_*`.
+    pub(crate) fn rename_remote(&self, project_id: &str, from: &str, to: &str) -> Result<(), AppError> {
+        self.change(project_id, "remote", |g, dir, c| {
+            g.rename_remote(dir, from, to, c)
+        })?;
+        self.sync_remotes(project_id);
+        Ok(())
+    }
+
+    /// Changes the URL of a remote and records the remotes of the project.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_REF_INVALID`, `INVALID_ARGUMENT`, `GIT_*`.
+    pub(crate) fn set_remote_url(&self, project_id: &str, name: &str, url: &str) -> Result<(), AppError> {
+        self.change(project_id, "remote", |g, dir, c| {
+            g.set_remote_url(dir, name, url, c)
+        })?;
+        self.sync_remotes(project_id);
+        Ok(())
+    }
+
+    /// Clones `url` into `parent/name` in a job (shown in the status bar,
+    /// cancellable) and returns the folder.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `PATH_*`, `CONFLICT`, `GIT_*`, `CANCELLED`.
+    pub(crate) fn clone_repository(&self, url: &str, parent: &str, name: &str) -> Result<String, AppError> {
+        nexora_git::validate_clone_url(url)?;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let git = self.inner.git.clone();
+        let (url, parent, folder) = (url.to_string(), parent.to_string(), name.to_string());
+        let spec = Spec::new("git.clone", name, PRIORITY_HIGH, move |job| {
+            let progress = {
+                let job = job.clone();
+                Progress::new(move |line| job.progress(0, 0, "clone", line))
+            };
+            let result = git
+                .clone_repository(&url, &parent, &folder, Some(&progress), job.cancel_token())
+                .map(|dir| dir.to_string_lossy().into_owned());
+            let copied = result.as_ref().map(drop).map_err(copy);
+            let _ = tx.send(result);
+            copied
+        });
+        self.inner.jobs.submit(spec).and_then(|_| {
+            rx.recv()
+                .unwrap_or_else(|_| Err(AppError::new(ErrorCode::Cancelled)))
+        })
+    }
+
+    /// Creates `parent/name` with an empty repository on `main`.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `PATH_*`, `CONFLICT`, `GIT_*`.
+    pub(crate) fn init(&self, parent: &str, name: &str) -> Result<String, AppError> {
+        self.git()
+            .init(parent, name, "main", &CancelToken::new())
+            .map(|dir| dir.to_string_lossy().into_owned())
+    }
+
     /// Starts the background work: the status queue (every repository
     /// read once, then those the views ask for first), the status of a
     /// watched repository read again when it changes, the `git.path`

@@ -353,3 +353,46 @@ fn the_github_settings_open_the_connection_dialog(cx: &mut TestAppContext) {
         "no account"
     );
 }
+
+#[gpui::test]
+fn the_github_tab_shows_the_repository_or_offers_to_publish(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let mut f = open(cx);
+    let linked = tempfile::tempdir().unwrap();
+    git(linked.path(), &["init", "-q", "-b", "main"]);
+    git(
+        linked.path(),
+        &["remote", "add", "origin", "https://github.com/octo/demo.git"],
+    );
+    let local = tempfile::tempdir().unwrap();
+    git(local.path(), &["init", "-q", "-b", "main"]);
+    let service = f.services.discovery.service();
+    let linked_id = service.add_project(&linked.path().display().to_string()).unwrap();
+    let local_id = service.add_project(&local.path().display().to_string()).unwrap();
+    let show = |f: &mut Fixture<'_>, id: &str| {
+        let uuid = uuid::Uuid::parse_str(id).unwrap();
+        f.shell.update_in(f.cx, |s, window, cx| {
+            s.navigate(Route::Project(uuid, crate::nav::ProjectTab::GitHub), window, cx);
+        });
+        f.cx.run_until_parked();
+        Tree::capture(f.cx)
+    };
+    let tree = show(&mut f, &linked_id);
+    assert!(
+        tree.find(Role::Button, "Show on GitHub").is_some(),
+        "{:?}",
+        tree.names(Role::Button)
+    );
+    assert!(
+        tree.find(Role::Button, "Connect to GitHub").is_some(),
+        "no account yet"
+    );
+    let tree = show(&mut f, &local_id);
+    assert!(
+        tree.find(Role::Button, "Publish").is_some(),
+        "{:?}",
+        tree.names(Role::Button)
+    );
+}

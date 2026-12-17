@@ -62,7 +62,7 @@ pub struct GitHubStatus {
 }
 
 /// The sync state of a repository with GitHub.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SyncState {
     /// Verified on GitHub: nothing to push or pull.
     Synced,
@@ -79,22 +79,25 @@ pub enum SyncState {
     /// GitHub has commits the last fetch did not bring.
     RemoteChangedSinceFetch,
     /// Not verified.
+    #[default]
     Unknown,
 }
 
 /// Where the sync state comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SyncSource {
     /// The local remote-tracking refs (last fetch).
+    #[default]
     Fetch,
     /// A recent verification on GitHub.
     GitHub,
 }
 
 /// How far a repository is known on GitHub.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Level {
     /// A GitHub remote, not verified.
+    #[default]
     Remote,
     /// Readable on GitHub.
     Accessible,
@@ -103,7 +106,7 @@ pub enum Level {
 }
 
 /// A local repository linked to GitHub.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools, reason = "flags of the table")]
 pub struct Repo {
     /// The project.
@@ -235,6 +238,8 @@ pub struct Deps {
     pub store: Arc<Store>,
     /// Git (tracking refs, identity).
     pub git: GitService,
+    /// Discovery (projects added by a clone or a creation).
+    pub discovery: Arc<nexora_discovery::Service>,
     /// The API (`None`: GitHub's).
     pub api_url: Option<String>,
 }
@@ -248,6 +253,7 @@ struct Inner {
     settings: Arc<Registry>,
     jobs: Manager,
     git: GitService,
+    discovery: Arc<nexora_discovery::Service>,
     runner: nexora_process::Runner,
     background: Mutex<Option<(CancelToken, JoinHandle<()>)>>,
 }
@@ -442,6 +448,7 @@ impl GitHubService {
                 settings: deps.settings,
                 jobs: deps.jobs,
                 git: deps.git,
+                discovery: deps.discovery,
                 runner: nexora_process::Runner::new(),
                 background: Mutex::new(None),
             }),
@@ -950,6 +957,10 @@ impl GitHubService {
         }
     }
 }
+
+#[path = "github_desktop.rs"]
+mod desktop;
+pub use desktop::{CreateRequest, PublishRequest};
 
 #[cfg(test)]
 #[path = "github_tests.rs"]
