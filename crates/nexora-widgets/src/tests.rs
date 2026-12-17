@@ -557,3 +557,35 @@ fn a_labelled_tech_icon_reads_the_technology_name(cx: &mut TestAppContext) {
         "proper nouns, not translated; decorative otherwise"
     );
 }
+
+#[gpui::test]
+fn a_text_area_keeps_its_lines(cx: &mut TestAppContext) {
+    use crate::input::TextField;
+    setup(cx, Lang::En);
+    let slot = Rc::new(RefCell::new(None::<Entity<TextField>>));
+    let s = slot.clone();
+    let (_, cx) = window(cx, move |window, cx| {
+        s.borrow_mut()
+            .get_or_insert_with(|| {
+                let area =
+                    cx.new(|cx| TextField::multiline(Text::data("Message"), Text::data(""), 4, window, cx));
+                window.focus(&area.focus_handle(cx), cx);
+                area
+            })
+            .clone()
+            .into_any_element()
+    });
+    cx.simulate_input("fix: x");
+    testing::keys(cx, "enter enter");
+    cx.simulate_input("body");
+    let area = slot.borrow().clone().unwrap();
+    assert_eq!(
+        area.read_with(cx, |a, cx| a.text(cx).to_string()),
+        "fix: x\n\nbody"
+    );
+    assert!(
+        Tree::capture(cx)
+            .find(Role::MultilineTextInput, "Message")
+            .is_some()
+    );
+}

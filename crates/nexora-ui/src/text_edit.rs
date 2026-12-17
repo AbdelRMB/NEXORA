@@ -1,4 +1,4 @@
-//! The editing model of a one-line text field: text, selection, cursor moves
+//! The editing model of a text field (one line, or several): text, selection, cursor moves
 //! by grapheme and by word, and the input method (IME) protocol, which counts
 //! in UTF-16 units. Pure: the text field of `nexora-widgets` draws it and
 //! connects it to GPUI's `EntityInputHandler`.
@@ -15,6 +15,7 @@ pub struct EditState {
     reversed: bool,
     marked: Option<Range<usize>>,
     max_len: Option<usize>,
+    multiline: bool,
 }
 
 /// Unit of a cursor move.
@@ -39,6 +40,30 @@ impl EditState {
             selection: end..end,
             ..Self::default()
         }
+    }
+
+    /// Keeps line breaks (a multi-line field); tabs become four spaces.
+    #[must_use]
+    pub fn with_multiline(mut self) -> Self {
+        self.multiline = true;
+        self
+    }
+
+    /// Whether line breaks are kept.
+    #[must_use]
+    pub fn is_multiline(&self) -> bool {
+        self.multiline
+    }
+
+    /// The start and end of the line (between line breaks) holding `offset`.
+    #[must_use]
+    pub fn line_bounds(&self, offset: usize) -> Range<usize> {
+        let offset = offset.min(self.text.len());
+        let start = self.text[..offset].rfind('\n').map_or(0, |i| i + 1);
+        let end = self.text[offset..]
+            .find('\n')
+            .map_or(self.text.len(), |i| offset + i);
+        start..end
     }
 
     /// Limits the text to `max` characters (pasting or typing past it is cut).
@@ -192,7 +217,7 @@ impl EditState {
     /// spaces; the maximum length is kept.
     pub fn replace(&mut self, range: Option<Range<usize>>, text: &str) {
         let range = self.target(range);
-        let inserted = self.fit(&range, &one_line(text));
+        let inserted = self.fit(&range, &self.clean(text));
         self.text.replace_range(range.clone(), &inserted);
         self.collapse(range.start + inserted.len());
         self.marked = None;
@@ -208,7 +233,7 @@ impl EditState {
         selected: Option<Range<usize>>,
     ) {
         let range = self.target(range);
-        let inserted = self.fit(&range, &one_line(text));
+        let inserted = self.fit(&range, &self.clean(text));
         self.text.replace_range(range.clone(), &inserted);
         self.marked = (!inserted.is_empty()).then(|| range.start..range.start + inserted.len());
         let inside = |i: usize| range.start + floor_boundary(&inserted, i.min(inserted.len()));
@@ -293,6 +318,19 @@ fn floor_boundary(text: &str, mut offset: usize) -> usize {
         offset -= 1;
     }
     offset
+}
+
+impl EditState {
+    /// The text as this field keeps it.
+    fn clean(&self, text: &str) -> String {
+        if self.multiline {
+            text.replace("\r\n", "\n")
+                .replace('\r', "\n")
+                .replace('\t', "    ")
+        } else {
+            one_line(text)
+        }
+    }
 }
 
 /// A one-line field: line breaks and tabs become spaces.
@@ -501,5 +539,23 @@ mod history_tests {
         assert!(!h.redo(&mut s));
         assert!(h.undo(&mut s));
         assert_eq!(s.text(), "ab");
+    }
+}
+
+#[cfg(test)]
+mod multiline_tests {
+    use super::*;
+
+    #[test]
+    fn a_multiline_field_keeps_line_breaks_and_finds_its_lines() {
+        let mut s = EditState::default().with_multiline();
+        s.replace(None, "one\r\ntwo\tx\rthree");
+        assert_eq!(s.text(), "one\ntwo    x\nthree");
+        assert_eq!(s.line_bounds(5), 4..12);
+        assert_eq!(s.line_bounds(0), 0..3);
+        assert_eq!(s.line_bounds(s.text().len()), 13..18);
+        let mut one = EditState::default();
+        one.replace(None, "a\nb");
+        assert_eq!(one.text(), "a b");
     }
 }

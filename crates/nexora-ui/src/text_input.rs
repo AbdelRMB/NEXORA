@@ -1,6 +1,7 @@
-//! A one-line text field connected to the platform input: typing, input
-//! methods (IME), clipboard, mouse selection, and the keys of Windows text
-//! fields. The editing rules live in [`crate::text_edit`].
+//! A text field connected to the platform input: typing, input methods
+//! (IME), clipboard, mouse selection, and the keys of Windows text fields.
+//! One line, or several (wrapped, scrolled; Enter breaks the line and
+//! Ctrl+Enter submits). The editing rules live in [`crate::text_edit`].
 //!
 //! The drawing element is adapted from the `input` example of GPUI 0.3.0
 //! (Apache-2.0, Zed Industries).
@@ -11,9 +12,9 @@ use gpui::{
     App, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, InteractiveElement,
     IntoElement, KeyDownEvent, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, PaintQuad,
-    ParentElement, Pixels, Point, Render, Role, ShapedLine, SharedString, StatefulInteractiveElement, Style,
-    Styled, TextRun, UTF16Selection, UnderlineStyle, WeakFocusHandle, Window, div, fill, point, px, relative,
-    size,
+    ParentElement, Pixels, Point, Render, Role, ScrollEvent, ShapedLine, SharedString,
+    StatefulInteractiveElement, Style, Styled, TextRun, UTF16Selection, UnderlineStyle, WeakFocusHandle,
+    Window, WrappedLine, div, fill, point, px, relative, size,
 };
 
 use crate::a11y::Accessible;
@@ -24,7 +25,7 @@ use crate::theme::Theme;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Changed(pub String);
 
-/// Enter was pressed.
+/// Enter was pressed (Ctrl+Enter in a multi-line field).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Submitted(pub String);
 
@@ -51,7 +52,16 @@ pub fn text_field_focused(window: &Window, cx: &App) -> bool {
     })
 }
 
-/// A one-line text field.
+/// A line break-separated paragraph of a multi-line field, as laid out.
+struct Paragraph {
+    /// Its first byte in the text.
+    start: usize,
+    line: WrappedLine,
+    /// Its top, from the top of the content.
+    top: Pixels,
+}
+
+/// A text field.
 pub struct TextInput {
     focus: FocusHandle,
     edit: EditState,
@@ -61,6 +71,13 @@ pub struct TextInput {
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
     selecting: bool,
+    /// Visible lines of a multi-line field.
+    rows: Option<usize>,
+    paragraphs: Vec<Paragraph>,
+    line_height: Pixels,
+    content_height: Pixels,
+    scroll_y: Pixels,
+    reveal_cursor: bool,
 }
 
 impl std::fmt::Debug for TextInput {
@@ -94,7 +111,27 @@ impl TextInput {
             last_layout: None,
             last_bounds: None,
             selecting: false,
+            rows: None,
+            paragraphs: Vec::new(),
+            line_height: px(20.0),
+            content_height: Pixels::ZERO,
+            scroll_y: Pixels::ZERO,
+            reveal_cursor: false,
         }
+    }
+
+    /// A multi-line field showing `rows` lines (it scrolls past them).
+    #[must_use]
+    pub fn multiline(mut self, rows: usize) -> Self {
+        self.rows = Some(rows.max(1));
+        self.edit = self.edit.clone().with_multiline();
+        self
+    }
+
+    /// Whether it has several lines.
+    #[must_use]
+    pub fn is_multiline(&self) -> bool {
+        self.rows.is_some()
     }
 
     /// Limits the text to `max` characters.
@@ -125,12 +162,14 @@ impl TextInput {
     }
 
     fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.reveal_cursor = true;
         cx.emit(Changed(self.edit.text().to_string()));
         window.notify_text_input_changed(&self.focus);
         cx.notify();
     }
 
     fn moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.reveal_cursor = true;
         self.history.break_group();
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
@@ -142,91 +181,209 @@ impl TextInput {
         }
     }
 
+    /// The keys that differ in a multi-line field; returns true when handled.
+    fn on_multiline_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.is_multiline() {
+            return false;
+        }
+        let m = event.keystroke.modifiers;
+        match (event.keystroke.key.as_str(), m.control, m.shift) {
+            ("up" | "down", false, _) => {
+                self.move_vertically(event.keystroke.key == "down", m.shift);
+                self.moved(window, cx);
+                true
+            }
+            ("home" | "end", false, _) => {
+                let line = self.edit.line_bounds(self.edit.cursor());
+                let to = if event.keystroke.key == "end" {
+                    line.end
+                } else {
+                    line.start
+                };
+                if m.shift {
+                    self.edit.select_to(to);
+                } else {
+                    self.edit.collapse(to);
+                }
+                self.moved(window, cx);
+                true
+            }
+            ("enter", false, false) => {
+                self.history.record(&self.edit, EditKind::Typing, "\n");
+                self.edit.replace(None, "\n");
+                self.changed(window, cx);
+                true
+            }
+            ("enter", true, false) => {
+                cx.emit(Submitted(self.edit.text().to_string()));
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// The keys of a Windows text field. Typed characters do not come here:
     /// they arrive through the input handler (and the input method).
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let m = event.keystroke.modifiers;
         let unit = if m.control { Unit::Word } else { Unit::Grapheme };
-        let handled = match (event.keystroke.key.as_str(), m.control, m.shift) {
-            ("left" | "right", _, _) => {
-                self.edit
-                    .move_cursor(event.keystroke.key == "right", unit, m.shift);
-                self.moved(window, cx);
-                true
-            }
-            ("home" | "end", _, _) => {
-                self.edit
-                    .move_cursor(event.keystroke.key == "end", Unit::All, m.shift);
-                self.moved(window, cx);
-                true
-            }
-            ("backspace" | "delete", _, _) => {
-                let before = self.edit.clone();
-                let done = if event.keystroke.key == "delete" {
-                    self.edit.delete(unit)
-                } else {
-                    self.edit.backspace(unit)
-                };
-                if done {
-                    self.history.record(&before, EditKind::Deleting, "");
-                    self.changed(window, cx);
-                } else {
-                    window.play_system_bell();
+        let handled = self.on_multiline_key(event, window, cx)
+            || match (event.keystroke.key.as_str(), m.control, m.shift) {
+                ("left" | "right", _, _) => {
+                    self.edit
+                        .move_cursor(event.keystroke.key == "right", unit, m.shift);
+                    self.moved(window, cx);
+                    true
                 }
-                true
-            }
-            ("a", true, false) => {
-                self.edit.select_all();
-                self.moved(window, cx);
-                true
-            }
-            ("c", true, false) => {
-                self.copy(cx);
-                true
-            }
-            ("x", true, false) => {
-                self.copy(cx);
-                if !self.edit.selection().is_empty() {
-                    self.history.record(&self.edit, EditKind::Other, "");
-                    self.edit.replace(None, "");
-                    self.changed(window, cx);
+                ("home" | "end", _, _) => {
+                    self.edit
+                        .move_cursor(event.keystroke.key == "end", Unit::All, m.shift);
+                    self.moved(window, cx);
+                    true
                 }
-                true
-            }
-            ("v", true, false) => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    self.history.record(&self.edit, EditKind::Other, &text);
-                    self.edit.replace(None, &text);
-                    self.changed(window, cx);
+                ("backspace" | "delete", _, _) => {
+                    let before = self.edit.clone();
+                    let done = if event.keystroke.key == "delete" {
+                        self.edit.delete(unit)
+                    } else {
+                        self.edit.backspace(unit)
+                    };
+                    if done {
+                        self.history.record(&before, EditKind::Deleting, "");
+                        self.changed(window, cx);
+                    } else {
+                        window.play_system_bell();
+                    }
+                    true
                 }
-                true
-            }
-            ("z" | "y", true, false) | ("z", true, true) => {
-                let redo = event.keystroke.key == "y" || m.shift;
-                let done = if redo {
-                    self.history.redo(&mut self.edit)
-                } else {
-                    self.history.undo(&mut self.edit)
-                };
-                if done {
-                    self.changed(window, cx);
-                } else {
-                    window.play_system_bell();
+                ("a", true, false) => {
+                    self.edit.select_all();
+                    self.moved(window, cx);
+                    true
                 }
-                true
-            }
-            ("enter", false, false) => {
-                cx.emit(Submitted(self.edit.text().to_string()));
-                true
-            }
-            _ => false,
-        };
+                ("c", true, false) => {
+                    self.copy(cx);
+                    true
+                }
+                ("x", true, false) => {
+                    self.copy(cx);
+                    if !self.edit.selection().is_empty() {
+                        self.history.record(&self.edit, EditKind::Other, "");
+                        self.edit.replace(None, "");
+                        self.changed(window, cx);
+                    }
+                    true
+                }
+                ("v", true, false) => {
+                    if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                        self.history.record(&self.edit, EditKind::Other, &text);
+                        self.edit.replace(None, &text);
+                        self.changed(window, cx);
+                    }
+                    true
+                }
+                ("z" | "y", true, false) | ("z", true, true) => {
+                    let redo = event.keystroke.key == "y" || m.shift;
+                    let done = if redo {
+                        self.history.redo(&mut self.edit)
+                    } else {
+                        self.history.undo(&mut self.edit)
+                    };
+                    if done {
+                        self.changed(window, cx);
+                    } else {
+                        window.play_system_bell();
+                    }
+                    true
+                }
+                ("enter", false, false) => {
+                    cx.emit(Submitted(self.edit.text().to_string()));
+                    true
+                }
+                _ => false,
+            };
         if handled {
             cx.stop_propagation();
         }
     }
 
+    /// Where `offset` is drawn, from the top left of the content (multi-line).
+    fn point_for(&self, offset: usize) -> Option<Point<Pixels>> {
+        let p = self.paragraphs.iter().rev().find(|p| p.start <= offset)?;
+        let local = (offset - p.start).min(p.line.len());
+        let at = p.line.position_for_index(local, self.line_height)?;
+        Some(point(at.x, p.top + at.y))
+    }
+
+    /// The offset closest to `at`, from the top left of the content (multi-line).
+    fn offset_for(&self, at: Point<Pixels>) -> usize {
+        let Some(p) = self
+            .paragraphs
+            .iter()
+            .rev()
+            .find(|p| p.top <= at.y)
+            .or_else(|| self.paragraphs.first())
+        else {
+            return 0;
+        };
+        let height = p.line.size(self.line_height).height;
+        let y = (at.y - p.top)
+            .max(Pixels::ZERO)
+            .min(height - px(1.0))
+            .max(Pixels::ZERO);
+        let local = p
+            .line
+            .closest_index_for_position(point(at.x, y), self.line_height)
+            .unwrap_or_else(|i| i);
+        (p.start + local).min(self.edit.text().len())
+    }
+
+    /// Up or Down in a multi-line field: the same x, one row away.
+    fn move_vertically(&mut self, down: bool, extend: bool) {
+        let cursor = self.edit.cursor();
+        let target = match self.point_for(cursor) {
+            Some(at) if !down && at.y < self.line_height / 2.0 => 0,
+            Some(at) if down && at.y + self.line_height >= self.content_height => self.edit.text().len(),
+            Some(at) => {
+                let dy = if down { self.line_height } else { -self.line_height };
+                self.offset_for(point(at.x, at.y + dy + self.line_height / 2.0))
+            }
+            None => cursor,
+        };
+        if extend {
+            self.edit.select_to(target);
+        } else {
+            self.edit.collapse(target);
+        }
+    }
+
+    fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(bounds) = self.last_bounds.filter(|_| self.is_multiline()) else {
+            return;
+        };
+        let max = (self.content_height - bounds.size.height).max(Pixels::ZERO);
+        let delta = event.delta.pixel_delta(self.line_height).y;
+        let next = (self.scroll_y - delta).max(Pixels::ZERO).min(max);
+        if next != self.scroll_y {
+            self.scroll_y = next;
+            cx.stop_propagation();
+            cx.notify();
+        }
+    }
+
     fn index_at(&self, position: Point<Pixels>) -> usize {
+        if self.is_multiline() {
+            let Some(bounds) = self.last_bounds else {
+                return 0;
+            };
+            let at = position - bounds.origin;
+            return self.offset_for(point(at.x, at.y + self.scroll_y));
+        }
         let (Some(bounds), Some(line)) = (self.last_bounds, self.last_layout.as_ref()) else {
             return 0;
         };
@@ -348,8 +505,21 @@ impl EntityInputHandler for TextInput {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let line = self.last_layout.as_ref()?;
         let bytes = self.edit.range_from_utf16(&range);
+        if self.is_multiline() {
+            let (start, end) = (self.point_for(bytes.start)?, self.point_for(bytes.end)?);
+            let origin = bounds.origin - point(Pixels::ZERO, self.scroll_y);
+            let end = if end.y > start.y {
+                point(start.x, start.y)
+            } else {
+                end
+            };
+            return Some(Bounds::from_corners(
+                origin + start,
+                origin + point(end.x, end.y + self.line_height),
+            ));
+        }
+        let line = self.last_layout.as_ref()?;
         Some(Bounds::from_corners(
             point(bounds.left() + line.x_for_index(bytes.start), bounds.top()),
             point(bounds.left() + line.x_for_index(bytes.end), bounds.bottom()),
@@ -363,7 +533,11 @@ impl EntityInputHandler for TextInput {
         _: &mut Context<Self>,
     ) -> Option<usize> {
         let local = self.last_bounds?.localize(&position)?;
-        let index = self.last_layout.as_ref()?.closest_index_for_x(local.x);
+        let index = if self.is_multiline() {
+            self.offset_for(point(local.x, local.y + self.scroll_y))
+        } else {
+            self.last_layout.as_ref()?.closest_index_for_x(local.x)
+        };
         Some(self.edit.to_utf16(index))
     }
 }
@@ -374,8 +548,12 @@ struct TextElement {
 
 struct Prepaint {
     line: Option<ShapedLine>,
+    paragraphs: Vec<Paragraph>,
     cursor: Option<PaintQuad>,
-    selection: Option<PaintQuad>,
+    selection: Vec<PaintQuad>,
+    scroll_y: Pixels,
+    content_height: Pixels,
+    line_height: Pixels,
 }
 
 impl Element for TextElement {
@@ -397,9 +575,12 @@ impl Element for TextElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
+        let rows = self.input.read(cx).rows.unwrap_or(1);
         let mut style = Style::default();
         style.size.width = relative(1.).into();
-        style.size.height = window.line_height().into();
+        #[allow(clippy::cast_precision_loss, reason = "a few rows")]
+        let height = window.line_height() * rows as f32;
+        style.size.height = height.into();
         (window.request_layout(style, [], cx), ())
     }
 
@@ -456,6 +637,11 @@ impl Element for TextElement {
             None => vec![run],
         };
         let font_size = style.font_size.to_pixels(window.rem_size());
+        if input.rows.is_some() {
+            let caret = gpui::Hsla::from(theme.palette.text);
+            let selected = gpui::Hsla::from(theme.accent.color.alpha(0.30));
+            return multi_prepaint(input, shown, &runs, font_size, bounds, (caret, selected), window);
+        }
         let line = window.text_system().shape_line(shown, font_size, &runs, None);
         let selection = input.edit.selection();
         let (selection, cursor) = if selection.is_empty() {
@@ -464,18 +650,25 @@ impl Element for TextElement {
                 point(bounds.left() + x, bounds.top()),
                 size(px(1.5), bounds.size.height),
             );
-            (None, Some(fill(caret, gpui::Hsla::from(theme.palette.text))))
+            (
+                Vec::new(),
+                Some(fill(caret, gpui::Hsla::from(theme.palette.text))),
+            )
         } else {
             let area = Bounds::from_corners(
                 point(bounds.left() + line.x_for_index(selection.start), bounds.top()),
                 point(bounds.left() + line.x_for_index(selection.end), bounds.bottom()),
             );
-            (Some(fill(area, theme.accent.color.alpha(0.30))), None)
+            (vec![fill(area, theme.accent.color.alpha(0.30))], None)
         };
         Prepaint {
             line: Some(line),
+            paragraphs: Vec::new(),
             cursor,
             selection,
+            scroll_y: Pixels::ZERO,
+            content_height: window.line_height(),
+            line_height: window.line_height(),
         }
     }
 
@@ -491,7 +684,11 @@ impl Element for TextElement {
     ) {
         let focus = self.input.read(cx).focus.clone();
         window.handle_input(&focus, ElementInputHandler::new(bounds, self.input.clone()), cx);
-        if let Some(selection) = prepaint.selection.take() {
+        if prepaint.line.is_none() {
+            multi_paint(&self.input, bounds, prepaint, window, cx);
+            return;
+        }
+        for selection in prepaint.selection.drain(..) {
             window.paint_quad(selection);
         }
         let Some(line) = prepaint.line.take() else { return };
@@ -517,11 +714,142 @@ impl Element for TextElement {
     }
 }
 
+/// Lays out a multi-line field: wrapped paragraphs, cursor, selection, and
+/// the scroll that keeps the cursor visible after a move or an edit.
+fn multi_prepaint(
+    input: &TextInput,
+    shown: SharedString,
+    runs: &[TextRun],
+    font_size: Pixels,
+    bounds: Bounds<Pixels>,
+    (caret, selected): (gpui::Hsla, gpui::Hsla),
+    window: &mut Window,
+) -> Prepaint {
+    let line_height = window.line_height();
+    let empty = input.edit.text().is_empty();
+    let lines = window
+        .text_system()
+        .shape_text(shown, font_size, runs, Some(bounds.size.width), None)
+        .unwrap_or_default();
+    let mut paragraphs = Vec::with_capacity(lines.len());
+    let (mut start, mut top) = (0, Pixels::ZERO);
+    for line in lines {
+        let height = line.size(line_height).height.max(line_height);
+        let len = line.len();
+        paragraphs.push(Paragraph { start, line, top });
+        start += len + 1;
+        top += height;
+    }
+    let content_height = top.max(line_height);
+    let at = |offset: usize| -> Option<Point<Pixels>> {
+        if empty {
+            return Some(point(Pixels::ZERO, Pixels::ZERO));
+        }
+        let p = paragraphs.iter().rev().find(|p| p.start <= offset)?;
+        let local = (offset - p.start).min(p.line.len());
+        let pos = p.line.position_for_index(local, line_height)?;
+        Some(point(pos.x, p.top + pos.y))
+    };
+    let cursor_at = at(input.edit.cursor()).unwrap_or_default();
+    // Keep the cursor visible after a move or an edit; the wheel scrolls freely.
+    let max_scroll = (content_height - bounds.size.height).max(Pixels::ZERO);
+    let mut scroll_y = input.scroll_y.min(max_scroll);
+    if input.reveal_cursor {
+        if cursor_at.y < scroll_y {
+            scroll_y = cursor_at.y;
+        } else if cursor_at.y + line_height > scroll_y + bounds.size.height {
+            scroll_y = cursor_at.y + line_height - bounds.size.height;
+        }
+    }
+    let origin = bounds.origin - point(Pixels::ZERO, scroll_y);
+    let selection = input.edit.selection();
+    let mut quads = Vec::new();
+    let (mut cursor, width) = (None, bounds.size.width);
+    if selection.is_empty() {
+        let quad = Bounds::new(origin + cursor_at, size(px(1.5), line_height));
+        cursor = Some(fill(quad, caret));
+    } else if let (Some(a), Some(b)) = (at(selection.start), at(selection.end)) {
+        let row = |x0: Pixels, x1: Pixels, y: Pixels| {
+            fill(
+                Bounds::from_corners(origin + point(x0, y), origin + point(x1, y + line_height)),
+                selected,
+            )
+        };
+        if a.y == b.y {
+            quads.push(row(a.x, b.x, a.y));
+        } else {
+            quads.push(row(a.x, width, a.y));
+            let mut y = a.y + line_height;
+            while y < b.y {
+                quads.push(row(Pixels::ZERO, width, y));
+                y += line_height;
+            }
+            quads.push(row(Pixels::ZERO, b.x, b.y));
+        }
+    }
+    Prepaint {
+        line: None,
+        paragraphs,
+        cursor,
+        selection: quads,
+        scroll_y,
+        content_height,
+        line_height,
+    }
+}
+
+/// Paints a multi-line field, clipped to its bounds.
+fn multi_paint(
+    input: &Entity<TextInput>,
+    bounds: Bounds<Pixels>,
+    prepaint: &mut Prepaint,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let focus = input.read(cx).focus.clone();
+    window.handle_input(&focus, ElementInputHandler::new(bounds, input.clone()), cx);
+    let paragraphs = std::mem::take(&mut prepaint.paragraphs);
+    let (line_height, scroll_y) = (prepaint.line_height, prepaint.scroll_y);
+    window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
+        for selection in prepaint.selection.drain(..) {
+            window.paint_quad(selection);
+        }
+        for p in &paragraphs {
+            let origin = point(bounds.left(), bounds.top() + p.top - scroll_y);
+            if let Err(e) = p
+                .line
+                .paint(origin, line_height, gpui::TextAlign::Left, None, window, cx)
+            {
+                tracing::warn!(error = %e, "text field not painted");
+            }
+        }
+        if focus.is_focused(window)
+            && let Some(cursor) = prepaint.cursor.take()
+        {
+            window.paint_quad(cursor);
+        }
+    });
+    let content_height = prepaint.content_height;
+    input.update(cx, |input, _| {
+        input.paragraphs = paragraphs;
+        input.line_height = line_height;
+        input.content_height = content_height;
+        input.scroll_y = scroll_y;
+        input.reveal_cursor = false;
+        input.last_bounds = Some(bounds);
+    });
+}
+
 impl Render for TextInput {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let role = if self.is_multiline() {
+            Role::MultilineTextInput
+        } else {
+            Role::TextInput
+        };
         div()
             .id(ElementId::Name(self.name.clone()))
-            .accessible(Role::TextInput, self.name.clone())
+            .accessible(role, self.name.clone())
             .aria_value(SharedString::from(self.edit.text().to_string()))
             .aria_placeholder(self.placeholder.clone())
             .track_focus(&self.focus)
@@ -538,6 +866,7 @@ impl Render for TextInput {
                 cx.listener(|this, _, _, _| this.selecting = false),
             )
             .on_mouse_move(cx.listener(Self::on_mouse_move))
+            .on_scroll(cx.listener(Self::on_scroll))
             .w_full()
             .child(TextElement { input: cx.entity() })
     }
@@ -567,9 +896,19 @@ mod tests {
     }
 
     fn form(cx: &mut TestAppContext) -> (Entity<Form>, &mut VisualTestContext) {
+        form_with(cx, None)
+    }
+
+    fn form_with(cx: &mut TestAppContext, rows: Option<usize>) -> (Entity<Form>, &mut VisualTestContext) {
         cx.update(|cx| cx.set_global(Theme::default()));
         let (view, cx) = cx.add_window_view(|window, cx| {
-            let input = cx.new(|cx| TextInput::new("Search", "Type to search", cx));
+            let input = cx.new(|cx| {
+                let input = TextInput::new("Search", "Type to search", cx);
+                match rows {
+                    Some(rows) => input.multiline(rows),
+                    None => input,
+                }
+            });
             let subscription = cx.subscribe(&input, |this: &mut Form, _, event: &Submitted, _| {
                 this.submitted.push(event.0.clone());
             });
@@ -629,5 +968,35 @@ mod tests {
             assert_eq!(i.marked_text_range(window, cx), None);
         });
         assert_eq!(text(&view, cx), "日本");
+    }
+
+    #[gpui::test]
+    fn a_multiline_field_breaks_lines_and_moves_between_them(cx: &mut TestAppContext) {
+        let (view, cx) = form_with(cx, Some(3));
+        cx.simulate_input("first");
+        cx.simulate_keystrokes("enter");
+        cx.simulate_input("second line");
+        assert_eq!(text(&view, cx), "first\nsecond line");
+        assert!(
+            view.read_with(cx, |f, _| f.submitted.is_empty()),
+            "Enter breaks the line"
+        );
+        let cursor = |view: &Entity<Form>, cx: &mut VisualTestContext| {
+            let input = view.read_with(cx, |f, _| f.input.clone());
+            input.read_with(cx, |i, _| i.state().cursor())
+        };
+        cx.simulate_keystrokes("up");
+        assert!(cursor(&view, cx) <= 5, "on the first line: {}", cursor(&view, cx));
+        cx.simulate_keystrokes("end");
+        assert_eq!(cursor(&view, cx), 5, "end of the first line");
+        cx.simulate_keystrokes("down home");
+        assert_eq!(cursor(&view, cx), 6, "start of the second line");
+        cx.simulate_keystrokes("ctrl-enter");
+        assert_eq!(
+            view.read_with(cx, |f, _| f.submitted.clone()),
+            ["first\nsecond line"]
+        );
+        let tree = crate::testing::Tree::capture(cx);
+        assert!(tree.find(Role::MultilineTextInput, "Search").is_some());
     }
 }

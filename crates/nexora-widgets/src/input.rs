@@ -54,10 +54,11 @@ fn watch_focus<T: 'static>(
     ]
 }
 
-/// A framed one-line field.
+/// A framed text field, one line or several (a text area).
 pub struct TextField {
     input: Entity<TextInput>,
     invalid: bool,
+    multiline: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -77,8 +78,36 @@ impl TextField {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (name, placeholder) = (tr(&name.into(), cx), tr(&placeholder.into(), cx));
-        let input = cx.new(|cx| TextInput::new(name, placeholder, cx));
+        Self::build(&name.into(), &placeholder.into(), None, window, cx)
+    }
+
+    /// A text area of `rows` visible lines: Enter breaks the line, Ctrl+Enter
+    /// submits, and it scrolls past its rows.
+    pub fn multiline(
+        name: impl Into<Text>,
+        placeholder: impl Into<Text>,
+        rows: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::build(&name.into(), &placeholder.into(), Some(rows), window, cx)
+    }
+
+    fn build(
+        name: &Text,
+        placeholder: &Text,
+        rows: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let (name, placeholder) = (tr(name, cx), tr(placeholder, cx));
+        let input = cx.new(|cx| {
+            let input = TextInput::new(name, placeholder, cx);
+            match rows {
+                Some(rows) => input.multiline(rows),
+                None => input,
+            }
+        });
         let focus = input.focus_handle(cx);
         let mut subscriptions = Vec::from(watch_focus(&focus, window, cx));
         subscriptions.push(cx.subscribe(&input, |_, _, e: &Changed, cx| cx.emit(e.clone())));
@@ -86,6 +115,7 @@ impl TextField {
         Self {
             input,
             invalid: false,
+            multiline: rows.is_some(),
             _subscriptions: subscriptions,
         }
     }
@@ -127,7 +157,9 @@ impl Render for TextField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx);
         let focused = self.input.focus_handle(cx).is_focused(window);
-        frame(&theme, focused, self.invalid).child(self.input.clone())
+        frame(&theme, focused, self.invalid)
+            .when(self.multiline, |d| d.h_auto().items_start().py(px(4.0)))
+            .child(self.input.clone())
     }
 }
 
