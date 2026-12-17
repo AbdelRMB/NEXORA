@@ -169,6 +169,67 @@ impl SettingsSection {
     }
 }
 
+/// A tab of the project view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ProjectTab {
+    /// Description, technologies, Git, GitHub, activity.
+    Overview,
+    /// Files (R12).
+    Files,
+    /// Git (R09).
+    Git,
+    /// GitHub (R10).
+    GitHub,
+    /// Terminals (R11).
+    Terminals,
+    /// Tasks.
+    Tasks,
+    /// Notes.
+    Notes,
+    /// Metadata, tags, status, removal.
+    Settings,
+}
+
+impl ProjectTab {
+    /// Every tab, in order.
+    pub const ALL: [ProjectTab; 8] = [
+        ProjectTab::Overview,
+        ProjectTab::Files,
+        ProjectTab::Git,
+        ProjectTab::GitHub,
+        ProjectTab::Terminals,
+        ProjectTab::Tasks,
+        ProjectTab::Notes,
+        ProjectTab::Settings,
+    ];
+
+    /// Stable identifier.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            ProjectTab::Overview => "overview",
+            ProjectTab::Files => "files",
+            ProjectTab::Git => "git",
+            ProjectTab::GitHub => "github",
+            ProjectTab::Terminals => "terminals",
+            ProjectTab::Tasks => "tasks",
+            ProjectTab::Notes => "notes",
+            ProjectTab::Settings => "settings",
+        }
+    }
+
+    /// The tab of an identifier.
+    #[must_use]
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.id() == id)
+    }
+
+    /// Its name.
+    #[must_use]
+    pub fn label(self) -> Msg {
+        Msg::dynamic(nexora_i18n::msg_prefix!("views-project-tabs-"), self.id())
+    }
+}
 /// Where the main area is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Route {
@@ -176,6 +237,8 @@ pub enum Route {
     Page(Page),
     /// A section of the settings.
     Settings(SettingsSection),
+    /// A project, on one of its tabs.
+    Project(uuid::Uuid, ProjectTab),
 }
 
 impl Default for Route {
@@ -200,6 +263,7 @@ impl Route {
         match self {
             Route::Page(page) => page,
             Route::Settings(_) => Page::Settings,
+            Route::Project(..) => Page::Projects,
         }
     }
 
@@ -209,6 +273,8 @@ impl Route {
         match self {
             Route::Page(page) => format!("/{}", page.id()),
             Route::Settings(section) => format!("/settings/{}", section.id()),
+            Route::Project(id, ProjectTab::Overview) => format!("/projects/{id}"),
+            Route::Project(id, tab) => format!("/projects/{id}/{}", tab.id()),
         }
     }
 
@@ -218,7 +284,18 @@ impl Route {
         let mut parts = path.strip_prefix('/')?.split('/');
         let page = Page::from_id(parts.next()?)?;
         let rest = parts.next().filter(|s| !s.is_empty());
+        let tab = parts.next();
         if parts.next().is_some() {
+            return None;
+        }
+        if let (Page::Projects, Some(id)) = (page, rest) {
+            let tab = match tab {
+                None => ProjectTab::Overview,
+                Some(t) => ProjectTab::from_id(t).filter(|t| *t != ProjectTab::Overview)?,
+            };
+            return uuid::Uuid::parse_str(id).ok().map(|id| Route::Project(id, tab));
+        }
+        if tab.is_some() {
             return None;
         }
         match (page, rest) {
@@ -241,6 +318,10 @@ impl Route {
             Route::Settings(section) => vec![
                 (Page::Settings.label(), Some(Route::of(Page::Settings))),
                 (section.label(), None),
+            ],
+            Route::Project(_, tab) => vec![
+                (Page::Projects.label(), Some(Route::of(Page::Projects))),
+                (tab.label(), None),
             ],
         }
     }
@@ -323,6 +404,11 @@ mod tests {
             let route = Route::Settings(section);
             assert_eq!(Route::parse(&route.path()), Some(route));
         }
+        let id = uuid::Uuid::now_v7();
+        for tab in ProjectTab::ALL {
+            let route = Route::Project(id, tab);
+            assert_eq!(Route::parse(&route.path()), Some(route));
+        }
     }
 
     #[test]
@@ -335,6 +421,10 @@ mod tests {
             "/dashboard/x",
             "/settings/x",
             "/settings/general/x",
+            "/projects/not-an-id",
+            "/projects/0190a6c2-7b3e-7d4f-8a1b-2c3d4e5f6a7b/overview",
+            "/projects/0190a6c2-7b3e-7d4f-8a1b-2c3d4e5f6a7b/x",
+            "/projects/0190a6c2-7b3e-7d4f-8a1b-2c3d4e5f6a7b/git/x",
         ] {
             assert_eq!(Route::parse(path), None, "{path}");
         }

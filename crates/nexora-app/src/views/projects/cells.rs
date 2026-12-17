@@ -90,7 +90,7 @@ fn name_cell(item: &Item, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn git_cell(project: &Project, cx: &App) -> AnyElement {
+pub(crate) fn git_cell(project: &Project, cx: &App) -> AnyElement {
     let palette = &cx.global::<Theme>().palette;
     let Some(git) = project.git.as_ref().filter(|g| g.kind != "bare") else {
         return div().into_any_element();

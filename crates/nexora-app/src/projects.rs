@@ -11,7 +11,7 @@ use nexora_db::Db;
 use nexora_discovery::Service;
 use nexora_projects::editors::{self, Editor, System, Target};
 use nexora_projects::repository::MAX_BATCH;
-use nexora_projects::{Filter, Project, Repository, Status, TagInfo};
+use nexora_projects::{Filter, Metadata, Project, Repository, Status, Tag, TagInfo};
 use nexora_settings::{Registry, definitions as keys};
 
 /// A project was opened in the editor or the file explorer.
@@ -182,6 +182,34 @@ impl Projects {
             Err(e) if e.code() == ErrorCode::NotFound => Ok(()),
             other => other,
         }
+    }
+
+    /// Creates a tag (or takes the one with this name) and gives it to
+    /// the projects `ids` (none: only created).
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, database errors.
+    pub fn create_tag(&self, name: &str, ids: &[String]) -> Result<Tag, AppError> {
+        let tag = self.repo.create_tag(name, "")?;
+        if !ids.is_empty() {
+            check_ids(ids)?;
+            self.repo.tag_projects(ids, &tag.id, true)?;
+        }
+        self.changed();
+        Ok(tag)
+    }
+
+    /// Saves the metadata of a project.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, database errors.
+    pub fn update(&self, id: &str, metadata: &Metadata) -> Result<(), AppError> {
+        Id::parse(id)?;
+        let result = self.repo.update(id, metadata);
+        self.changed();
+        result
     }
 
     /// Gives a tag to the projects, or takes it away.

@@ -1,26 +1,21 @@
 //! The menus of the Projects view (status views and saved views, filters,
-//! actions of projects) and the dialog that names a saved view.
+//! actions of projects).
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use gpui::{
-    AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, ParentElement, Pixels,
-    Point, Render, Styled, Subscription, Window, div, px,
-};
+use gpui::{Context, Entity, Pixels, Point, Window};
 use nexora_i18n::{Msg, Text, msg};
 use nexora_projects::{Project, Status};
-use nexora_ui::text_input::{Changed, Submitted};
-use nexora_widgets::dialog::{self, Dialog, DialogSize};
-use nexora_widgets::input::TextField;
+use nexora_widgets::IconName;
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::tech_icon::tech_name;
-use nexora_widgets::{Button, ButtonVariant, IconName};
 
 use super::ProjectsView;
+use super::actions;
 use super::catalog::{GitFilter, GitHubFilter, StatusView};
+use super::name_dialog::NameSpec;
 use super::state::MAX_VIEW_NAME;
-use crate::projects::{OpenTarget, UserStatus};
 
 fn item(id: impl Into<gpui::SharedString>, label: impl Into<Text>, checked: bool) -> MenuEntry {
     let item = MenuItem::new(id, label);
@@ -79,18 +74,19 @@ pub fn project_entries(projects: &[Rc<Project>], tags: &[(String, String)]) -> V
     } else {
         favorite
     }));
-    if !tags.is_empty() {
-        entries.push(MenuEntry::Label(msg!("projects-tags-menu").into()));
-        for (id, name) in tags {
-            let tagged = projects.iter().all(|p| p.tags.iter().any(|t| t.id == *id));
-            let entry = MenuItem::new(format!("tag:{id}"), Text::data(name.clone())).icon(if tagged {
-                IconName::Check
-            } else {
-                IconName::Tag
-            });
-            entries.push(MenuEntry::Item(entry));
-        }
+    entries.push(MenuEntry::Label(msg!("projects-tags-menu").into()));
+    for (id, name) in tags {
+        let tagged = projects.iter().all(|p| p.tags.iter().any(|t| t.id == *id));
+        let entry = MenuItem::new(format!("tag:{id}"), Text::data(name.clone())).icon(if tagged {
+            IconName::Check
+        } else {
+            IconName::Tag
+        });
+        entries.push(MenuEntry::Item(entry));
     }
+    entries.push(MenuEntry::Item(
+        MenuItem::new("new-tag", msg!("projects-tags-new")).icon(IconName::Plus),
+    ));
     let statuses: BTreeSet<&str> = projects.iter().map(|p| p.status.as_str()).collect();
     let (archived, hidden) = (statuses.contains("archived"), statuses.contains("hidden"));
     entries.push(MenuEntry::Separator);
@@ -193,20 +189,19 @@ impl ProjectsView {
             self.state.delete_view(view);
             self.changed(cx);
         } else if id == "save" {
-            let dialog = cx.new(|cx| SaveViewDialog::new(window, cx));
-            self.subscriptions
-                .push(cx.subscribe(&dialog, |this, _, e: &ViewNamed, cx| {
-                    this.naming = None;
-                    if let Some(name) = &e.0 {
-                        let id = format!("view-{}", nexora_widgets::data::now_millis());
-                        if this.state.save_view(name, id).is_some() {
-                            this.changed(cx);
-                        }
-                    }
-                    cx.notify();
-                }));
-            self.naming = Some(dialog);
-            cx.notify();
+            let spec = NameSpec {
+                title: msg!("projects-views-saveTitle"),
+                description: Some(msg!("projects-views-saveDescription")),
+                label: msg!("projects-views-name"),
+                confirm: msg!("projects-views-saveConfirm"),
+                max: MAX_VIEW_NAME,
+            };
+            actions::ask_name(self, spec, window, cx, |this, name, cx| {
+                let id = format!("view-{}", nexora_widgets::data::now_millis());
+                if this.state.save_view(&name, id).is_some() {
+                    this.changed(cx);
+                }
+            });
         }
     }
 
@@ -353,128 +348,7 @@ impl ProjectsView {
         cx: &mut Context<Self>,
     ) {
         let targets = std::mem::take(&mut self.menu_targets);
-        let Some(first) = targets.first().cloned() else {
-            return;
-        };
-        let ids: Vec<String> = targets.iter().map(|p| p.id.clone()).collect();
-        match chosen.0.as_ref() {
-            "locate" => Self::locate(&first, cx),
-            "editor" => self.open_in(ids, OpenTarget::Editor, cx),
-            "explorer" => self.open_in(ids, OpenTarget::Explorer, cx),
-            "favorite" => {
-                let all = targets.iter().all(|p| p.favorite);
-                self.set_favorites(&targets, !all, cx);
-            }
-            "restore" => self.set_status(&targets, UserStatus::Active, cx),
-            "archive" => self.set_status(&targets, UserStatus::Archived, cx),
-            "hide" => self.set_status(&targets, UserStatus::Hidden, cx),
-            "exclude" => {
-                let id = first.id.clone();
-                self.run(move |a| a.exclude(&id), Some(msg!("projects-exclude-done")), cx);
-            }
-            "remove" => self.ask_remove(&targets, window, cx),
-            "delete" => self.ask_delete(&first, window, cx),
-            other => {
-                if let Some(tag) = other.strip_prefix("tag:") {
-                    let add = !targets.iter().all(|p| p.tags.iter().any(|t| t.id == tag));
-                    let tag = tag.to_string();
-                    self.run(move |a| a.set_tag(&ids, &tag, add), None, cx);
-                }
-            }
-        }
-    }
-}
-
-/// The name given to a view; `None` when cancelled.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ViewNamed(pub Option<String>);
-
-/// Asks the name of a saved view.
-pub struct SaveViewDialog {
-    field: Entity<TextField>,
-    name: String,
-    cancel: FocusHandle,
-    save: FocusHandle,
-    answered: bool,
-    _subscriptions: Vec<Subscription>,
-}
-
-impl std::fmt::Debug for SaveViewDialog {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SaveViewDialog").finish_non_exhaustive()
-    }
-}
-
-impl EventEmitter<ViewNamed> for SaveViewDialog {}
-
-impl SaveViewDialog {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| TextField::new(msg!("projects-views-name"), Text::data(""), window, cx));
-        let subscriptions = vec![
-            cx.subscribe(&field, |this: &mut Self, _, e: &Changed, cx| {
-                this.name = e.0.chars().take(MAX_VIEW_NAME).collect();
-                cx.notify();
-            }),
-            cx.subscribe_in(&field, window, |this: &mut Self, _, _: &Submitted, window, cx| {
-                this.answer(true, window, cx);
-            }),
-        ];
-        let (cancel, save) = (cx.focus_handle(), cx.focus_handle());
-        let first = field.focus_handle(cx);
-        dialog::open(vec![first.clone(), cancel.clone(), save.clone()], window, cx);
-        window.focus(&first, cx);
-        Self {
-            field,
-            name: String::new(),
-            cancel,
-            save,
-            answered: false,
-            _subscriptions: subscriptions,
-        }
-    }
-
-    fn answer(&mut self, save: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let name = self.name.trim().to_string();
-        if self.answered || (save && name.is_empty()) {
-            return;
-        }
-        self.answered = true;
-        dialog::close(window, cx);
-        cx.emit(ViewNamed(save.then_some(name)));
-    }
-}
-
-impl Render for SaveViewDialog {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let empty = self.name.trim().is_empty();
-        let footer = div()
-            .flex()
-            .gap(px(8.0))
-            .child(
-                Button::new("view-cancel", msg!("ui-confirm-cancel"))
-                    .variant(ButtonVariant::Ghost)
-                    .track_focus(&self.cancel)
-                    .on_click(cx.listener(|this, _, window, cx| this.answer(false, window, cx))),
-            )
-            .child(
-                Button::new("view-save", msg!("projects-views-saveConfirm"))
-                    .variant(ButtonVariant::Primary)
-                    .disabled(empty)
-                    .track_focus(&self.save)
-                    .on_click(cx.listener(|this, _, window, cx| this.answer(true, window, cx))),
-            );
-        let this = cx.entity().downgrade();
-        Dialog::new(msg!("projects-views-saveTitle"))
-            .description(msg!("projects-views-saveDescription"))
-            .size(DialogSize::Sm)
-            .body(nexora_widgets::field::Field::new(
-                msg!("projects-views-name"),
-                self.field.clone(),
-            ))
-            .footer(footer)
-            .on_close(move |window, cx| {
-                let _ = this.update(cx, |d, cx| d.answer(false, window, cx));
-            })
+        actions::choose(self, chosen.0.as_ref(), &targets, window, cx);
     }
 }
 
@@ -531,11 +405,11 @@ mod tests {
         assert_eq!(
             one,
             [
-                "editor", "explorer", "favorite", "archive", "hide", "exclude", "remove", "delete"
+                "editor", "explorer", "favorite", "new-tag", "archive", "hide", "exclude", "remove", "delete"
             ]
         );
         let missing = ids(&project_entries(&[project(Status::Missing, false)], &[]));
-        assert_eq!(missing, ["locate", "favorite", "remove"]);
+        assert_eq!(missing, ["locate", "favorite", "new-tag", "remove"]);
         let many = ids(&project_entries(
             &[project(Status::Archived, true), project(Status::Active, true)],
             &[("t1".into(), "work".into())],
@@ -543,7 +417,7 @@ mod tests {
         assert_eq!(
             many,
             [
-                "editor", "explorer", "favorite", "tag:t1", "restore", "hide", "remove"
+                "editor", "explorer", "favorite", "tag:t1", "new-tag", "restore", "hide", "remove"
             ]
         );
         assert!(project_entries(&[], &[]).is_empty());

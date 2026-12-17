@@ -2,9 +2,12 @@
 //! sorted and grouped in memory, shown as a list or as cards, with the
 //! actions of each project (menu, shortcuts, several at once).
 
+mod actions;
 pub mod catalog;
 mod cells;
 mod menus;
+mod name_dialog;
+pub mod project;
 pub mod state;
 
 use std::collections::HashSet;
@@ -27,7 +30,7 @@ use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::choice::{Choice, SegmentedControl};
 use nexora_widgets::data::{DataList, RowActivated, RowMenu, SelectionChanged, now_millis};
-use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
+use nexora_widgets::dialog::ConfirmDialog;
 use nexora_widgets::feedback::{EmptyState, ErrorState, Spinner};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::menu::Menu;
@@ -40,12 +43,12 @@ use self::catalog::{
     Criteria, GroupKey, ProjectMatch, SortKey, StatusView, filter_projects, group_of, sort_rows,
 };
 use self::state::{Layout, ListState};
-use crate::projects::{CATALOGUE_CHANGED, OpenTarget, PROJECT_OPENED, Projects, UserStatus};
+use crate::projects::{CATALOGUE_CHANGED, OpenTarget, PROJECT_OPENED, Projects};
 use crate::shell::Shell;
 use crate::startup::Services;
 
 /// The events after which the catalogue is read again.
-const RELOAD_ON: &[nexora_core::EventName] = &[
+pub(crate) const RELOAD_ON: &[nexora_core::EventName] = &[
     discovery_events::PROJECTS_DISCOVERED,
     discovery_events::PROJECTS_MISSING,
     discovery_events::PROJECTS_VERIFIED,
@@ -92,7 +95,6 @@ enum Loaded {
 
 /// The Projects view.
 pub struct ProjectsView {
-    #[allow(dead_code, reason = "navigation to the project view (MIG-093)")]
     shell: WeakEntity<Shell>,
     actions: Projects,
     services: Arc<Services>,
@@ -114,7 +116,7 @@ pub struct ProjectsView {
     menu_targets: Vec<Rc<Project>>,
     selection: HashSet<SharedString>,
     confirm: Option<Entity<ConfirmDialog>>,
-    naming: Option<Entity<menus::SaveViewDialog>>,
+    naming: Option<Entity<name_dialog::NameDialog>>,
     scan: Option<i64>,
     subscriptions: Vec<Subscription>,
 }
@@ -391,9 +393,14 @@ impl ProjectsView {
             .collect()
     }
 
-    /// Enter or double click: opens the project in the editor.
-    fn activate(&mut self, project: &Project, _: &mut Window, cx: &mut Context<Self>) {
-        self.open_in(vec![project.id.clone()], OpenTarget::Editor, cx);
+    /// Enter or double click: opens the project view on its last tab.
+    fn activate(&mut self, project: &Project, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(route) = project::route_of(&self.services, &project.id) else {
+            return;
+        };
+        if let Some(shell) = self.shell.upgrade() {
+            shell.update(cx, |s, cx| s.navigate(route, window, cx));
+        }
     }
 
     /// Keys on the active row: F (favorite), Ctrl+Enter (editor).
@@ -407,188 +414,38 @@ impl ProjectsView {
                 true
             }
             "enter" if m.control && !m.shift && !m.alt => {
-                self.open_in(vec![item.project.id.clone()], OpenTarget::Editor, cx);
+                actions::open_in(self, vec![item.project.id.clone()], OpenTarget::Editor, cx);
                 true
             }
             _ => false,
         }
     }
 
-    /// Runs `work` in the background, then shows its error or `done`.
-    fn run(
-        &mut self,
-        work: impl FnOnce(Projects) -> Result<(), AppError> + Send + 'static,
-        done: Option<Msg>,
-        cx: &mut Context<Self>,
-    ) {
-        let actions = self.actions.clone();
-        let task = cx.background_spawn(async move { work(actions) });
-        cx.spawn(async move |_, cx| {
-            let result = task.await;
-            cx.update(|cx| match result {
-                Ok(()) => {
-                    if let Some(done) = done {
-                        Toasts::success(done, ToastOptions::default(), cx);
-                    }
-                }
-                Err(e) => {
-                    Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
-                }
-            });
-        })
-        .detach();
-    }
-
-    fn open_in(&mut self, ids: Vec<String>, target: OpenTarget, cx: &mut Context<Self>) {
-        self.run(
-            move |a| ids.iter().try_for_each(|id| a.open(id, target)),
-            None,
-            cx,
-        );
-    }
-
     pub(crate) fn set_favorites(&mut self, projects: &[Rc<Project>], favorite: bool, cx: &mut Context<Self>) {
-        let ids = ids_of(projects);
-        self.run(move |a| a.set_favorites(&ids, favorite), None, cx);
-    }
-
-    fn set_status(&mut self, projects: &[Rc<Project>], status: UserStatus, cx: &mut Context<Self>) {
-        let ids = ids_of(projects);
-        let count = ids.len();
-        let done = match status {
-            UserStatus::Active => msg!("projects-statusDone-active", count = count),
-            UserStatus::Archived => msg!("projects-statusDone-archived", count = count),
-            UserStatus::Hidden => msg!("projects-statusDone-hidden", count = count),
-        };
-        self.run(move |a| a.set_status(&ids, status), Some(done), cx);
-    }
-
-    fn ask_remove(&mut self, projects: &[Rc<Project>], window: &mut Window, cx: &mut Context<Self>) {
-        let count = projects.len();
-        let title = match projects.first() {
-            Some(p) if count == 1 => msg!("projects-remove-titleOne", name = p.title().to_string()),
-            _ => msg!("projects-remove-titleMany", count = count),
-        };
-        let mut spec = Confirmation::new(title, msg!("projects-remove-confirm"));
-        spec.danger = false;
-        spec.description = Some(msg!("projects-remove-description").into());
-        spec.consequences = vec![
-            msg!("projects-remove-files").into(),
-            msg!("projects-remove-later").into(),
-        ];
-        spec.option = Some((msg!("projects-remove-forget").into(), true));
-        let ids = ids_of(projects);
-        self.confirm(spec, window, cx, move |this, forget, cx| {
-            this.run(
-                move |a| a.remove(&ids, forget),
-                Some(msg!("projects-remove-done", count = count)),
-                cx,
-            );
-        });
-    }
-
-    fn ask_delete(&mut self, project: &Project, window: &mut Window, cx: &mut Context<Self>) {
-        let mut spec = Confirmation::new(
-            msg!("projects-delete-title", name = project.title().to_string()),
-            msg!("projects-delete-confirm"),
-        );
-        spec.description = Some(Text::data(project.path.clone()));
-        spec.consequences = vec![
-            msg!("projects-delete-recycleBin").into(),
-            msg!("projects-delete-localWork").into(),
-            msg!("projects-delete-github").into(),
-        ];
-        spec.confirmation_text = Some(project.name.clone().into());
-        let (id, name) = (project.id.clone(), project.title().to_string());
-        self.confirm(spec, window, cx, move |this, _, cx| {
-            this.run(
-                move |a| a.delete_from_disk(&id),
-                Some(msg!("projects-delete-done", name = name)),
-                cx,
-            );
-        });
-    }
-
-    /// Opens a confirmation; `then` runs once confirmed, with the state of
-    /// its checkbox.
-    fn confirm(
-        &mut self,
-        spec: Confirmation,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        then: impl FnOnce(&mut Self, bool, &mut Context<Self>) + 'static,
-    ) {
-        let confirm = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
-        let mut then = Some(then);
-        self.subscriptions.push(
-            cx.subscribe(&confirm, move |this, dialog, outcome: &ConfirmOutcome, cx| {
-                this.confirm = None;
-                if *outcome == ConfirmOutcome::Confirmed {
-                    let checked = dialog.read(cx).option_checked();
-                    if let Some(then) = then.take() {
-                        then(this, checked, cx);
-                    }
-                }
-                cx.notify();
-            }),
-        );
-        self.confirm = Some(confirm);
-        cx.notify();
-    }
-
-    /// Asks for a folder, then `then` with its path.
-    fn choose_folder(
-        prompt: &Msg,
-        cx: &mut Context<Self>,
-        then: impl FnOnce(&mut Self, String, &mut Context<Self>) + 'static,
-    ) {
-        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some(t(prompt, cx)),
-        });
-        cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = paths.await else {
-                return;
-            };
-            let Some(path) = paths.into_iter().next() else {
-                return;
-            };
-            let _ = this.update(cx, |this, cx| then(this, path.to_string_lossy().into_owned(), cx));
-        })
-        .detach();
+        actions::set_favorites(self, projects, favorite, cx);
     }
 
     fn add_folder(cx: &mut Context<Self>) {
-        Self::choose_folder(&msg!("projects-add-dialogTitle"), cx, |this, path, cx| {
-            let discovery = this.services.discovery.clone();
-            let task = cx.background_spawn(async move { discovery.scan_folder(&path) });
-            cx.spawn(async move |_, cx| {
-                let result = task.await;
-                cx.update(|cx| match result {
-                    Ok(_) => {
-                        Toasts::success(msg!("projects-add-done"), ToastOptions::default(), cx);
-                    }
-                    Err(e) => {
-                        Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
-                    }
-                });
-            })
-            .detach();
-        });
-    }
-
-    fn locate(project: &Project, cx: &mut Context<Self>) {
-        let id = project.id.clone();
-        let prompt = msg!("projects-locate-dialog", name = project.title().to_string());
-        Self::choose_folder(&prompt, cx, move |this, path, cx| {
-            this.run(
-                move |a| a.relocate(&id, &path),
-                Some(msg!("projects-locate-done")),
-                cx,
-            );
-        });
+        actions::choose_folder(
+            &msg!("projects-add-dialogTitle"),
+            cx,
+            |this: &mut Self, path, cx| {
+                let discovery = this.services.discovery.clone();
+                let task = cx.background_spawn(async move { discovery.scan_folder(&path) });
+                cx.spawn(async move |_, cx| {
+                    let result = task.await;
+                    cx.update(|cx| match result {
+                        Ok(_) => {
+                            Toasts::success(msg!("projects-add-done"), ToastOptions::default(), cx);
+                        }
+                        Err(e) => {
+                            Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                        }
+                    });
+                })
+                .detach();
+            },
+        );
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -621,10 +478,6 @@ impl ProjectsView {
         self.sort.update(cx, |s, cx| s.set_value(Some(sort.into()), cx));
         self.group.update(cx, |s, cx| s.set_value(Some(group.into()), cx));
     }
-}
-
-fn ids_of(projects: &[Rc<Project>]) -> Vec<String> {
-    projects.iter().map(|p| p.id.clone()).collect()
 }
 
 /// The text of a group key (`~none`, `~status:…` are translated).
@@ -944,5 +797,23 @@ impl ProjectsView {
         .pt(px(12.0))
         .flex_1()
         .rounded(px(radius::MD))
+    }
+}
+
+impl actions::ActionHost for ProjectsView {
+    fn projects(&self) -> &Projects {
+        &self.actions
+    }
+
+    fn set_confirm(&mut self, dialog: Option<Entity<ConfirmDialog>>) {
+        self.confirm = dialog;
+    }
+
+    fn keep(&mut self, subscription: Subscription) {
+        self.subscriptions.push(subscription);
+    }
+
+    fn set_naming(&mut self, dialog: Option<Entity<name_dialog::NameDialog>>) {
+        self.naming = dialog;
     }
 }

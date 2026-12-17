@@ -30,6 +30,7 @@ nexora-jobs.workspace = true
 nexora-i18n.workspace = true
 nexora-ui.workspace = true
 nexora-widgets.workspace = true
+uuid.workspace = true
 futures.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true

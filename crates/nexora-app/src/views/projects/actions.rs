@@ -1,0 +1,322 @@
+//! The actions on projects run from a view (the list, the project view):
+//! background work with its toast, confirmations, folder prompts, and the
+//! entries of the project menu.
+
+use std::rc::Rc;
+
+use gpui::{AppContext, Context, Entity, Subscription, Window};
+use nexora_core::AppError;
+use nexora_i18n::{Msg, Text, msg};
+use nexora_projects::Project;
+use nexora_ui::i18n::t;
+use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
+use nexora_widgets::toast::{ToastOptions, Toasts};
+
+use super::name_dialog::{NameDialog, NameSpec, Named};
+use crate::projects::{OpenTarget, Projects, UserStatus};
+
+/// A view that runs project actions.
+pub(crate) trait ActionHost: Sized + 'static {
+    /// The actions.
+    fn projects(&self) -> &Projects;
+    /// Shows or drops the confirmation in progress.
+    fn set_confirm(&mut self, dialog: Option<Entity<ConfirmDialog>>);
+    /// Keeps a subscription for the life of the view.
+    fn keep(&mut self, subscription: Subscription);
+    /// Shows or drops the name dialog in progress.
+    fn set_naming(&mut self, dialog: Option<Entity<NameDialog>>);
+}
+
+pub(crate) fn ids_of(projects: &[Rc<Project>]) -> Vec<String> {
+    projects.iter().map(|p| p.id.clone()).collect()
+}
+
+/// Runs `work` in the background, then shows its error or `done`.
+pub(crate) fn run<V: ActionHost>(
+    view: &V,
+    work: impl FnOnce(Projects) -> Result<(), AppError> + Send + 'static,
+    done: Option<Msg>,
+    cx: &mut Context<V>,
+) {
+    let actions = view.projects().clone();
+    let task = cx.background_spawn(async move { work(actions) });
+    cx.spawn(async move |_, cx| {
+        let result = task.await;
+        cx.update(|cx| match result {
+            Ok(()) => {
+                if let Some(done) = done {
+                    Toasts::success(done, ToastOptions::default(), cx);
+                }
+            }
+            Err(e) => {
+                Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+            }
+        });
+    })
+    .detach();
+}
+
+/// Opens projects in the editor or the file explorer.
+pub(crate) fn open_in<V: ActionHost>(view: &V, ids: Vec<String>, target: OpenTarget, cx: &mut Context<V>) {
+    run(
+        view,
+        move |a| ids.iter().try_for_each(|id| a.open(id, target)),
+        None,
+        cx,
+    );
+}
+
+/// Pins or unpins projects.
+pub(crate) fn set_favorites<V: ActionHost>(
+    view: &V,
+    projects: &[Rc<Project>],
+    favorite: bool,
+    cx: &mut Context<V>,
+) {
+    let ids = ids_of(projects);
+    run(view, move |a| a.set_favorites(&ids, favorite), None, cx);
+}
+
+/// Gives a status to projects.
+pub(crate) fn set_status<V: ActionHost>(
+    view: &V,
+    projects: &[Rc<Project>],
+    status: UserStatus,
+    cx: &mut Context<V>,
+) {
+    let ids = ids_of(projects);
+    let count = ids.len();
+    let done = match status {
+        UserStatus::Active => msg!("projects-statusDone-active", count = count),
+        UserStatus::Archived => msg!("projects-statusDone-archived", count = count),
+        UserStatus::Hidden => msg!("projects-statusDone-hidden", count = count),
+    };
+    run(view, move |a| a.set_status(&ids, status), Some(done), cx);
+}
+
+/// Gives a tag to projects, or takes it away.
+pub(crate) fn set_tag<V: ActionHost>(
+    view: &V,
+    projects: &[Rc<Project>],
+    tag: String,
+    add: bool,
+    cx: &mut Context<V>,
+) {
+    let ids = ids_of(projects);
+    run(view, move |a| a.set_tag(&ids, &tag, add), None, cx);
+}
+
+/// Opens a confirmation; `then` runs once confirmed, with the state of its
+/// checkbox.
+pub(crate) fn confirm<V: ActionHost>(
+    view: &mut V,
+    spec: Confirmation,
+    window: &mut Window,
+    cx: &mut Context<V>,
+    then: impl FnOnce(&mut V, bool, &mut Context<V>) + 'static,
+) {
+    let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
+    let mut then = Some(then);
+    view.keep(cx.subscribe(
+        &dialog,
+        move |this: &mut V, dialog, outcome: &ConfirmOutcome, cx| {
+            this.set_confirm(None);
+            if *outcome == ConfirmOutcome::Confirmed {
+                let checked = dialog.read(cx).option_checked();
+                if let Some(then) = then.take() {
+                    then(this, checked, cx);
+                }
+            }
+            cx.notify();
+        },
+    ));
+    view.set_confirm(Some(dialog));
+    cx.notify();
+}
+
+/// "Remove from NEXORA": the folders stay on the disk.
+pub(crate) fn ask_remove<V: ActionHost>(
+    view: &mut V,
+    projects: &[Rc<Project>],
+    window: &mut Window,
+    cx: &mut Context<V>,
+) {
+    let count = projects.len();
+    let title = match projects.first() {
+        Some(p) if count == 1 => msg!("projects-remove-titleOne", name = p.title().to_string()),
+        _ => msg!("projects-remove-titleMany", count = count),
+    };
+    let mut spec = Confirmation::new(title, msg!("projects-remove-confirm"));
+    spec.danger = false;
+    spec.description = Some(msg!("projects-remove-description").into());
+    spec.consequences = vec![
+        msg!("projects-remove-files").into(),
+        msg!("projects-remove-later").into(),
+    ];
+    spec.option = Some((msg!("projects-remove-forget").into(), true));
+    let ids = ids_of(projects);
+    confirm(view, spec, window, cx, move |this, forget, cx| {
+        run(
+            this,
+            move |a| a.remove(&ids, forget),
+            Some(msg!("projects-remove-done", count = count)),
+            cx,
+        );
+    });
+}
+
+/// "Delete from this computer": the folder goes to the recycle bin once
+/// its name is typed.
+pub(crate) fn ask_delete<V: ActionHost>(
+    view: &mut V,
+    project: &Project,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) {
+    let mut spec = Confirmation::new(
+        msg!("projects-delete-title", name = project.title().to_string()),
+        msg!("projects-delete-confirm"),
+    );
+    spec.description = Some(Text::data(project.path.clone()));
+    spec.consequences = vec![
+        msg!("projects-delete-recycleBin").into(),
+        msg!("projects-delete-localWork").into(),
+        msg!("projects-delete-github").into(),
+    ];
+    spec.confirmation_text = Some(project.name.clone().into());
+    let (id, name) = (project.id.clone(), project.title().to_string());
+    confirm(view, spec, window, cx, move |this, _, cx| {
+        run(
+            this,
+            move |a| a.delete_from_disk(&id),
+            Some(msg!("projects-delete-done", name = name)),
+            cx,
+        );
+    });
+}
+
+/// Asks for a folder, then `then` with its path.
+pub(crate) fn choose_folder<V: 'static>(
+    prompt: &Msg,
+    cx: &mut Context<V>,
+    then: impl FnOnce(&mut V, String, &mut Context<V>) + 'static,
+) {
+    let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+        files: false,
+        directories: true,
+        multiple: false,
+        prompt: Some(t(prompt, cx)),
+    });
+    cx.spawn(async move |this, cx| {
+        let Ok(Ok(Some(paths))) = paths.await else {
+            return;
+        };
+        let Some(path) = paths.into_iter().next() else {
+            return;
+        };
+        let _ = this.update(cx, |this, cx| then(this, path.to_string_lossy().into_owned(), cx));
+    })
+    .detach();
+}
+
+/// Points a missing project to the folder it moved to.
+pub(crate) fn locate<V: ActionHost>(project: &Project, cx: &mut Context<V>) {
+    let id = project.id.clone();
+    let prompt = msg!("projects-locate-dialog", name = project.title().to_string());
+    choose_folder(&prompt, cx, move |this: &mut V, path, cx| {
+        run(
+            this,
+            move |a| a.relocate(&id, &path),
+            Some(msg!("projects-locate-done")),
+            cx,
+        );
+    });
+}
+
+/// Runs the entry `id` of the menu of `targets` (see
+/// [`super::menus::project_entries`]).
+pub(crate) fn choose<V: ActionHost>(
+    view: &mut V,
+    id: &str,
+    targets: &[Rc<Project>],
+    window: &mut Window,
+    cx: &mut Context<V>,
+) {
+    let Some(first) = targets.first().cloned() else {
+        return;
+    };
+    match id {
+        "locate" => locate(&first, cx),
+        "editor" => open_in(view, ids_of(targets), OpenTarget::Editor, cx),
+        "explorer" => open_in(view, ids_of(targets), OpenTarget::Explorer, cx),
+        "favorite" => {
+            let all = targets.iter().all(|p| p.favorite);
+            set_favorites(view, targets, !all, cx);
+        }
+        "restore" => set_status(view, targets, UserStatus::Active, cx),
+        "archive" => set_status(view, targets, UserStatus::Archived, cx),
+        "hide" => set_status(view, targets, UserStatus::Hidden, cx),
+        "exclude" => {
+            let id = first.id.clone();
+            run(
+                view,
+                move |a| a.exclude(&id),
+                Some(msg!("projects-exclude-done")),
+                cx,
+            );
+        }
+        "new-tag" => ask_new_tag(view, targets, window, cx),
+        "remove" => ask_remove(view, targets, window, cx),
+        "delete" => ask_delete(view, &first, window, cx),
+        other => {
+            if let Some(tag) = other.strip_prefix("tag:") {
+                let add = !targets.iter().all(|p| p.tags.iter().any(|t| t.id == tag));
+                set_tag(view, targets, tag.to_string(), add, cx);
+            }
+        }
+    }
+}
+
+/// Asks for a name; `then` runs with it once confirmed.
+pub(crate) fn ask_name<V: ActionHost>(
+    view: &mut V,
+    spec: NameSpec,
+    window: &mut Window,
+    cx: &mut Context<V>,
+    then: impl FnOnce(&mut V, String, &mut Context<V>) + 'static,
+) {
+    let dialog = cx.new(|cx| NameDialog::new(spec, window, cx));
+    let mut then = Some(then);
+    view.keep(cx.subscribe(&dialog, move |this: &mut V, _, named: &Named, cx| {
+        this.set_naming(None);
+        if let (Some(name), Some(then)) = (named.0.clone(), then.take()) {
+            then(this, name, cx);
+        }
+        cx.notify();
+    }));
+    view.set_naming(Some(dialog));
+    cx.notify();
+}
+
+/// Longest tag name typed in the dialog.
+const MAX_TAG_NAME: usize = 40;
+
+/// Creates a tag and gives it to the projects.
+pub(crate) fn ask_new_tag<V: ActionHost>(
+    view: &mut V,
+    projects: &[Rc<Project>],
+    window: &mut Window,
+    cx: &mut Context<V>,
+) {
+    let spec = NameSpec {
+        title: msg!("projects-tags-newTitle"),
+        description: None,
+        label: msg!("projects-tags-name"),
+        confirm: msg!("projects-tags-create"),
+        max: MAX_TAG_NAME,
+    };
+    let ids = ids_of(projects);
+    ask_name(view, spec, window, cx, move |this, name, cx| {
+        run(this, move |a| a.create_tag(&name, &ids).map(|_| ()), None, cx);
+    });
+}

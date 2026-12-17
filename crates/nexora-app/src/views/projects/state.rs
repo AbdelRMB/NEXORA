@@ -127,6 +127,59 @@ impl ListState {
     }
 }
 
+/// The last tab shown for each project, in `project-tabs.json`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct TabMemory {
+    tabs: std::collections::BTreeMap<String, String>,
+}
+
+/// Projects whose tab is remembered, at most.
+const MAX_REMEMBERED: usize = 2000;
+
+impl TabMemory {
+    /// The memory saved in `path`, or an empty one.
+    #[must_use]
+    pub fn load(path: &Path) -> Self {
+        std::fs::read(path)
+            .ok()
+            .and_then(|data| serde_json::from_slice::<TabMemory>(&data).ok())
+            .unwrap_or_default()
+    }
+
+    /// The tab last shown for `project`.
+    #[must_use]
+    pub fn get(&self, project: &str) -> Option<&str> {
+        self.tabs.get(project).map(String::as_str)
+    }
+
+    /// Remembers `tab` for `project` and writes the file; false when
+    /// nothing changed.
+    pub fn remember(&mut self, path: &Path, project: &str, tab: &str) -> bool {
+        if self.get(project) == Some(tab) {
+            return false;
+        }
+        if self.tabs.len() >= MAX_REMEMBERED && !self.tabs.contains_key(project) {
+            let first = self.tabs.keys().next().cloned();
+            if let Some(first) = first {
+                self.tabs.remove(&first);
+            }
+        }
+        self.tabs.insert(project.to_string(), tab.to_string());
+        let written = serde_json::to_vec(self)
+            .map_err(std::io::Error::other)
+            .and_then(|data| {
+                let tmp = path.with_extension("json.tmp");
+                std::fs::write(&tmp, data)?;
+                std::fs::rename(&tmp, path)
+            });
+        if let Err(e) = written {
+            tracing::warn!(error = %e, "cannot save the project tabs");
+        }
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::catalog::{SortKey, StatusView};
@@ -151,6 +204,17 @@ mod tests {
         assert_eq!(loaded.criteria.text, "");
         std::fs::write(&path, b"{oops").unwrap();
         assert_eq!(ListState::load(&path), ListState::default());
+    }
+
+    #[test]
+    fn the_last_tab_of_each_project_is_remembered() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("project-tabs.json");
+        let mut memory = TabMemory::load(&path);
+        assert_eq!(memory.get("p1"), None);
+        assert!(memory.remember(&path, "p1", "settings"));
+        assert!(!memory.remember(&path, "p1", "settings"));
+        assert_eq!(TabMemory::load(&path).get("p1"), Some("settings"));
     }
 
     #[test]

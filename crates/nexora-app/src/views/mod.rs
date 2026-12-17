@@ -28,6 +28,11 @@ pub fn build(
             cx.new(|cx| settings::SettingsView::new(section, shell, services, window, cx))
                 .into()
         }
+        Route::Project(id, tab) => {
+            let services = services.clone();
+            cx.new(|cx| projects::project::ProjectView::new(id, tab, shell, services, window, cx))
+                .into()
+        }
         Route::Page(Page::Projects) => {
             let services = services.clone();
             cx.new(|cx| projects::ProjectsView::new(shell, services, window, cx))
