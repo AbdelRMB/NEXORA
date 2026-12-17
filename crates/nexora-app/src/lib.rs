@@ -9,6 +9,7 @@ pub mod layout;
 pub mod logging;
 pub mod nav;
 mod placement;
+pub mod projects;
 pub mod shell;
 pub mod startup;
 pub mod views;

@@ -2,6 +2,7 @@
 
 pub mod dashboard;
 pub mod module;
+pub mod projects;
 pub mod settings;
 
 use std::sync::Arc;
@@ -25,6 +26,11 @@ pub fn build(
         Route::Settings(section) => {
             let services = services.clone();
             cx.new(|cx| settings::SettingsView::new(section, shell, services, window, cx))
+                .into()
+        }
+        Route::Page(Page::Projects) => {
+            let services = services.clone();
+            cx.new(|cx| projects::ProjectsView::new(shell, services, window, cx))
                 .into()
         }
         other @ Route::Page(_) => cx.new(|_| module::ModuleView::new(other.page())).into(),

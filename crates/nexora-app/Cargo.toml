@@ -22,6 +22,7 @@ nexora-core.workspace = true
 nexora-db.workspace = true
 nexora-discovery.workspace = true
 nexora-platform.workspace = true
+nexora-projects.workspace = true
 nexora-process.workspace = true
 nexora-secrets.workspace = true
 nexora-settings.workspace = true

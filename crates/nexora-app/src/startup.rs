@@ -60,6 +60,8 @@ pub struct Services {
     pub restored: bool,
     /// Discovery of the projects of the computer.
     pub discovery: Arc<Discovery>,
+    /// The actions on projects.
+    pub projects: crate::projects::Projects,
 }
 
 /// Prepares the services: folders, pending restore, database (migrated,
@@ -111,10 +113,17 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         settings.clone(),
         bus.clone(),
     ));
+    let projects = crate::projects::Projects::new(
+        db.clone(),
+        discovery.service().clone(),
+        settings.clone(),
+        bus.clone(),
+    );
     Ok(Services {
         paths,
         jobs,
         discovery,
+        projects,
         scheduler: Arc::new(Scheduler::new(Arc::new(SystemClock))),
         bus,
         db,

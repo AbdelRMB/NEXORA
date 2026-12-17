@@ -3216,6 +3216,7 @@ dependencies = [
  "nexora-jobs",
  "nexora-platform",
  "nexora-process",
+ "nexora-projects",
  "nexora-secrets",
  "nexora-settings",
  "nexora-ui",
