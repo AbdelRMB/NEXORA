@@ -36,6 +36,8 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "nexora-db",
             "nexora-settings",
             "nexora-jobs",
+            "nexora-projects",
+            "nexora-git",
         ],
     ),
     (
@@ -46,7 +48,6 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "nexora-process",
             "nexora-db",
             "nexora-settings",
-            "nexora-discovery",
         ],
     ),
     (

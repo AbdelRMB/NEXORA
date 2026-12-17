@@ -138,7 +138,7 @@ nexora-core ─► nexora-platform · nexora-process · nexora-db · nexora-secr
 GPUI ─► nexora-ui (thème, textes traduits, raccourcis) ─► nexora-widgets (composants écrits dans le projet) ─► nexora-app
 ```
 
-- Les règles de couches actuelles (`scripts/checklayers`) deviennent `cargo xtask check-layers`. `nexora-ui` et `nexora-widgets` ne connaissent aucun domaine.
+- Les règles de couches actuelles (`scripts/checklayers`) deviennent `cargo xtask check-layers`. `nexora-ui` et `nexora-widgets` ne connaissent aucun domaine. Entre domaines, comme dans la version Go, `nexora-discovery` utilise `nexora-projects` (catalogue, marqueurs) et `nexora-git` (lecture de la configuration Git), jamais l'inverse.
 - `unsafe` n'est permis que dans `nexora-platform`.
 - Les services liés Wails et les bindings TypeScript disparaissent : les vues appellent les services de `nexora-app`, exécutés sur un pool de threads borné. Le pont d'événements devient un abonnement direct au bus.
 
