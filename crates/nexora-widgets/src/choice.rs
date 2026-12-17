@@ -5,8 +5,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div,
+    App, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div,
     prelude::FluentBuilder, px,
 };
 use nexora_i18n::Text;
@@ -28,6 +28,7 @@ pub struct Checkbox {
     checked: bool,
     disabled: bool,
     on_change: Option<OnChange<bool>>,
+    focus: Option<FocusHandle>,
 }
 
 impl std::fmt::Debug for Checkbox {
@@ -48,7 +49,15 @@ impl Checkbox {
             checked,
             disabled: false,
             on_change: None,
+            focus: None,
         }
+    }
+
+    /// Takes the focus through `focus` (a dialog lists it in its Tab order).
+    #[must_use]
+    pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
+        self
     }
 
     /// Refuses changes.
@@ -82,7 +91,10 @@ impl RenderOnce for Checkbox {
                 .id(self.id)
                 .accessible(Role::CheckBox, label.clone())
                 .aria_toggled(if checked { Toggled::True } else { Toggled::False })
-                .when(!self.disabled, |d| d.tab_index(0).cursor_pointer())
+                .when(!self.disabled, |d| match self.focus.as_ref() {
+                    Some(focus) => d.track_focus(focus).cursor_pointer(),
+                    None => d.tab_index(0).cursor_pointer(),
+                })
                 .when(self.disabled, |d| d.opacity(0.5))
                 .flex()
                 .items_center()
@@ -126,6 +138,7 @@ pub struct Switch {
     on: bool,
     disabled: bool,
     on_change: Option<OnChange<bool>>,
+    focus: Option<FocusHandle>,
 }
 
 impl std::fmt::Debug for Switch {
@@ -147,6 +160,7 @@ impl Switch {
             on,
             disabled: false,
             on_change: None,
+            focus: None,
         }
     }
 
@@ -154,6 +168,13 @@ impl Switch {
     #[must_use]
     pub fn description(mut self, description: impl Into<Text>) -> Self {
         self.description = Some(description.into());
+        self
+    }
+
+    /// Takes the focus through `focus` (a dialog lists it in its Tab order).
+    #[must_use]
+    pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
         self
     }
 
@@ -187,7 +208,10 @@ impl RenderOnce for Switch {
             .id(self.id)
             .accessible(Role::Switch, label.clone())
             .aria_toggled(if on { Toggled::True } else { Toggled::False })
-            .when(!self.disabled, |d| d.tab_index(0).cursor_pointer())
+            .when(!self.disabled, |d| match self.focus.as_ref() {
+                Some(focus) => d.track_focus(focus).cursor_pointer(),
+                None => d.tab_index(0).cursor_pointer(),
+            })
             .when(self.disabled, |d| d.opacity(0.5))
             .flex()
             .items_center()

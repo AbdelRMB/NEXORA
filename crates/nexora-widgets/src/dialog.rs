@@ -54,6 +54,11 @@ pub fn open(handles: Vec<FocusHandle>, window: &mut Window, cx: &mut App) {
     Modals::push(FocusTrap::new(handles, restore), window, cx);
 }
 
+/// Gives the topmost dialog a new Tab order (its content was reordered).
+pub fn set_focus_order(handles: Vec<FocusHandle>, cx: &mut App) {
+    Modals::set_top_handles(handles, cx);
+}
+
 /// Closes the topmost dialog and gives the focus back.
 pub fn close(window: &mut Window, cx: &mut App) {
     Modals::pop(window, cx);

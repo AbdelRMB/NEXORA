@@ -211,7 +211,7 @@ Ces logos restent des marques de leurs propriétaires ; ils servent uniquement �
 
 ## Icônes de l'interface (version Rust)
 
-La version Rust embarque 83 icônes de [Lucide](https://lucide.dev) 1.89.0, les mêmes que la version Go (`lucide-react`), copiées en SVG dans `crates/nexora-widgets/assets/icons`. Lucide est sous licence **ISC** ; sa licence est conservée à côté des fichiers (`crates/nexora-widgets/assets/icons/LICENSE`).
+La version Rust embarque 95 icônes de [Lucide](https://lucide.dev) 1.89.0, les mêmes que la version Go (`lucide-react`), copiées en SVG dans `crates/nexora-widgets/assets/icons`. Lucide est sous licence **ISC** ; sa licence est conservée à côté des fichiers (`crates/nexora-widgets/assets/icons/LICENSE`).
 
 ## Grammaires de coloration syntaxique (version Rust)
 

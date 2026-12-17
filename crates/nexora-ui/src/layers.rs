@@ -88,6 +88,14 @@ impl Modals {
         cx.default_global::<Modals>().open.push(trap);
     }
 
+    /// Replaces the focusable elements of the topmost dialog, when its
+    /// content changes order (a list reordered inside the dialog).
+    pub fn set_top_handles(handles: Vec<FocusHandle>, cx: &mut App) {
+        if let Some(top) = cx.default_global::<Modals>().open.last_mut() {
+            top.handles = handles;
+        }
+    }
+
     /// Closes the topmost dialog and gives the focus back.
     pub fn pop(window: &mut Window, cx: &mut App) {
         let closed = cx.default_global::<Modals>().open.pop();
