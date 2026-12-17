@@ -92,3 +92,13 @@ pub fn keys(cx: &mut VisualTestContext, keystrokes: &str) {
     cx.simulate_keystrokes(keystrokes);
     cx.run_until_parked();
 }
+
+/// Presses and releases one key (`enter`, `space`): GPUI activates a focused
+/// element on the release, which `keys` does not send.
+pub fn press(cx: &mut VisualTestContext, key: &'static str) {
+    cx.simulate_keystrokes(key);
+    if let Ok(keystroke) = gpui::Keystroke::parse(key) {
+        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+    }
+    cx.run_until_parked();
+}

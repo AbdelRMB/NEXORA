@@ -148,6 +148,20 @@ pub fn cycle_focus(forward: bool, window: &mut Window, cx: &mut App) -> bool {
     }
 }
 
+/// Tab and Shift+Tab: inside the topmost dialog when one is open, otherwise
+/// through the Tab order of the window (GPUI does not move the focus by
+/// itself).
+pub fn move_focus(forward: bool, window: &mut Window, cx: &mut App) {
+    if cycle_focus(forward, window, cx) {
+        return;
+    }
+    if forward {
+        window.focus_next(cx);
+    } else {
+        window.focus_prev(cx);
+    }
+}
+
 /// Erases the type of a layer, to choose between several at runtime.
 pub fn any(element: impl IntoElement) -> AnyElement {
     element.into_any_element()

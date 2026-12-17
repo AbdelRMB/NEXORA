@@ -201,11 +201,12 @@ impl Shell {
     #[allow(clippy::unused_self, reason = "the signature of a GPUI listener")]
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let in_dialog = cx.try_global::<Modals>().is_some_and(Modals::any_open);
-        // Tab stays inside an open dialog.
-        if in_dialog && event.keystroke.key == "tab" && !event.keystroke.modifiers.control {
-            if layers::cycle_focus(!event.keystroke.modifiers.shift, window, cx) {
-                cx.stop_propagation();
-            }
+        // Tab moves the focus, and stays inside an open dialog. (The terminal,
+        // which types Tab, will be exempted when it is ported: R11.)
+        let m = event.keystroke.modifiers;
+        if event.keystroke.key == "tab" && !m.control && !m.alt {
+            layers::move_focus(!m.shift, window, cx);
+            cx.stop_propagation();
             return;
         }
         let scopes: &[Scope] = if in_dialog {
