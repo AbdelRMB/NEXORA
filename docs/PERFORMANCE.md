@@ -84,6 +84,8 @@ Prototype jetable `prototypes/r01` (Rust + GPUI, [ADR-0012](./adr/0012-interface
 
 **Décision : GO pour GPUI** (2026-12-16) ; l'objectif de mémoire est révisé en « ensemble de travail < 80 Mo, mémoire privée < 100 Mo ».
 
+**Processeur au repos** (identifié en phase R04) : le thread `VSyncProvider` du moteur Windows de GPUI se réveille à chaque rafraîchissement de l'écran et invalide chaque fenêtre, même inchangée (≈ 1 % d'un cœur sur une fenêtre vide). Aucune image n'est redessinée, mais le réveil ne peut pas être supprimé sans modifier GPUI. **Décision du 2026-12-17 : accepté** ; NEXORA n'entretient pas de copie modifiée de GPUI. La mesure est refaite en phase R12.
+
 Mémoire privée par étape : démarrage 2 Mo ; GPUI et DirectWrite initialisés 54 Mo ; fenêtre 65 Mo ; première image 72 Mo ; 3 terminaux 86 Mo ; repos 97 Mo ; après 10 Mo de sortie dans un terminal 130 Mo (historique du terminal).
 
 **Comparaison avec un premier prototype sur Skia (abandonné)** : 202 Mo de mémoire privée au repos avec Direct3D 12 (le pilote graphique en représentait ≈ 170 Mo), première image en 574 ms ; même débit et même fluidité de défilement.
