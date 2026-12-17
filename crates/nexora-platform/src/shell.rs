@@ -1,5 +1,6 @@
-//! The Windows shell: showing an item in the file explorer, and the error
-//! box shown when the application cannot start.
+//! The Windows shell: showing an item in the file explorer, moving it to
+//! the Recycle Bin, and the error box shown when the application cannot
+//! start.
 
 use std::path::Path;
 
@@ -52,4 +53,75 @@ pub fn error_box(title: &str, message: &str) {
     // SAFETY: both strings are valid, null-terminated wide strings for the call;
     // no owner window.
     unsafe { MessageBoxW(None, &message, &title, MB_OK | MB_ICONERROR) };
+}
+
+/// Moves a file or folder to the Recycle Bin. When the item cannot be
+/// recycled (too large, network drive), Windows asks the user before
+/// destroying it.
+///
+/// # Errors
+///
+/// `CANCELLED` when the user declined, `TRASH_FAILED` (`path`) otherwise.
+/// The path is not checked here: callers pass a path validated by
+/// `pathguard` and their own guards.
+#[cfg(windows)]
+pub fn move_to_trash(path: &Path) -> Result<(), AppError> {
+    use nexora_core::ErrorCode;
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::UI::Shell::{
+        FO_DELETE, FOF_ALLOWUNDO, FOF_NO_UI, FOF_WANTNUKEWARNING, SHFILEOPSTRUCTW, SHFileOperationW,
+    };
+    use windows::core::PCWSTR;
+
+    // The list of paths ends with two NUL characters.
+    let mut from: Vec<u16> = path.as_os_str().encode_wide().collect();
+    from.extend([0, 0]);
+    let mut op = SHFILEOPSTRUCTW {
+        wFunc: FO_DELETE,
+        pFrom: PCWSTR(from.as_ptr()),
+        // FOF_NO_UI is silent, without confirmation nor error box; the
+        // warning before a permanent deletion is kept.
+        #[allow(clippy::cast_possible_truncation, reason = "the flags fit in 16 bits")]
+        fFlags: (FOF_ALLOWUNDO.0 | FOF_NO_UI.0 | FOF_WANTNUKEWARNING.0) as u16,
+        ..SHFILEOPSTRUCTW::default()
+    };
+    // SAFETY: `op` and the double-NUL-terminated `from` outlive the call.
+    let code = unsafe { SHFileOperationW(&raw mut op) };
+    if op.fAnyOperationsAborted.as_bool() {
+        return Err(AppError::new(ErrorCode::Cancelled));
+    }
+    if code != 0 {
+        return Err(AppError::new(ErrorCode::TrashFailed)
+            .param("path", path.display().to_string())
+            .with_cause(format!("shell error {code:#x}")));
+    }
+    Ok(())
+}
+
+/// The Recycle Bin is only used on Windows for now.
+///
+/// # Errors
+///
+/// Always `UNSUPPORTED_PLATFORM`.
+#[cfg(not(windows))]
+pub fn move_to_trash(_path: &Path) -> Result<(), AppError> {
+    Err(AppError::new(nexora_core::ErrorCode::UnsupportedPlatform))
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    /// Leaves a small folder in the Recycle Bin, so it only runs when
+    /// `NEXORA_TEST_TRASH=1`.
+    #[test]
+    fn a_folder_moved_to_the_recycle_bin_is_gone() {
+        if std::env::var("NEXORA_TEST_TRASH").as_deref() != Ok("1") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("nexora-trash-test");
+        std::fs::create_dir_all(folder.join("sub")).unwrap();
+        std::fs::write(folder.join("sub").join("f.txt"), "x").unwrap();
+        super::move_to_trash(&folder).unwrap();
+        assert!(!folder.exists());
+    }
 }
