@@ -282,7 +282,7 @@ Installation complète et dépannage : [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.
 | `cargo xtask i18n-check` | Mêmes messages en anglais et en français, aucune traduction vide, mêmes variables, chaque clé écrite dans le code Rust (`msg!`, `msg_prefix!`) définie ; `--unused` liste les clés que le code Rust n'utilise pas encore |
 | `cargo xtask i18n-extract` | Ajoute à toutes les langues, avec une valeur vide, les clés utilisées par le code Rust et absentes des catalogues |
 | `cargo xtask licenses` | Régénère la partie Rust de `THIRD_PARTY_NOTICES.md` (`--check` : échoue si elle n'est pas à jour) |
-| `cargo xtask build` · `run` · `dev` | Build release de `nexora.exe` (avec l'identifiant GitHub de `NEXORA_GITHUB_CLIENT_ID` s'il est défini) · le lance · version de développement |
+| `cargo xtask build` · `run` · `dev` | Build release de `nexora.exe` (avec l'identifiant GitHub de `NEXORA_GITHUB_CLIENT_ID`, pris dans l'environnement ou à défaut dans le fichier `.env` local, seule variable de ce fichier lue par ces tâches) · le lance · version de développement |
 | `cargo xtask gallery` | Ouvre la galerie des composants natifs (version de développement) |
 
 Les dépendances npm publiées depuis moins de 7 jours sont refusées (`frontend/.npmrc`).
@@ -306,7 +306,7 @@ Les dossiers sont créés au démarrage avec des droits réservés à l'utilisat
 |---|---|---|
 | `NEXORA_DATA_DIR` | Toutes les versions | Place `data`, `backups`, `logs` et `cache` dans ce dossier |
 | `NEXORA_LOG_LEVEL` | Toutes les versions | Niveau de log (`debug`, `info`, `warn`, `error`) ; prioritaire sur le paramètre `advanced.logLevel` |
-| `NEXORA_GITHUB_CLIENT_ID` | Build (`task build`, `cargo xtask build`) | Identifiant de l'OAuth App GitHub, lu à la compilation (`option_env!`) dans la version Rust ; absent, le Device Flow est indisponible et seule la connexion par jeton reste |
+| `NEXORA_GITHUB_CLIENT_ID` | Build (`task build`, `cargo xtask build`) | Identifiant de l'OAuth App GitHub, lu à la compilation (`option_env!`) dans la version Rust, depuis l'environnement ou le fichier `.env` local (`cargo xtask build`, `run`, `dev`) ; absent, le Device Flow est indisponible et seule la connexion par jeton reste |
 | `NEXORA_DISCOVERY_ROOTS` | Build de développement | Liste de dossiers (séparateur du système) : le scan parcourt seulement ces dossiers |
 
 En développement (`task dev`, tag `dev`), le fichier `.env` est chargé sans écraser les variables déjà définies (modèle : `.env.example`). Les builds de release ignorent `.env`. Les autres variables de `.env.example` sont réservées aux phases suivantes.

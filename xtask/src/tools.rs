@@ -14,6 +14,7 @@ pub fn cargo(args: &[&str]) -> Result<(), String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let status = Command::new(cargo)
         .args(args)
+        .envs(build_env())
         .current_dir(root())
         .status()
         .map_err(|e| format!("cannot run cargo: {e}"))?;
@@ -22,6 +23,24 @@ pub fn cargo(args: &[&str]) -> Result<(), String> {
     } else {
         Err(format!("`cargo {}` failed", args.join(" ")))
     }
+}
+
+/// The build-time variables of the local `.env` file, never committed,
+/// that the environment does not set already: the GitHub client ID of the
+/// build. The other variables of `.env` are for development runs only.
+const BUILD_VARS: [&str; 1] = ["NEXORA_GITHUB_CLIENT_ID"];
+
+fn build_env() -> Vec<(String, String)> {
+    let Ok(text) = std::fs::read_to_string(root().join(".env")) else {
+        return Vec::new();
+    };
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.starts_with('#'))
+        .filter_map(|l| l.split_once('='))
+        .map(|(k, v)| (k.trim().to_string(), v.trim().trim_matches('"').to_string()))
+        .filter(|(k, v)| BUILD_VARS.contains(&k.as_str()) && !v.is_empty() && std::env::var_os(k).is_none())
+        .collect()
 }
 
 /// Runs a program and returns its standard output, or `None` if it cannot run.
