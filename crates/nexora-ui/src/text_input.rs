@@ -17,7 +17,7 @@ use gpui::{
 };
 
 use crate::a11y::Accessible;
-use crate::text_edit::{EditState, Unit};
+use crate::text_edit::{EditKind, EditState, History, Unit};
 use crate::theme::Theme;
 
 /// The text changed.
@@ -55,6 +55,7 @@ pub fn text_field_focused(window: &Window, cx: &App) -> bool {
 pub struct TextInput {
     focus: FocusHandle,
     edit: EditState,
+    history: History,
     name: SharedString,
     placeholder: SharedString,
     last_layout: Option<ShapedLine>,
@@ -87,6 +88,7 @@ impl TextInput {
         Self {
             focus,
             edit: EditState::default(),
+            history: History::default(),
             name: name.into(),
             placeholder: placeholder.into(),
             last_layout: None,
@@ -116,6 +118,7 @@ impl TextInput {
 
     /// Replaces the whole text, cursor at the end.
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.history.record(&self.edit, EditKind::Other, text);
         self.edit.select_all();
         self.edit.replace(None, text);
         self.changed(window, cx);
@@ -128,6 +131,7 @@ impl TextInput {
     }
 
     fn moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.history.break_group();
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
     }
@@ -157,12 +161,14 @@ impl TextInput {
                 true
             }
             ("backspace" | "delete", _, _) => {
+                let before = self.edit.clone();
                 let done = if event.keystroke.key == "delete" {
                     self.edit.delete(unit)
                 } else {
                     self.edit.backspace(unit)
                 };
                 if done {
+                    self.history.record(&before, EditKind::Deleting, "");
                     self.changed(window, cx);
                 } else {
                     window.play_system_bell();
@@ -181,6 +187,7 @@ impl TextInput {
             ("x", true, false) => {
                 self.copy(cx);
                 if !self.edit.selection().is_empty() {
+                    self.history.record(&self.edit, EditKind::Other, "");
                     self.edit.replace(None, "");
                     self.changed(window, cx);
                 }
@@ -188,8 +195,23 @@ impl TextInput {
             }
             ("v", true, false) => {
                 if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    self.history.record(&self.edit, EditKind::Other, &text);
                     self.edit.replace(None, &text);
                     self.changed(window, cx);
+                }
+                true
+            }
+            ("z" | "y", true, false) | ("z", true, true) => {
+                let redo = event.keystroke.key == "y" || m.shift;
+                let done = if redo {
+                    self.history.redo(&mut self.edit)
+                } else {
+                    self.history.undo(&mut self.edit)
+                };
+                if done {
+                    self.changed(window, cx);
+                } else {
+                    window.play_system_bell();
                 }
                 true
             }
@@ -282,6 +304,9 @@ impl EntityInputHandler for TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.edit.marked().is_none() {
+            self.history.record(&self.edit, EditKind::Typing, text);
+        }
         let range = range.map(|r| self.edit.range_from_utf16(&r));
         self.edit.replace(range, text);
         self.changed(window, cx);
@@ -309,6 +334,9 @@ impl EntityInputHandler for TextInput {
             };
             to_bytes(r.start)..to_bytes(r.end)
         });
+        if self.edit.marked().is_none() {
+            self.history.record(&self.edit, EditKind::Typing, text);
+        }
         self.edit.replace_and_mark(range, text, selected);
         self.changed(window, cx);
     }
@@ -578,6 +606,10 @@ mod tests {
             Some("éllo")
         );
         cx.simulate_keystrokes("ctrl-v ctrl-v");
+        assert_eq!(text(&view, cx), "élloéllo");
+        cx.simulate_keystrokes("ctrl-z");
+        assert_eq!(text(&view, cx), "éllo", "the paste is undone");
+        cx.simulate_keystrokes("ctrl-y");
         assert_eq!(text(&view, cx), "élloéllo");
         cx.simulate_keystrokes("enter");
         assert_eq!(view.read_with(cx, |f, _| f.submitted.clone()), ["élloéllo"]);

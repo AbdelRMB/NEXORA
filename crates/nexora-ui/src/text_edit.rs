@@ -300,6 +300,91 @@ fn one_line(text: &str) -> String {
     text.replace("\r\n", " ").replace(['\r', '\n', '\t'], " ")
 }
 
+/// What an edit did, to group the steps of the undo history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditKind {
+    /// Characters typed one after another: one undo step per word.
+    Typing,
+    /// Characters deleted one after another.
+    Deleting,
+    /// Anything else (paste, cut, replace): one step each.
+    Other,
+}
+
+/// A text and its selection, as kept by the history.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Snapshot {
+    text: String,
+    selection: Range<usize>,
+}
+
+/// Undo and redo of a text field (Ctrl+Z, Ctrl+Y). Typing is grouped by
+/// word; moving the cursor starts a new step. At most 100 steps are kept.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct History {
+    undo: Vec<Snapshot>,
+    redo: Vec<Snapshot>,
+    group: Option<EditKind>,
+    after_space: bool,
+}
+
+impl History {
+    const LIMIT: usize = 100;
+
+    /// Records the state *before* an edit of `kind` that inserts `inserted`.
+    pub fn record(&mut self, state: &EditState, kind: EditKind, inserted: &str) {
+        let space = inserted.chars().any(char::is_whitespace);
+        // A space starts a step that the next word joins: undo removes ' word'.
+        let grouped = kind != EditKind::Other && self.group == Some(kind) && (!space || self.after_space);
+        if !grouped {
+            self.undo.push(Snapshot {
+                text: state.text.clone(),
+                selection: state.selection.clone(),
+            });
+            if self.undo.len() > Self::LIMIT {
+                self.undo.remove(0);
+            }
+        }
+        self.redo.clear();
+        self.group = (kind != EditKind::Other).then_some(kind);
+        self.after_space = space;
+    }
+
+    /// Ends the current group (the cursor moved, the field lost the focus).
+    pub fn break_group(&mut self) {
+        self.group = None;
+    }
+
+    /// Goes back one step; `false` if there is none.
+    pub fn undo(&mut self, state: &mut EditState) -> bool {
+        Self::swap(&mut self.undo, &mut self.redo, state, &mut self.group)
+    }
+
+    /// Goes forward one step; `false` if there is none.
+    pub fn redo(&mut self, state: &mut EditState) -> bool {
+        Self::swap(&mut self.redo, &mut self.undo, state, &mut self.group)
+    }
+
+    fn swap(
+        from: &mut Vec<Snapshot>,
+        to: &mut Vec<Snapshot>,
+        state: &mut EditState,
+        group: &mut Option<EditKind>,
+    ) -> bool {
+        let Some(snapshot) = from.pop() else {
+            return false;
+        };
+        to.push(Snapshot {
+            text: std::mem::replace(&mut state.text, snapshot.text),
+            selection: std::mem::replace(&mut state.selection, snapshot.selection),
+        });
+        state.reversed = false;
+        state.marked = None;
+        *group = None;
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -373,5 +458,48 @@ mod tests {
         // A range out of the text is clamped.
         s.replace(Some(100..200), "!");
         assert!(s.text().ends_with('!'));
+    }
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+
+    fn typed(history: &mut History, state: &mut EditState, text: &str) {
+        for ch in text.chars() {
+            let s = ch.to_string();
+            history.record(state, EditKind::Typing, &s);
+            state.replace(None, &s);
+        }
+    }
+
+    #[test]
+    fn typing_is_undone_word_by_word_and_redone() {
+        let (mut h, mut s) = (History::default(), EditState::default());
+        typed(&mut h, &mut s, "hello big world");
+        assert!(h.undo(&mut s));
+        assert_eq!(s.text(), "hello big");
+        assert!(h.undo(&mut s));
+        assert_eq!(s.text(), "hello");
+        assert!(h.redo(&mut s));
+        assert_eq!(s.text(), "hello big");
+        assert!(h.undo(&mut s) && h.undo(&mut s));
+        assert_eq!(s.text(), "");
+        assert!(!h.undo(&mut s), "nothing left to undo");
+    }
+
+    #[test]
+    fn a_new_edit_clears_redo_and_a_move_splits_a_word() {
+        let (mut h, mut s) = (History::default(), EditState::default());
+        typed(&mut h, &mut s, "ab");
+        h.break_group();
+        typed(&mut h, &mut s, "cd");
+        assert!(h.undo(&mut s));
+        assert_eq!(s.text(), "ab");
+        h.record(&s, EditKind::Other, "x");
+        s.replace(None, "x");
+        assert!(!h.redo(&mut s));
+        assert!(h.undo(&mut s));
+        assert_eq!(s.text(), "ab");
     }
 }
