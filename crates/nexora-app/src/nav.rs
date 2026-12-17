@@ -135,11 +135,17 @@ pub enum SettingsSection {
     General,
     /// Theme, accent, animations.
     Appearance,
+    /// Discovery of the projects.
+    Projects,
 }
 
 impl SettingsSection {
     /// Every section, in order.
-    pub const ALL: [SettingsSection; 2] = [SettingsSection::General, SettingsSection::Appearance];
+    pub const ALL: [SettingsSection; 3] = [
+        SettingsSection::General,
+        SettingsSection::Appearance,
+        SettingsSection::Projects,
+    ];
 
     /// Stable identifier.
     #[must_use]
@@ -147,6 +153,7 @@ impl SettingsSection {
         match self {
             SettingsSection::General => "general",
             SettingsSection::Appearance => "appearance",
+            SettingsSection::Projects => "projects",
         }
     }
 
@@ -156,6 +163,7 @@ impl SettingsSection {
         match self {
             SettingsSection::General => IconName::SlidersHorizontal,
             SettingsSection::Appearance => IconName::Paintbrush,
+            SettingsSection::Projects => IconName::FolderGit2,
         }
     }
 
@@ -165,6 +173,7 @@ impl SettingsSection {
         match self {
             SettingsSection::General => msg!("settings-sections-general"),
             SettingsSection::Appearance => msg!("settings-sections-appearance"),
+            SettingsSection::Projects => msg!("settings-sections-projects"),
         }
     }
 }

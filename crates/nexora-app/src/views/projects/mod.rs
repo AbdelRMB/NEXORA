@@ -2,7 +2,7 @@
 //! sorted and grouped in memory, shown as a list or as cards, with the
 //! actions of each project (menu, shortcuts, several at once).
 
-mod actions;
+pub(crate) mod actions;
 pub mod catalog;
 mod cells;
 mod menus;

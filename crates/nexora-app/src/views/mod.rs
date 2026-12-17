@@ -4,6 +4,7 @@ pub mod dashboard;
 pub mod module;
 pub mod projects;
 pub mod settings;
+pub mod settings_projects;
 
 use std::sync::Arc;
 

@@ -81,6 +81,7 @@ pub struct SettingsView {
     custom_accent: Entity<TextField>,
     backups: BackupList,
     creating: bool,
+    projects: Option<Entity<super::settings_projects::ProjectsSettings>>,
     confirm: Option<Entity<ConfirmDialog>>,
     subscriptions: Vec<Subscription>,
 }
@@ -174,6 +175,9 @@ impl SettingsView {
         subscriptions.shrink_to_fit();
         let mut this = Self {
             section,
+            projects: (section == SettingsSection::Projects).then(|| {
+                cx.new(|cx| super::settings_projects::ProjectsSettings::new(services.clone(), window, cx))
+            }),
             shell,
             services,
             language,
@@ -638,7 +642,12 @@ impl SettingsView {
     }
 }
 
-fn section(title: &Msg, description: Option<&Msg>, content: impl IntoElement, cx: &App) -> AnyElement {
+pub(crate) fn section(
+    title: &Msg,
+    description: Option<&Msg>,
+    content: impl IntoElement,
+    cx: &App,
+) -> AnyElement {
     let theme = cx.global::<Theme>();
     div()
         .flex()
@@ -671,6 +680,12 @@ impl Render for SettingsView {
         let sections = match self.section {
             SettingsSection::General => self.general(cx),
             SettingsSection::Appearance => self.appearance(cx),
+            SettingsSection::Projects => self
+                .projects
+                .clone()
+                .map(IntoElement::into_any_element)
+                .into_iter()
+                .collect(),
         };
         div()
             .size_full()

@@ -143,6 +143,7 @@ pub struct Shell {
     pub(crate) panels: Panels,
     nav_menu: Entity<Menu>,
     pub(crate) jobs: Entity<crate::jobs::JobsIndicator>,
+    pub(crate) discovery_status: Entity<crate::discovery_status::DiscoveryStatus>,
     nav_menu_page: Option<Page>,
     pub(crate) workspace_menu: Entity<Menu>,
     overlay: Option<Overlay>,
@@ -236,6 +237,10 @@ impl Shell {
         let nav_menu = cx.new(|cx| Menu::new(msg!("shell-sidebar-label"), Vec::new(), cx));
         let jobs_manager = services.jobs.clone();
         let jobs = cx.new(|cx| crate::jobs::JobsIndicator::new(jobs_manager, cx));
+        let discovery = services.discovery.clone();
+        let shell = cx.entity().downgrade();
+        let discovery_status =
+            cx.new(|cx| crate::discovery_status::DiscoveryStatus::new(discovery, shell, cx));
         subscriptions.push(cx.subscribe_in(&nav_menu, window, Self::on_nav_menu));
         let workspace_menu = cx.new(|cx| {
             Menu::new(
@@ -266,6 +271,7 @@ impl Shell {
             panels,
             nav_menu,
             jobs,
+            discovery_status,
             nav_menu_page: None,
             workspace_menu,
             overlay: None,
