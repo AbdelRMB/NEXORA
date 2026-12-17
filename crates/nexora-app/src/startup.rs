@@ -1,5 +1,5 @@
 //! What runs before the window: data folders, a pending restore, the
-//! database and its migrations, the settings.
+//! database and its migrations, the settings, discovery.
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -8,9 +8,12 @@ use nexora_core::events::EventName;
 use nexora_core::{AppError, Bus, ErrorCode, SystemClock};
 use nexora_db::Db;
 use nexora_db::backups::Backups;
+use nexora_discovery::Service as DiscoveryService;
 use nexora_jobs::{Manager, Scheduler, Task};
 use nexora_platform::paths::AppPaths;
 use nexora_settings::{DbStore, Registry, definitions};
+
+use crate::discovery::{Discovery, app_dirs, home_dir};
 
 /// Identifies the application (single-instance lock). Never changes: the
 /// Go version uses the same identifier.
@@ -55,6 +58,8 @@ pub struct Services {
     pub scheduler: Arc<Scheduler>,
     /// A backup was restored at this start.
     pub restored: bool,
+    /// Discovery of the projects of the computer.
+    pub discovery: Arc<Discovery>,
 }
 
 /// Prepares the services: folders, pending restore, database (migrated,
@@ -92,13 +97,28 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         Arc::new(SystemClock),
     )?;
     settings.load()?;
+    let settings = Arc::new(settings);
+    let jobs = Manager::new(bus.clone(), Arc::new(SystemClock), JOB_SLOTS);
+    let discovery = Arc::new(Discovery::new(
+        Arc::new(DiscoveryService::new(nexora_discovery::Config::new(
+            db.clone(),
+            bus.clone(),
+            Arc::new(SystemClock),
+            home_dir(),
+            app_dirs(&paths),
+        ))),
+        jobs.clone(),
+        settings.clone(),
+        bus.clone(),
+    ));
     Ok(Services {
         paths,
-        jobs: Manager::new(bus.clone(), Arc::new(SystemClock), JOB_SLOTS),
+        jobs,
+        discovery,
         scheduler: Arc::new(Scheduler::new(Arc::new(SystemClock))),
         bus,
         db,
-        settings: Arc::new(settings),
+        settings,
         restored,
     })
 }
@@ -110,8 +130,9 @@ impl Services {
         Backups::new(self.db.clone(), self.paths.backups.clone(), Arc::new(SystemClock))
     }
 
-    /// Starts the periodic work: the daily backup and the integrity check
-    /// of the database (which publishes [`DATABASE_DAMAGED`] on failure).
+    /// Starts the periodic work: the daily backup, the integrity check of
+    /// the database (which publishes [`DATABASE_DAMAGED`] on failure), and
+    /// discovery (a scan at startup, then its periodic work).
     pub fn start_background(&self) {
         let this = self.clone();
         let settings = self.settings.clone();
@@ -147,12 +168,31 @@ impl Services {
                 INTEGRITY_FIRST
             }),
         );
+        self.start_discovery();
         self.scheduler.start(SCHEDULER_TICK);
+    }
+
+    /// Closes the scans interrupted by the previous session, starts a scan
+    /// of the computer and the periodic work of discovery.
+    fn start_discovery(&self) {
+        let service = self.discovery.service();
+        if let Err(e) = service.close_interrupted() {
+            tracing::warn!(error = %e, "cannot close interrupted scans");
+        }
+        let scanning = match self.discovery.start() {
+            Ok(_) => true,
+            Err(e) => {
+                tracing::warn!(error = %e, "cannot start the startup scan");
+                false
+            }
+        };
+        self.discovery.start_background(&self.scheduler, scanning);
     }
 
     /// Stops the periodic work and the jobs (at the end of the application).
     pub fn stop_background(&self) {
         self.scheduler.stop();
+        self.discovery.stop_background();
         if let Err(e) = self.jobs.shutdown(Duration::from_secs(5)) {
             tracing::warn!(error = %e, "jobs still running at exit");
         }

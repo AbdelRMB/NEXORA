@@ -3211,6 +3211,7 @@ dependencies = [
  "gpui_platform",
  "nexora-core",
  "nexora-db",
+ "nexora-discovery",
  "nexora-i18n",
  "nexora-jobs",
  "nexora-platform",

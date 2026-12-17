@@ -428,6 +428,8 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `no_std_io2` | 0.9.4 | Apache-2.0 OR MIT | https://github.com/wcampbell0x2a/no-std-io2 |
 | `nom` | 8.0.0 | MIT | https://github.com/rust-bakery/nom |
 | `noop_proc_macro` | 0.3.0 | MIT | https://github.com/lu-zero/noop_proc_macro |
+| `notify` | 8.2.2 | CC0-1.0 | https://github.com/notify-rs/notify.git |
+| `notify-types` | 2.3.1 | MIT OR Apache-2.0 | https://github.com/notify-rs/notify.git |
 | `ntapi` | 0.4.3 | Apache-2.0 OR MIT | https://github.com/MSxDOS/ntapi |
 | `nu-ansi-term` | 0.50.3 | MIT | https://github.com/nushell/nu-ansi-term |
 | `nucleo-matcher` | 0.3.1 | MPL-2.0 | https://github.com/helix-editor/nucleo |

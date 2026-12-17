@@ -3,6 +3,7 @@
 mod chrome;
 pub mod commands;
 pub mod dialogs;
+pub mod discovery;
 pub mod jobs;
 pub mod layout;
 pub mod logging;
