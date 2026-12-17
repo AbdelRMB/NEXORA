@@ -172,10 +172,22 @@ impl Job {
     /// `INTERNAL` if the process cannot be assigned or resumed.
     pub fn assign_and_resume(&self, child: &std::process::Child) -> Result<(), AppError> {
         use std::os::windows::io::AsRawHandle;
+        self.assign_handle_and_resume(windows::Win32::Foundation::HANDLE(child.as_raw_handle()))
+    }
+
+    /// Puts the process `process`, started suspended, in the job, then lets
+    /// it run. `process` must be an open process handle.
+    ///
+    /// # Errors
+    ///
+    /// `INTERNAL` if the process cannot be assigned or resumed.
+    pub fn assign_handle_and_resume(
+        &self,
+        process: windows::Win32::Foundation::HANDLE,
+    ) -> Result<(), AppError> {
         use windows::Win32::System::JobObjects::AssignProcessToJobObject;
-        let process = windows::Win32::Foundation::HANDLE(child.as_raw_handle());
-        // SAFETY: `process` is the open handle owned by `child`, alive for
-        // the call; `self.handle` is an open job.
+        // SAFETY: `process` is an open process handle, alive for the call;
+        // `self.handle` is an open job.
         unsafe { AssignProcessToJobObject(self.handle, process) }.map_err(AppError::internal)?;
         // SAFETY: as above; resumes the threads of the suspended process.
         let status = unsafe { NtResumeProcess(process) };

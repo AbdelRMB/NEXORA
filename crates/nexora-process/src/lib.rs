@@ -7,6 +7,7 @@
 //! timeout and the end of the command kill its whole process tree.
 
 mod output;
+pub mod pty;
 
 use std::collections::HashMap;
 use std::ffi::OsString;

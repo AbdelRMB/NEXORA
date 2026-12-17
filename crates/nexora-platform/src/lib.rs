@@ -18,6 +18,7 @@ pub mod paths;
 pub mod power;
 pub mod priority;
 pub mod procs;
+pub mod pty;
 #[cfg(windows)]
 pub mod shell;
 pub mod system;
