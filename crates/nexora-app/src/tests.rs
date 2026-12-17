@@ -396,3 +396,70 @@ fn the_github_tab_shows_the_repository_or_offers_to_publish(cx: &mut TestAppCont
         tree.names(Role::Button)
     );
 }
+
+#[gpui::test]
+fn the_github_page_lists_the_repositories_linked_to_github(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let repo = tempfile::tempdir().unwrap();
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    git(
+        repo.path(),
+        &["remote", "add", "origin", "https://github.com/octo/demo.git"],
+    );
+    f.services
+        .discovery
+        .service()
+        .add_project(&repo.path().display().to_string())
+        .unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Page(Page::GitHub), window, cx);
+    });
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    assert!(
+        tree.find(Role::Button, "Connect to GitHub").is_some(),
+        "{:?}",
+        tree.names(Role::Button)
+    );
+    assert!(
+        tree.names(Role::Row).iter().any(|n| n.contains("octo/demo")),
+        "{:?}",
+        tree.names(Role::Row)
+    );
+}
+
+#[gpui::test]
+fn the_github_page_opens_the_clone_and_create_dialogs(cx: &mut TestAppContext) {
+    let f = open(cx);
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Page(Page::GitHub), window, cx);
+    });
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Button, "Clone"));
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    // Without an account, only a URL can be given.
+    assert!(
+        tree.find(Role::TextInput, "Repository URL").is_some(),
+        "{:?}",
+        tree.names(Role::TextInput)
+    );
+    assert!(tree.find(Role::Button, "Choose…").is_some());
+    testing::press(f.cx, "escape");
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Button, "New repository"));
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    assert!(
+        tree.find(Role::TextInput, "Name").is_some(),
+        "{:?}",
+        tree.names(Role::TextInput)
+    );
+    assert!(
+        tree.find(Role::TextInput, "Repository URL").is_none(),
+        "the clone dialog was closed"
+    );
+}

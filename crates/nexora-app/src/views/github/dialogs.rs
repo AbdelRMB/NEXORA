@@ -46,19 +46,30 @@ pub(crate) fn repository_name(title: &str) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DialogClosed(pub bool);
 
+/// A view that holds [`PublishFields`].
+pub(super) trait HasPublishFields: Sized + 'static {
+    /// The fields.
+    fn fields(&mut self) -> &mut PublishFields;
+}
+
 /// Owner, name, description and visibility of a repository to publish.
-struct PublishFields {
-    owner: Entity<Select>,
-    org: String,
-    name: Entity<TextField>,
-    name_value: String,
-    description: Entity<TextField>,
-    description_value: String,
-    private: bool,
+pub(super) struct PublishFields {
+    pub(super) owner: Entity<Select>,
+    pub(super) org: String,
+    pub(super) name: Entity<TextField>,
+    pub(super) name_value: String,
+    pub(super) description: Entity<TextField>,
+    pub(super) description_value: String,
+    pub(super) private: bool,
 }
 
 impl PublishFields {
-    fn new<V: Render>(github: &GitHubService, name: &str, window: &mut Window, cx: &mut Context<V>) -> Self {
+    pub(super) fn new<V: Render>(
+        github: &GitHubService,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<V>,
+    ) -> Self {
         let login = github
             .status()
             .ok()
@@ -108,11 +119,11 @@ impl PublishFields {
         }
     }
 
-    fn valid(&self) -> bool {
+    pub(super) fn valid(&self) -> bool {
         nexora_github::valid_name(&self.name_value).is_ok()
     }
 
-    fn request(&self) -> PublishRequest {
+    pub(super) fn request(&self) -> PublishRequest {
         PublishRequest {
             name: self.name_value.clone(),
             description: self.description_value.trim().to_string(),
@@ -121,13 +132,42 @@ impl PublishFields {
         }
     }
 
-    fn render(&self, on_private: impl Fn(bool, &mut Window, &mut gpui::App) + 'static) -> impl IntoElement {
+    /// Follows the fields into the view that holds them.
+    pub(super) fn subscribe<V: HasPublishFields + Render>(&self, cx: &mut Context<V>) -> Vec<Subscription> {
+        vec![
+            cx.subscribe(&self.owner, |this: &mut V, _, e: &SelectChanged, cx| {
+                this.fields().org = if e.0.as_ref() == ME {
+                    String::new()
+                } else {
+                    e.0.to_string()
+                };
+                cx.notify();
+            }),
+            cx.subscribe(&self.name, |this: &mut V, _, e: &Changed, cx| {
+                this.fields().name_value = e.0.replace(' ', "-").chars().take(100).collect();
+                cx.notify();
+            }),
+            cx.subscribe(&self.description, |this: &mut V, _, e: &Changed, cx| {
+                this.fields().description_value = e.0.chars().take(MAX_DESCRIPTION).collect();
+                cx.notify();
+            }),
+        ]
+    }
+
+    /// The fields; the owner and the visibility only `with_owner`.
+    pub(super) fn render(
+        &self,
+        with_owner: bool,
+        on_private: impl Fn(bool, &mut Window, &mut gpui::App) + 'static,
+    ) -> impl IntoElement {
         let invalid = !self.name_value.is_empty() && !self.valid();
         div()
             .flex()
             .flex_col()
             .gap(px(12.0))
-            .child(Field::new(msg!("github-dialogs-owner"), self.owner.clone()))
+            .when(with_owner, |d| {
+                d.child(Field::new(msg!("github-dialogs-owner"), self.owner.clone()))
+            })
             .child(
                 Field::new(msg!("github-dialogs-name"), self.name.clone())
                     .error(invalid.then(|| msg!("github-dialogs-invalidName").into())),
@@ -136,10 +176,12 @@ impl PublishFields {
                 msg!("github-dialogs-description"),
                 self.description.clone(),
             ))
-            .child(
-                Checkbox::new("github-private", msg!("github-dialogs-private"), self.private)
-                    .on_change(on_private),
-            )
+            .when(with_owner, |d| {
+                d.child(
+                    Checkbox::new("github-private", msg!("github-dialogs-private"), self.private)
+                        .on_change(on_private),
+                )
+            })
     }
 }
 
@@ -164,6 +206,12 @@ impl std::fmt::Debug for PublishDialog {
 
 impl EventEmitter<DialogClosed> for PublishDialog {}
 
+impl HasPublishFields for PublishDialog {
+    fn fields(&mut self) -> &mut PublishFields {
+        &mut self.fields
+    }
+}
+
 impl PublishDialog {
     /// Opens the dialog, the name proposed from the project's title.
     pub fn new(
@@ -174,28 +222,7 @@ impl PublishDialog {
         cx: &mut Context<Self>,
     ) -> Self {
         let fields = PublishFields::new(&github, &repository_name(title), window, cx);
-        let mut subscriptions = Vec::new();
-        subscriptions.push(
-            cx.subscribe(&fields.owner, |this: &mut Self, _, e: &SelectChanged, cx| {
-                this.fields.org = if e.0.as_ref() == ME {
-                    String::new()
-                } else {
-                    e.0.to_string()
-                };
-                cx.notify();
-            }),
-        );
-        subscriptions.push(cx.subscribe(&fields.name, |this: &mut Self, _, e: &Changed, cx| {
-            this.fields.name_value = e.0.replace(' ', "-").chars().take(100).collect();
-            this.error = None;
-            cx.notify();
-        }));
-        subscriptions.push(
-            cx.subscribe(&fields.description, |this: &mut Self, _, e: &Changed, cx| {
-                this.fields.description_value = e.0.chars().take(MAX_DESCRIPTION).collect();
-                cx.notify();
-            }),
-        );
+        let subscriptions = fields.subscribe(cx);
         let (cancel, confirm) = (cx.focus_handle(), cx.focus_handle());
         let first = fields.name.focus_handle(cx);
         dialog::open(vec![first.clone(), cancel.clone(), confirm.clone()], window, cx);
@@ -290,7 +317,7 @@ impl Render for PublishDialog {
             .flex()
             .flex_col()
             .gap(px(12.0))
-            .child(self.fields.render(move |on, _, cx| {
+            .child(self.fields.render(true, move |on, _, cx| {
                 let _ = toggle.update(cx, |this, cx| {
                     this.fields.private = on;
                     cx.notify();
