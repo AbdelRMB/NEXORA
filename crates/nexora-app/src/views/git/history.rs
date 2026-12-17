@@ -149,6 +149,24 @@ impl GitView {
         cx.notify();
     }
 
+    /// The last row: loads the next page.
+    fn more_row(cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .h(px(ROW))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                Button::new("git-history-more", msg!("git-history-more"))
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Ghost)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.load_history(true, window, cx);
+                    })),
+            )
+            .into_any_element()
+    }
+
     fn commit_row(&self, commit: &Commit, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let selected = self.history.selected.as_deref() == Some(commit.hash.as_str());
         let hash = commit.hash.clone();
@@ -327,39 +345,22 @@ impl GitView {
                     .into_any_element()
             }
             Loaded::Ready(commits) => {
-                let mut rows: Vec<Option<AnyElement>> = commits
-                    .iter()
-                    .map(|c| Some(self.commit_row(c, theme, cx)))
-                    .collect();
-                if self.history.more {
-                    rows.push(Some(
-                        div()
-                            .h(px(ROW))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
-                                Button::new("git-history-more", msg!("git-history-more"))
-                                    .size(ButtonSize::Sm)
-                                    .variant(ButtonVariant::Ghost)
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.load_history(true, window, cx);
-                                    })),
-                            )
-                            .into_any_element(),
-                    ));
-                }
-                let count = rows.len();
-                let rows = std::cell::RefCell::new(rows);
-                uniform_list("git-history-list", count, move |range, _, _| {
-                    range
-                        .map(|i| {
-                            rows.borrow_mut()[i]
-                                .take()
-                                .unwrap_or_else(|| div().into_any_element())
-                        })
-                        .collect::<Vec<_>>()
-                })
+                let commits = Rc::new(commits.clone());
+                let count = commits.len() + usize::from(self.history.more);
+                // Built on every call: the list calls again to measure a row.
+                uniform_list(
+                    "git-history-list",
+                    count,
+                    cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                        let theme = cx.global::<Theme>().clone();
+                        range
+                            .map(|i| match commits.get(i) {
+                                Some(commit) => this.commit_row(commit, &theme, cx),
+                                None => Self::more_row(cx),
+                            })
+                            .collect::<Vec<_>>()
+                    }),
+                )
                 .flex_1()
                 .min_h_0()
                 .into_any_element()

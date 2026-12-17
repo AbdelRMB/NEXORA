@@ -292,3 +292,36 @@ fn the_repositories_table_lists_the_repositories(cx: &mut TestAppContext) {
     assert!(tree.find(Role::Button, "Modified").is_some());
     assert_eq!(f.shell.read_with(f.cx, |s, _| s.route()), Route::Repositories);
 }
+
+#[gpui::test]
+fn the_rows_of_the_changes_do_not_overlap(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let repo = tempfile::tempdir().unwrap();
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    std::fs::write(repo.path().join("a.txt"), "a\n").unwrap();
+    std::fs::write(repo.path().join("b.txt"), "b\n").unwrap();
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&repo.path().display().to_string())
+        .unwrap();
+    let uuid = uuid::Uuid::parse_str(&id).unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Git), window, cx);
+    });
+    f.cx.run_until_parked();
+    f.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    // Two frames: the list measures its rows again on the second one.
+    Tree::capture(f.cx);
+    Tree::capture(f.cx);
+    let a = testing::bounds(f.cx, Role::Button, "Stage a.txt").expect("a.txt shown");
+    let b = testing::bounds(f.cx, Role::Button, "Stage b.txt").expect("b.txt shown");
+    assert!(
+        (a.origin.y - b.origin.y).abs() >= a.size.height,
+        "rows overlap: {a:?} {b:?}"
+    );
+}

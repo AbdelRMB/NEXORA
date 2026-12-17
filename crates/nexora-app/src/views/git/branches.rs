@@ -30,6 +30,14 @@ const MAX_NAME: usize = 200;
 /// Height of a branch row.
 const ROW: f32 = 40.0;
 
+/// A line of the branch list.
+enum Line {
+    /// The title of a group (local, remote).
+    Title(Text),
+    /// A branch.
+    Branch(Branch),
+}
+
 /// What the Branches part remembers.
 pub(super) struct State {
     search: Entity<SearchInput>,
@@ -421,7 +429,7 @@ impl GitView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let _ = (details, window);
+        let _ = (details, theme, window);
         let body: AnyElement = match &self.branches.list {
             Loaded::Loading => div().p(px(16.0)).child(Spinner::new()).into_any_element(),
             Loaded::Failed(e) => ErrorState::new("git-branches-error", e)
@@ -439,7 +447,7 @@ impl GitView {
                         .child(EmptyState::new(IconName::GitBranch, msg!("git-branches-none")))
                         .into_any_element()
                 } else {
-                    let mut rows: Vec<Option<AnyElement>> = Vec::new();
+                    let mut rows: Vec<Line> = Vec::new();
                     for (remote, title) in [
                         (false, msg!("git-branches-local")),
                         (true, msg!("git-branches-remote")),
@@ -448,20 +456,25 @@ impl GitView {
                         if group.is_empty() {
                             continue;
                         }
-                        rows.push(Some(Self::group_title(&title.into(), theme, cx)));
-                        rows.extend(group.into_iter().map(|b| Some(Self::branch_row(b, theme, cx))));
+                        rows.push(Line::Title(title.into()));
+                        rows.extend(group.into_iter().map(|b| Line::Branch((*b).clone())));
                     }
                     let count = rows.len();
-                    let rows = std::cell::RefCell::new(rows);
-                    uniform_list("git-branches-list", count, move |range, _, _| {
-                        range
-                            .map(|i| {
-                                rows.borrow_mut()[i]
-                                    .take()
-                                    .unwrap_or_else(|| div().into_any_element())
-                            })
-                            .collect::<Vec<_>>()
-                    })
+                    let rows = Rc::new(rows);
+                    // Built on every call: the list calls again to measure a row.
+                    uniform_list(
+                        "git-branches-list",
+                        count,
+                        cx.processor(move |_, range: std::ops::Range<usize>, _, cx| {
+                            let theme = cx.global::<Theme>().clone();
+                            range
+                                .map(|i| match &rows[i] {
+                                    Line::Title(title) => Self::group_title(title, &theme, cx),
+                                    Line::Branch(branch) => Self::branch_row(branch, &theme, cx),
+                                })
+                                .collect::<Vec<_>>()
+                        }),
+                    )
                     .flex_1()
                     .min_h_0()
                     .into_any_element()

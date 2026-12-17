@@ -87,6 +87,13 @@ pub fn click(cx: &mut VisualTestContext, role: Role, name: &str) -> bool {
     true
 }
 
+/// The bounds of the element of `role` named `name`, if it is on screen.
+pub fn bounds(cx: &mut VisualTestContext, role: Role, name: &str) -> Option<gpui::Bounds<gpui::Pixels>> {
+    cx.run_until_parked();
+    // The selector map of GPUI is keyed by `&'static str`: tests only.
+    let selector: &'static str = Box::leak(crate::a11y::selector(role, name).into_boxed_str());
+    cx.debug_bounds(selector)
+}
 /// Types keys, written like GPUI bindings (`ctrl-k`, `tab`, `a b c`).
 pub fn keys(cx: &mut VisualTestContext, keystrokes: &str) {
     cx.simulate_keystrokes(keystrokes);

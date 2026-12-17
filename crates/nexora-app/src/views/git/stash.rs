@@ -392,19 +392,19 @@ impl GitView {
                 )
                 .into_any_element(),
             Loaded::Ready(list) => {
-                let rows: Vec<Option<AnyElement>> =
-                    list.iter().map(|s| Some(self.stash_row(s, theme, cx))).collect();
-                let count = rows.len();
-                let rows = std::cell::RefCell::new(rows);
-                uniform_list("git-stash-list", count, move |range, _, _| {
-                    range
-                        .map(|i| {
-                            rows.borrow_mut()[i]
-                                .take()
-                                .unwrap_or_else(|| div().into_any_element())
-                        })
-                        .collect::<Vec<_>>()
-                })
+                let list = Rc::new(list.clone());
+                let count = list.len();
+                // Built on every call: the list calls again to measure a row.
+                uniform_list(
+                    "git-stash-list",
+                    count,
+                    cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                        let theme = cx.global::<Theme>().clone();
+                        range
+                            .map(|i| this.stash_row(&list[i], &theme, cx))
+                            .collect::<Vec<_>>()
+                    }),
+                )
                 .flex_1()
                 .min_h_0()
                 .into_any_element()

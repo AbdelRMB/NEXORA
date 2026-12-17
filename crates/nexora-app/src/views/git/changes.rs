@@ -527,19 +527,20 @@ impl GitView {
                 .child(EmptyState::new(IconName::CircleCheck, msg!("git-changes-clean")))
                 .into_any_element();
         }
-        let elements: Vec<AnyElement> = rows.iter().map(|r| self.row(r, &items, theme, cx)).collect();
-        let elements = Rc::new(std::cell::RefCell::new(
-            elements.into_iter().map(Some).collect::<Vec<_>>(),
-        ));
-        uniform_list("git-changes", rows.len(), move |range, _, _| {
-            range
-                .map(|i| {
-                    elements.borrow_mut()[i]
-                        .take()
-                        .unwrap_or_else(|| div().into_any_element())
-                })
-                .collect::<Vec<_>>()
-        })
+        let _ = theme;
+        let count = rows.len();
+        let rows = Rc::new(rows);
+        // Built on every call: the list calls again to measure a row.
+        uniform_list(
+            "git-changes",
+            count,
+            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                let theme = cx.global::<Theme>().clone();
+                range
+                    .map(|i| this.row(&rows[i], &items, &theme, cx))
+                    .collect::<Vec<_>>()
+            }),
+        )
         .flex_1()
         .min_h_0()
         .into_any_element()
