@@ -10,6 +10,7 @@
 pub mod assets;
 pub mod button;
 pub mod choice;
+pub mod data;
 pub mod dialog;
 pub mod feedback;
 pub mod field;

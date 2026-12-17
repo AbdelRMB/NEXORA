@@ -416,3 +416,87 @@ fn a_tree_is_walked_with_the_arrows(cx: &mut TestAppContext) {
         "back to the parent, then closed"
     );
 }
+
+#[gpui::test]
+fn a_data_list_sorts_selects_and_activates(cx: &mut TestAppContext) {
+    use crate::data::{Column, DataList, RowActivated, SelectionChanged, SortKey};
+    setup(cx, Lang::En);
+    let events = log();
+    let ev = events.clone();
+    let slot = Rc::new(RefCell::new(None::<Entity<DataList<(&'static str, i64)>>>));
+    let s = slot.clone();
+    let (_, cx) = window(cx, move |window, cx| {
+        s.borrow_mut()
+            .get_or_insert_with(|| {
+                let columns = vec![
+                    Column::new("name", Text::data("Name"), 160.0, |r: &(&str, i64), _, _| {
+                        div().child(r.0).into_any_element()
+                    })
+                    .sort_by(|r| SortKey::from(r.0)),
+                    Column::new("size", Text::data("Size"), 80.0, |r: &(&str, i64), _, _| {
+                        div().child(r.1.to_string()).into_any_element()
+                    })
+                    .sort_by(|r| SortKey::from(r.1))
+                    .align_end(),
+                ];
+                let list = cx.new(|cx| {
+                    let mut list = DataList::new(Text::data("Projects"), columns, |r| r.0.into(), cx)
+                        .sorted_by("name", true);
+                    list.set_rows(vec![("nexora", 3), ("api", 10), ("Web", 1)], cx);
+                    list
+                });
+                let (a, b) = (ev.clone(), ev.clone());
+                cx.subscribe(&list, move |_, _, e: &SelectionChanged, _| {
+                    let mut ids: Vec<_> = e.0.iter().map(ToString::to_string).collect();
+                    ids.sort();
+                    a.borrow_mut().push(format!("selected {}", ids.join(",")));
+                })
+                .detach();
+                cx.subscribe(&list, move |_, _, e: &RowActivated, _| {
+                    b.borrow_mut().push(format!("open {}", e.0));
+                })
+                .detach();
+                window.focus(&list.focus_handle(cx), cx);
+                list
+            })
+            .clone()
+            .into_any_element()
+    });
+    let list = slot.borrow().clone().unwrap();
+    let names =
+        |cx: &mut VisualTestContext| list.read_with(cx, |l, _| l.shown().map(|r| r.0).collect::<Vec<_>>());
+    assert_eq!(names(cx), ["api", "nexora", "Web"], "case ignored");
+    assert!(Tree::capture(cx).find(Role::Grid, "Projects").is_some());
+    assert!(testing::click(cx, Role::ColumnHeader, "Size"));
+    assert_eq!(names(cx), ["Web", "nexora", "api"]);
+    assert!(testing::click(cx, Role::ColumnHeader, "Size"));
+    assert_eq!(names(cx), ["api", "nexora", "Web"], "descending");
+    testing::keys(cx, "down shift-down enter");
+    assert_eq!(
+        *events.borrow(),
+        ["selected nexora", "selected Web,nexora", "open Web"]
+    );
+    testing::keys(cx, "ctrl-a");
+    assert_eq!(
+        events.borrow().last().map(String::as_str),
+        Some("selected Web,api,nexora")
+    );
+}
+
+#[gpui::test]
+fn a_relative_time_reads_the_full_date(cx: &mut TestAppContext) {
+    use crate::data::RelativeTime;
+    setup(cx, Lang::En);
+    let (_, cx) = window(cx, |_, _| {
+        RelativeTime::new("t", 1_700_000_000_000)
+            .now(1_700_000_000_000 + 3 * 60_000)
+            .into_any_element()
+    });
+    let tree = Tree::capture(cx);
+    assert_eq!(tree.names(Role::Time).len(), 1);
+    assert!(
+        tree.names(Role::Time)[0].contains("2023"),
+        "{:?}",
+        tree.names(Role::Time)
+    );
+}
