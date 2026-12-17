@@ -1,0 +1,438 @@
+//! The History part: commits by page (this branch or all branches, one
+//! file, a search), and the files of the commit selected.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    prelude::FluentBuilder, px, uniform_list,
+};
+use nexora_git::{Commit, LogOptions};
+use nexora_i18n::{Text, msg};
+use nexora_ui::i18n::t;
+use nexora_ui::text_input::Changed;
+use nexora_ui::theme::{Theme, text};
+use nexora_widgets::choice::{Choice, SegmentedControl};
+use nexora_widgets::data::RelativeTime;
+use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner, Tone};
+use nexora_widgets::input::SearchInput;
+use nexora_widgets::toast::{ToastOptions, Toasts};
+use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
+
+use super::diff::{self, Prepared};
+use super::{GitView, Loaded, faint};
+use crate::git::Details;
+
+/// Commits read at a time.
+const PAGE: usize = 100;
+/// Height of a commit row.
+const ROW: f32 = 44.0;
+
+/// What the History part remembers.
+pub(super) struct State {
+    search: Entity<SearchInput>,
+    text: String,
+    all: bool,
+    path: String,
+    commits: Loaded<Vec<Commit>>,
+    more: bool,
+    loaded_once: bool,
+    selected: Option<String>,
+    detail: Option<Loaded<(Commit, Rc<Prepared>, bool)>>,
+}
+
+impl State {
+    pub(super) fn new(
+        window: &mut Window,
+        cx: &mut Context<GitView>,
+        subscriptions: &mut Vec<Subscription>,
+    ) -> Self {
+        let search =
+            cx.new(|cx| SearchInput::new(msg!("git-history-search"), msg!("git-history-search"), window, cx));
+        subscriptions.push(cx.subscribe_in(
+            &search,
+            window,
+            |this: &mut GitView, _, e: &Changed, window, cx| {
+                this.history.text = e.0.trim().to_string();
+                this.load_history(false, window, cx);
+            },
+        ));
+        Self {
+            search,
+            text: String::new(),
+            all: false,
+            path: String::new(),
+            commits: Loaded::Loading,
+            more: false,
+            loaded_once: false,
+            selected: None,
+            detail: None,
+        }
+    }
+}
+
+impl GitView {
+    /// Shows the history of one file.
+    pub(super) fn history_of(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.history.path = path;
+        self.history.loaded_once = false;
+        self.show(super::Tab::History, window, cx);
+    }
+
+    /// Reads the first page again, or the next one (`more`).
+    pub(super) fn load_history(&mut self, more: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !more && self.history.loaded_once && matches!(self.history.commits, Loaded::Loading) {
+            return;
+        }
+        self.history.loaded_once = true;
+        let skip = if let (Loaded::Ready(c), true) = (&self.history.commits, more) {
+            c.len()
+        } else {
+            self.history.commits = Loaded::Loading;
+            0
+        };
+        let options = LogOptions {
+            all: self.history.all,
+            path: self.history.path.clone(),
+            search: self.history.text.clone(),
+            skip,
+            max: PAGE,
+            ..LogOptions::default()
+        };
+        let query = (options.all, options.path.clone(), options.search.clone());
+        self.work(
+            window,
+            cx,
+            move |s, id| s.log(id, &options),
+            move |this, result, _, _| {
+                let current = (
+                    this.history.all,
+                    this.history.path.clone(),
+                    this.history.text.clone(),
+                );
+                if current != query {
+                    return;
+                }
+                match result {
+                    Ok(page) => {
+                        this.history.more = page.len() == PAGE;
+                        match (&mut this.history.commits, skip) {
+                            (Loaded::Ready(c), s) if s > 0 => c.extend(page),
+                            (commits, _) => *commits = Loaded::Ready(page),
+                        }
+                    }
+                    Err(e) => this.history.commits = Loaded::Failed(e),
+                }
+            },
+        );
+    }
+
+    fn select_commit(&mut self, hash: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.history.selected = Some(hash.clone());
+        self.history.detail = Some(Loaded::Loading);
+        let wanted = hash.clone();
+        self.work(
+            window,
+            cx,
+            move |s, id| s.commit_detail(id, &hash),
+            move |this, result, _, _| {
+                if this.history.selected.as_deref() != Some(wanted.as_str()) {
+                    return;
+                }
+                this.history.detail = Some(match result {
+                    Ok(d) => Loaded::Ready((d.commit, Rc::new(diff::prepare(d.files, true)), d.truncated)),
+                    Err(e) => Loaded::Failed(e),
+                });
+            },
+        );
+        cx.notify();
+    }
+
+    fn commit_row(&self, commit: &Commit, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let selected = self.history.selected.as_deref() == Some(commit.hash.as_str());
+        let hash = commit.hash.clone();
+        let short: String = commit.hash.chars().take(7).collect();
+        div()
+            .id(SharedString::from(format!("git-commit-{}", commit.hash)))
+            .h(px(ROW))
+            .w_full()
+            .flex()
+            .flex_col()
+            .justify_center()
+            .px(px(10.0))
+            .border_b_1()
+            .border_color(theme.palette.border)
+            .cursor_pointer()
+            .hover(|s| s.bg(theme.palette.surface_hover))
+            .when(selected, |d| d.bg(theme.accent_subtle()))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .text_size(px(text::XS.size))
+                    .child(div().flex_1().min_w_0().truncate().child(commit.subject.clone()))
+                    .children(
+                        commit
+                            .refs
+                            .iter()
+                            .take(3)
+                            .map(|r| Badge::new(Text::data(r.clone())).tone(Tone::Info)),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .text_size(px(text::XS2.size))
+                    .text_color(theme.palette.text_faint)
+                    .child(div().min_w_0().truncate().child(commit.author_name.clone()))
+                    .child(RelativeTime::new(
+                        SharedString::from(format!("git-commit-time-{}", commit.hash)),
+                        commit.author_time.saturating_mul(1000),
+                    ))
+                    .child(div().flex_1())
+                    .child(div().font(nexora_ui::fonts::mono()).child(short)),
+            )
+            .on_click(cx.listener(move |this, _, window, cx| this.select_commit(hash.clone(), window, cx)))
+            .into_any_element()
+    }
+
+    fn commit_detail(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let Some(detail) = &self.history.detail else {
+            return div()
+                .flex()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .child(EmptyState::new(
+                    IconName::GitCommitHorizontal,
+                    msg!("git-history-label"),
+                ))
+                .into_any_element();
+        };
+        let (commit, prepared, truncated) = match detail {
+            Loaded::Loading => return div().p(px(16.0)).child(Spinner::new()).into_any_element(),
+            Loaded::Failed(e) => return ErrorState::new("git-commit-detail-error", e).into_any_element(),
+            Loaded::Ready(d) => d,
+        };
+        let hash = commit.hash.clone();
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_w_0()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .p(px(12.0))
+                    .border_b_1()
+                    .border_color(theme.palette.border)
+                    .child(
+                        div()
+                            .text_size(px(text::SM.size))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(commit.subject.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .text_size(px(text::XS.size))
+                            .text_color(theme.palette.text_muted)
+                            .child(format!("{} <{}>", commit.author_name, commit.author_email))
+                            .child(RelativeTime::new(
+                                "git-detail-time",
+                                commit.author_time.saturating_mul(1000),
+                            ))
+                            .child(div().flex_1())
+                            .child(div().font(nexora_ui::fonts::mono()).child(commit.hash.clone()))
+                            .child(
+                                IconButton::new(
+                                    "git-copy-hash",
+                                    IconName::Copy,
+                                    msg!("git-history-copyHash"),
+                                )
+                                .size(ButtonSize::Xs)
+                                .variant(ButtonVariant::Ghost)
+                                .on_click(move |_, _, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(hash.clone()));
+                                    Toasts::success(
+                                        msg!("git-history-hashCopied"),
+                                        ToastOptions::default(),
+                                        cx,
+                                    );
+                                }),
+                            ),
+                    )
+                    .when(*truncated, |d| {
+                        d.child(faint(t(&msg!("git-history-truncated"), cx), theme))
+                    }),
+            )
+            .child(div().flex().flex_col().flex_1().min_h_0().child(diff::render(
+                "git-commit-diff",
+                prepared,
+                self.changes_layout(),
+                theme,
+            )))
+            .into_any_element()
+    }
+
+    #[allow(clippy::too_many_lines, reason = "the filters, the list and the commit")]
+    pub(super) fn render_history(
+        &mut self,
+        details: &Rc<Details>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if !self.history.loaded_once {
+            self.load_history(false, window, cx);
+        }
+        let this = cx.entity().downgrade();
+        let scope = SegmentedControl::new(
+            "git-history-scope",
+            msg!("git-history-scope"),
+            vec![
+                Choice::new("current", msg!("git-history-currentBranch")),
+                Choice::new("all", msg!("git-history-allBranches")),
+            ],
+            if self.history.all { "all" } else { "current" },
+        )
+        .on_change(move |value, window, cx| {
+            let _ = this.update(cx, |this, cx| {
+                this.history.all = value.as_ref() == "all";
+                this.load_history(false, window, cx);
+            });
+        });
+        let list: AnyElement = match &self.history.commits {
+            Loaded::Loading => div().p(px(16.0)).child(Spinner::new()).into_any_element(),
+            Loaded::Failed(e) => ErrorState::new("git-history-error", e)
+                .on_retry(cx.listener(|this, _, window, cx| this.load_history(false, window, cx)))
+                .into_any_element(),
+            Loaded::Ready(commits) if commits.is_empty() => {
+                let title = if self.history.text.is_empty() && self.history.path.is_empty() {
+                    msg!("git-history-empty")
+                } else {
+                    msg!("git-history-noResult")
+                };
+                div()
+                    .p(px(16.0))
+                    .child(EmptyState::new(IconName::History, title))
+                    .into_any_element()
+            }
+            Loaded::Ready(commits) => {
+                let mut rows: Vec<Option<AnyElement>> = commits
+                    .iter()
+                    .map(|c| Some(self.commit_row(c, theme, cx)))
+                    .collect();
+                if self.history.more {
+                    rows.push(Some(
+                        div()
+                            .h(px(ROW))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                Button::new("git-history-more", msg!("git-history-more"))
+                                    .size(ButtonSize::Sm)
+                                    .variant(ButtonVariant::Ghost)
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.load_history(true, window, cx);
+                                    })),
+                            )
+                            .into_any_element(),
+                    ));
+                }
+                let count = rows.len();
+                let rows = std::cell::RefCell::new(rows);
+                uniform_list("git-history-list", count, move |range, _, _| {
+                    range
+                        .map(|i| {
+                            rows.borrow_mut()[i]
+                                .take()
+                                .unwrap_or_else(|| div().into_any_element())
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .flex_1()
+                .min_h_0()
+                .into_any_element()
+            }
+        };
+        let _ = details;
+        div()
+            .flex()
+            .size_full()
+            .min_h_0()
+            .child(
+                div()
+                    .w(px(420.0))
+                    .flex_none()
+                    .flex()
+                    .flex_col()
+                    .min_h_0()
+                    .border_r_1()
+                    .border_color(theme.palette.border)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.0))
+                            .p(px(8.0))
+                            .child(self.history.search.clone())
+                            .child(scope)
+                            .when(!self.history.path.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(6.0))
+                                        .child(
+                                            faint(
+                                                t(
+                                                    &msg!(
+                                                        "git-history-fileFilter",
+                                                        path = self.history.path.clone()
+                                                    ),
+                                                    cx,
+                                                ),
+                                                theme,
+                                            )
+                                            .flex_1()
+                                            .truncate(),
+                                        )
+                                        .child(
+                                            Button::new(
+                                                "git-history-clear-file",
+                                                msg!("git-history-clearFile"),
+                                            )
+                                            .size(ButtonSize::Xs)
+                                            .variant(ButtonVariant::Ghost)
+                                            .on_click(
+                                                cx.listener(|this, _, window, cx| {
+                                                    this.history.path.clear();
+                                                    this.load_history(false, window, cx);
+                                                }),
+                                            ),
+                                        ),
+                                )
+                            }),
+                    )
+                    .child(list),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(self.commit_detail(theme, cx)),
+            )
+            .into_any_element()
+    }
+}

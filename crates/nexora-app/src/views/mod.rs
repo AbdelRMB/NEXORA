@@ -1,6 +1,7 @@
 //! The views of the main area, one per route.
 
 pub mod dashboard;
+pub mod git;
 pub mod module;
 pub mod projects;
 pub mod settings;

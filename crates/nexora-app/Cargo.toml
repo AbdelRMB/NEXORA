@@ -22,6 +22,7 @@ nexora-core.workspace = true
 nexora-db.workspace = true
 nexora-discovery.workspace = true
 nexora-git.workspace = true
+imara-diff.workspace = true
 nexora-platform.workspace = true
 nexora-projects.workspace = true
 nexora-process.workspace = true

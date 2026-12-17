@@ -249,6 +249,7 @@ git-history-files = Changed files
 git-history-hashCopied = Hash copied
 git-history-label = Commits
 git-history-merge = Merge
+git-history-more = Load more commits
 git-history-noResult = No commit found.
 git-history-revert = Revert this commit
 git-history-revertTitle = Revert { $hash }?

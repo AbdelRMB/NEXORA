@@ -6,7 +6,7 @@ pub(crate) mod actions;
 pub mod catalog;
 mod cells;
 mod menus;
-mod name_dialog;
+pub(crate) mod name_dialog;
 pub mod project;
 pub mod state;
 

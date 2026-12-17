@@ -278,9 +278,10 @@ impl GitService {
         self.inner.statuses.read(project_id, &CancelToken::new())
     }
 
-    /// Reads what the Git view shows: status, operation in progress, last
-    /// fetch, last commit, identity, remotes (saved when they changed),
-    /// protection of the branch and size.
+    /// Reads what the Git view shows: status (read now, without announcing
+    /// it: the view reloads on [`nexora_git::STATUS_CHANGED`]), operation
+    /// in progress, last fetch, last commit, identity, remotes (saved when
+    /// they changed), protection of the branch and size.
     ///
     /// # Errors
     ///
@@ -288,10 +289,10 @@ impl GitService {
     pub fn details(&self, project_id: &str) -> Result<Details, AppError> {
         let dir = self.dir(project_id)?;
         let cancel = CancelToken::new();
-        let mut status = self.inner.statuses.read(project_id, &cancel)?;
+        let git = self.git();
+        let mut status = git.status(&dir, &cancel)?;
         let truncated = status.entries.len() > MAX_STATUS_ENTRIES;
         status.entries.truncate(MAX_STATUS_ENTRIES);
-        let git = self.git();
         let state = git.read_state(&dir, &cancel)?;
         let remotes = git.remotes(&dir, &cancel).unwrap_or_default();
         if let Err(e) = self.inner.discovery.sync_remotes(project_id, &remotes) {
@@ -359,6 +360,13 @@ impl GitService {
         check_ids(project_ids)?;
         self.inner.queue.request(Priority::Visible, project_ids);
         Ok(())
+    }
+
+    /// Asks for the status of the project shown, before any other.
+    pub fn request_active(&self, project_id: &str) {
+        if check_project(project_id).is_ok() {
+            self.inner.queue.request(Priority::Active, &[project_id]);
+        }
     }
 
     /// Reads the status of every repository in a background job and

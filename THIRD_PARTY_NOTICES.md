@@ -334,6 +334,7 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `fluent-syntax` | 0.12.0 | Apache-2.0 OR MIT | https://github.com/projectfluent/fluent-rs |
 | `flume` | 0.12.0 | Apache-2.0/MIT | https://github.com/zesterer/flume |
 | `fnv` | 1.0.7 | Apache-2.0 / MIT | https://github.com/servo/rust-fnv |
+| `foldhash` | 0.1.5 | Zlib | https://github.com/orlp/foldhash |
 | `foldhash` | 0.2.0 | Zlib | https://github.com/orlp/foldhash |
 | `font-types` | 0.12.7 | MIT OR Apache-2.0 | https://github.com/googlefonts/fontations |
 | `fontdb` | 0.24.0 | MIT | https://github.com/RazrFalcon/fontdb |
@@ -368,6 +369,7 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `half` | 2.7.1 | MIT OR Apache-2.0 | https://github.com/VoidStarKat/half-rs |
 | `harfrust` | 0.12.0 | MIT | https://github.com/harfbuzz/harfrust |
 | `hash32` | 0.3.1 | MIT OR Apache-2.0 | https://github.com/japaric/hash32 |
+| `hashbrown` | 0.15.5 | MIT OR Apache-2.0 | https://github.com/rust-lang/hashbrown |
 | `hashbrown` | 0.16.1 | MIT OR Apache-2.0 | https://github.com/rust-lang/hashbrown |
 | `hashbrown` | 0.17.2 | MIT OR Apache-2.0 | https://github.com/rust-lang/hashbrown |
 | `hashlink` | 0.12.3 | MIT OR Apache-2.0 | https://github.com/djc/hashlink |
@@ -391,6 +393,7 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `image` | 0.25.10 | MIT OR Apache-2.0 | https://github.com/image-rs/image |
 | `image-webp` | 0.2.5 | MIT OR Apache-2.0 | https://github.com/image-rs/image-webp |
 | `imagesize` | 0.15.0 | MIT | https://github.com/Roughsketch/imagesize |
+| `imara-diff` | 0.2.0 | Apache-2.0 | https://github.com/pascalkuthe/imara-diff |
 | `imgref` | 1.12.3 | CC0-1.0 OR Apache-2.0 | https://github.com/kornelski/imgref |
 | `indexmap` | 2.15.0 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/indexmap |
 | `intl-memoizer` | 0.5.3 | Apache-2.0 OR MIT | https://github.com/projectfluent/fluent-rs |

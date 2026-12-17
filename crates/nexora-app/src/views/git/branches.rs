@@ -1,0 +1,504 @@
+//! The Branches part: local and remote branches, switching (leaving the
+//! local changes on the branch, or bringing them along), creating,
+//! renaming and deleting, here or on the remote.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    uniform_list,
+};
+use nexora_core::ErrorCode;
+use nexora_git::Branch;
+use nexora_i18n::{Text, msg};
+use nexora_ui::i18n::t;
+use nexora_ui::text_input::Changed;
+use nexora_ui::theme::{Theme, text};
+use nexora_widgets::data::RelativeTime;
+use nexora_widgets::dialog::Confirmation;
+use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner, Tone};
+use nexora_widgets::input::SearchInput;
+use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
+
+use super::{GitView, Loaded, faint, notify};
+use crate::git::{Details, GitService};
+use crate::views::projects::name_dialog::{NameDialog, NameSpec, Named};
+
+/// Longest branch name typed, in characters.
+const MAX_NAME: usize = 200;
+/// Height of a branch row.
+const ROW: f32 = 40.0;
+
+/// What the Branches part remembers.
+pub(super) struct State {
+    search: Entity<SearchInput>,
+    text: String,
+    list: Loaded<Vec<Branch>>,
+    naming: Option<Entity<NameDialog>>,
+}
+
+impl State {
+    pub(super) fn new(
+        window: &mut Window,
+        cx: &mut Context<GitView>,
+        subscriptions: &mut Vec<Subscription>,
+    ) -> Self {
+        let search = cx.new(|cx| {
+            SearchInput::new(
+                msg!("git-branches-search"),
+                msg!("git-branches-search"),
+                window,
+                cx,
+            )
+        });
+        subscriptions.push(cx.subscribe(&search, |this: &mut GitView, _, e: &Changed, cx| {
+            this.branches.text = e.0.trim().to_lowercase();
+            cx.notify();
+        }));
+        Self {
+            search,
+            text: String::new(),
+            list: Loaded::Loading,
+            naming: None,
+        }
+    }
+}
+
+/// `origin/feature` → `feature`.
+fn local_name(remote_branch: &str) -> &str {
+    remote_branch.split_once('/').map_or(remote_branch, |(_, b)| b)
+}
+
+impl GitView {
+    /// Puts the focus in the search field of the branches.
+    pub(super) fn branches_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let focus: FocusHandle = self.branches.search.focus_handle(cx);
+        window.focus(&focus, cx);
+    }
+
+    pub(super) fn load_branches(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.work(window, cx, GitService::branches, |this, result, _, _| {
+            this.branches.list = match result {
+                Ok(list) => Loaded::Ready(list),
+                Err(e) => Loaded::Failed(e),
+            };
+        });
+    }
+
+    /// Switches to a branch; with local changes, asks whether they stay on
+    /// the current branch (stashed) or come along.
+    fn ask_switch(&mut self, branch: &Branch, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(details) = self.details.ready().cloned() else {
+            return;
+        };
+        let target = branch.name.clone();
+        let remote = branch.remote;
+        let shown = if remote {
+            local_name(&target).to_string()
+        } else {
+            target.clone()
+        };
+        if details.status.is_clean() {
+            self.switch(target, shown, remote, false, window, cx);
+            return;
+        }
+        let current = details.status.head.branch.clone();
+        let mut spec = Confirmation::new(msg!("git-branches-changesTitle"), msg!("git-branches-checkout"));
+        spec.danger = false;
+        spec.description = Some(msg!("git-branches-changesDescription", branch = current.clone()).into());
+        spec.consequences = vec![msg!("git-branches-changesHelp").into()];
+        spec.option = Some((msg!("git-branches-leave", branch = current).into(), true));
+        self.confirm(spec, window, cx, move |this, leave, window, cx| {
+            this.switch(target, shown, remote, leave, window, cx);
+        });
+    }
+
+    fn switch(
+        &mut self,
+        target: String,
+        shown: String,
+        remote: bool,
+        leave: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let name = target.clone();
+        self.work(
+            window,
+            cx,
+            move |s, id| s.switch(id, &name, remote, leave),
+            move |this, result, window, cx| match result {
+                Err(e) if e.code() == ErrorCode::GitDirty && !leave => {
+                    let mut spec = Confirmation::new(
+                        msg!("git-branches-dirtyTitle"),
+                        msg!("git-branches-stashAndSwitch"),
+                    );
+                    spec.danger = false;
+                    spec.description = Some(msg!("git-branches-dirtyDescription").into());
+                    this.confirm(spec, window, cx, move |this, _, window, cx| {
+                        this.switch(target, shown, remote, true, window, cx);
+                    });
+                }
+                other => {
+                    notify(other, Some(msg!("git-branches-switched", branch = shown)), cx);
+                    this.load_branches(window, cx);
+                }
+            },
+        );
+    }
+
+    fn ask_name(
+        &mut self,
+        spec: NameSpec,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, String, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let dialog = cx.new(|cx| NameDialog::new(spec, window, cx));
+        let mut then = Some(then);
+        self.subscriptions.push(cx.subscribe_in(
+            &dialog,
+            window,
+            move |this: &mut Self, _, named: &Named, window, cx| {
+                this.branches.naming = None;
+                if let (Some(name), Some(then)) = (named.0.clone(), then.take()) {
+                    then(this, name, window, cx);
+                }
+                cx.notify();
+            },
+        ));
+        self.branches.naming = Some(dialog);
+        cx.notify();
+    }
+
+    fn ask_new_branch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let spec = NameSpec {
+            title: msg!("git-branches-newTitle"),
+            description: Some(msg!("git-branches-fromHead")),
+            label: msg!("git-branches-name"),
+            confirm: msg!("git-branches-create"),
+            max: MAX_NAME,
+        };
+        self.ask_name(spec, window, cx, |this, name, window, cx| {
+            let created = name.clone();
+            this.work(
+                window,
+                cx,
+                move |s, id| s.create_branch(id, &name, "", true),
+                move |this, result, window, cx| {
+                    notify(result, Some(msg!("git-branches-created", branch = created)), cx);
+                    this.load_branches(window, cx);
+                },
+            );
+        });
+    }
+
+    fn ask_rename(&mut self, branch: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let spec = NameSpec {
+            title: msg!("git-branches-renameTitle", branch = branch.to_string()),
+            description: None,
+            label: msg!("git-branches-newName"),
+            confirm: msg!("git-branches-rename"),
+            max: MAX_NAME,
+        };
+        let from = branch.to_string();
+        self.ask_name(spec, window, cx, move |this, to, window, cx| {
+            let renamed = to.clone();
+            this.work(
+                window,
+                cx,
+                move |s, id| s.rename_branch(id, &from, &to),
+                move |this, result, window, cx| {
+                    notify(result, Some(msg!("git-branches-renamed", branch = renamed)), cx);
+                    this.load_branches(window, cx);
+                },
+            );
+        });
+    }
+
+    /// Deletes a local branch after a confirmation; a branch whose commits
+    /// exist nowhere else asks a second time.
+    fn ask_delete(&mut self, branch: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let name = branch.to_string();
+        let mut spec = Confirmation::new(
+            msg!("git-branches-unmergedTitle", branch = name.clone()),
+            msg!("git-branches-deleteAction"),
+        );
+        spec.consequences = vec![msg!("git-branches-deleted", branch = name.clone()).into()];
+        self.confirm(spec, window, cx, move |this, _, window, cx| {
+            this.delete_branch(name, false, window, cx);
+        });
+    }
+
+    fn delete_branch(&mut self, name: String, force: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let branch = name.clone();
+        self.work(
+            window,
+            cx,
+            move |s, id| s.delete_branch(id, &branch, force),
+            move |this, result, window, cx| match result {
+                Err(e) if e.code() == ErrorCode::GitBranchNotMerged && !force => {
+                    let count = e
+                        .params()
+                        .get("count")
+                        .and_then(|c| c.parse::<i64>().ok())
+                        .unwrap_or(1);
+                    let mut spec = Confirmation::new(
+                        msg!("git-branches-unmergedTitle", branch = name.clone()),
+                        msg!("git-branches-deleteAnyway"),
+                    );
+                    spec.consequences = vec![msg!("git-branches-unmergedLost", count = count).into()];
+                    spec.confirmation_text = Some(name.clone().into());
+                    this.confirm(spec, window, cx, move |this, _, window, cx| {
+                        this.delete_branch(name, true, window, cx);
+                    });
+                }
+                other => {
+                    notify(other, Some(msg!("git-branches-deleted", branch = name)), cx);
+                    this.load_branches(window, cx);
+                }
+            },
+        );
+    }
+
+    fn ask_delete_remote(&mut self, branch: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let name = branch.to_string();
+        let mut spec = Confirmation::new(
+            msg!("git-branches-remoteDeleteTitle", branch = name.clone()),
+            msg!("git-branches-deleteOnRemote"),
+        );
+        spec.consequences = vec![msg!("git-branches-remoteDeleteEveryone").into()];
+        spec.confirmation_text = Some(local_name(&name).to_string().into());
+        self.confirm(spec, window, cx, move |this, _, window, cx| {
+            let branch = name.clone();
+            this.work(
+                window,
+                cx,
+                move |s, id| s.delete_remote_branch(id, &branch),
+                move |this, result, window, cx| {
+                    notify(result, Some(msg!("git-branches-deleted", branch = name)), cx);
+                    this.load_branches(window, cx);
+                },
+            );
+        });
+    }
+
+    #[allow(clippy::too_many_lines, reason = "the cells and actions of a row")]
+    fn branch_row(branch: &Branch, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let key = format!("{}-{}", if branch.remote { "r" } else { "l" }, branch.name);
+        let id = |part: &str| SharedString::from(format!("git-branch-{part}-{key}"));
+        let ahead_behind = branch.ahead_behind.map(|a| {
+            t(
+                &msg!(
+                    "git-branches-aheadBehind",
+                    ahead = i64::from(a.ahead),
+                    behind = i64::from(a.behind)
+                ),
+                cx,
+            )
+        });
+        let (switched, renamed, deleted) = (branch.clone(), branch.name.clone(), branch.name.clone());
+        let remote = branch.remote;
+        div()
+            .id(id("row"))
+            .h(px(ROW))
+            .w_full()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(12.0))
+            .border_b_1()
+            .border_color(theme.palette.border)
+            .hover(|s| s.bg(theme.palette.surface_hover))
+            .child(nexora_widgets::Icon::new(IconName::GitBranch))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .text_size(px(text::XS.size))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .font_weight(if branch.current {
+                                        FontWeight::SEMIBOLD
+                                    } else {
+                                        FontWeight::NORMAL
+                                    })
+                                    .child(branch.name.clone()),
+                            )
+                            .when(branch.current, |d| {
+                                d.child(Badge::new(msg!("git-branches-current")).tone(Tone::Success))
+                            })
+                            .when(branch.upstream_gone, |d| {
+                                d.child(Badge::new(msg!("git-branches-gone")).tone(Tone::Warning))
+                            })
+                            .when_some(ahead_behind, |d, text| d.child(faint(text, theme))),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .text_size(px(text::XS2.size))
+                            .text_color(theme.palette.text_faint)
+                            .child(div().min_w_0().truncate().child(branch.subject.clone()))
+                            .when(branch.date > 0, |d| {
+                                d.child(RelativeTime::new(id("date"), branch.date.saturating_mul(1000)))
+                            }),
+                    ),
+            )
+            .when(!branch.current, |d| {
+                d.child(
+                    Button::new(id("checkout"), msg!("git-branches-checkout"))
+                        .size(ButtonSize::Xs)
+                        .variant(ButtonVariant::Secondary)
+                        .on_click(
+                            cx.listener(move |this, _, window, cx| this.ask_switch(&switched, window, cx)),
+                        ),
+                )
+            })
+            .when(!remote, |d| {
+                d.child(
+                    IconButton::new(id("rename"), IconName::Pencil, msg!("git-branches-renameAction"))
+                        .size(ButtonSize::Xs)
+                        .variant(ButtonVariant::Ghost)
+                        .on_click(
+                            cx.listener(move |this, _, window, cx| this.ask_rename(&renamed, window, cx)),
+                        ),
+                )
+            })
+            .when(!branch.current, |d| {
+                d.child(
+                    IconButton::new(
+                        id("delete"),
+                        IconName::Trash2,
+                        if remote {
+                            msg!("git-branches-deleteRemoteAction")
+                        } else {
+                            msg!("git-branches-deleteAction")
+                        },
+                    )
+                    .size(ButtonSize::Xs)
+                    .variant(ButtonVariant::Ghost)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if remote {
+                            this.ask_delete_remote(&deleted, window, cx);
+                        } else {
+                            this.ask_delete(&deleted, window, cx);
+                        }
+                    })),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn group_title(title: &Text, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .h(px(ROW))
+            .flex()
+            .items_end()
+            .px(px(12.0))
+            .pb(px(6.0))
+            .text_size(px(text::XS.size))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(theme.palette.text_muted)
+            .child(nexora_ui::i18n::text(title, cx))
+            .into_any_element()
+    }
+
+    pub(super) fn render_branches(
+        &mut self,
+        details: &Rc<Details>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let _ = (details, window);
+        let body: AnyElement = match &self.branches.list {
+            Loaded::Loading => div().p(px(16.0)).child(Spinner::new()).into_any_element(),
+            Loaded::Failed(e) => ErrorState::new("git-branches-error", e)
+                .on_retry(cx.listener(|this, _, window, cx| this.load_branches(window, cx)))
+                .into_any_element(),
+            Loaded::Ready(list) => {
+                let text = self.branches.text.clone();
+                let shown: Vec<&Branch> = list
+                    .iter()
+                    .filter(|b| text.is_empty() || b.name.to_lowercase().contains(&text))
+                    .collect();
+                if shown.is_empty() {
+                    div()
+                        .p(px(16.0))
+                        .child(EmptyState::new(IconName::GitBranch, msg!("git-branches-none")))
+                        .into_any_element()
+                } else {
+                    let mut rows: Vec<Option<AnyElement>> = Vec::new();
+                    for (remote, title) in [
+                        (false, msg!("git-branches-local")),
+                        (true, msg!("git-branches-remote")),
+                    ] {
+                        let group: Vec<&&Branch> = shown.iter().filter(|b| b.remote == remote).collect();
+                        if group.is_empty() {
+                            continue;
+                        }
+                        rows.push(Some(Self::group_title(&title.into(), theme, cx)));
+                        rows.extend(group.into_iter().map(|b| Some(Self::branch_row(b, theme, cx))));
+                    }
+                    let count = rows.len();
+                    let rows = std::cell::RefCell::new(rows);
+                    uniform_list("git-branches-list", count, move |range, _, _| {
+                        range
+                            .map(|i| {
+                                rows.borrow_mut()[i]
+                                    .take()
+                                    .unwrap_or_else(|| div().into_any_element())
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .flex_1()
+                    .min_h_0()
+                    .into_any_element()
+                }
+            }
+        };
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_h_0()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .p(px(8.0))
+                    .child(div().w(px(320.0)).child(self.branches.search.clone()))
+                    .child(div().flex_1())
+                    .child(
+                        Button::new("git-branch-new", msg!("git-branches-new"))
+                            .icon(IconName::GitBranchPlus)
+                            .size(ButtonSize::Sm)
+                            .on_click(cx.listener(|this, _, window, cx| this.ask_new_branch(window, cx))),
+                    ),
+            )
+            .child(div().flex().flex_col().flex_1().min_h_0().child(body))
+            .when_some(self.branches.naming.clone(), ParentElement::child)
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_local_name_of_a_remote_branch() {
+        assert_eq!(super::local_name("origin/feature/x"), "feature/x");
+        assert_eq!(super::local_name("main"), "main");
+    }
+}

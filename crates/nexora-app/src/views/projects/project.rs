@@ -93,6 +93,7 @@ pub struct ProjectView {
     tag_menu: Entity<Menu>,
     confirm: Option<Entity<ConfirmDialog>>,
     naming: Option<Entity<NameDialog>>,
+    git: Option<Entity<crate::views::git::GitView>>,
     subscriptions: Vec<Subscription>,
 }
 
@@ -184,10 +185,16 @@ impl ProjectView {
             tag_menu,
             confirm: None,
             naming: None,
+            git: None,
             subscriptions,
         };
         view.load(cx);
-        let _ = window;
+        if tab == ProjectTab::Git {
+            let git = services.git.clone();
+            let data = services.paths.data.clone();
+            let id = view.id.clone();
+            view.git = Some(cx.new(|cx| crate::views::git::GitView::new(id, git, &data, window, cx)));
+        }
         view
     }
 
@@ -1149,8 +1156,13 @@ impl Render for ProjectView {
         let body = match self.tab {
             ProjectTab::Overview => self.overview(&project, &theme, cx).into_any_element(),
             ProjectTab::Settings => self.settings(&project, &theme, cx).into_any_element(),
+            ProjectTab::Git if present(&project) => match &self.git {
+                Some(git) => git.clone().into_any_element(),
+                None => self.coming_soon(cx).into_any_element(),
+            },
             _ => self.coming_soon(cx).into_any_element(),
         };
+        let full = self.tab == ProjectTab::Git && self.git.is_some();
         div()
             .id("project-view")
             .flex()
@@ -1166,7 +1178,7 @@ impl Render for ProjectView {
                     .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
+                    .when(!full, StatefulInteractiveElement::overflow_y_scroll)
                     .child(body),
             )
             .child(self.menu.clone())

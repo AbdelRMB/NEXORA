@@ -1,0 +1,850 @@
+//! The Git tab of a project: header (branch, sync, fetch, pull, push),
+//! banners, then changes (with the diff and the commit form), history,
+//! branches and stashes.
+
+mod branches;
+mod changes;
+mod commit;
+pub mod diff;
+mod history;
+pub mod model;
+mod stash;
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use gpui::{
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
+    IntoElement, KeyDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Window, div, prelude::FluentBuilder, px,
+};
+use nexora_core::{AppError, ErrorCode, Event};
+use nexora_git::{Operation, PushOptions, STATUS_CHANGED, StatusChanged};
+use nexora_i18n::{Msg, Text, msg};
+use nexora_ui::i18n::{Format, t};
+use nexora_ui::state::observe_events;
+use nexora_ui::theme::{Theme, text};
+use nexora_widgets::data::RelativeTime;
+use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
+use nexora_widgets::feedback::{EmptyState, ErrorState, Skeleton};
+use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
+use nexora_widgets::navigation::{TabItem, Tabs};
+use nexora_widgets::toast::{ToastOptions, Toasts};
+use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
+
+use crate::git::{Details, GitInfo, GitService, OPERATION_COMPLETED, OperationCompleted};
+
+/// The parts of the view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    /// Changed files, diff, commit.
+    Changes,
+    /// Commits.
+    History,
+    /// Branches.
+    Branches,
+    /// Stashes.
+    Stashes,
+}
+
+impl Tab {
+    const ALL: [Tab; 4] = [Tab::Changes, Tab::History, Tab::Branches, Tab::Stashes];
+
+    const fn id(self) -> &'static str {
+        match self {
+            Tab::Changes => "changes",
+            Tab::History => "history",
+            Tab::Branches => "branches",
+            Tab::Stashes => "stashes",
+        }
+    }
+}
+
+/// A value read in the background.
+#[derive(Debug)]
+pub(crate) enum Loaded<T> {
+    Loading,
+    Ready(T),
+    Failed(AppError),
+}
+
+impl<T> Loaded<T> {
+    fn ready(&self) -> Option<&T> {
+        match self {
+            Loaded::Ready(v) => Some(v),
+            _ => None,
+        }
+    }
+}
+
+/// The Git tab of a project.
+pub struct GitView {
+    service: GitService,
+    id: String,
+    info: Option<GitInfo>,
+    details: Loaded<Rc<Details>>,
+    loading: bool,
+    again: bool,
+    tab: Tab,
+    /// The network operation running (`fetch`, `pull`, `push`).
+    busy: Option<&'static str>,
+    changes: changes::State,
+    commit: commit::State,
+    history: history::State,
+    branches: branches::State,
+    stashes: stash::State,
+    push_menu: Entity<Menu>,
+    confirm: Option<Entity<ConfirmDialog>>,
+    focus: FocusHandle,
+    subscriptions: Vec<Subscription>,
+}
+
+impl std::fmt::Debug for GitView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GitView")
+            .field("id", &self.id)
+            .field("tab", &self.tab)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Focusable for GitView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+/// Reloads coming in a burst are grouped.
+const RELOAD_DELAY: Duration = Duration::from_millis(150);
+
+impl GitView {
+    /// The Git tab of the project `id`.
+    pub fn new(
+        id: String,
+        service: GitService,
+        data: &std::path::Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let push_menu = cx.new(|cx| Menu::new(msg!("git-header-pushOptions"), Vec::new(), cx));
+        let mut subscriptions = vec![cx.subscribe_in(
+            &push_menu,
+            window,
+            |this: &mut Self, _, chosen: &MenuChosen, window, cx| match chosen.0.as_ref() {
+                "tags" => this.push(
+                    PushOptions {
+                        tags: true,
+                        ..PushOptions::default()
+                    },
+                    window,
+                    cx,
+                ),
+                "force" => this.ask_force_push(window, cx),
+                _ => {}
+            },
+        )];
+        let changes = changes::State::new(window, cx, &mut subscriptions);
+        let commit = commit::State::new(&id, data, window, cx, &mut subscriptions);
+        let history = history::State::new(window, cx, &mut subscriptions);
+        let branches = branches::State::new(window, cx, &mut subscriptions);
+        let stashes = stash::State::new(window, cx, &mut subscriptions);
+        let mine = id.clone();
+        observe_events(
+            cx,
+            &[STATUS_CHANGED, OPERATION_COMPLETED],
+            move |this: &mut Self, event: &Event, cx| {
+                let concerned = event
+                    .payload::<StatusChanged>()
+                    .is_some_and(|s| s.project_ids.contains(&mine))
+                    || event
+                        .payload::<OperationCompleted>()
+                        .is_some_and(|o| o.project_id == mine);
+                if concerned {
+                    this.reload(cx);
+                }
+            },
+        );
+        service.request_active(&id);
+        let mut view = Self {
+            service,
+            id,
+            info: None,
+            details: Loaded::Loading,
+            loading: false,
+            again: false,
+            tab: Tab::Changes,
+            busy: None,
+            changes,
+            commit,
+            history,
+            branches,
+            stashes,
+            push_menu,
+            confirm: None,
+            focus: cx.focus_handle(),
+            subscriptions,
+        };
+        view.load_info(cx);
+        view.load(cx);
+        view
+    }
+
+    /// Shows a part of the view.
+    pub fn show(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab = tab;
+        match tab {
+            Tab::Changes => {}
+            Tab::History => self.load_history(false, window, cx),
+            Tab::Branches => self.load_branches(window, cx),
+            Tab::Stashes => self.load_stashes(cx),
+        }
+        cx.notify();
+    }
+
+    fn load_info(&mut self, cx: &mut Context<Self>) {
+        let service = self.service.clone();
+        let task = cx.background_spawn(async move { service.info() });
+        cx.spawn(async move |this, cx| {
+            let info = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.info = Some(info);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Reads the details again, soon (a burst of events gives one read).
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        if self.loading {
+            self.again = true;
+            return;
+        }
+        self.loading = true;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(RELOAD_DELAY).await;
+            let _ = this.update(cx, |this, cx| {
+                this.loading = false;
+                this.load(cx);
+            });
+        })
+        .detach();
+    }
+
+    fn load(&mut self, cx: &mut Context<Self>) {
+        if self.loading {
+            self.again = true;
+            return;
+        }
+        self.loading = true;
+        let (service, id) = (self.service.clone(), self.id.clone());
+        let task = cx.background_spawn(async move { service.details(&id) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.loading = false;
+                match result {
+                    Ok(details) => {
+                        let details = Rc::new(details);
+                        this.details_loaded(&details, cx);
+                        this.details = Loaded::Ready(details);
+                    }
+                    Err(e) => this.details = Loaded::Failed(e),
+                }
+                if std::mem::take(&mut this.again) {
+                    this.load(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// What follows a fresh read: the diff of the file shown, the
+    /// warnings of the commit form.
+    fn details_loaded(&mut self, details: &Rc<Details>, cx: &mut Context<Self>) {
+        self.changes_loaded(details, cx);
+        self.commit_loaded(details, cx);
+        self.load_stashes(cx);
+    }
+
+    /// Runs `work` in the background, then `then` with its result.
+    pub(crate) fn work<T: Send + 'static>(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(&GitService, &str) -> Result<T, AppError> + Send + 'static,
+        then: impl FnOnce(&mut Self, Result<T, AppError>, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let (service, id) = (self.service.clone(), self.id.clone());
+        let task = cx.background_spawn(async move { work(&service, &id) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                then(this, result, window, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Runs a change: a toast says it is done, or why it failed.
+    pub(crate) fn act(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(&GitService, &str) -> Result<(), AppError> + Send + 'static,
+        done: Option<Msg>,
+    ) {
+        self.work(window, cx, work, move |_, result, _, cx| {
+            notify(result, done, cx);
+        });
+    }
+
+    /// Asks for a confirmation, then runs `then` (with the state of the
+    /// checkbox, when there is one).
+    pub(crate) fn confirm(
+        &mut self,
+        spec: Confirmation,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, bool, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
+        let mut then = Some(then);
+        self.subscriptions.push(cx.subscribe_in(
+            &dialog,
+            window,
+            move |this: &mut Self, dialog, outcome: &ConfirmOutcome, window, cx| {
+                this.confirm = None;
+                if *outcome == ConfirmOutcome::Confirmed {
+                    let checked = dialog.read(cx).option_checked();
+                    if let Some(then) = then.take() {
+                        then(this, checked, window, cx);
+                    }
+                }
+                cx.notify();
+            },
+        ));
+        self.confirm = Some(dialog);
+        cx.notify();
+    }
+
+    fn fetch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.network(
+            "fetch",
+            window,
+            cx,
+            |s, id| s.fetch(id, ""),
+            Some(msg!("git-header-fetched")),
+        );
+    }
+
+    fn pull(&mut self, autostash: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy.is_some() {
+            return;
+        }
+        self.busy = Some("pull");
+        self.work(
+            window,
+            cx,
+            move |s, id| s.pull(id, autostash),
+            move |this, result, window, cx| {
+                this.busy = None;
+                match result {
+                    Err(e) if e.code() == ErrorCode::GitDirty && !autostash => {
+                        let mut spec =
+                            Confirmation::new(msg!("git-pull-dirtyTitle"), msg!("git-pull-autostash"));
+                        spec.danger = false;
+                        spec.description = Some(msg!("git-pull-dirtyDescription").into());
+                        this.confirm(spec, window, cx, |this, _, window, cx| {
+                            this.pull(true, window, cx);
+                        });
+                    }
+                    other => notify(other, Some(msg!("git-header-pulled")), cx),
+                }
+            },
+        );
+    }
+
+    fn push(&mut self, options: PushOptions, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy.is_some() {
+            return;
+        }
+        let Some(details) = self.details.ready().cloned() else {
+            return;
+        };
+        let branch = details.status.head.branch.clone();
+        let upstream = details.status.upstream.clone();
+        self.busy = Some("push");
+        let sent = options.clone();
+        self.work(
+            window,
+            cx,
+            move |s, id| s.push(id, sent),
+            move |this, result, window, cx| {
+                this.busy = None;
+                match result {
+                    Err(e) if e.code() == ErrorCode::GitNonFastForward => {
+                        let mut spec =
+                            Confirmation::new(msg!("git-push-rejectedTitle"), msg!("git-push-pullThenPush"));
+                        spec.danger = false;
+                        spec.description =
+                            Some(msg!("git-push-rejectedDescription", upstream = upstream).into());
+                        this.confirm(spec, window, cx, move |this, _, window, cx| {
+                            this.pull_then_push(options, window, cx);
+                        });
+                    }
+                    other => notify(other, Some(msg!("git-header-pushed", branch = branch)), cx),
+                }
+            },
+        );
+    }
+
+    fn pull_then_push(&mut self, options: PushOptions, window: &mut Window, cx: &mut Context<Self>) {
+        self.busy = Some("pull");
+        self.work(
+            window,
+            cx,
+            |s, id| s.pull(id, true),
+            move |this, result, window, cx| {
+                this.busy = None;
+                match result {
+                    Ok(()) => this.push(options, window, cx),
+                    Err(e) => notify(Err(e), None, cx),
+                }
+            },
+        );
+    }
+
+    fn publish(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(details) = self.details.ready().cloned() else {
+            return;
+        };
+        let branch = details.status.head.branch.clone();
+        let remote = details
+            .remotes
+            .iter()
+            .find(|r| r.name == "origin")
+            .or_else(|| details.remotes.first())
+            .map_or_else(String::new, |r| r.name.clone());
+        let mut spec = Confirmation::new(
+            msg!("git-push-publishTitle", branch = branch.clone()),
+            msg!("git-push-publish"),
+        );
+        spec.danger = false;
+        spec.description = Some(
+            msg!(
+                "git-push-publishDescription",
+                remote = remote.clone(),
+                branch = branch
+            )
+            .into(),
+        );
+        self.confirm(spec, window, cx, move |this, _, window, cx| {
+            this.push(
+                PushOptions {
+                    set_upstream: true,
+                    remote,
+                    ..PushOptions::default()
+                },
+                window,
+                cx,
+            );
+        });
+    }
+
+    fn ask_force_push(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(details) = self.details.ready().cloned() else {
+            return;
+        };
+        let status = &details.status;
+        let mut spec = Confirmation::new(
+            msg!("git-push-forceTitle", branch = status.head.branch.clone()),
+            msg!("git-push-forceConfirm"),
+        );
+        spec.description = Some(msg!("git-push-forceLease", upstream = status.upstream.clone()).into());
+        spec.consequences = vec![msg!("git-push-forceLost").into()];
+        spec.confirmation_text = Some(status.head.branch.clone().into());
+        self.confirm(spec, window, cx, |this, _, window, cx| {
+            this.push(
+                PushOptions {
+                    force_with_lease: true,
+                    ..PushOptions::default()
+                },
+                window,
+                cx,
+            );
+        });
+    }
+
+    fn network(
+        &mut self,
+        operation: &'static str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(&GitService, &str) -> Result<(), AppError> + Send + 'static,
+        done: Option<Msg>,
+    ) {
+        if self.busy.is_some() {
+            return;
+        }
+        self.busy = Some(operation);
+        self.work(window, cx, work, move |this, result, _, cx| {
+            this.busy = None;
+            notify(result, done, cx);
+        });
+        cx.notify();
+    }
+
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let k = &event.keystroke;
+        let m = k.modifiers;
+        if k.key == "b" && m.shift && (m.control || m.platform) && !m.alt {
+            self.show(Tab::Branches, window, cx);
+            self.branches_focus(window, cx);
+            cx.stop_propagation();
+        }
+    }
+}
+
+/// A toast with the result of an operation.
+pub(crate) fn notify(result: Result<(), AppError>, done: Option<Msg>, cx: &mut App) {
+    match result {
+        Ok(()) => {
+            if let Some(done) = done {
+                Toasts::success(done, ToastOptions::default(), cx);
+            }
+        }
+        Err(e) if e.code() == ErrorCode::Cancelled => {}
+        Err(e) => {
+            Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+        }
+    }
+}
+
+/// A line of small faint text.
+pub(crate) fn faint(text: impl Into<SharedString>, theme: &Theme) -> gpui::Div {
+    div()
+        .text_size(px(text::XS.size))
+        .text_color(theme.palette.text_faint)
+        .child(text.into())
+}
+
+fn banner(icon: IconName, message: SharedString, warning: bool, theme: &Theme) -> AnyElement {
+    let color = if warning {
+        theme.palette.warning
+    } else {
+        theme.palette.info
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.0))
+        .px(px(12.0))
+        .py(px(6.0))
+        .border_b_1()
+        .border_color(theme.palette.border)
+        .bg(color.alpha(0.08))
+        .text_color(color)
+        .text_size(px(text::XS.size))
+        .child(Icon::new(icon).size(IconSize::Sm))
+        .child(message)
+        .into_any_element()
+}
+
+impl GitView {
+    #[allow(clippy::too_many_lines, reason = "the line of the header")]
+    fn header(&self, details: &Details, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let status = &details.status;
+        let head = &status.head;
+        let branch: Text = if head.detached {
+            msg!("git-header-detached").into()
+        } else if head.branch.is_empty() {
+            msg!("git-header-noBranch").into()
+        } else {
+            Text::data(head.branch.clone())
+        };
+        let no_remote = details.remotes.is_empty();
+        let published = !status.upstream.is_empty();
+        let (ahead, behind) = status
+            .ahead_behind
+            .map_or((0, 0), |a| (i64::from(a.ahead), i64::from(a.behind)));
+        let busy = self.busy;
+        let sync = if published {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .text_size(px(text::XS.size))
+                .text_color(theme.palette.text_muted)
+                .child(
+                    div()
+                        .id("git-ahead")
+                        .flex()
+                        .items_center()
+                        .gap(px(2.0))
+                        .child(Icon::new(IconName::ArrowUp).size(IconSize::Xs))
+                        .child(ahead.to_string())
+                        .tooltip(nexora_widgets::tooltip::tooltip(
+                            msg!("git-header-aheadTitle", count = ahead),
+                            None,
+                        )),
+                )
+                .child(
+                    div()
+                        .id("git-behind")
+                        .flex()
+                        .items_center()
+                        .gap(px(2.0))
+                        .child(Icon::new(IconName::ArrowDown).size(IconSize::Xs))
+                        .child(behind.to_string())
+                        .tooltip(nexora_widgets::tooltip::tooltip(
+                            msg!("git-header-behindTitle", count = behind),
+                            None,
+                        )),
+                )
+                .child(t(
+                    &msg!("git-header-tracking", upstream = status.upstream.clone()),
+                    cx,
+                ))
+                .into_any_element()
+        } else if no_remote {
+            faint(t(&msg!("git-header-noRemote"), cx), theme).into_any_element()
+        } else {
+            faint(t(&msg!("git-header-notPublished"), cx), theme).into_any_element()
+        };
+        let fetched = match details.fetched_at {
+            Some(at) => div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .text_size(px(text::XS.size))
+                .text_color(theme.palette.text_faint)
+                .child(RelativeTime::new("git-fetched-at", at))
+                .into_any_element(),
+            None => faint(t(&msg!("git-header-neverFetched"), cx), theme).into_any_element(),
+        };
+        let can_push = !head.detached && !head.unborn && !no_remote;
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(12.0))
+            .px(px(12.0))
+            .py(px(8.0))
+            .border_b_1()
+            .border_color(theme.palette.border)
+            .child(
+                Button::new("git-branch", branch)
+                    .icon(IconName::GitBranch)
+                    .variant(ButtonVariant::Secondary)
+                    .size(ButtonSize::Sm)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.show(Tab::Branches, window, cx);
+                        this.branches_focus(window, cx);
+                    })),
+            )
+            .child(sync)
+            .child(div().flex_1())
+            .when(!no_remote, |d| d.child(fetched))
+            .child(
+                Button::new("git-fetch", msg!("git-header-fetch"))
+                    .icon(IconName::RefreshCw)
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Ghost)
+                    .disabled(no_remote || (busy.is_some() && busy != Some("fetch")))
+                    .loading(busy == Some("fetch"))
+                    .on_click(cx.listener(|this, _, window, cx| this.fetch(window, cx))),
+            )
+            .child(
+                Button::new("git-pull", msg!("git-header-pull"))
+                    .icon(IconName::ArrowDown)
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Ghost)
+                    .disabled(!published || (busy.is_some() && busy != Some("pull")))
+                    .loading(busy == Some("pull"))
+                    .on_click(cx.listener(|this, _, window, cx| this.pull(false, window, cx))),
+            )
+            .child(if published || !can_push {
+                Button::new("git-push", msg!("git-header-push"))
+                    .icon(IconName::ArrowUp)
+                    .size(ButtonSize::Sm)
+                    .variant(if ahead > 0 {
+                        ButtonVariant::Primary
+                    } else {
+                        ButtonVariant::Ghost
+                    })
+                    .disabled(!can_push || !published || (busy.is_some() && busy != Some("push")))
+                    .loading(busy == Some("push"))
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.push(PushOptions::default(), window, cx)),
+                    )
+            } else {
+                Button::new("git-publish", msg!("git-header-publish"))
+                    .icon(IconName::Upload)
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Primary)
+                    .disabled(busy.is_some())
+                    .loading(busy == Some("push"))
+                    .on_click(cx.listener(|this, _, window, cx| this.publish(window, cx)))
+            })
+            .child(
+                IconButton::new(
+                    "git-push-options",
+                    IconName::MoreHorizontal,
+                    msg!("git-header-pushOptions"),
+                )
+                .size(ButtonSize::Sm)
+                .variant(ButtonVariant::Ghost)
+                .disabled(!can_push || !published || busy.is_some())
+                .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                    let keyboard = event.is_keyboard();
+                    let entries = vec![
+                        MenuEntry::Item(MenuItem::new("tags", msg!("git-header-pushTags"))),
+                        MenuEntry::Item(MenuItem::new("force", msg!("git-header-forcePush")).danger()),
+                    ];
+                    this.push_menu.update(cx, |m, cx| {
+                        m.set_entries(entries, cx);
+                        m.open_below(keyboard, window, cx);
+                    });
+                })),
+            )
+            .child(self.push_menu.clone())
+            .into_any_element()
+    }
+
+    fn banners(details: &Details, theme: &Theme, cx: &App) -> Vec<AnyElement> {
+        let mut out = Vec::new();
+        let operation = match details.operation {
+            Operation::None => None,
+            Operation::Merge => Some(msg!("git-view-operation-merge")),
+            Operation::Rebase => Some(msg!("git-view-operation-rebase")),
+            Operation::CherryPick => Some(msg!("git-view-operation-cherry-pick")),
+            Operation::Revert => Some(msg!("git-view-operation-revert")),
+            Operation::Bisect => Some(msg!("git-view-operation-bisect")),
+        };
+        if let Some(m) = operation {
+            out.push(banner(IconName::AlertTriangle, t(&m, cx), true, theme));
+        }
+        if details.size.is_large() {
+            let size = Format::of(cx).bytes(details.size.git_bytes);
+            let files = i64::try_from(details.size.tracked_files).unwrap_or(i64::MAX);
+            out.push(banner(
+                IconName::Info,
+                t(&msg!("git-view-large", files = files, size = size), cx),
+                false,
+                theme,
+            ));
+        }
+        if details.truncated {
+            let count = i64::try_from(details.status.entries.len()).unwrap_or(i64::MAX);
+            out.push(banner(
+                IconName::Info,
+                t(&msg!("git-view-truncated", count = count), cx),
+                false,
+                theme,
+            ));
+        }
+        out
+    }
+
+    fn tabs(&self, details: &Details, cx: &mut Context<Self>) -> AnyElement {
+        let count = i64::try_from(details.status.entries.len()).unwrap_or(i64::MAX);
+        let items = Tab::ALL
+            .iter()
+            .map(|tab| {
+                let label = match tab {
+                    Tab::Changes => msg!("git-view-changes", count = count),
+                    Tab::History => msg!("git-view-history"),
+                    Tab::Branches => msg!("git-view-branches"),
+                    Tab::Stashes => msg!("git-view-stashes"),
+                };
+                TabItem::new(tab.id(), label)
+            })
+            .collect();
+        let this = cx.entity().downgrade();
+        Tabs::new("git-tabs", msg!("git-view-sections"), items, self.tab.id())
+            .on_select(move |value, window, cx| {
+                let Some(tab) = Tab::ALL.into_iter().find(|t| t.id() == value.as_ref()) else {
+                    return;
+                };
+                let _ = this.update(cx, |this, cx| this.show(tab, window, cx));
+            })
+            .into_any_element()
+    }
+}
+
+impl Render for GitView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.global::<Theme>().clone();
+        let root = div()
+            .id("git-view")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key))
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_h_0();
+        if let Some(GitInfo {
+            error: Some(code), ..
+        }) = &self.info
+        {
+            let title =
+                Msg::error(&AppError::new(*code).param("minimum", nexora_git::MIN_VERSION.to_string()));
+            return root
+                .items_center()
+                .justify_center()
+                .child(EmptyState::new(IconName::GitBranch, title).description(msg!("git-view-installGit")))
+                .into_any_element();
+        }
+        let details = match &self.details {
+            Loaded::Loading => {
+                return root
+                    .gap(px(8.0))
+                    .p(px(16.0))
+                    .child(Skeleton::new("git-skeleton-header", 40.0))
+                    .child(Skeleton::new("git-skeleton-body", 160.0))
+                    .into_any_element();
+            }
+            Loaded::Failed(e) if e.code() == ErrorCode::GitNotARepo || e.code() == ErrorCode::NotFound => {
+                return root
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        EmptyState::new(IconName::GitBranch, msg!("git-view-notARepo"))
+                            .description(msg!("git-view-notARepoDescription")),
+                    )
+                    .into_any_element();
+            }
+            Loaded::Failed(e) => {
+                return root
+                    .child(
+                        ErrorState::new("git-error", e).on_retry(cx.listener(|this, _, _, cx| this.load(cx))),
+                    )
+                    .into_any_element();
+            }
+            Loaded::Ready(d) => d.clone(),
+        };
+        let body = match self.tab {
+            Tab::Changes => self.render_changes(&details, &theme, window, cx),
+            Tab::History => self.render_history(&details, &theme, window, cx),
+            Tab::Branches => self.render_branches(&details, &theme, window, cx),
+            Tab::Stashes => self.render_stashes(&theme, window, cx),
+        };
+        root.child(self.header(&details, &theme, cx))
+            .children(Self::banners(&details, &theme, cx))
+            .children(self.left_changes_banner(&details, &theme, cx))
+            .child(
+                div()
+                    .px(px(12.0))
+                    .pt(px(6.0))
+                    .font_weight(FontWeight::NORMAL)
+                    .child(self.tabs(&details, cx)),
+            )
+            .child(div().flex().flex_col().flex_1().min_h_0().child(body))
+            .when_some(self.confirm.clone(), ParentElement::child)
+            .when_some(self.commit.identity.clone(), ParentElement::child)
+            .into_any_element()
+    }
+}

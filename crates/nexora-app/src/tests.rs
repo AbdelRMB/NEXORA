@@ -15,6 +15,7 @@ use crate::shell::{Shell, ShellFiles};
 
 struct Fixture<'a> {
     shell: Entity<Shell>,
+    services: Arc<crate::startup::Services>,
     cx: &'a mut VisualTestContext,
     layout_file: std::path::PathBuf,
     _dir: tempfile::TempDir,
@@ -34,11 +35,14 @@ fn open(cx: &mut TestAppContext) -> Fixture<'_> {
         cx.set_global(Theme::default());
         nexora_ui::i18n::set_language(Lang::En, cx);
     });
-    let (shell, cx) =
-        cx.add_window_view(move |window, cx| Shell::new(services.clone(), files.clone(), window, cx));
+    let (shell, cx) = cx.add_window_view({
+        let services = services.clone();
+        move |window, cx| Shell::new(services.clone(), files.clone(), window, cx)
+    });
     cx.run_until_parked();
     Fixture {
         shell,
+        services,
         cx,
         layout_file,
         _dir: dir,
@@ -214,4 +218,50 @@ fn the_status_bar_shows_and_cancels_the_running_jobs(cx: &mut TestAppContext) {
             .find(Role::Button, "1 background task")
             .is_none()
     );
+}
+
+/// Runs git in a test repository.
+fn git(dir: &std::path::Path, args: &[&str]) {
+    let cmd = nexora_process::Cmd::new("git")
+        .args(args.iter().copied())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .dir(dir.display().to_string());
+    nexora_process::Runner::new().run(cmd).unwrap();
+}
+
+#[gpui::test]
+fn the_git_tab_shows_the_changes_and_stages_them(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let repo = tempfile::tempdir().unwrap();
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    git(repo.path(), &["config", "core.autocrlf", "false"]);
+    std::fs::write(repo.path().join("a.txt"), "one\n").unwrap();
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&repo.path().display().to_string())
+        .unwrap();
+    let uuid = uuid::Uuid::parse_str(&id).unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Git), window, cx);
+    });
+    f.cx.run_until_parked();
+    f.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    assert!(
+        tree.find(Role::Button, "Commit to main").is_some(),
+        "{:?}",
+        tree.names(Role::Button)
+    );
+    assert!(testing::click(f.cx, Role::Button, "Stage every change"));
+    f.cx.run_until_parked();
+    f.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    f.cx.run_until_parked();
+    let status = f.services.git.status(&id).unwrap();
+    assert_eq!(status.counts().staged, 1);
 }
