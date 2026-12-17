@@ -23,6 +23,7 @@ nexora-db.workspace = true
 nexora-platform.workspace = true
 nexora-secrets.workspace = true
 nexora-settings.workspace = true
+nexora-i18n.workspace = true
 nexora-ui.workspace = true
 futures.workspace = true
 gpui.workspace = true

@@ -1,0 +1,160 @@
+//! Translations in the interface: the catalogue of the active language is a
+//! GPUI global; views and components turn a [`Text`] into a string with
+//! [`text`], and format numbers, sizes and dates with [`Format`].
+//!
+//! Changing the language replaces the catalogue and redraws every window: no
+//! restart is needed.
+
+use std::sync::{Arc, OnceLock};
+
+use gpui::{App, Global, SharedString};
+use nexora_i18n::{Catalog, Lang, Msg, Text, format};
+
+/// The catalogue of the active language and the local time zone.
+#[derive(Clone, Debug)]
+pub struct Translations {
+    catalog: Arc<Catalog>,
+    utc_offset_minutes: i32,
+}
+
+impl Global for Translations {}
+
+impl Translations {
+    /// The catalogue of `lang`, dates shown `utc_offset_minutes` east of UTC.
+    #[must_use]
+    pub fn new(lang: Lang, utc_offset_minutes: i32) -> Self {
+        Self {
+            catalog: Arc::new(Catalog::new(lang)),
+            utc_offset_minutes,
+        }
+    }
+
+    /// The catalogue.
+    #[must_use]
+    pub fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+}
+
+/// English, for a context where no language was installed (tests, early errors).
+fn english() -> &'static Translations {
+    static ENGLISH: OnceLock<Translations> = OnceLock::new();
+    ENGLISH.get_or_init(|| Translations::new(Lang::En, 0))
+}
+
+/// The active translations.
+#[must_use]
+pub fn translations(cx: &App) -> &Translations {
+    cx.try_global::<Translations>().unwrap_or_else(|| english())
+}
+
+/// Installs the translations of `lang`, or switches to them: every window is
+/// redrawn in the new language. Nothing happens if `lang` is already active.
+pub fn set_language(lang: Lang, cx: &mut App) {
+    if cx
+        .try_global::<Translations>()
+        .is_some_and(|t| t.catalog.lang() == lang)
+    {
+        return;
+    }
+    let offset = nexora_platform::locale::utc_offset_minutes();
+    cx.set_global(Translations::new(lang, offset));
+    cx.refresh_windows();
+}
+
+/// The active language.
+#[must_use]
+pub fn language(cx: &App) -> Lang {
+    translations(cx).catalog.lang()
+}
+
+/// A visible text in the active language.
+#[must_use]
+pub fn text(text: &Text, cx: &App) -> SharedString {
+    match text {
+        Text::Msg(msg) => translations(cx).catalog.format(msg).into(),
+        Text::Data(value) => SharedString::from(value.to_string()),
+    }
+}
+
+/// A message in the active language.
+#[must_use]
+pub fn t(msg: &Msg, cx: &App) -> SharedString {
+    translations(cx).catalog.format(msg).into()
+}
+
+/// Formats for the active language (see [`nexora_i18n::format`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Format {
+    lang: Lang,
+    offset: i32,
+}
+
+impl Format {
+    /// The formats of the active language.
+    #[must_use]
+    pub fn of(cx: &App) -> Self {
+        let t = translations(cx);
+        Self {
+            lang: t.catalog.lang(),
+            offset: t.utc_offset_minutes,
+        }
+    }
+
+    /// A number: `1,234.5` / `1 234,5`.
+    #[must_use]
+    pub fn number(self, value: f64) -> String {
+        format::number(value, self.lang)
+    }
+
+    /// A size in bytes: `1.5 kB` / `1,5 ko`.
+    #[must_use]
+    pub fn bytes(self, bytes: u64) -> String {
+        format::bytes(bytes, self.lang)
+    }
+
+    /// A duration in milliseconds: `1.5 hours` / `1,5 heure`.
+    #[must_use]
+    pub fn duration(self, millis: f64) -> String {
+        format::duration(millis, self.lang)
+    }
+
+    /// A time relative to `now`, both in Unix milliseconds: `3 minutes ago`.
+    #[must_use]
+    pub fn relative(self, at_millis: i64, now_millis: i64) -> String {
+        format::relative(at_millis, now_millis, self.lang)
+    }
+
+    /// A local date and time: `Dec 17, 2026, 3:04 PM` / `17 déc. 2026, 15:04`.
+    #[must_use]
+    pub fn date_time(self, at_millis: i64) -> String {
+        format::date_time(at_millis, self.offset, self.lang)
+    }
+
+    /// A local date: `Dec 17, 2026` / `17 déc. 2026`.
+    #[must_use]
+    pub fn date(self, at_millis: i64) -> String {
+        format::date(at_millis, self.offset, self.lang)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::TestAppContext;
+    use nexora_i18n::msg;
+
+    use super::*;
+
+    #[gpui::test]
+    fn the_language_switches_without_restart(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            assert_eq!(t(&msg!("ui-dialog-close"), cx), "Close", "English without setup");
+            set_language(Lang::Fr, cx);
+            assert_eq!(t(&msg!("ui-dialog-close"), cx), "Fermer");
+            assert_eq!(text(&Text::data("main"), cx), "main");
+            assert_eq!(Format::of(cx).bytes(1536), "1,5\u{a0}ko");
+            set_language(Lang::En, cx);
+            assert_eq!(language(cx), Lang::En);
+        });
+    }
+}

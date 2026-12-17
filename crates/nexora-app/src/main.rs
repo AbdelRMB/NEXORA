@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use futures::StreamExt;
 use nexora_app::{logging, shell, startup};
+use nexora_i18n::{Catalog, Lang, Msg, msg};
 use nexora_platform::env::{DEV_BUILD, Environment};
 use nexora_platform::instance::{Acquired, SingleInstance};
 use nexora_platform::paths::AppPaths;
@@ -32,8 +33,13 @@ fn main() {
     let services = match startup::start(paths) {
         Ok(services) => services,
         Err(e) => {
-            // The translated startup dialog arrives with the translations (R06).
             tracing::error!(error = %e, "startup failed");
+            // No settings without a database: the language of Windows.
+            let catalog = Catalog::new(Lang::from_locale(&nexora_platform::locale::user_locale()));
+            nexora_platform::shell::error_box(
+                &catalog.format(&msg!("common-startup-failed")),
+                &catalog.format(&Msg::error(&e)),
+            );
             std::process::exit(1);
         }
     };
@@ -47,6 +53,7 @@ fn main() {
     let bus = services.bus.clone();
     gpui_platform::application().run(move |cx| {
         nexora_ui::fonts::load(cx);
+        nexora_ui::i18n::set_language(shell::language_from(&settings), cx);
         nexora_ui::state::BusBridge::install(&bus, cx);
         cx.set_global(shell::AppShortcuts::default());
         cx.set_global(nexora_ui::window::CloseGuard::default());

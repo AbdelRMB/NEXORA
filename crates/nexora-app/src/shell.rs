@@ -21,6 +21,15 @@ pub struct AppShortcuts(pub Shortcuts);
 
 impl gpui::Global for AppShortcuts {}
 
+/// The interface language the settings ask for (`system` follows Windows).
+#[must_use]
+pub fn language_from(settings: &Registry) -> nexora_i18n::Lang {
+    nexora_i18n::Lang::from_setting(
+        &settings.string(definitions::LANGUAGE),
+        &nexora_platform::locale::user_locale(),
+    )
+}
+
 /// The theme the settings ask for, for the window appearance.
 #[must_use]
 pub fn theme_from(settings: &Registry, appearance: WindowAppearance) -> Theme {
@@ -159,6 +168,7 @@ impl std::fmt::Debug for Shell {
 impl Shell {
     fn new(settings: Arc<Registry>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         observe_events(cx, &[SETTINGS_CHANGED], |this: &mut Self, _, cx| {
+            nexora_ui::i18n::set_language(language_from(&this.settings), cx);
             this.refresh_theme(None, cx);
         });
         let appearance = cx.observe_window_appearance(window, |this, window, cx| {

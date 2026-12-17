@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 nexora-core.workspace = true
 nexora-platform.workspace = true
+nexora-i18n.workspace = true
 accesskit.workspace = true
 futures.workspace = true
 gpui.workspace = true
