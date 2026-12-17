@@ -21,7 +21,7 @@ use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{ACCENT_PRESETS, Rgb, Theme, radius, text};
 use nexora_widgets::choice::{Choice, SegmentedControl, Switch};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
-use nexora_widgets::feedback::Badge;
+use nexora_widgets::feedback::{Badge, ErrorState};
 use nexora_widgets::field::Field;
 use nexora_widgets::icon::{Icon, IconSize};
 use nexora_widgets::input::{NumberChanged, NumberInput, TextField};
@@ -451,11 +451,17 @@ impl SettingsView {
         let theme = cx.global::<Theme>().clone();
         match &self.backups {
             BackupList::Loading => div().into_any_element(),
-            BackupList::Failed(e) => div()
-                .text_size(px(text::XS.size))
-                .text_color(theme.palette.danger)
-                .child(t(&Msg::error(e), cx))
-                .into_any_element(),
+            BackupList::Failed(e) => {
+                let this = cx.entity().downgrade();
+                ErrorState::new("backups-error", e)
+                    .on_retry(move |_, _, cx| {
+                        let _ = this.update(cx, |this, cx| {
+                            this.backups = BackupList::Loading;
+                            this.load_backups(cx);
+                        });
+                    })
+                    .into_any_element()
+            }
             BackupList::Loaded(list) if list.is_empty() => div()
                 .text_size(px(text::XS.size))
                 .text_color(theme.palette.text_faint)

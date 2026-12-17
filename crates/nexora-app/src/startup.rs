@@ -2,17 +2,41 @@
 //! database and its migrations, the settings.
 
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
-use nexora_core::{AppError, Bus, SystemClock};
+use nexora_core::events::EventName;
+use nexora_core::{AppError, Bus, ErrorCode, SystemClock};
 use nexora_db::Db;
 use nexora_db::backups::Backups;
+use nexora_jobs::{Manager, Scheduler, Task};
 use nexora_platform::paths::AppPaths;
 use nexora_settings::{DbStore, Registry, definitions};
 
 /// Identifies the application (single-instance lock). Never changes: the
 /// Go version uses the same identifier.
 pub const APP_ID: &str = "com.nexora.app";
+
+/// The integrity check of the database failed (payload: [`DatabaseDamaged`]).
+pub const DATABASE_DAMAGED: EventName = EventName::new("app.databaseDamaged");
+
+/// Payload of [`DATABASE_DAMAGED`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DatabaseDamaged {
+    /// The error code (`DB_CORRUPTED`).
+    pub code: ErrorCode,
+}
+
+/// Background jobs run at once.
+const JOB_SLOTS: usize = 2;
+/// How often the scheduler looks at its tasks.
+const SCHEDULER_TICK: Duration = Duration::from_secs(5);
+/// How often the daily backup is checked, and the wait before the first check.
+const BACKUP_CHECK: Duration = Duration::from_hours(1);
+const BACKUP_FIRST: Duration = Duration::from_mins(5);
+/// How often the integrity of the database is checked, and the wait before
+/// the first check (none after a restore).
+const INTEGRITY_CHECK: Duration = Duration::from_hours(24);
+const INTEGRITY_FIRST: Duration = Duration::from_mins(2);
 
 /// The services shared by the interface.
 #[derive(Clone, Debug)]
@@ -25,6 +49,12 @@ pub struct Services {
     pub db: Arc<Db>,
     /// Settings.
     pub settings: Arc<Registry>,
+    /// Background jobs.
+    pub jobs: Manager,
+    /// Periodic work.
+    pub scheduler: Arc<Scheduler>,
+    /// A backup was restored at this start.
+    pub restored: bool,
 }
 
 /// Prepares the services: folders, pending restore, database (migrated,
@@ -37,12 +67,18 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     paths.ensure()?;
     let now = SystemTime::now();
     let db_file = paths.database_file();
-    match nexora_db::backups::apply_pending_restore(&db_file, &paths.backups, now) {
-        Ok(Some(name)) => tracing::info!(backup = %name, "backup restored"),
-        Ok(None) => {}
+    let restored = match nexora_db::backups::apply_pending_restore(&db_file, &paths.backups, now) {
+        Ok(Some(name)) => {
+            tracing::info!(backup = %name, "backup restored");
+            true
+        }
+        Ok(None) => false,
         // A bad request is dropped: the current database stays.
-        Err(e) => tracing::warn!(error = %e, "restore request ignored"),
-    }
+        Err(e) => {
+            tracing::warn!(error = %e, "restore request ignored");
+            false
+        }
+    };
     let db = Arc::new(Db::open(&db_file)?);
     let migration = nexora_db::migrate::migrate(&db, &paths.backups, now)?;
     if migration.from != migration.to {
@@ -58,9 +94,12 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     settings.load()?;
     Ok(Services {
         paths,
+        jobs: Manager::new(bus.clone(), Arc::new(SystemClock), JOB_SLOTS),
+        scheduler: Arc::new(Scheduler::new(Arc::new(SystemClock))),
         bus,
         db,
         settings: Arc::new(settings),
+        restored,
     })
 }
 
@@ -69,6 +108,54 @@ impl Services {
     #[must_use]
     pub fn backups(&self) -> Backups {
         Backups::new(self.db.clone(), self.paths.backups.clone(), Arc::new(SystemClock))
+    }
+
+    /// Starts the periodic work: the daily backup and the integrity check
+    /// of the database (which publishes [`DATABASE_DAMAGED`] on failure).
+    pub fn start_background(&self) {
+        let this = self.clone();
+        let settings = self.settings.clone();
+        self.scheduler.add(
+            Task::new(
+                "db.backup",
+                || BACKUP_CHECK,
+                move |_| {
+                    this.daily_backup();
+                    Ok(())
+                },
+            )
+            .first_delay(BACKUP_FIRST)
+            .ready(move || settings.bool(definitions::BACKUP_DAILY)),
+        );
+        let (db, bus) = (self.db.clone(), self.bus.clone());
+        self.scheduler.add(
+            Task::new(
+                "db.integrity",
+                || INTEGRITY_CHECK,
+                move |_| {
+                    let checked = nexora_db::backups::integrity_check(&db);
+                    if let Err(e) = &checked {
+                        tracing::error!(error = %e, "database damaged");
+                        bus.publish(DATABASE_DAMAGED, DatabaseDamaged { code: e.code() });
+                    }
+                    checked
+                },
+            )
+            .first_delay(if self.restored {
+                Duration::ZERO
+            } else {
+                INTEGRITY_FIRST
+            }),
+        );
+        self.scheduler.start(SCHEDULER_TICK);
+    }
+
+    /// Stops the periodic work and the jobs (at the end of the application).
+    pub fn stop_background(&self) {
+        self.scheduler.stop();
+        if let Err(e) = self.jobs.shutdown(Duration::from_secs(5)) {
+            tracing::warn!(error = %e, "jobs still running at exit");
+        }
     }
 
     /// Makes the daily backup when it is due and enabled, keeping the
@@ -87,7 +174,7 @@ impl Services {
 }
 
 /// Longest wait for the instance being replaced to end (`--after-pid`).
-const AFTER_PID_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+const AFTER_PID_WAIT: Duration = Duration::from_secs(30);
 
 /// When started with `--after-pid <pid>` (a restart, to restore a backup),
 /// waits for that process to end so the database and the single-instance
@@ -102,7 +189,7 @@ pub fn wait_for_previous_instance(args: &[String]) {
     };
     let start = std::time::Instant::now();
     while nexora_platform::procs::is_alive(pid) && start.elapsed() < AFTER_PID_WAIT {
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(100));
     }
 }
 

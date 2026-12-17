@@ -142,6 +142,7 @@ pub struct Shell {
     commands: Rc<Vec<Command>>,
     pub(crate) panels: Panels,
     nav_menu: Entity<Menu>,
+    pub(crate) jobs: Entity<crate::jobs::JobsIndicator>,
     nav_menu_page: Option<Page>,
     pub(crate) workspace_menu: Entity<Menu>,
     overlay: Option<Overlay>,
@@ -188,6 +189,17 @@ impl Shell {
             nexora_ui::i18n::set_language(language_from(&this.settings), cx);
             this.refresh_theme(None, cx);
         });
+        observe_events(
+            cx,
+            &[crate::startup::DATABASE_DAMAGED],
+            |_: &mut Self, event, cx| {
+                // Persistent: the user should restore a backup (Settings, General).
+                if let Some(damaged) = event.payload::<crate::startup::DatabaseDamaged>() {
+                    let error = nexora_core::AppError::new(damaged.code);
+                    Toasts::error(Msg::error(&error), ToastOptions::default(), cx);
+                }
+            },
+        );
         let appearance = cx.observe_window_appearance(window, |this, window, cx| {
             this.refresh_theme(Some(window.appearance()), cx);
         });
@@ -222,6 +234,8 @@ impl Shell {
             );
         }
         let nav_menu = cx.new(|cx| Menu::new(msg!("shell-sidebar-label"), Vec::new(), cx));
+        let jobs_manager = services.jobs.clone();
+        let jobs = cx.new(|cx| crate::jobs::JobsIndicator::new(jobs_manager, cx));
         subscriptions.push(cx.subscribe_in(&nav_menu, window, Self::on_nav_menu));
         let workspace_menu = cx.new(|cx| {
             Menu::new(
@@ -251,6 +265,7 @@ impl Shell {
             commands,
             panels,
             nav_menu,
+            jobs,
             nav_menu_page: None,
             workspace_menu,
             overlay: None,
@@ -574,7 +589,7 @@ impl Render for Shell {
             .text_size(px(nexora_ui::theme::text::SM.size))
             .child(self.topbar(window, cx))
             .child(div().flex_1().min_h_0().child(self.workspace(window, cx)))
-            .child(Self::status_bar(cx))
+            .child(self.status_bar(cx))
             .child(self.nav_menu.clone())
             .when_some(overlay, ParentElement::child)
             .child(self.toaster.clone())

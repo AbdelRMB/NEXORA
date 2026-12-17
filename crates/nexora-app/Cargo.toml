@@ -24,6 +24,7 @@ nexora-platform.workspace = true
 nexora-process.workspace = true
 nexora-secrets.workspace = true
 nexora-settings.workspace = true
+nexora-jobs.workspace = true
 nexora-i18n.workspace = true
 nexora-ui.workspace = true
 nexora-widgets.workspace = true

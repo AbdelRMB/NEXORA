@@ -5,7 +5,6 @@
 use std::sync::Arc;
 
 use futures::StreamExt;
-use gpui::AppContext;
 use nexora_app::{logging, shell, startup};
 use nexora_i18n::{Catalog, Lang, Msg, msg};
 use nexora_platform::env::{DEV_BUILD, Environment};
@@ -66,8 +65,7 @@ fn main() {
             nexora_ui::state::BusBridge::install(&bus, cx);
             cx.set_global(shell::AppShortcuts::default());
             cx.set_global(nexora_ui::window::CloseGuard::default());
-            let daily = shared.clone();
-            cx.background_spawn(async move { daily.daily_backup() }).detach();
+            shared.start_background();
             shell::open(shared, files, cx);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
@@ -86,6 +84,7 @@ fn main() {
             })
             .detach();
         });
+    services.stop_background();
     drop(services);
     drop(instance);
 }

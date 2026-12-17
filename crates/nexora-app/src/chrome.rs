@@ -461,7 +461,7 @@ impl Shell {
             .into_any_element()
     }
 
-    pub(crate) fn status_bar(cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let pending = cx
             .try_global::<AppShortcuts>()
@@ -485,6 +485,7 @@ impl Shell {
                 &theme,
                 cx,
             ))
+            .child(self.jobs.clone())
             .child(div().flex_1())
             .when_some(pending, |d, keys| {
                 d.child(div().px(px(8.0)).child(KbdSequence::new(keys)))

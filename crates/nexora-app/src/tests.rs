@@ -175,3 +175,43 @@ fn a_backup_is_made_from_the_general_settings(cx: &mut TestAppContext) {
         1
     );
 }
+
+#[gpui::test]
+fn the_status_bar_shows_and_cancels_the_running_jobs(cx: &mut TestAppContext) {
+    let f = open(cx);
+    let jobs = f.shell.read_with(f.cx, |s, _| s.services().jobs.clone());
+    let indicator = f.shell.read_with(f.cx, |s, _| s.jobs.clone());
+    assert!(
+        Tree::capture(f.cx)
+            .find(Role::Button, "1 background task")
+            .is_none()
+    );
+    jobs.submit(nexora_jobs::Spec::new("discovery.scan", "all", 0, |job| {
+        while !job.is_cancelled() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        Ok(())
+    }))
+    .unwrap();
+    indicator.update(f.cx, crate::jobs::JobsIndicator::refresh);
+    assert!(testing::click(f.cx, Role::Button, "1 background task"));
+    assert!(
+        Tree::capture(f.cx)
+            .find(Role::Dialog, "Background tasks")
+            .is_some()
+    );
+    assert!(testing::click(f.cx, Role::Button, "Cancel"));
+    for _ in 0..400 {
+        if jobs.list().is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    indicator.update(f.cx, crate::jobs::JobsIndicator::refresh);
+    f.cx.run_until_parked();
+    assert!(
+        Tree::capture(f.cx)
+            .find(Role::Button, "1 background task")
+            .is_none()
+    );
+}
