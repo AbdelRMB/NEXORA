@@ -98,8 +98,75 @@ pub fn env_block(env: &[(OsString, OsString)]) -> Result<Vec<u16>, AppError> {
     Ok(block)
 }
 
-#[cfg(windows)]
 pub use imp::Pty;
+
+/// Outside Windows there is no pseudo console: starting fails.
+#[cfg(not(windows))]
+mod imp {
+    use std::fs::File;
+    use std::time::Duration;
+
+    use nexora_core::{AppError, ErrorCode};
+
+    use super::PtySpec;
+
+    /// A program running in a pseudo console (never, outside Windows).
+    #[derive(Debug)]
+    pub struct Pty;
+
+    impl Pty {
+        /// Always fails outside Windows.
+        ///
+        /// # Errors
+        ///
+        /// `UNSUPPORTED_PLATFORM`.
+        pub fn spawn(_: &PtySpec) -> Result<Self, AppError> {
+            Err(AppError::new(ErrorCode::UnsupportedPlatform))
+        }
+
+        /// Process identifier.
+        #[must_use]
+        pub fn pid(&self) -> u32 {
+            0
+        }
+
+        /// The output.
+        pub fn take_output(&self) -> Option<File> {
+            None
+        }
+
+        /// The input.
+        pub fn take_input(&self) -> Option<File> {
+            None
+        }
+
+        /// Changes the size.
+        ///
+        /// # Errors
+        ///
+        /// Never.
+        pub fn resize(&self, _: u16, _: u16) -> Result<(), AppError> {
+            Ok(())
+        }
+
+        /// The exit code.
+        pub fn wait(&self) -> i32 {
+            -1
+        }
+
+        /// Whether the program ended.
+        #[must_use]
+        pub fn ended_within(&self, _: Duration) -> bool {
+            true
+        }
+
+        /// Closes the console.
+        pub fn close_console(&self) {}
+
+        /// Kills the program.
+        pub fn kill(&self) {}
+    }
+}
 
 #[cfg(windows)]
 mod imp {

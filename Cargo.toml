@@ -46,6 +46,7 @@ unic-langid = "0.9"
 syntect = { version = "5.3", default-features = false, features = ["parsing", "default-syntaxes", "regex-fancy"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 nucleo-matcher = "0.3"
+alacritty_terminal = "0.26.0"
 uuid = { version = "1", features = ["v7", "std"] }
 windows = "0.101"
 imara-diff = "0.2"

@@ -3457,6 +3457,15 @@ dependencies = [
 [[package]]
 name = "nexora-terminal"
 version = "0.0.0"
+dependencies = [
+ "alacritty_terminal",
+ "nexora-core",
+ "nexora-platform",
+ "nexora-process",
+ "regex",
+ "tempfile",
+ "tracing",
+]
 
 [[package]]
 name = "nexora-ui"

@@ -11,3 +11,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+nexora-core.workspace = true
+nexora-platform.workspace = true
+nexora-process.workspace = true
+alacritty_terminal.workspace = true
+regex.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

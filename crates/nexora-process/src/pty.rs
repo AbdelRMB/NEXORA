@@ -7,7 +7,6 @@ use std::path::PathBuf;
 
 use nexora_core::{AppError, ErrorCode, pathguard};
 pub use nexora_platform::pty::MAX_SIZE;
-#[cfg(windows)]
 pub use nexora_platform::pty::Pty;
 use nexora_platform::pty::PtySpec;
 
@@ -102,24 +101,12 @@ impl PtyCmd {
     ///
     /// `INVALID_ARGUMENT`, `PROCESS_NOT_FOUND`, `PATH_*`, `PROCESS_FAILED`,
     /// `UNSUPPORTED_PLATFORM` (no `ConPTY`: before Windows 10 1809).
-    #[cfg(windows)]
     pub fn start(&self) -> Result<Pty, AppError> {
         let spec = self.spec()?;
-        if !nexora_platform::system::OsInfo::current().supports_conpty() {
+        if cfg!(windows) && !nexora_platform::system::OsInfo::current().supports_conpty() {
             return Err(AppError::new(ErrorCode::UnsupportedPlatform));
         }
         Pty::spawn(&spec)
-    }
-
-    /// Pseudo terminals are only supported on Windows.
-    ///
-    /// # Errors
-    ///
-    /// `UNSUPPORTED_PLATFORM`.
-    #[cfg(not(windows))]
-    pub fn start(&self) -> Result<(), AppError> {
-        self.spec()?;
-        Err(AppError::new(ErrorCode::UnsupportedPlatform))
     }
 }
 
