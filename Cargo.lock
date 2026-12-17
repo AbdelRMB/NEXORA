@@ -3262,6 +3262,15 @@ dependencies = [
 [[package]]
 name = "nexora-projects"
 version = "0.0.0"
+dependencies = [
+ "nexora-core",
+ "nexora-db",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "nexora-secrets"
