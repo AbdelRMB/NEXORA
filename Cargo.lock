@@ -3219,6 +3219,9 @@ version = "0.0.0"
 [[package]]
 name = "nexora-git"
 version = "0.0.0"
+dependencies = [
+ "proptest",
+]
 
 [[package]]
 name = "nexora-github"
