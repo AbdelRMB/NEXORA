@@ -3301,6 +3301,7 @@ dependencies = [
  "nexora-projects",
  "nexora-secrets",
  "nexora-settings",
+ "nexora-terminal",
  "nexora-ui",
  "nexora-widgets",
  "nucleo-matcher",

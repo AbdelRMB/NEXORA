@@ -244,6 +244,7 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `accesskit_windows` | 0.34.0 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit |
 | `adler2` | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | https://github.com/oyvindln/adler2 |
 | `aho-corasick` | 1.1.5 | Unlicense OR MIT | https://github.com/BurntSushi/aho-corasick |
+| `alacritty_terminal` | 0.26.0 | Apache-2.0 | https://github.com/alacritty/alacritty |
 | `aligned` | 0.4.3 | MIT OR Apache-2.0 | https://github.com/rust-embedded-community/aligned |
 | `aligned-vec` | 0.6.4 | MIT | https://github.com/sarah-ek/aligned-vec/ |
 | `alloca` | 0.4.0 | MIT | https://github.com/playXE/alloca-rs |
@@ -258,10 +259,12 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `async-channel` | 2.5.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/async-channel |
 | `async-task` | 4.8.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/async-task |
 | `atomic` | 0.5.3 | Apache-2.0/MIT | https://github.com/Amanieu/atomic-rs |
+| `atomic-waker` | 1.1.2 | Apache-2.0 OR MIT | https://github.com/smol-rs/atomic-waker |
 | `av-scenechange` | 0.14.1 | MIT | https://github.com/rust-av/av-scenechange |
 | `av1-grain` | 0.2.5 | BSD-2-Clause | https://github.com/rust-av/av1-grain |
 | `avif-serialize` | 0.8.9 | BSD-3-Clause | https://github.com/kornelski/avif-serialize |
 | `backtrace` | 0.3.77 | MIT OR Apache-2.0 | https://github.com/rust-lang/backtrace-rs |
+| `base64` | 0.22.1 | MIT OR Apache-2.0 | https://github.com/marshallpierce/rust-base64 |
 | `base64` | 0.23.1 | MIT OR Apache-2.0 | https://github.com/marshallpierce/rust-base64 |
 | `base64ct` | 1.8.3 | Apache-2.0 OR MIT | https://github.com/RustCrypto/formats |
 | `bincode` | 1.3.3 | MIT | https://github.com/servo/bincode |
@@ -304,6 +307,7 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `crossbeam-epoch` | 0.9.21 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
 | `crossbeam-queue` | 0.3.14 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
 | `crossbeam-utils` | 0.8.23 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
+| `cursor-icon` | 1.2.0 | MIT OR Apache-2.0 OR Zlib | https://github.com/rust-windowing/cursor-icon |
 | `data-url` | 0.3.2 | MIT OR Apache-2.0 | https://github.com/servo/rust-url |
 | `der` | 0.8.3 | Apache-2.0 OR MIT | https://github.com/RustCrypto/formats |
 | `deranged` | 0.5.9 | MIT OR Apache-2.0 | https://github.com/jhpratt/deranged |
@@ -377,6 +381,7 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `hashlink` | 0.12.3 | MIT OR Apache-2.0 | https://github.com/djc/hashlink |
 | `heapless` | 0.9.4 | MIT OR Apache-2.0 | https://github.com/rust-embedded/heapless |
 | `heck` | 0.5.0 | MIT OR Apache-2.0 | https://github.com/withoutboats/heck |
+| `home` | 0.5.12 | MIT OR Apache-2.0 | https://github.com/rust-lang/cargo |
 | `http` | 1.6.0 | MIT OR Apache-2.0 | https://github.com/hyperium/http |
 | `http-body` | 1.1.0 | MIT | https://github.com/hyperium/http-body |
 | `httparse` | 1.10.1 | MIT OR Apache-2.0 | https://github.com/seanmonstar/httparse |
@@ -427,6 +432,7 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `memmap2` | 0.9.12 | MIT OR Apache-2.0 | https://github.com/RazrFalcon/memmap2-rs |
 | `miniz_oxide` | 0.8.9 | MIT OR Zlib OR Apache-2.0 | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide |
 | `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide |
+| `miow` | 0.6.1 | MIT OR Apache-2.0 | https://github.com/yoshuawuyts/miow |
 | `moxcms` | 0.8.2 | BSD-3-Clause OR Apache-2.0 | https://github.com/awxkee/moxcms.git |
 | `multiversion` | 0.8.1 | MIT OR Apache-2.0 | https://github.com/calebzulawski/multiversion |
 | `multiversion-macros` | 0.8.1 | MIT OR Apache-2.0 | https://github.com/calebzulawski/multiversion |
@@ -461,10 +467,12 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `pin-project` | 1.2.0 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project |
 | `pin-project-internal` | 1.2.0 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project |
 | `pin-project-lite` | 0.2.19 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project-lite |
+| `piper` | 0.2.5 | MIT OR Apache-2.0 | https://github.com/smol-rs/piper |
 | `plotters` | 0.3.7 | MIT | https://github.com/plotters-rs/plotters |
 | `plotters-backend` | 0.3.7 | MIT | https://github.com/plotters-rs/plotters |
 | `plotters-svg` | 0.3.7 | MIT | https://github.com/plotters-rs/plotters.git |
 | `png` | 0.18.1 | MIT OR Apache-2.0 | https://github.com/image-rs/image-png |
+| `polling` | 3.12.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/polling |
 | `pollster` | 0.2.5 | Apache-2.0/MIT | https://github.com/zesterer/pollster |
 | `pollster` | 0.4.0 | Apache-2.0/MIT | https://github.com/zesterer/pollster |
 | `polycool` | 0.4.0 | MIT OR Apache-2.0 | https://github.com/linebender/kurbo |
@@ -586,6 +594,7 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `unicode-script` | 0.5.9 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-script |
 | `unicode-segmentation` | 1.14.0 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-segmentation |
 | `unicode-vo` | 0.1.0 | MIT/Apache-2.0 | https://github.com/RazrFalcon/unicode-vo |
+| `unicode-width` | 0.2.3 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-width |
 | `ureq` | 3.6.0 | MIT OR Apache-2.0 | https://github.com/algesten/ureq |
 | `ureq-proto` | 0.7.2 | MIT OR Apache-2.0 | https://github.com/algesten/ureq-proto |
 | `url` | 2.5.9 | MIT OR Apache-2.0 | https://github.com/servo/rust-url |
@@ -595,6 +604,7 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `utf_types` | 1.0.0 | Apache-2.0 OR MIT | https://github.com/hsivonen/utf_types |
 | `uuid` | 1.29.3 | Apache-2.0 OR MIT | https://github.com/uuid-rs/uuid |
 | `v_frame` | 0.3.9 | BSD-2-Clause | https://github.com/rust-av/v_frame |
+| `vte` | 0.15.0 | Apache-2.0 OR MIT | https://github.com/alacritty/vte |
 | `wait-timeout` | 0.2.1 | MIT/Apache-2.0 | https://github.com/alexcrichton/wait-timeout |
 | `waker-fn` | 1.2.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/waker-fn |
 | `walkdir` | 2.5.1 | Unlicense/MIT | https://github.com/BurntSushi/walkdir |
@@ -643,6 +653,8 @@ Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xt
 | `windows-strings` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | `windows-strings` | 0.4.2 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | `windows-strings` | 0.5.1 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-sys` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
+| `windows-sys` | 0.59.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | `windows-sys` | 0.61.2 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | `windows-targets` | 0.52.6 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | `windows-threading` | 0.1.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |

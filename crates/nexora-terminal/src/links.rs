@@ -48,6 +48,26 @@ fn joins(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '_' | '/' | '\\' | '.' | ':' | '-')
 }
 
+/// The web links of a line (`http` and `https` only), byte ranges without
+/// the trailing punctuation of the sentence.
+#[must_use]
+pub fn find_urls(text: &str) -> Vec<(usize, usize, String)> {
+    let Some(url_re) = URL.as_ref() else {
+        return Vec::new();
+    };
+    url_re
+        .find_iter(text)
+        .filter_map(|m| {
+            let url = m
+                .as_str()
+                .trim_end_matches(['.', ',', ';', ':', ')', ']', '"', '\'', '>']);
+            let lower = url.to_ascii_lowercase();
+            (lower.starts_with("http://") || lower.starts_with("https://"))
+                .then(|| (m.start(), m.start() + url.len(), url.to_string()))
+        })
+        .collect()
+}
+
 /// The file paths of a line.
 #[must_use]
 pub fn find_paths(text: &str) -> Vec<PathMatch> {
@@ -138,6 +158,13 @@ mod tests {
                 one(r"D:\data", r"D:\data", 0, 0)
             ]
         );
+    }
+
+    #[test]
+    fn web_links_are_found_without_trailing_punctuation() {
+        let line = "see https://example.com/a?b=1). or ftp://host/x and http://x.org";
+        let urls: Vec<String> = super::find_urls(line).into_iter().map(|u| u.2).collect();
+        assert_eq!(urls, ["https://example.com/a?b=1", "http://x.org"]);
     }
 
     #[test]

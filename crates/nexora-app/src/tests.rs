@@ -580,3 +580,79 @@ fn the_current_repository_offers_the_next_step_of_its_branch(cx: &mut TestAppCon
     assert!(tree.find(Role::Button, "main").is_some());
     assert!(tree.find(Role::Button, "Commit to main").is_some());
 }
+
+/// Waits for the screen of `session` to contain `text`, running the
+/// interface meanwhile (the shell runs on threads of its own).
+fn wait_for_screen(cx: &mut VisualTestContext, session: &nexora_terminal::Session, text: &str) -> bool {
+    for _ in 0..300 {
+        cx.run_until_parked();
+        let screen = {
+            let term = session.term().lock();
+            let mut out = String::new();
+            for cell in term.renderable_content().display_iter {
+                out.push(cell.c);
+            }
+            out
+        };
+        if screen.contains(text) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    false
+}
+
+#[cfg(windows)]
+#[gpui::test]
+fn the_bottom_panel_runs_a_terminal_that_gets_the_keys(cx: &mut TestAppContext) {
+    let f = open(cx);
+    testing::keys(f.cx, "ctrl-j");
+    f.cx.run_until_parked();
+    let session = f
+        .services
+        .terminals
+        .list()
+        .first()
+        .cloned()
+        .expect("a terminal starts");
+    let terminal = Tree::capture(f.cx).names(Role::Terminal);
+    assert!(
+        terminal.iter().any(|n| n.starts_with("Terminal ")),
+        "{terminal:?}"
+    );
+    // Typed keys, Tab included, reach the shell; the window keeps its own
+    // shortcuts.
+    testing::keys(f.cx, "e c h o space n x t tab");
+    testing::keys(f.cx, "backspace 4 2 enter");
+    // Tab stays in the terminal (no completion here), Backspace removes the t.
+    let ok = wait_for_screen(f.cx, &session, "nx42");
+    let screen: String = session
+        .term()
+        .lock()
+        .renderable_content()
+        .display_iter
+        .map(|c| c.c)
+        .collect();
+    assert!(
+        ok,
+        "the shell did not echo: {} {:?}",
+        session.shell.id,
+        screen.trim()
+    );
+    testing::keys(f.cx, "ctrl-f");
+    assert!(
+        Tree::capture(f.cx)
+            .find(Role::Button, "Close the search")
+            .is_some()
+    );
+    testing::keys(f.cx, "escape");
+    assert!(testing::click(f.cx, Role::Button, "Close the search"));
+    assert!(
+        Tree::capture(f.cx)
+            .find(Role::Button, "Close the search")
+            .is_none()
+    );
+    testing::keys(f.cx, "ctrl-j");
+    assert!(Tree::capture(f.cx).find(Role::Region, "Terminals").is_none());
+    f.services.terminals.close_all();
+}

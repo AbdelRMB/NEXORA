@@ -235,14 +235,7 @@ impl Shell {
                 &msg!("shell-panels-bottomTitle"),
                 "layout.toggleBottomPanel",
                 Action::ToggleBottom,
-                EmptyState::new(
-                    IconName::SquareTerminal,
-                    msg!(
-                        "views-module-notAvailable",
-                        module = t(&Page::Terminals.label(), cx).to_string()
-                    ),
-                )
-                .description(msg!("views-module-notAvailableDescription")),
+                div().size_full().min_h_0().child(self.terminal_panel.clone()),
                 cx,
             )
         };

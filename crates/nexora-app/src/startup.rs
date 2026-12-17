@@ -66,6 +66,8 @@ pub struct Services {
     pub git: crate::git::GitService,
     /// GitHub.
     pub github: crate::github::GitHubService,
+    /// Terminals.
+    pub terminals: Arc<nexora_terminal::Manager>,
 }
 
 /// Prepares the services: folders, pending restore, database (migrated,
@@ -148,7 +150,9 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         discovery: discovery.service().clone(),
         api_url: None,
     });
+    let terminals = Arc::new(terminal_manager(&settings, &bus));
     Ok(Services {
+        terminals,
         git,
         github,
         paths,
@@ -161,6 +165,30 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         settings,
         restored,
     })
+}
+
+/// The terminal sessions, reading the settings at each use.
+fn terminal_manager(settings: &Arc<Registry>, bus: &Bus) -> nexora_terminal::Manager {
+    use nexora_settings::definitions as keys;
+    let runner = Arc::new(nexora_process::Runner::new());
+    let detector = nexora_terminal::Detector::new(nexora_terminal::System::real(runner));
+    let (custom, default_shell, limits) = (settings.clone(), settings.clone(), settings.clone());
+    let count = |s: &Registry, key: &str| usize::try_from(s.int(key)).unwrap_or(1);
+    nexora_terminal::Manager::new(detector, bus.clone(), Arc::new(SystemClock))
+        .with_custom(move || nexora_terminal::CustomShell {
+            path: custom.string(keys::TERMINAL_CUSTOM_SHELL_PATH),
+            args: custom.string(keys::TERMINAL_CUSTOM_SHELL_ARGS),
+        })
+        .with_default_shell(move || default_shell.string(keys::TERMINAL_DEFAULT_SHELL))
+        .with_limits(move || nexora_terminal::Limits {
+            sessions: count(&limits, keys::TERMINAL_MAX_SESSIONS),
+            scrollback_mb: count(&limits, keys::TERMINAL_SCROLLBACK),
+        })
+        .with_home(|| {
+            Some(home_dir())
+                .filter(|h| !h.is_empty())
+                .map(std::path::PathBuf::from)
+        })
 }
 
 impl Services {
@@ -233,6 +261,7 @@ impl Services {
 
     /// Stops the periodic work and the jobs (at the end of the application).
     pub fn stop_background(&self) {
+        self.terminals.close_all();
         self.scheduler.stop();
         self.discovery.stop_background();
         self.git.stop_background();

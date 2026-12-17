@@ -291,6 +291,31 @@ impl Projects {
         )
     }
 
+    /// Opens a file in the default editor, at a line and column when
+    /// given (0: none), `folder` as its workspace.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (relative paths), `EDITOR_NOT_FOUND`, the errors
+    /// of the launch.
+    pub fn open_file(&self, folder: &Path, file: &Path, line: u32, column: u32) -> Result<(), AppError> {
+        let (list, default) = self.editors();
+        let editor =
+            editors::pick(&list, &default).ok_or_else(|| AppError::new(ErrorCode::EditorNotFound))?;
+        let runner = nexora_process::Runner::new();
+        let launch = |program: &Path, args: &[OsString], dir: Option<&str>| runner.launch(program, args, dir);
+        editors::open(
+            &launch,
+            editor,
+            &Target {
+                folder: folder.display().to_string(),
+                file: file.display().to_string(),
+                line,
+                column,
+            },
+        )
+    }
+
     /// Opens a project in the editor or the file explorer, and records it.
     ///
     /// # Errors

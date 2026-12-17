@@ -25,6 +25,7 @@ nexora-jobs = { path = "crates/nexora-jobs" }
 nexora-ui = { path = "crates/nexora-ui" }
 nexora-i18n = { path = "crates/nexora-i18n" }
 nexora-widgets = { path = "crates/nexora-widgets" }
+nexora-terminal = { path = "crates/nexora-terminal" }
 crossbeam-channel = "0.5"
 proptest = "1"
 accesskit = "0.24"

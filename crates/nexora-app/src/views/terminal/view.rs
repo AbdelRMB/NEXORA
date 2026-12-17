@@ -1,0 +1,907 @@
+//! One terminal drawn by GPUI: the grid of its session as coloured lines,
+//! the cursor, the selection, search, links and paths, copy and paste.
+//! An entity of its own, redrawn only when its output changes.
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::StreamExt;
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    App, AppContext, Bounds, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, Font,
+    InteractiveElement, IntoElement, KeyDownEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point as PxPoint, Render, Role, ScrollDelta,
+    ScrollEvent, Styled, StyledText, Subscription, Task, Window, canvas, div, px,
+};
+use nexora_core::{AppError, ErrorCode};
+use nexora_i18n::{Msg, msg};
+use nexora_settings::definitions as keys;
+use nexora_terminal::alacritty_terminal::grid::Scroll;
+use nexora_terminal::alacritty_terminal::index::Side;
+use nexora_terminal::alacritty_terminal::selection::{Selection, SelectionType};
+use nexora_terminal::alacritty_terminal::term::TermMode;
+use nexora_terminal::alacritty_terminal::vte::ansi::CursorShape;
+use nexora_terminal::links::{find_paths, find_urls};
+use nexora_terminal::{Session, TermSize};
+use nexora_ui::a11y::Accessible;
+use nexora_ui::i18n::t;
+use nexora_ui::state::observe_events;
+use nexora_ui::text_input::{Changed, Submitted};
+use nexora_ui::theme::Theme;
+use nexora_widgets::IconName;
+use nexora_widgets::button::{ButtonSize, ButtonVariant, IconButton};
+use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
+use nexora_widgets::input::SearchInput;
+use nexora_widgets::toast::{ToastOptions, Toasts};
+
+use super::grid::{self, Colours, Frame, Marks};
+use super::keys as input;
+use super::search::Search;
+use crate::startup::Services;
+
+/// Space around the grid.
+const PADDING: f32 = 6.0;
+/// Half period of the blinking cursor.
+const BLINK: Duration = Duration::from_millis(530);
+
+/// What the view tells its container.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TerminalEvent {
+    /// The title, the program or the end of the session changed.
+    Changed,
+}
+
+/// Size of a cell, from the font settings.
+#[derive(Clone, Debug)]
+struct Metrics {
+    font: Font,
+    size: Pixels,
+    cell_w: f32,
+    line_h: f32,
+}
+
+impl Metrics {
+    fn read(services: &Services, window: &Window) -> Self {
+        let settings = &services.settings;
+        let family = settings.string(keys::TERMINAL_FONT_FAMILY);
+        let mut font = nexora_ui::fonts::mono();
+        if !family.trim().is_empty() {
+            font.family = family.trim().to_string().into();
+        }
+        let size = f32::from(u16::try_from(settings.int(keys::TERMINAL_FONT_SIZE)).unwrap_or(13));
+        let height = f32::from(u16::try_from(settings.int(keys::TERMINAL_LINE_HEIGHT)).unwrap_or(120));
+        let text = window.text_system();
+        let id = text.resolve_font(&font);
+        let cell_w = text
+            .advance(id, px(size), 'm')
+            .map_or(size * 0.6, |s| f32::from(s.width));
+        Self {
+            font,
+            size: px(size),
+            cell_w: cell_w.max(1.0),
+            line_h: (size * height / 100.0).round().max(1.0),
+        }
+    }
+}
+
+/// A number of cells as pixels (grids stay under 1000 cells).
+fn cells(n: usize) -> f32 {
+    f32::from(u16::try_from(n).unwrap_or(u16::MAX))
+}
+
+/// A link under the pointer while Ctrl is held.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Link {
+    Url(String),
+    Path { path: String, line: u32, column: u32 },
+}
+
+/// The search bar.
+struct SearchBar {
+    field: Entity<SearchInput>,
+    case: bool,
+    regex: bool,
+    search: Search,
+    _subscriptions: Vec<Subscription>,
+}
+
+/// One terminal.
+pub struct TerminalView {
+    session: Arc<Session>,
+    services: Arc<Services>,
+    focus: FocusHandle,
+    metrics: Option<Metrics>,
+    bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    size: TermSize,
+    selecting: bool,
+    link: Option<(usize, std::ops::Range<usize>, Link)>,
+    scroll_rest: f32,
+    search: Option<SearchBar>,
+    blink_on: bool,
+    confirm: Option<Entity<ConfirmDialog>>,
+    _tasks: Vec<Task<()>>,
+    subscriptions: Vec<Subscription>,
+}
+
+impl std::fmt::Debug for TerminalView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TerminalView")
+            .field("session", &self.session.id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl EventEmitter<TerminalEvent> for TerminalView {}
+
+impl Focusable for TerminalView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl TerminalView {
+    /// The view of `session`.
+    pub fn new(session: Arc<Session>, services: Arc<Services>, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        super::register_focus(&focus, cx);
+        let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();
+        // The test scheduler of GPUI refuses wakes from other threads: tests
+        // read the grid themselves.
+        if !cfg!(test) {
+            session.set_waker(Some(Arc::new(move || {
+                let _ = tx.unbounded_send(());
+            })));
+        }
+        let wake = cx.spawn(async move |this, cx| {
+            while rx.next().await.is_some() {
+                while rx.try_recv().is_ok() {}
+                if this
+                    .update(cx, |this, cx| {
+                        cx.emit(TerminalEvent::Changed);
+                        cx.notify();
+                        let _ = this;
+                    })
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        });
+        let blink = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(BLINK).await;
+                if this
+                    .update(cx, |this, cx| {
+                        this.blink_on = !this.blink_on;
+                        if this.blinks(cx) {
+                            cx.notify();
+                        }
+                    })
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        });
+        observe_events(
+            cx,
+            &[nexora_core::events::SETTINGS_CHANGED],
+            |this: &mut Self, _, cx| {
+                // Measured again at the next draw.
+                this.metrics = None;
+                cx.notify();
+            },
+        );
+        Self {
+            size: TermSize { cols: 0, rows: 0 },
+            session,
+            services,
+            focus,
+            metrics: None,
+            bounds: Rc::new(Cell::new(None)),
+            selecting: false,
+            link: None,
+            scroll_rest: 0.0,
+            search: None,
+            blink_on: true,
+            confirm: None,
+            _tasks: vec![wake, blink],
+            subscriptions: Vec::new(),
+        }
+    }
+
+    /// The session shown.
+    #[must_use]
+    pub fn session(&self) -> &Arc<Session> {
+        &self.session
+    }
+
+    fn blinks(&self, cx: &App) -> bool {
+        self.services.settings.bool(keys::TERMINAL_CURSOR_BLINK)
+            && !cx.try_global::<Theme>().is_some_and(|t| t.reduce_motion)
+    }
+
+    fn metrics(&mut self, window: &Window) -> Metrics {
+        if self.metrics.is_none() {
+            self.metrics = Some(Metrics::read(&self.services, window));
+        }
+        self.metrics
+            .clone()
+            .unwrap_or_else(|| Metrics::read(&self.services, window))
+    }
+
+    /// Follows the size of the element: called after layout.
+    fn fit(&mut self, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
+        let Some(m) = &self.metrics else {
+            return;
+        };
+        let cols = (f32::from(bounds.size.width) / m.cell_w).floor();
+        let rows = (f32::from(bounds.size.height) / m.line_h).floor();
+        let clamp = |v: f32| {
+            // Truncation is intended: whole cells only.
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "clamped before"
+            )]
+            let v = v.clamp(2.0, f32::from(nexora_platform::pty::MAX_SIZE)) as u16;
+            v
+        };
+        let size = TermSize {
+            cols: clamp(cols),
+            rows: clamp(rows),
+        };
+        if size != self.size {
+            self.size = size;
+            if let Err(e) = self.session.resize(size) {
+                tracing::debug!(error = %e, "terminal resize");
+            }
+            cx.notify();
+        }
+    }
+
+    /// The cell under a window position, and the side of the cell.
+    fn cell_at(&self, position: PxPoint<Pixels>) -> Option<(usize, usize, Side)> {
+        let bounds = self.bounds.get()?;
+        let m = self.metrics.as_ref()?;
+        let x = (f32::from(position.x) - f32::from(bounds.origin.x)).max(0.0);
+        let y = (f32::from(position.y) - f32::from(bounds.origin.y)).max(0.0);
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "non-negative, clamped"
+        )]
+        let (col, row) = ((x / m.cell_w) as usize, (y / m.line_h) as usize);
+        let col = col.min(usize::from(self.size.cols).saturating_sub(1));
+        let row = row.min(usize::from(self.size.rows).saturating_sub(1));
+        let side = if x - cells(col) * m.cell_w < m.cell_w / 2.0 {
+            Side::Left
+        } else {
+            Side::Right
+        };
+        Some((row, col, side))
+    }
+
+    fn write(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
+        {
+            let mut term = self.session.term().lock();
+            term.scroll_display(Scroll::Bottom);
+            term.selection = None;
+        }
+        self.blink_on = true;
+        if let Err(e) = self.session.write(bytes) {
+            Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+        }
+        cx.notify();
+    }
+
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let k = &event.keystroke;
+        let m = k.modifiers;
+        let selection = self.session.term().lock().selection.is_some();
+        let handled = match k.key.as_str() {
+            "c" if m.control && (m.shift || selection) && !m.alt => {
+                self.copy(cx);
+                true
+            }
+            "v" if m.control && !m.alt => {
+                self.paste(window, cx);
+                true
+            }
+            "insert" if m.shift && !m.control => {
+                self.paste(window, cx);
+                true
+            }
+            "f" if m.control && !m.alt => {
+                self.open_search(window, cx);
+                true
+            }
+            "pageup" | "pagedown" if m.shift && !m.control => {
+                let page = i32::from(self.size.rows.max(2)) - 1;
+                let delta = if k.key == "pageup" { page } else { -page };
+                self.session.term().lock().scroll_display(Scroll::Delta(delta));
+                cx.notify();
+                true
+            }
+            _ => false,
+        };
+        if handled {
+            cx.stop_propagation();
+            return;
+        }
+        let app_cursor = self.session.term().lock().mode().contains(TermMode::APP_CURSOR);
+        if let Some(bytes) = input::bytes(k, app_cursor) {
+            self.write(&bytes, cx);
+            cx.stop_propagation();
+        }
+    }
+
+    fn copy(&mut self, cx: &mut Context<Self>) {
+        let text = {
+            let mut term = self.session.term().lock();
+            let text = term.selection_to_string();
+            term.selection = None;
+            text
+        };
+        if let Some(text) = text.filter(|t| !t.is_empty()) {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+        cx.notify();
+    }
+
+    fn paste(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) else {
+            return;
+        };
+        if text.is_empty() {
+            return;
+        }
+        let lines = text.trim_end_matches(['\r', '\n']).lines().count();
+        if lines > 1 && self.services.settings.bool(keys::TERMINAL_WARN_PASTE) {
+            let mut spec = Confirmation::new(
+                msg!("terminal-paste-title", count = lines),
+                msg!("terminal-paste-confirm"),
+            );
+            spec.description = Some(msg!("terminal-paste-description").into());
+            spec.danger = false;
+            spec.consequences = text
+                .lines()
+                .take(5)
+                .map(|l| nexora_i18n::Text::data(l.chars().take(120).collect::<String>()))
+                .collect();
+            let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
+            self.subscriptions.push(cx.subscribe_in(
+                &dialog,
+                window,
+                move |this: &mut Self, _, outcome: &ConfirmOutcome, window, cx| {
+                    this.confirm = None;
+                    if *outcome == ConfirmOutcome::Confirmed {
+                        this.send_paste(&text, cx);
+                    }
+                    window.focus(&this.focus, cx);
+                    cx.notify();
+                },
+            ));
+            self.confirm = Some(dialog);
+            cx.notify();
+            return;
+        }
+        self.send_paste(&text, cx);
+    }
+
+    fn send_paste(&mut self, text: &str, cx: &mut Context<Self>) {
+        let bracketed = self
+            .session
+            .term()
+            .lock()
+            .mode()
+            .contains(TermMode::BRACKETED_PASTE);
+        self.write(&input::paste(text, bracketed), cx);
+    }
+
+    fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(bar) = &self.search {
+            let focus = bar.field.read(cx).input().focus_handle(cx);
+            window.focus(&focus, cx);
+            return;
+        }
+        let field = cx.new(|cx| {
+            SearchInput::new(
+                msg!("terminal-search-label"),
+                msg!("terminal-search-placeholder"),
+                window,
+                cx,
+            )
+        });
+        let subscriptions = vec![
+            cx.subscribe(&field, |this: &mut Self, _, _: &Changed, cx| {
+                this.refresh_search(cx);
+            }),
+            cx.subscribe(&field, |this: &mut Self, _, _: &Submitted, cx| {
+                this.step_search(false, cx);
+            }),
+        ];
+        let focus = field.read(cx).input().focus_handle(cx);
+        self.search = Some(SearchBar {
+            field,
+            case: false,
+            regex: false,
+            search: Search::default(),
+            _subscriptions: subscriptions,
+        });
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    fn close_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search = None;
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    fn refresh_search(&mut self, cx: &mut Context<Self>) {
+        let Some(bar) = &mut self.search else {
+            return;
+        };
+        let query = bar.field.read(cx).text(cx).to_string();
+        bar.search.set(&query, bar.case, bar.regex);
+        self.step_search(false, cx);
+    }
+
+    fn step_search(&mut self, forward: bool, cx: &mut Context<Self>) {
+        if let Some(bar) = &mut self.search {
+            let mut term = self.session.term().lock();
+            bar.search.step(&mut term, forward);
+        }
+        cx.notify();
+    }
+
+    fn toggle_search_option(&mut self, regex: bool, cx: &mut Context<Self>) {
+        if let Some(bar) = &mut self.search {
+            if regex {
+                bar.regex = !bar.regex;
+            } else {
+                bar.case = !bar.case;
+            }
+        }
+        self.refresh_search(cx);
+    }
+
+    fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        let Some((row, col, side)) = self.cell_at(event.position) else {
+            return;
+        };
+        if event.modifiers.control
+            && let Some((_, _, link)) = self.link.clone()
+        {
+            self.open_link(link, cx);
+            return;
+        }
+        let mut term = self.session.term().lock();
+        let point = grid::point(row, col, term.grid().display_offset());
+        let kind = match event.click_count {
+            2 => SelectionType::Semantic,
+            3.. => SelectionType::Lines,
+            _ => SelectionType::Simple,
+        };
+        if event.modifiers.shift
+            && let Some(selection) = term.selection.as_mut()
+        {
+            selection.update(point, side);
+        } else {
+            term.selection = Some(Selection::new(kind, point, side));
+        }
+        drop(term);
+        self.selecting = true;
+        cx.notify();
+    }
+
+    fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some((row, col, side)) = self.cell_at(event.position) else {
+            return;
+        };
+        if self.selecting && event.pressed_button == Some(MouseButton::Left) {
+            let mut term = self.session.term().lock();
+            let point = grid::point(row, col, term.grid().display_offset());
+            if let Some(selection) = term.selection.as_mut() {
+                selection.update(point, side);
+            }
+            drop(term);
+            cx.notify();
+            return;
+        }
+        self.hover(row, col, event.modifiers.control, cx);
+    }
+
+    fn on_mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.selecting {
+            return;
+        }
+        self.selecting = false;
+        if self.services.settings.bool(keys::TERMINAL_COPY_ON_SELECT)
+            && let Some(text) = self
+                .session
+                .term()
+                .lock()
+                .selection_to_string()
+                .filter(|t| !t.is_empty())
+        {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+    }
+
+    fn on_right_click(&mut self, _: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        let mode = self.services.settings.string(keys::TERMINAL_RIGHT_CLICK);
+        let selection = self.session.term().lock().selection.is_some();
+        match mode.as_str() {
+            "copyPaste" if selection => self.copy(cx),
+            "copyPaste" | "paste" => self.paste(window, cx),
+            _ => {}
+        }
+        cx.stop_propagation();
+    }
+
+    fn on_modifiers(&mut self, event: &ModifiersChangedEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !event.modifiers.control {
+            if self.link.take().is_some() {
+                cx.notify();
+            }
+            return;
+        }
+        if let Some((row, col, _)) = self.cell_at(window.mouse_position()) {
+            self.hover(row, col, true, cx);
+        }
+    }
+
+    /// Finds the link under the pointer while Ctrl is held.
+    fn hover(&mut self, row: usize, col: usize, ctrl: bool, cx: &mut Context<Self>) {
+        let found = ctrl.then(|| self.link_at(row, col)).flatten();
+        if found != self.link {
+            self.link = found;
+            cx.notify();
+        }
+    }
+
+    fn link_at(&self, row: usize, col: usize) -> Option<(usize, std::ops::Range<usize>, Link)> {
+        let colours = Colours::new(&nexora_ui::theme::DARK, nexora_ui::theme::Rgb(0));
+        let line = {
+            let term = self.session.term().lock();
+            let frame = grid::frame(&term, &colours, &nexora_ui::fonts::mono(), &Marks::default());
+            frame.rows.into_iter().nth(row)?
+        };
+        let cols = |start: usize, end: usize| line.column_at(start)..line.column_at(end);
+        for (start, end, url) in find_urls(&line.text) {
+            let range = cols(start, end);
+            if range.contains(&col) {
+                return Some((row, range, Link::Url(url)));
+            }
+        }
+        find_paths(&line.text).into_iter().find_map(|p| {
+            let range = cols(p.start, p.end);
+            range.contains(&col).then_some((
+                row,
+                range,
+                Link::Path {
+                    path: p.path,
+                    line: p.line,
+                    column: p.column,
+                },
+            ))
+        })
+    }
+
+    fn open_link(&mut self, link: Link, cx: &mut Context<Self>) {
+        match link {
+            Link::Url(url) => cx.open_url(&url),
+            Link::Path { path, line, column } => {
+                let services = self.services.clone();
+                let id = self.session.id.clone();
+                let task = cx.background_spawn(async move { open_path(&services, &id, &path, line, column) });
+                cx.spawn(async move |_, cx| {
+                    if let Err(e) = task.await {
+                        cx.update(|cx| Toasts::error(Msg::error(&e), ToastOptions::default(), cx));
+                    }
+                })
+                .detach();
+            }
+        }
+    }
+
+    fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(m) = &self.metrics else {
+            return;
+        };
+        let lines = match event.delta {
+            ScrollDelta::Lines(p) => p.y * 3.0,
+            ScrollDelta::Pixels(p) => f32::from(p.y) / m.line_h,
+        } + self.scroll_rest;
+        let whole = lines.trunc();
+        self.scroll_rest = lines - whole;
+        #[allow(clippy::cast_possible_truncation, reason = "a few lines per event")]
+        let delta = whole as i32;
+        if delta == 0 {
+            return;
+        }
+        let mode = *self.session.term().lock().mode();
+        if mode.contains(TermMode::ALT_SCREEN) && mode.contains(TermMode::ALTERNATE_SCROLL) {
+            let key: &[u8] = match (delta > 0, mode.contains(TermMode::APP_CURSOR)) {
+                (true, true) => b"\x1bOA",
+                (true, false) => b"\x1b[A",
+                (false, true) => b"\x1bOB",
+                (false, false) => b"\x1b[B",
+            };
+            let bytes = key.repeat(usize::try_from(delta.unsigned_abs()).unwrap_or(1));
+            let _ = self.session.write(&bytes);
+        } else {
+            self.session.term().lock().scroll_display(Scroll::Delta(delta));
+        }
+        cx.notify();
+    }
+
+    fn search_bar(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let bar = self.search.as_ref()?;
+        let status = if bar.search.invalid || bar.search.none {
+            Some(t(&msg!("terminal-search-none"), cx))
+        } else {
+            None
+        };
+        let this = cx.entity().downgrade();
+        let button = |id: &'static str,
+                      icon: IconName,
+                      label: Msg,
+                      pressed: Option<bool>,
+                      action: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+            let this = this.clone();
+            IconButton::new(id, icon, label)
+                .size(ButtonSize::Sm)
+                .variant(ButtonVariant::Ghost)
+                .when_some(pressed, IconButton::pressed)
+                .on_click(move |_, window, cx| {
+                    let _ = this.update(cx, |this, cx| action(this, window, cx));
+                })
+        };
+        Some(
+            div()
+                .absolute()
+                .top(px(4.0))
+                .right(px(12.0))
+                .flex()
+                .items_center()
+                .gap(px(2.0))
+                .p(px(4.0))
+                .rounded(px(6.0))
+                .bg(theme.palette.bg_elevated)
+                .border_1()
+                .border_color(theme.palette.border)
+                .shadow_md()
+                .child(div().w(px(200.0)).child(bar.field.clone()))
+                .when_some(status, |d, s| {
+                    d.child(div().px(px(4.0)).text_color(theme.palette.text_muted).child(s))
+                })
+                .child(button(
+                    "search-case",
+                    IconName::CaseSensitive,
+                    msg!("terminal-search-case"),
+                    Some(bar.case),
+                    |this, _, cx| this.toggle_search_option(false, cx),
+                ))
+                .child(button(
+                    "search-regex",
+                    IconName::Regex,
+                    msg!("terminal-search-regex"),
+                    Some(bar.regex),
+                    |this, _, cx| this.toggle_search_option(true, cx),
+                ))
+                .child(button(
+                    "search-previous",
+                    IconName::ChevronUp,
+                    msg!("terminal-search-previous"),
+                    None,
+                    |this, _, cx| this.step_search(false, cx),
+                ))
+                .child(button(
+                    "search-next",
+                    IconName::ChevronDown,
+                    msg!("terminal-search-next"),
+                    None,
+                    |this, _, cx| this.step_search(true, cx),
+                ))
+                .child(button(
+                    "search-close",
+                    IconName::X,
+                    msg!("terminal-search-close"),
+                    None,
+                    Self::close_search,
+                )),
+        )
+    }
+
+    fn cursor(
+        &self,
+        frame: &Frame,
+        m: &Metrics,
+        focused: bool,
+        theme: &Theme,
+        cx: &App,
+    ) -> Option<gpui::Div> {
+        let cursor = frame.cursor?;
+        if focused && self.blinks(cx) && !self.blink_on {
+            return None;
+        }
+        let shape = frame.shape.unwrap_or_else(|| {
+            match self
+                .services
+                .settings
+                .string(keys::TERMINAL_CURSOR_STYLE)
+                .as_str()
+            {
+                "bar" => CursorShape::Beam,
+                "underline" => CursorShape::Underline,
+                _ => CursorShape::Block,
+            }
+        });
+        let colour: gpui::Hsla = theme.accent.color.into();
+        let width = m.cell_w * if cursor.wide { 2.0 } else { 1.0 };
+        let x = cells(cursor.col) * m.cell_w;
+        let y = cells(cursor.row) * m.line_h;
+        let base = div().absolute().left(px(x)).top(px(y));
+        Some(match shape {
+            _ if !focused => base.w(px(width)).h(px(m.line_h)).border_1().border_color(colour),
+            CursorShape::Beam => base.w(px(2.0)).h(px(m.line_h)).bg(colour),
+            CursorShape::Underline => base
+                .top(px(y + m.line_h - 2.0))
+                .w(px(width))
+                .h(px(2.0))
+                .bg(colour),
+            _ => base
+                .w(px(width))
+                .h(px(m.line_h))
+                .bg(gpui::Hsla { a: 0.6, ..colour }),
+        })
+    }
+
+    /// The visible part of the grid, with the search matches and the link.
+    fn read_frame(&mut self, colours: &Colours, font: &Font) -> Frame {
+        let link = self.link.as_ref().map(|(row, cols, _)| (*row, cols.clone()));
+        let term = self.session.term().lock();
+        let (matches, current) = match &mut self.search {
+            Some(bar) => (bar.search.visible(&term), bar.search.current.clone()),
+            None => (Vec::new(), None),
+        };
+        let marks = Marks {
+            matches: &matches,
+            current: current.as_ref(),
+            link,
+        };
+        grid::frame(&term, colours, font, &marks)
+    }
+
+    /// The text announced for the terminal: its title and, once ended, its
+    /// exit code.
+    fn label(&self, cx: &App) -> String {
+        let title = self.session.title();
+        let title = if title.is_empty() {
+            self.session.shell.id.clone()
+        } else {
+            title
+        };
+        t(&msg!("terminal-paneLabel", title = title), cx).to_string()
+    }
+}
+
+/// Opens a path printed in a terminal: a file in the editor (at its line),
+/// a folder in the file explorer; the explorer also when no editor is
+/// installed.
+fn open_path(services: &Services, session: &str, path: &str, line: u32, column: u32) -> Result<(), AppError> {
+    let target = services.terminals.resolve_path(session, path)?;
+    if target.is_dir {
+        return nexora_platform::shell::reveal(&target.path);
+    }
+    match services
+        .projects
+        .open_file(&target.folder, &target.path, line, column)
+    {
+        Err(e) if e.code() == ErrorCode::EditorNotFound => nexora_platform::shell::reveal(&target.path),
+        other => other,
+    }
+}
+
+impl Render for TerminalView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.global::<Theme>().clone();
+        let m = self.metrics(window);
+        self.session.drawn();
+        let colours = Colours::new(theme.palette, theme.accent.color);
+        let frame = self.read_frame(&colours, &m.font);
+        let focused = self.focus.contains_focused(window, cx) && self.confirm.is_none();
+        let cursor = self.cursor(&frame, &m, self.focus.is_focused(window), &theme, cx);
+        let exited = self.session.exit_code();
+        let label = self.label(cx);
+        let bounds = self.bounds.clone();
+        let this = cx.entity().downgrade();
+        let line_h = m.line_h;
+        let rows = frame.rows.iter().map(|row| {
+            let (text, runs) = grid::styled(row);
+            div()
+                .h(px(line_h))
+                .whitespace_nowrap()
+                .child(StyledText::new(text).with_runs(runs))
+        });
+        let search = self.search_bar(&theme, cx);
+        div()
+            .id(gpui::ElementId::Name(
+                format!("terminal-{}", self.session.id).into(),
+            ))
+            .accessible(Role::Terminal, label)
+            .key_context("Terminal")
+            .track_focus(&self.focus)
+            .tab_stop(true)
+            .on_key_down(cx.listener(Self::on_key))
+            .on_modifiers_changed(cx.listener(Self::on_modifiers))
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_click))
+            .on_mouse_move(cx.listener(Self::on_mouse_move))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
+            .on_scroll(cx.listener(Self::on_scroll))
+            .when(self.link.is_some(), Styled::cursor_pointer)
+            .when(self.link.is_none(), Styled::cursor_text)
+            .relative()
+            .size_full()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .bg(colours.background())
+            .border_1()
+            .border_color(if focused {
+                theme.focus_ring()
+            } else {
+                theme.palette.bg.alpha(1.0)
+            })
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .m(px(PADDING))
+                    .overflow_hidden()
+                    .font(m.font.clone())
+                    .text_size(m.size)
+                    .line_height(px(line_h))
+                    .text_color(theme.palette.text)
+                    .child(
+                        canvas(
+                            move |b, _, cx| {
+                                if bounds.get() != Some(b) {
+                                    bounds.set(Some(b));
+                                    cx.defer(move |cx| {
+                                        let _ = this.update(cx, |this, cx| this.fit(b, cx));
+                                    });
+                                }
+                            },
+                            |_, (), _, _| {},
+                        )
+                        .absolute()
+                        .size_full(),
+                    )
+                    .children(rows)
+                    .when_some(cursor, ParentElement::child),
+            )
+            .when_some(exited, |d, code| {
+                d.child(
+                    div()
+                        .px(px(PADDING + 2.0))
+                        .py(px(4.0))
+                        .border_t_1()
+                        .border_color(theme.palette.border)
+                        .text_color(theme.palette.text_muted)
+                        .child(t(&msg!("terminal-status-exited", code = code), cx)),
+                )
+            })
+            .when_some(search, ParentElement::child)
+            .when_some(self.confirm.clone(), ParentElement::child)
+    }
+}

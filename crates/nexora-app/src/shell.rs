@@ -147,6 +147,7 @@ pub struct Shell {
     pub(crate) github_status: Entity<crate::views::github::status::GitHubStatusItem>,
     nav_menu_page: Option<Page>,
     pub(crate) workspace_menu: Entity<Menu>,
+    pub(crate) terminal_panel: Entity<crate::views::terminal::TerminalPanel>,
     overlay: Option<Overlay>,
     pub(crate) view: AnyView,
     chord_timer: Option<Task<()>>,
@@ -264,6 +265,8 @@ impl Shell {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let view = crate::views::build(history.current(), cx.entity().downgrade(), &services, window, cx);
+        let terminal_services = services.clone();
+        let terminal_panel = cx.new(|_| crate::views::terminal::TerminalPanel::new(terminal_services));
         Self {
             settings: services.settings.clone(),
             services,
@@ -280,6 +283,7 @@ impl Shell {
             github_status,
             nav_menu_page: None,
             workspace_menu,
+            terminal_panel,
             overlay: None,
             view,
             chord_timer: None,
@@ -507,10 +511,11 @@ impl Shell {
 
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let in_dialog = cx.try_global::<Modals>().is_some_and(Modals::any_open);
-        // Tab moves the focus, and stays inside an open dialog. (The terminal,
-        // which types Tab, will be exempted when it is ported: R11.)
+        // Tab moves the focus, and stays inside an open dialog; a terminal
+        // types it, and keeps its keys except the shortcuts of the window.
+        let in_terminal = !in_dialog && crate::views::terminal::terminal_focused(window, cx);
         let m = event.keystroke.modifiers;
-        if event.keystroke.key == "tab" && !m.control && !m.alt {
+        if event.keystroke.key == "tab" && !m.control && !m.alt && !in_terminal {
             layers::move_focus(!m.shift, window, cx);
             cx.stop_propagation();
             return;
@@ -529,6 +534,9 @@ impl Shell {
                 .handle(&press, scopes, in_field, now)
         });
         match outcome {
+            Some(Outcome::Run(id)) if in_terminal && !passes_terminal(&id) => {
+                self.chord_timer = None;
+            }
             Some(Outcome::Run(id)) => {
                 tracing::debug!(shortcut = %id, "shortcut");
                 cx.stop_propagation();
@@ -567,6 +575,12 @@ impl Shell {
             });
         }));
     }
+}
+
+/// The shortcuts that work while a terminal has the focus; the others are
+/// keys of the program (Ctrl+B, Alt+arrows…).
+fn passes_terminal(id: &str) -> bool {
+    matches!(id, "palette.open" | "layout.toggleBottomPanel") || id.starts_with("nav.")
 }
 
 /// Registers the shortcuts of the commands.
