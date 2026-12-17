@@ -2,16 +2,31 @@
 
 pub mod dashboard;
 pub mod module;
+pub mod settings;
+
+use std::sync::Arc;
 
 use gpui::{AnyView, AppContext, WeakEntity, Window};
 
 use crate::nav::{Page, Route};
 use crate::shell::Shell;
+use crate::startup::Services;
 
 /// The view of `route`; `shell` runs the commands the view offers.
-pub fn build(route: Route, shell: WeakEntity<Shell>, _: &mut Window, cx: &mut gpui::App) -> AnyView {
+pub fn build(
+    route: Route,
+    shell: WeakEntity<Shell>,
+    services: &Arc<Services>,
+    window: &mut Window,
+    cx: &mut gpui::App,
+) -> AnyView {
     match route {
         Route::Page(Page::Dashboard) => cx.new(|_| dashboard::Dashboard::new(shell)).into(),
-        other => cx.new(|_| module::ModuleView::new(other.page())).into(),
+        Route::Settings(section) => {
+            let services = services.clone();
+            cx.new(|cx| settings::SettingsView::new(section, shell, services, window, cx))
+                .into()
+        }
+        other @ Route::Page(_) => cx.new(|_| module::ModuleView::new(other.page())).into(),
     }
 }

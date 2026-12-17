@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 nexora-core = { path = "crates/nexora-core" }
 nexora-platform = { path = "crates/nexora-platform" }
+nexora-process = { path = "crates/nexora-process" }
 nexora-secrets = { path = "crates/nexora-secrets" }
 nexora-db = { path = "crates/nexora-db" }
 nexora-settings = { path = "crates/nexora-settings" }

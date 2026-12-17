@@ -3172,6 +3172,7 @@ dependencies = [
  "nexora-db",
  "nexora-i18n",
  "nexora-platform",
+ "nexora-process",
  "nexora-secrets",
  "nexora-settings",
  "nexora-ui",

@@ -1,8 +1,8 @@
 //! The dashboard: first steps and information about this build.
 
 use gpui::{
-    App, Context, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, WeakEntity, Window, div,
-    px,
+    App, Context, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, WeakEntity, Window,
+    div, px,
 };
 use nexora_i18n::{Msg, msg};
 use nexora_ui::i18n::t;
@@ -45,7 +45,14 @@ impl Dashboard {
         Self { shell }
     }
 
-    fn step(&self, id: &'static str, icon: IconName, label: Msg, action: Action, cx: &App) -> impl IntoElement {
+    fn step(
+        &self,
+        id: &'static str,
+        icon: IconName,
+        label: Msg,
+        action: Action,
+        cx: &App,
+    ) -> impl IntoElement {
         let shell = self.shell.clone();
         let keys = keys_of(id, cx);
         div()
@@ -121,23 +128,27 @@ impl Render for Dashboard {
             (msg!("views-dashboard-commit"), COMMIT.into()),
             (msg!("views-dashboard-platform"), platform().into()),
         ];
-        let build = div().flex().flex_col().gap(px(4.0)).children(rows.into_iter().map(|(label, value)| {
-            div()
-                .flex()
-                .gap(px(16.0))
-                .child(
-                    div()
-                        .w(px(96.0))
-                        .text_color(theme.palette.text_faint)
-                        .child(t(&label, cx)),
-                )
-                .child(
-                    div()
-                        .font(nexora_ui::fonts::mono())
-                        .text_size(px(text::XS.size))
-                        .child(value),
-                )
-        }));
+        let build = div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .children(rows.into_iter().map(|(label, value)| {
+                div()
+                    .flex()
+                    .gap(px(16.0))
+                    .child(
+                        div()
+                            .w(px(96.0))
+                            .text_color(theme.palette.text_faint)
+                            .child(t(&label, cx)),
+                    )
+                    .child(
+                        div()
+                            .font(nexora_ui::fonts::mono())
+                            .text_size(px(text::XS.size))
+                            .child(value),
+                    )
+            }));
         div()
             .size_full()
             .flex()

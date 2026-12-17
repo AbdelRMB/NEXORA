@@ -29,6 +29,7 @@ use crate::dialogs::{CustomizeSidebar, DialogDone, Palette, ShortcutsHelp};
 use crate::layout::{self, Layout};
 use crate::nav::{History, Page, Route};
 use crate::placement;
+use crate::startup::Services;
 
 /// The shortcut registry of the application.
 #[derive(Debug, Default)]
@@ -68,7 +69,7 @@ pub struct ShellFiles {
 
 /// Opens the main window; the application quits if it cannot be created
 /// (no graphics device…).
-pub fn open(settings: Arc<Registry>, files: ShellFiles, cx: &mut App) {
+pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
     let saved = win::load(&files.window);
     let (min_w, min_h) = win::MIN_SIZE;
     #[allow(clippy::cast_precision_loss)]
@@ -83,8 +84,8 @@ pub fn open(settings: Arc<Registry>, files: ShellFiles, cx: &mut App) {
         ..Default::default()
     };
     let opening = cx.open_window(options, move |window, cx| {
-        cx.set_global(theme_from(&settings, window.appearance()));
-        let shell = cx.new(|cx| Shell::new(settings.clone(), files.layout.clone(), window, cx));
+        cx.set_global(theme_from(&services.settings, window.appearance()));
+        let shell = cx.new(|cx| Shell::new(services.clone(), files.clone(), window, cx));
         let state_file = files.window.clone();
         window.on_window_should_close(cx, move |window, cx| {
             let may_close = cx.try_global::<CloseGuard>().is_none_or(|g| g.may_close(cx));
@@ -131,11 +132,12 @@ pub(crate) struct Panels {
 
 /// The root view.
 pub struct Shell {
+    services: Arc<Services>,
     settings: Arc<Registry>,
+    files: ShellFiles,
     focus: FocusHandle,
     toaster: Entity<Toaster>,
     layout: Layout,
-    layout_file: PathBuf,
     history: History,
     commands: Rc<Vec<Command>>,
     pub(crate) panels: Panels,
@@ -175,10 +177,10 @@ fn panel(
 }
 
 impl Shell {
-    /// The root view, its layout read from `layout_file`.
+    /// The root view, its layout read from `files.layout`.
     pub fn new(
-        settings: Arc<Registry>,
-        layout_file: PathBuf,
+        services: Arc<Services>,
+        files: ShellFiles,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -189,7 +191,7 @@ impl Shell {
         let appearance = cx.observe_window_appearance(window, |this, window, cx| {
             this.refresh_theme(Some(window.appearance()), cx);
         });
-        let layout = Layout::load(&layout_file);
+        let layout = Layout::load(&files.layout);
         let history = History::new(layout.route());
         let panels = Panels {
             sidebar: panel(layout::SIDEBAR, layout.sidebar, layout::SIDEBAR_COLLAPSED, cx),
@@ -237,13 +239,14 @@ impl Shell {
         register_shortcuts(&commands, cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        let view = crate::views::build(history.current(), cx.entity().downgrade(), window, cx);
+        let view = crate::views::build(history.current(), cx.entity().downgrade(), &services, window, cx);
         Self {
-            settings,
+            settings: services.settings.clone(),
+            services,
+            files,
             focus,
             toaster: cx.new(|_| Toaster),
             layout,
-            layout_file,
             history,
             commands,
             panels,
@@ -269,6 +272,31 @@ impl Shell {
         self.history.current()
     }
 
+    /// The services of the application.
+    #[must_use]
+    pub fn services(&self) -> &Arc<Services> {
+        &self.services
+    }
+
+    /// Starts a new instance, which waits for this one to end, and quits
+    /// (to restore a backup).
+    pub fn restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        placement::save_state(window, &self.files.window);
+        let launched = std::env::current_exe()
+            .map_err(nexora_core::AppError::internal)
+            .and_then(|exe| {
+                let args = ["--after-pid".into(), std::process::id().to_string().into()];
+                nexora_process::Runner::new().launch(&exe, &args, None)
+            });
+        match launched {
+            Ok(()) => cx.quit(),
+            Err(e) => {
+                tracing::error!(error = %e, "restart failed");
+                Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+            }
+        }
+    }
+
     /// The commands.
     #[must_use]
     pub fn commands(&self) -> &[Command] {
@@ -287,7 +315,7 @@ impl Shell {
         if self.layout == before {
             return;
         }
-        let (layout, path) = (self.layout.clone(), self.layout_file.clone());
+        let (layout, path) = (self.layout.clone(), self.files.layout.clone());
         cx.background_spawn(async move {
             if let Err(e) = layout.save(&path) {
                 tracing::warn!(error = %e, "layout not saved");
@@ -321,7 +349,7 @@ impl Shell {
 
     fn show_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let route = self.history.current();
-        self.view = crate::views::build(route, cx.entity().downgrade(), window, cx);
+        self.view = crate::views::build(route, cx.entity().downgrade(), &self.services.clone(), window, cx);
         self.edit_layout(|l| l.route = route.path(), cx);
         cx.notify();
     }

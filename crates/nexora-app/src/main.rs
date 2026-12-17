@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use futures::StreamExt;
+use gpui::AppContext;
 use nexora_app::{logging, shell, startup};
 use nexora_i18n::{Catalog, Lang, Msg, msg};
 use nexora_platform::env::{DEV_BUILD, Environment};
@@ -12,6 +13,8 @@ use nexora_platform::instance::{Acquired, SingleInstance};
 use nexora_platform::paths::AppPaths;
 
 fn main() {
+    // A restart (to restore a backup) waits for the instance it replaces.
+    startup::wait_for_previous_instance(&std::env::args().collect::<Vec<_>>());
     // A second start shows the running window and ends.
     let instance = match SingleInstance::acquire(startup::APP_ID) {
         Ok(Acquired::First(instance)) => Some(instance),
@@ -54,6 +57,7 @@ fn main() {
     }
     let settings = Arc::clone(&services.settings);
     let bus = services.bus.clone();
+    let shared = Arc::new(services.clone());
     gpui_platform::application()
         .with_assets(nexora_widgets::Assets)
         .run(move |cx| {
@@ -62,7 +66,9 @@ fn main() {
             nexora_ui::state::BusBridge::install(&bus, cx);
             cx.set_global(shell::AppShortcuts::default());
             cx.set_global(nexora_ui::window::CloseGuard::default());
-            shell::open(settings, files, cx);
+            let daily = shared.clone();
+            cx.background_spawn(async move { daily.daily_backup() }).detach();
+            shell::open(shared, files, cx);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();

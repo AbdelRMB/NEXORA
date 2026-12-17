@@ -6,6 +6,7 @@ use std::time::SystemTime;
 
 use nexora_core::{AppError, Bus, SystemClock};
 use nexora_db::Db;
+use nexora_db::backups::Backups;
 use nexora_platform::paths::AppPaths;
 use nexora_settings::{DbStore, Registry, definitions};
 
@@ -14,7 +15,7 @@ use nexora_settings::{DbStore, Registry, definitions};
 pub const APP_ID: &str = "com.nexora.app";
 
 /// The services shared by the interface.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Services {
     /// Data folders.
     pub paths: AppPaths,
@@ -61,6 +62,48 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         db,
         settings: Arc::new(settings),
     })
+}
+
+impl Services {
+    /// The backups of the database.
+    #[must_use]
+    pub fn backups(&self) -> Backups {
+        Backups::new(self.db.clone(), self.paths.backups.clone(), Arc::new(SystemClock))
+    }
+
+    /// Makes the daily backup when it is due and enabled, keeping the
+    /// number of daily backups the settings ask for.
+    pub fn daily_backup(&self) {
+        if !self.settings.bool(definitions::BACKUP_DAILY) {
+            return;
+        }
+        let keep = usize::try_from(self.settings.int(definitions::BACKUP_KEEP)).unwrap_or(1);
+        match self.backups().daily_if_due(keep) {
+            Ok(true) => tracing::info!("daily backup made"),
+            Ok(false) => {}
+            Err(e) => tracing::warn!(error = %e, "daily backup failed"),
+        }
+    }
+}
+
+/// Longest wait for the instance being replaced to end (`--after-pid`).
+const AFTER_PID_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// When started with `--after-pid <pid>` (a restart, to restore a backup),
+/// waits for that process to end so the database and the single-instance
+/// lock are free.
+pub fn wait_for_previous_instance(args: &[String]) {
+    let Some(pid) = args
+        .windows(2)
+        .find(|w| w[0] == "--after-pid")
+        .and_then(|w| w[1].parse::<u32>().ok())
+    else {
+        return;
+    };
+    let start = std::time::Instant::now();
+    while nexora_platform::procs::is_alive(pid) && start.elapsed() < AFTER_PID_WAIT {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
 }
 
 #[cfg(test)]

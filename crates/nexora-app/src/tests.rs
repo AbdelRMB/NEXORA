@@ -4,15 +4,14 @@
 use std::sync::Arc;
 
 use gpui::{Entity, Role, TestAppContext, VisualTestContext};
-use nexora_core::SystemClock;
 use nexora_i18n::Lang;
-use nexora_settings::{MemoryStore, Registry, definitions};
+use nexora_platform::paths::AppPaths;
 use nexora_ui::testing::{self, Tree};
 use nexora_ui::theme::Theme;
 
 use crate::layout::Layout;
 use crate::nav::{Page, Route};
-use crate::shell::Shell;
+use crate::shell::{Shell, ShellFiles};
 
 struct Fixture<'a> {
     shell: Entity<Shell>,
@@ -23,23 +22,20 @@ struct Fixture<'a> {
 
 fn open(cx: &mut TestAppContext) -> Fixture<'_> {
     let dir = tempfile::tempdir().unwrap();
-    let layout_file = dir.path().join("layout.json");
-    let settings = Arc::new(
-        Registry::new(
-            definitions::all(),
-            Box::new(MemoryStore::default()),
-            None,
-            Arc::new(SystemClock),
-        )
-        .unwrap(),
-    );
+    let root = dir.path().to_string_lossy().into_owned();
+    let paths = AppPaths::resolve(|key| (key == "NEXORA_DATA_DIR").then(|| root.clone())).unwrap();
+    let files = ShellFiles {
+        window: paths.window_state_file(),
+        layout: paths.layout_file(),
+    };
+    let layout_file = files.layout.clone();
+    let services = Arc::new(crate::startup::start(paths).unwrap());
     cx.update(|cx| {
         cx.set_global(Theme::default());
         nexora_ui::i18n::set_language(Lang::En, cx);
     });
-    let file = layout_file.clone();
     let (shell, cx) =
-        cx.add_window_view(move |window, cx| Shell::new(settings.clone(), file.clone(), window, cx));
+        cx.add_window_view(move |window, cx| Shell::new(services.clone(), files.clone(), window, cx));
     cx.run_until_parked();
     Fixture {
         shell,
@@ -125,9 +121,57 @@ fn the_sidebar_can_be_customised_but_settings_stay(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_dashboard_opens_the_palette(cx: &mut TestAppContext) {
     let f = open(cx);
-    assert_eq!(f.shell.read_with(f.cx, |s, _| s.route()), Route::of(Page::Dashboard));
+    assert_eq!(
+        f.shell.read_with(f.cx, |s, _| s.route()),
+        Route::of(Page::Dashboard)
+    );
     assert!(testing::click(f.cx, Role::Button, "Open command palette"));
-    assert!(Tree::capture(f.cx).find(Role::Dialog, "Command palette").is_some());
+    assert!(
+        Tree::capture(f.cx)
+            .find(Role::Dialog, "Command palette")
+            .is_some()
+    );
     testing::keys(f.cx, "escape");
-    assert!(Tree::capture(f.cx).find(Role::Dialog, "Command palette").is_none());
+    assert!(
+        Tree::capture(f.cx)
+            .find(Role::Dialog, "Command palette")
+            .is_none()
+    );
+}
+
+fn setting(f: &mut Fixture<'_>, key: &str) -> String {
+    f.shell.read_with(f.cx, |s, _| s.services().settings.string(key))
+}
+
+#[gpui::test]
+fn the_appearance_settings_change_the_theme_and_accent(cx: &mut TestAppContext) {
+    let mut f = open(cx);
+    assert!(testing::click(f.cx, Role::Link, "Settings"));
+    assert!(testing::click(f.cx, Role::Link, "Appearance"));
+    assert_eq!(
+        f.shell.read_with(f.cx, |s, _| s.route()),
+        Route::Settings(crate::nav::SettingsSection::Appearance)
+    );
+    assert!(testing::click(f.cx, Role::RadioButton, "Light"));
+    assert_eq!(setting(&mut f, nexora_settings::definitions::THEME), "light");
+    assert!(testing::click(f.cx, Role::RadioButton, "Teal"));
+    assert_eq!(setting(&mut f, nexora_settings::definitions::ACCENT), "#0f766e");
+}
+
+#[gpui::test]
+fn a_backup_is_made_from_the_general_settings(cx: &mut TestAppContext) {
+    let f = open(cx);
+    assert!(testing::click(f.cx, Role::Link, "Settings"));
+    f.cx.run_until_parked();
+    assert_eq!(Tree::capture(f.cx).names(Role::ListItem), Vec::<String>::new());
+    assert!(testing::click(f.cx, Role::Button, "Back up now"));
+    f.cx.run_until_parked();
+    assert_eq!(
+        Tree::capture(f.cx)
+            .names(Role::Button)
+            .iter()
+            .filter(|n| *n == "Restore")
+            .count(),
+        1
+    );
 }
