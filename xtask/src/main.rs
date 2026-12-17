@@ -26,6 +26,7 @@ Tasks:
   i18n-check     Check the Fluent catalogues (--unused: list keys no Rust code uses yet)
   i18n-extract   Add the keys used by the code and defined nowhere, empty, to every language
   licenses       Regenerate the Rust part of THIRD_PARTY_NOTICES.md (--check: fail if out of date)
+  gallery        Open the component gallery (development)
   doctor         Check the development environment
 ";
 
@@ -40,6 +41,7 @@ fn main() -> ExitCode {
         "build" => tools::cargo(&["build", "--release", "--locked", "--package", "nexora-app"]),
         "run" => tools::cargo(&["run", "--release", "--locked", "--package", "nexora-app"]),
         "dev" => tools::cargo(&["run", "--package", "nexora-app"]),
+        "gallery" => tools::cargo(&["run", "--package", "nexora-widgets", "--example", "gallery"]),
         "test" => tools::cargo(&["test", "--workspace", "--locked"]),
         "lint" => lint(),
         "check-layers" => layers::check(),
