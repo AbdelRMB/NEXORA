@@ -393,6 +393,7 @@ impl GitView {
                     .loading(self.commit.committing)
                     .on_click(cx.listener(|this, _, window, cx| this.ask_commit(window, cx))),
             )
+            .children(Self::undo_line(details, theme, cx))
             .when_some(self.commit.output.clone(), |el, output| {
                 el.child(faint(t(&msg!("git-commit-failedOutput"), cx), theme))
                     .child(
@@ -409,6 +410,43 @@ impl GitView {
                     )
             })
             .into_any_element()
+    }
+}
+
+impl GitView {
+    /// The last commit, when it is not pushed yet, with Undo.
+    fn undo_line(details: &Details, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let last = details.last_commit.as_ref()?;
+        let status = &details.status;
+        let unpushed = status.upstream.is_empty() || status.ahead_behind.is_some_and(|a| a.ahead > 0);
+        if !unpushed || status.head.detached {
+            return None;
+        }
+        let subject = last.subject.clone();
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    faint(
+                        t(&msg!("git-commit-lastUnpushed", subject = subject.clone()), cx),
+                        theme,
+                    )
+                    .flex_1()
+                    .min_w_0()
+                    .truncate(),
+                )
+                .child(
+                    Button::new("git-commit-undo", msg!("git-commit-undo"))
+                        .size(ButtonSize::Xs)
+                        .variant(ButtonVariant::Ghost)
+                        .on_click(
+                            cx.listener(move |this, _, window, cx| this.ask_undo(&subject, window, cx)),
+                        ),
+                )
+                .into_any_element(),
+        )
     }
 }
 

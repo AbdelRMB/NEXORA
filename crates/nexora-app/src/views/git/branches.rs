@@ -26,7 +26,7 @@ use crate::git::{Details, GitService};
 use crate::views::projects::name_dialog::{NameDialog, NameSpec, Named};
 
 /// Longest branch name typed, in characters.
-const MAX_NAME: usize = 200;
+pub(super) const MAX_NAME: usize = 200;
 /// Height of a branch row.
 const ROW: f32 = 40.0;
 
@@ -43,7 +43,7 @@ pub(super) struct State {
     search: Entity<SearchInput>,
     text: String,
     list: Loaded<Vec<Branch>>,
-    naming: Option<Entity<NameDialog>>,
+    pub(super) naming: Option<Entity<NameDialog>>,
 }
 
 impl State {
@@ -163,6 +163,19 @@ impl GitView {
         cx: &mut Context<Self>,
         then: impl FnOnce(&mut Self, String, &mut Window, &mut Context<Self>) + 'static,
     ) {
+        self.ask_name_note(spec, window, cx, move |this, name, _, window, cx| {
+            then(this, name, window, cx);
+        });
+    }
+
+    /// Asks for a name and, when the spec has one, a note.
+    pub(super) fn ask_name_note(
+        &mut self,
+        spec: NameSpec,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, String, String, &mut Window, &mut Context<Self>) + 'static,
+    ) {
         let dialog = cx.new(|cx| NameDialog::new(spec, window, cx));
         let mut then = Some(then);
         self.subscriptions.push(cx.subscribe_in(
@@ -171,7 +184,7 @@ impl GitView {
             move |this: &mut Self, _, named: &Named, window, cx| {
                 this.branches.naming = None;
                 if let (Some(name), Some(then)) = (named.0.clone(), then.take()) {
-                    then(this, name, window, cx);
+                    then(this, name, named.1.clone(), window, cx);
                 }
                 cx.notify();
             },
@@ -187,6 +200,7 @@ impl GitView {
             label: msg!("git-branches-name"),
             confirm: msg!("git-branches-create"),
             max: MAX_NAME,
+            note: None,
         };
         self.ask_name(spec, window, cx, |this, name, window, cx| {
             let created = name.clone();
@@ -209,6 +223,7 @@ impl GitView {
             label: msg!("git-branches-newName"),
             confirm: msg!("git-branches-rename"),
             max: MAX_NAME,
+            note: None,
         };
         let from = branch.to_string();
         self.ask_name(spec, window, cx, move |this, to, window, cx| {
@@ -307,6 +322,7 @@ impl GitView {
             )
         });
         let (switched, renamed, deleted) = (branch.clone(), branch.name.clone(), branch.name.clone());
+        let menu_branch = branch.name.clone();
         let remote = branch.remote;
         div()
             .id(id("row"))
@@ -371,6 +387,20 @@ impl GitView {
                         .on_click(
                             cx.listener(move |this, _, window, cx| this.ask_switch(&switched, window, cx)),
                         ),
+                )
+            })
+            .when(!branch.current, |d| {
+                d.child(
+                    IconButton::new(
+                        id("actions"),
+                        IconName::MoreHorizontal,
+                        msg!("git-branches-actions", branch = branch.name.clone()),
+                    )
+                    .size(ButtonSize::Xs)
+                    .variant(ButtonVariant::Ghost)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_branch_menu(&menu_branch, window, cx);
+                    })),
                 )
             })
             .when(!remote, |d| {
@@ -502,7 +532,6 @@ impl GitView {
                     ),
             )
             .child(div().flex().flex_col().flex_1().min_h_0().child(body))
-            .when_some(self.branches.naming.clone(), ParentElement::child)
             .into_any_element()
     }
 }

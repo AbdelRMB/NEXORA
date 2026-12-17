@@ -171,6 +171,7 @@ impl GitView {
         let selected = self.history.selected.as_deref() == Some(commit.hash.as_str());
         let hash = commit.hash.clone();
         let short: String = commit.hash.chars().take(7).collect();
+        let (menu_hash, subject) = (commit.hash.clone(), commit.subject.clone());
         div()
             .id(SharedString::from(format!("git-commit-{}", commit.hash)))
             .h(px(ROW))
@@ -212,7 +213,20 @@ impl GitView {
                         commit.author_time.saturating_mul(1000),
                     ))
                     .child(div().flex_1())
-                    .child(div().font(nexora_ui::fonts::mono()).child(short)),
+                    .child(div().font(nexora_ui::fonts::mono()).child(short.clone()))
+                    .child(
+                        IconButton::new(
+                            SharedString::from(format!("git-commit-actions-{}", commit.hash)),
+                            IconName::MoreHorizontal,
+                            msg!("git-history-actions", hash = short),
+                        )
+                        .size(ButtonSize::Xs)
+                        .variant(ButtonVariant::Ghost)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.open_commit_menu(&menu_hash, &subject, window, cx);
+                        })),
+                    ),
             )
             .on_click(cx.listener(move |this, _, window, cx| this.select_commit(hash.clone(), window, cx)))
             .into_any_element()

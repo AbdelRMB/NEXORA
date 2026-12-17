@@ -107,6 +107,7 @@ git-changes-discard =
         *[other] Discard the changes of { $count } files…
     }
 git-changes-dropHere = Drag files here
+git-changes-actions = Actions of { $path }
 git-changes-filter = Filter files
 git-changes-history = History of this file
 git-changes-ignoreExtension = Ignore every { $pattern } file
@@ -333,6 +334,7 @@ git-stash-saved = Changes stashed
 git-stash-stagedOnly = Only the staged changes
 git-stash-title = Stash the changes
 git-stash-untracked = Include untracked files
+git-view-actions = Actions
 git-view-branches = Branches
 git-view-changes =
     { $count ->
@@ -345,10 +347,10 @@ git-view-large = Large repository: { $files } tracked files, { $size }. Some rea
 git-view-notARepo = This project is not a Git repository
 git-view-notARepoDescription = Its folder has no working tree NEXORA can read (bare repository, or the folder is missing).
 git-view-operation-bisect = A bisect is in progress (git bisect reset ends it).
-git-view-operation-cherry-pick = A cherry-pick is in progress. Finish it in a terminal (git cherry-pick --continue or --abort).
-git-view-operation-merge = A merge is in progress. Resolve the conflicts, then commit; the conflict assistant arrives in a next version.
-git-view-operation-rebase = A rebase is in progress. Finish it in a terminal (git rebase --continue or --abort).
-git-view-operation-revert = A revert is in progress. Finish it in a terminal (git revert --continue or --abort).
+git-view-operation-cherry-pick = A cherry-pick is in progress. Resolve the conflicts, then continue; or abort it.
+git-view-operation-merge = A merge is in progress. Resolve the conflicts, then continue; or abort it.
+git-view-operation-rebase = A rebase is in progress. Resolve the conflicts, then continue; or abort it.
+git-view-operation-revert = A revert is in progress. Resolve the conflicts, then continue; or abort it.
 git-view-pickFile = Select a file to see its changes.
 git-view-sections = Git sections
 git-view-stashes = Stashes

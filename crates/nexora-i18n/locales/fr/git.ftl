@@ -108,6 +108,7 @@ git-changes-discard =
         *[other] Annuler les modifications de { $count } fichiers…
     }
 git-changes-dropHere = Glissez des fichiers ici
+git-changes-actions = Actions de { $path }
 git-changes-filter = Filtrer les fichiers
 git-changes-history = Historique de ce fichier
 git-changes-ignoreExtension = Ignorer tous les fichiers { $pattern }
@@ -334,6 +335,7 @@ git-stash-saved = Modifications mises de côté
 git-stash-stagedOnly = Seulement les modifications indexées
 git-stash-title = Mettre les modifications de côté
 git-stash-untracked = Inclure les fichiers non suivis
+git-view-actions = Actions
 git-view-branches = Branches
 git-view-changes =
     { $count ->
@@ -346,10 +348,10 @@ git-view-large = Gros dépôt : { $files } fichiers suivis, { $size }. Certaines
 git-view-notARepo = Ce projet n'est pas un dépôt Git
 git-view-notARepoDescription = Son dossier n'a pas d'arbre de travail lisible par NEXORA (dépôt bare, ou dossier absent).
 git-view-operation-bisect = Un bisect est en cours (git bisect reset le termine).
-git-view-operation-cherry-pick = Un cherry-pick est en cours. Terminez-le dans un terminal (git cherry-pick --continue ou --abort).
-git-view-operation-merge = Un merge est en cours. Résolvez les conflits, puis faites un commit ; l'assistant de conflits arrive dans une prochaine version.
-git-view-operation-rebase = Un rebase est en cours. Terminez-le dans un terminal (git rebase --continue ou --abort).
-git-view-operation-revert = Un revert est en cours. Terminez-le dans un terminal (git revert --continue ou --abort).
+git-view-operation-cherry-pick = Un cherry-pick est en cours. Résolvez les conflits, puis continuez ; ou annulez-le.
+git-view-operation-merge = Un merge est en cours. Résolvez les conflits, puis continuez ; ou annulez-le.
+git-view-operation-rebase = Un rebase est en cours. Résolvez les conflits, puis continuez ; ou annulez-le.
+git-view-operation-revert = Un revert est en cours. Résolvez les conflits, puis continuez ; ou annulez-le.
 git-view-pickFile = Sélectionnez un fichier pour voir ses modifications.
 git-view-sections = Sections Git
 git-view-stashes = Stashes

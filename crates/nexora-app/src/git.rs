@@ -1099,6 +1099,9 @@ impl GitService {
     }
 }
 
+#[path = "git_desktop.rs"]
+mod desktop;
+
 #[cfg(test)]
 #[path = "git_tests.rs"]
 mod tests;

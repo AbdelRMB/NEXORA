@@ -434,6 +434,8 @@ impl GitView {
                 };
                 let stage_id = SharedString::from(format!("git-file-action-{}", item.key));
                 let discard_id = SharedString::from(format!("git-file-discard-{}", item.key));
+                let menu_id = SharedString::from(format!("git-file-menu-{}", item.key));
+                let (menu_path, conflict) = (item.path.clone(), item.section == Section::Conflicts);
                 let path = vec![item.path.clone()];
                 let action = if item.section == Section::Staged {
                     IconButton::new(
@@ -507,6 +509,21 @@ impl GitView {
                             )
                         },
                     )
+                    .when(item.section != Section::Staged, |d| {
+                        d.child(
+                            IconButton::new(
+                                menu_id,
+                                IconName::MoreHorizontal,
+                                msg!("git-changes-actions", path = item.path.clone()),
+                            )
+                            .size(ButtonSize::Xs)
+                            .variant(ButtonVariant::Ghost)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.open_file_menu(&menu_path, conflict, window, cx);
+                            })),
+                        )
+                    })
                     .child(action)
                     .on_click(cx.listener(move |this, _, _, cx| this.select(&selected, cx)))
                     .into_any_element()

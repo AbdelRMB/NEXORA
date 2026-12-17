@@ -463,3 +463,67 @@ fn the_github_page_opens_the_clone_and_create_dialogs(cx: &mut TestAppContext) {
         "the clone dialog was closed"
     );
 }
+
+#[gpui::test]
+fn a_branch_is_merged_from_its_menu_and_the_commit_can_be_undone(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let repo = tempfile::tempdir().unwrap();
+    let dir = repo.path();
+    git(dir, &["init", "-q", "-b", "main"]);
+    git(dir, &["config", "user.name", "Test"]);
+    git(dir, &["config", "user.email", "test@example.com"]);
+    git(dir, &["config", "core.autocrlf", "false"]);
+    std::fs::write(dir.join("a.txt"), "one\n").unwrap();
+    git(dir, &["add", "a.txt"]);
+    git(dir, &["commit", "-q", "-m", "first"]);
+    git(dir, &["switch", "-q", "-c", "feature"]);
+    std::fs::write(dir.join("b.txt"), "two\n").unwrap();
+    git(dir, &["add", "b.txt"]);
+    git(dir, &["commit", "-q", "-m", "second"]);
+    git(dir, &["switch", "-q", "main"]);
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+    let uuid = uuid::Uuid::parse_str(&id).unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Git), window, cx);
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+    };
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Tab, "Branches"));
+    settle(f.cx);
+    assert!(
+        testing::click(f.cx, Role::Button, "Actions of feature"),
+        "{:?}",
+        Tree::capture(f.cx).names(Role::Button)
+    );
+    f.cx.run_until_parked();
+    assert!(
+        testing::click(f.cx, Role::MenuItem, "Merge feature into main"),
+        "{:?}",
+        Tree::capture(f.cx).names(Role::MenuItem)
+    );
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Button, "Merge"));
+    settle(f.cx);
+    assert!(dir.join("b.txt").exists(), "feature merged");
+    // The merged commit is not pushed: it can be undone.
+    assert!(testing::click(f.cx, Role::Tab, "Changes (0)") || testing::click(f.cx, Role::Tab, "Changes"));
+    settle(f.cx);
+    let tree = Tree::capture(f.cx);
+    assert!(
+        tree.find(Role::Button, "Undo").is_some(),
+        "{:?}",
+        tree.names(Role::Button)
+    );
+}

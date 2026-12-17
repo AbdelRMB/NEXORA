@@ -1,0 +1,664 @@
+//! The actions of GitHub Desktop in the Git view: the menu of a commit
+//! (cherry-pick, revert, branch, tag), of a branch (merge, squash, rebase,
+//! compare) and of a changed file (ignore it, keep one side of a conflict),
+//! the banner of an operation in progress (continue, abort), undoing the
+//! last commit and comparing two branches.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    prelude::FluentBuilder, px,
+};
+use nexora_core::AppError;
+use nexora_git::{BranchComparison, Operation, Side};
+use nexora_i18n::{Msg, msg};
+use nexora_ui::i18n::t;
+use nexora_ui::theme::{Theme, text};
+use nexora_widgets::data::RelativeTime;
+use nexora_widgets::dialog::{self, Confirmation, Dialog, DialogSize};
+use nexora_widgets::feedback::{ErrorState, Skeleton};
+use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
+use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize};
+
+use super::branches::MAX_NAME;
+use super::diff::{self, Layout, Prepared};
+use super::{GitView, Loaded, faint};
+use crate::git::{Details, GitService};
+use crate::views::projects::name_dialog::NameSpec;
+
+/// What the menu acts on.
+#[derive(Clone, Debug)]
+enum Target {
+    Commit { hash: String, subject: String },
+    Branch(String),
+    File(String),
+}
+
+/// What the actions remember.
+pub(super) struct State {
+    pub(super) menu: Entity<Menu>,
+    target: Option<Target>,
+    pub(super) compare: Option<Entity<CompareDialog>>,
+}
+
+impl State {
+    pub(super) fn new(
+        window: &mut Window,
+        cx: &mut Context<GitView>,
+        subscriptions: &mut Vec<Subscription>,
+    ) -> Self {
+        let menu = cx.new(|cx| Menu::new(msg!("git-view-actions"), Vec::new(), cx));
+        subscriptions.push(cx.subscribe_in(
+            &menu,
+            window,
+            |this: &mut GitView, _, chosen: &MenuChosen, window, cx| {
+                this.run_action(chosen.0.as_ref(), window, cx);
+            },
+        ));
+        Self {
+            menu,
+            target: None,
+            compare: None,
+        }
+    }
+}
+
+/// The extension pattern of a file (`*.log`), if it has one.
+fn extension_pattern(path: &str) -> Option<String> {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let (stem, ext) = name.rsplit_once('.')?;
+    (!stem.is_empty() && !ext.is_empty()).then(|| format!("*.{ext}"))
+}
+
+fn short(hash: &str) -> String {
+    hash.chars().take(7).collect()
+}
+
+impl GitView {
+    fn current_branch(&self) -> String {
+        self.details
+            .ready()
+            .map_or_else(String::new, |d| d.status.head.branch.clone())
+    }
+
+    fn open_menu(
+        &mut self,
+        target: Target,
+        entries: Vec<MenuEntry>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.desktop.target = Some(target);
+        let position = window.mouse_position();
+        self.desktop.menu.update(cx, |m, cx| {
+            m.set_entries(entries, cx);
+            m.open_at(position, window, cx);
+        });
+    }
+
+    /// The menu of a commit of the history.
+    pub(super) fn open_commit_menu(
+        &mut self,
+        hash: &str,
+        subject: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let entries = vec![
+            MenuEntry::Item(MenuItem::new("cherry", msg!("git-history-cherryPick")).icon(IconName::Cherry)),
+            MenuEntry::Item(MenuItem::new("revert", msg!("git-history-revert")).icon(IconName::Undo2)),
+            MenuEntry::Separator,
+            MenuEntry::Item(
+                MenuItem::new("branch", msg!("git-history-branchHere")).icon(IconName::GitBranchPlus),
+            ),
+            MenuEntry::Item(MenuItem::new("tag", msg!("git-history-tagHere")).icon(IconName::Tag)),
+        ];
+        let target = Target::Commit {
+            hash: hash.to_string(),
+            subject: subject.to_string(),
+        };
+        self.open_menu(target, entries, window, cx);
+    }
+
+    /// The menu of a branch other than the current one.
+    pub(super) fn open_branch_menu(&mut self, branch: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let current = self.current_branch();
+        let detached = current.is_empty();
+        let item = |id: &'static str, label: Msg, icon: IconName| {
+            let mut item = MenuItem::new(id, label).icon(icon);
+            item.disabled = detached;
+            MenuEntry::Item(item)
+        };
+        let b = branch.to_string();
+        let entries = vec![
+            item(
+                "merge",
+                msg!(
+                    "git-branches-mergeInto",
+                    branch = b.clone(),
+                    current = current.clone()
+                ),
+                IconName::Merge,
+            ),
+            item(
+                "squash",
+                msg!(
+                    "git-branches-squashInto",
+                    branch = b.clone(),
+                    current = current.clone()
+                ),
+                IconName::Merge,
+            ),
+            item(
+                "rebase",
+                msg!(
+                    "git-branches-rebaseOnto",
+                    branch = b.clone(),
+                    current = current.clone()
+                ),
+                IconName::GitBranch,
+            ),
+            MenuEntry::Separator,
+            item(
+                "compare",
+                msg!("git-branches-compareWith", branch = current),
+                IconName::FileDiff,
+            ),
+        ];
+        self.open_menu(Target::Branch(b), entries, window, cx);
+    }
+
+    /// The menu of a changed file: keep a side of a conflict, or ignore it.
+    pub(super) fn open_file_menu(
+        &mut self,
+        path: &str,
+        conflict: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let entries = if conflict {
+            vec![
+                MenuEntry::Item(MenuItem::new("ours", msg!("git-conflicts-ours"))),
+                MenuEntry::Item(MenuItem::new("theirs", msg!("git-conflicts-theirs"))),
+            ]
+        } else {
+            let mut entries = vec![MenuEntry::Item(
+                MenuItem::new("ignoreFile", msg!("git-changes-ignoreFile")).icon(IconName::EyeOff),
+            )];
+            if let Some(pattern) = extension_pattern(path) {
+                entries.push(MenuEntry::Item(
+                    MenuItem::new(
+                        "ignoreExt",
+                        msg!("git-changes-ignoreExtension", pattern = pattern),
+                    )
+                    .icon(IconName::EyeOff),
+                ));
+            }
+            entries
+        };
+        self.open_menu(Target::File(path.to_string()), entries, window, cx);
+    }
+
+    fn run_action(&mut self, action: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(target) = self.desktop.target.take() else {
+            return;
+        };
+        match (target, action) {
+            (Target::Commit { hash, subject }, "cherry") => self.ask_cherry_pick(hash, &subject, window, cx),
+            (Target::Commit { hash, subject }, "revert") => self.ask_revert(hash, &subject, window, cx),
+            (Target::Commit { hash, .. }, "branch") => self.ask_branch_here(hash, window, cx),
+            (Target::Commit { hash, .. }, "tag") => self.ask_tag(hash, window, cx),
+            (Target::Branch(branch), "merge") => self.ask_merge(branch, false, window, cx),
+            (Target::Branch(branch), "squash") => self.ask_merge(branch, true, window, cx),
+            (Target::Branch(branch), "rebase") => self.ask_rebase(branch, window, cx),
+            (Target::Branch(branch), "compare") => self.compare(branch, window, cx),
+            (Target::File(path), "ours") => self.resolve(path, Side::Ours, window, cx),
+            (Target::File(path), "theirs") => self.resolve(path, Side::Theirs, window, cx),
+            (Target::File(path), "ignoreFile") => self.ignore(path, window, cx),
+            (Target::File(path), "ignoreExt") => {
+                if let Some(pattern) = extension_pattern(&path) {
+                    self.ignore(pattern, window, cx);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn ask_cherry_pick(&mut self, hash: String, subject: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let s = short(&hash);
+        let mut spec = Confirmation::new(
+            msg!("git-history-cherryTitle", hash = s.clone()),
+            msg!("git-history-cherryPick"),
+        );
+        spec.danger = false;
+        spec.consequences = vec![msg!("git-history-cherryWhat", subject = subject.to_string()).into()];
+        self.confirm(spec, window, cx, move |this, _, window, cx| {
+            this.act(
+                window,
+                cx,
+                move |s, id| s.cherry_pick(id, &hash),
+                Some(msg!("git-history-cherryPicked", hash = s)),
+            );
+        });
+    }
+
+    fn ask_revert(&mut self, hash: String, subject: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let s = short(&hash);
+        let mut spec = Confirmation::new(
+            msg!("git-history-revertTitle", hash = s.clone()),
+            msg!("git-history-revert"),
+        );
+        spec.danger = false;
+        spec.consequences = vec![msg!("git-history-revertWhat", subject = subject.to_string()).into()];
+        self.confirm(spec, window, cx, move |this, _, window, cx| {
+            this.act(
+                window,
+                cx,
+                move |s, id| s.revert(id, &hash),
+                Some(msg!("git-history-reverted", hash = s)),
+            );
+        });
+    }
+
+    fn ask_branch_here(&mut self, hash: String, window: &mut Window, cx: &mut Context<Self>) {
+        let spec = NameSpec {
+            title: msg!("git-history-branchTitle", hash = short(&hash)),
+            description: None,
+            label: msg!("git-branches-name"),
+            confirm: msg!("git-branches-create"),
+            max: MAX_NAME,
+            note: None,
+        };
+        self.ask_name_note(spec, window, cx, move |this, name, _, window, cx| {
+            let created = name.replace(' ', "-");
+            let branch = created.clone();
+            this.act(
+                window,
+                cx,
+                move |s, id| s.create_branch(id, &branch, &hash, true),
+                Some(msg!("git-branches-created", branch = created)),
+            );
+        });
+    }
+
+    fn ask_tag(&mut self, hash: String, window: &mut Window, cx: &mut Context<Self>) {
+        let spec = NameSpec {
+            title: msg!("git-history-tagTitle", hash = short(&hash)),
+            description: None,
+            label: msg!("git-branches-name"),
+            confirm: msg!("git-history-createTag"),
+            max: MAX_NAME,
+            note: Some((msg!("git-history-tagMessage"), msg!("git-history-tagMessageHelp"))),
+        };
+        self.ask_name_note(spec, window, cx, move |this, name, message, window, cx| {
+            let tag = name.replace(' ', "-");
+            let created = tag.clone();
+            this.act(
+                window,
+                cx,
+                move |s, id| s.create_tag(id, &tag, &hash, &message),
+                Some(msg!("git-history-tagged", tag = created)),
+            );
+        });
+    }
+
+    fn ask_merge(&mut self, branch: String, squash: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let current = self.current_branch();
+        let (title, what, confirm) = if squash {
+            (
+                msg!(
+                    "git-branches-squashTitle",
+                    branch = branch.clone(),
+                    current = current
+                ),
+                msg!("git-branches-squashWhat"),
+                msg!("git-branches-squash"),
+            )
+        } else {
+            (
+                msg!(
+                    "git-branches-mergeTitle",
+                    branch = branch.clone(),
+                    current = current
+                ),
+                msg!("git-branches-mergeWhat"),
+                msg!("git-branches-merge"),
+            )
+        };
+        let mut spec = Confirmation::new(title, confirm);
+        spec.danger = false;
+        spec.consequences = vec![what.into()];
+        self.confirm(spec, window, cx, move |this, _, window, cx| {
+            let done = if squash {
+                msg!("git-branches-squashed", branch = branch.clone())
+            } else {
+                msg!("git-branches-merged", branch = branch.clone())
+            };
+            this.act(window, cx, move |s, id| s.merge(id, &branch, squash), Some(done));
+        });
+    }
+
+    fn ask_rebase(&mut self, branch: String, window: &mut Window, cx: &mut Context<Self>) {
+        let current = self.current_branch();
+        let mut spec = Confirmation::new(
+            msg!(
+                "git-branches-rebaseTitle",
+                branch = branch.clone(),
+                current = current
+            ),
+            msg!("git-branches-rebase"),
+        );
+        spec.consequences = vec![
+            msg!("git-branches-rebaseWhat").into(),
+            msg!("git-branches-rebasePushed").into(),
+        ];
+        self.confirm(spec, window, cx, move |this, _, window, cx| {
+            let done = msg!("git-branches-rebased", branch = branch.clone());
+            this.act(window, cx, move |s, id| s.rebase(id, &branch), Some(done));
+        });
+    }
+
+    fn resolve(&mut self, path: String, side: Side, window: &mut Window, cx: &mut Context<Self>) {
+        self.act(window, cx, move |s, id| s.resolve_conflict(id, &path, side), None);
+    }
+
+    fn ignore(&mut self, pattern: String, window: &mut Window, cx: &mut Context<Self>) {
+        let done = msg!("git-changes-ignored", pattern = pattern.clone());
+        self.act(window, cx, move |s, id| s.ignore(id, &pattern), Some(done));
+    }
+
+    /// Removes the last commit, its changes staged, after a confirmation.
+    pub(super) fn ask_undo(&mut self, subject: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let mut spec = Confirmation::new(msg!("git-commit-undoTitle"), msg!("git-commit-undo"));
+        spec.consequences = vec![msg!("git-commit-undoWhat", subject = subject.to_string()).into()];
+        self.confirm(spec, window, cx, |this, _, window, cx| {
+            this.act(
+                window,
+                cx,
+                GitService::undo_last_commit,
+                Some(msg!("git-commit-undone")),
+            );
+        });
+    }
+
+    fn continue_operation(&mut self, abort: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let done = if abort {
+            msg!("git-operation-aborted")
+        } else {
+            msg!("git-operation-continued")
+        };
+        self.act(
+            window,
+            cx,
+            move |s, id| s.continue_operation(id, abort),
+            Some(done),
+        );
+    }
+
+    fn ask_abort(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut spec = Confirmation::new(msg!("git-operation-abortTitle"), msg!("git-operation-abort"));
+        spec.consequences = vec![msg!("git-operation-abortWhat").into()];
+        self.confirm(spec, window, cx, |this, _, window, cx| {
+            this.continue_operation(true, window, cx);
+        });
+    }
+
+    fn compare(&mut self, branch: String, window: &mut Window, cx: &mut Context<Self>) {
+        let base = self.current_branch();
+        let (service, id, layout) = (self.service.clone(), self.id.clone(), self.changes_layout());
+        let dialog = cx.new(|cx| CompareDialog::new(service, id, base, branch, layout, window, cx));
+        self.subscriptions.push(
+            cx.subscribe(&dialog, |this: &mut Self, _, _: &CompareClosed, cx| {
+                this.desktop.compare = None;
+                cx.notify();
+            }),
+        );
+        self.desktop.compare = Some(dialog);
+        cx.notify();
+    }
+
+    /// The banner of an operation in progress, with Continue and Abort.
+    pub(super) fn operation_banner(
+        details: &Details,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let message = match details.operation {
+            Operation::None => return None,
+            Operation::Merge => msg!("git-view-operation-merge"),
+            Operation::Rebase => msg!("git-view-operation-rebase"),
+            Operation::CherryPick => msg!("git-view-operation-cherry-pick"),
+            Operation::Revert => msg!("git-view-operation-revert"),
+            Operation::Bisect => msg!("git-view-operation-bisect"),
+        };
+        let conflicts = details.status.counts().conflicts;
+        let bisect = details.operation == Operation::Bisect;
+        let mut text = t(&message, cx).to_string();
+        if conflicts > 0 {
+            let count = i64::try_from(conflicts).unwrap_or(i64::MAX);
+            text.push(' ');
+            text.push_str(&t(&msg!("git-operation-conflictsLeft", count = count), cx));
+        }
+        let color = theme.palette.warning;
+        Some(
+            div()
+                .id("git-operation")
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .px(px(12.0))
+                .py(px(6.0))
+                .border_b_1()
+                .border_color(theme.palette.border)
+                .bg(color.alpha(0.08))
+                .text_color(color)
+                .text_size(px(text::XS.size))
+                .child(Icon::new(IconName::AlertTriangle).size(IconSize::Sm))
+                .child(div().flex_1().child(text))
+                .when(!bisect, |d| {
+                    d.child(
+                        Button::new("git-operation-continue", msg!("git-operation-continue"))
+                            .size(ButtonSize::Xs)
+                            .variant(ButtonVariant::Primary)
+                            .disabled(conflicts > 0)
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.continue_operation(false, window, cx)),
+                            ),
+                    )
+                    .child(
+                        Button::new("git-operation-abort", msg!("git-operation-abort"))
+                            .size(ButtonSize::Xs)
+                            .variant(ButtonVariant::Secondary)
+                            .on_click(cx.listener(|this, _, window, cx| this.ask_abort(window, cx))),
+                    )
+                })
+                .into_any_element(),
+        )
+    }
+}
+
+/// The comparison was closed.
+#[derive(Clone, Copy, Debug)]
+pub struct CompareClosed;
+
+/// What a branch has that the current one has not: commits and files.
+pub struct CompareDialog {
+    base: String,
+    head: String,
+    layout: Layout,
+    result: Loaded<(BranchComparison, Rc<Prepared>)>,
+    close: FocusHandle,
+    closed: bool,
+}
+
+impl std::fmt::Debug for CompareDialog {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CompareDialog").finish_non_exhaustive()
+    }
+}
+
+impl EventEmitter<CompareClosed> for CompareDialog {}
+
+impl CompareDialog {
+    fn new(
+        service: GitService,
+        project: String,
+        base: String,
+        head: String,
+        layout: Layout,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let (b, h) = (base.clone(), head.clone());
+        let task = cx.background_spawn(async move { service.compare_branches(&project, &b, &h) });
+        cx.spawn(async move |this, cx| {
+            let result: Result<_, AppError> = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.result = match result {
+                    Ok(mut c) => {
+                        let prepared = Rc::new(diff::prepare(std::mem::take(&mut c.files), true));
+                        Loaded::Ready((c, prepared))
+                    }
+                    Err(e) => Loaded::Failed(e),
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+        let close = cx.focus_handle();
+        dialog::open(vec![close.clone()], window, cx);
+        window.focus(&close, cx);
+        Self {
+            base,
+            head,
+            layout,
+            result: Loaded::Loading,
+            close,
+            closed: false,
+        }
+    }
+
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.closed {
+            return;
+        }
+        self.closed = true;
+        dialog::close(window, cx);
+        cx.emit(CompareClosed);
+    }
+
+    fn body(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let (comparison, prepared) = match &self.result {
+            Loaded::Loading => return Skeleton::new("git-compare-loading", 160.0).into_any_element(),
+            Loaded::Failed(e) => return ErrorState::new("git-compare-error", e).into_any_element(),
+            Loaded::Ready((c, p)) => (c, p),
+        };
+        let commits: Vec<AnyElement> = if comparison.commits.is_empty() {
+            vec![faint(t(&msg!("git-compare-noCommit"), cx), theme).into_any_element()]
+        } else {
+            comparison
+                .commits
+                .iter()
+                .map(|c| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .text_size(px(text::SM.size))
+                        .child(
+                            div()
+                                .font(nexora_ui::fonts::mono())
+                                .text_size(px(text::XS.size))
+                                .text_color(theme.palette.text_faint)
+                                .child(short(&c.hash)),
+                        )
+                        .child(div().flex_1().min_w_0().truncate().child(c.subject.clone()))
+                        .child(RelativeTime::new(
+                            SharedString::from(format!("git-compare-time-{}", c.hash)),
+                            c.author_time.saturating_mul(1000),
+                        ))
+                        .into_any_element()
+                })
+                .collect()
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .child(
+                div()
+                    .text_size(px(text::XS.size))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(theme.palette.text_muted)
+                    .child(t(&msg!("git-compare-commits"), cx)),
+            )
+            .child(
+                div()
+                    .id("git-compare-commits")
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.0))
+                    .max_h(px(128.0))
+                    .overflow_y_scroll()
+                    .children(commits),
+            )
+            .child(
+                div()
+                    .h(px(320.0))
+                    .flex()
+                    .flex_col()
+                    .border_1()
+                    .border_color(theme.palette.border)
+                    .child(diff::render("git-compare-diff", prepared, self.layout, theme)),
+            )
+            .into_any_element()
+    }
+}
+
+impl Render for CompareDialog {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.global::<Theme>().clone();
+        let this = cx.entity().downgrade();
+        let mut dialog = Dialog::new(msg!(
+            "git-compare-title",
+            head = self.head.clone(),
+            base = self.base.clone()
+        ))
+        .size(DialogSize::Lg);
+        if let Loaded::Ready((c, _)) = &self.result {
+            dialog = dialog.description(msg!(
+                "git-compare-summary",
+                ahead = i64::from(c.ahead),
+                behind = i64::from(c.behind),
+                head = self.head.clone(),
+                base = self.base.clone()
+            ));
+        }
+        dialog
+            .body(self.body(&theme, cx))
+            .footer(
+                Button::new("git-compare-close", msg!("ui-dialog-close"))
+                    .variant(ButtonVariant::Secondary)
+                    .track_focus(&self.close)
+                    .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
+            )
+            .on_close(move |window, cx| {
+                let _ = this.update(cx, |d, cx| d.close(window, cx));
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extension_pattern;
+
+    #[test]
+    fn the_extension_pattern_of_a_file() {
+        assert_eq!(extension_pattern("logs/app.log").as_deref(), Some("*.log"));
+        assert_eq!(extension_pattern(".env"), None);
+        assert_eq!(extension_pattern("Makefile"), None);
+        assert_eq!(extension_pattern("a.tar.gz").as_deref(), Some("*.gz"));
+    }
+}

@@ -5,6 +5,7 @@
 mod branches;
 mod changes;
 mod commit;
+mod desktop;
 pub mod diff;
 mod history;
 pub mod model;
@@ -20,7 +21,7 @@ use gpui::{
     Subscription, Window, div, prelude::FluentBuilder, px,
 };
 use nexora_core::{AppError, ErrorCode, Event};
-use nexora_git::{Operation, PushOptions, STATUS_CHANGED, StatusChanged};
+use nexora_git::{PushOptions, STATUS_CHANGED, StatusChanged};
 use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::i18n::{Format, t};
 use nexora_ui::state::observe_events;
@@ -94,6 +95,7 @@ pub struct GitView {
     history: history::State,
     branches: branches::State,
     stashes: stash::State,
+    desktop: desktop::State,
     push_menu: Entity<Menu>,
     confirm: Option<Entity<ConfirmDialog>>,
     focus: FocusHandle,
@@ -149,6 +151,7 @@ impl GitView {
         let history = history::State::new(window, cx, &mut subscriptions);
         let branches = branches::State::new(window, cx, &mut subscriptions);
         let stashes = stash::State::new(window, cx, &mut subscriptions);
+        let desktop = desktop::State::new(window, cx, &mut subscriptions);
         let mine = id.clone();
         observe_events(
             cx,
@@ -180,6 +183,7 @@ impl GitView {
             history,
             branches,
             stashes,
+            desktop,
             push_menu,
             confirm: None,
             focus: cx.focus_handle(),
@@ -717,17 +721,6 @@ impl GitView {
 
     fn banners(details: &Details, theme: &Theme, cx: &App) -> Vec<AnyElement> {
         let mut out = Vec::new();
-        let operation = match details.operation {
-            Operation::None => None,
-            Operation::Merge => Some(msg!("git-view-operation-merge")),
-            Operation::Rebase => Some(msg!("git-view-operation-rebase")),
-            Operation::CherryPick => Some(msg!("git-view-operation-cherry-pick")),
-            Operation::Revert => Some(msg!("git-view-operation-revert")),
-            Operation::Bisect => Some(msg!("git-view-operation-bisect")),
-        };
-        if let Some(m) = operation {
-            out.push(banner(IconName::AlertTriangle, t(&m, cx), true, theme));
-        }
         if details.size.is_large() {
             let size = Format::of(cx).bytes(details.size.git_bytes);
             let files = i64::try_from(details.size.tracked_files).unwrap_or(i64::MAX);
@@ -834,6 +827,7 @@ impl Render for GitView {
             Tab::Stashes => self.render_stashes(&theme, window, cx),
         };
         root.child(self.header(&details, &theme, cx))
+            .children(Self::operation_banner(&details, &theme, cx))
             .children(Self::banners(&details, &theme, cx))
             .children(self.left_changes_banner(&details, &theme, cx))
             .child(
@@ -846,6 +840,9 @@ impl Render for GitView {
             .child(div().flex().flex_col().flex_1().min_h_0().child(body))
             .when_some(self.confirm.clone(), ParentElement::child)
             .when_some(self.commit.identity.clone(), ParentElement::child)
+            .when_some(self.branches.naming.clone(), ParentElement::child)
+            .when_some(self.desktop.compare.clone(), ParentElement::child)
+            .child(self.desktop.menu.clone())
             .into_any_element()
     }
 }
