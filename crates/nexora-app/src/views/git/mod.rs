@@ -8,6 +8,7 @@ mod commit;
 pub mod diff;
 mod history;
 pub mod model;
+pub mod repositories;
 mod stash;
 
 use std::rc::Rc;

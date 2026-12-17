@@ -265,3 +265,30 @@ fn the_git_tab_shows_the_changes_and_stages_them(cx: &mut TestAppContext) {
     let status = f.services.git.status(&id).unwrap();
     assert_eq!(status.counts().staged, 1);
 }
+
+#[gpui::test]
+fn the_repositories_table_lists_the_repositories(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let repo = tempfile::tempdir().unwrap();
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    f.services
+        .discovery
+        .service()
+        .add_project(&repo.path().display().to_string())
+        .unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Repositories, window, cx);
+    });
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    assert!(
+        tree.find(Role::Button, "Fetch").is_some(),
+        "{:?}",
+        tree.names(Role::Button)
+    );
+    assert!(tree.find(Role::Button, "Modified").is_some());
+    assert_eq!(f.shell.read_with(f.cx, |s, _| s.route()), Route::Repositories);
+}

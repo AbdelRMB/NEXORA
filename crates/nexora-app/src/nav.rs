@@ -248,6 +248,8 @@ pub enum Route {
     Settings(SettingsSection),
     /// A project, on one of its tabs.
     Project(uuid::Uuid, ProjectTab),
+    /// Projects › Git: every repository.
+    Repositories,
 }
 
 impl Default for Route {
@@ -272,7 +274,7 @@ impl Route {
         match self {
             Route::Page(page) => page,
             Route::Settings(_) => Page::Settings,
-            Route::Project(..) => Page::Projects,
+            Route::Project(..) | Route::Repositories => Page::Projects,
         }
     }
 
@@ -284,6 +286,7 @@ impl Route {
             Route::Settings(section) => format!("/settings/{}", section.id()),
             Route::Project(id, ProjectTab::Overview) => format!("/projects/{id}"),
             Route::Project(id, tab) => format!("/projects/{id}/{}", tab.id()),
+            Route::Repositories => "/projects/git".to_string(),
         }
     }
 
@@ -296,6 +299,9 @@ impl Route {
         let tab = parts.next();
         if parts.next().is_some() {
             return None;
+        }
+        if let (Page::Projects, Some("git"), None) = (page, rest, tab) {
+            return Some(Route::Repositories);
         }
         if let (Page::Projects, Some(id)) = (page, rest) {
             let tab = match tab {
@@ -331,6 +337,10 @@ impl Route {
             Route::Project(_, tab) => vec![
                 (Page::Projects.label(), Some(Route::of(Page::Projects))),
                 (tab.label(), None),
+            ],
+            Route::Repositories => vec![
+                (Page::Projects.label(), Some(Route::of(Page::Projects))),
+                (msg!("git-all-title"), None),
             ],
         }
     }
@@ -418,6 +428,8 @@ mod tests {
             let route = Route::Project(id, tab);
             assert_eq!(Route::parse(&route.path()), Some(route));
         }
+        assert_eq!(Route::parse("/projects/git"), Some(Route::Repositories));
+        assert_eq!(Route::Repositories.path(), "/projects/git");
     }
 
     #[test]

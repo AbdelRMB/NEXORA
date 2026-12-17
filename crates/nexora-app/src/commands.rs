@@ -167,6 +167,16 @@ pub fn all() -> Vec<Command> {
     }
     list.push(
         Command::new(
+            "git.repositories",
+            msg!("commands-git-repositories"),
+            msg!("commands-groups-git"),
+            IconName::FolderGit2,
+            Action::Go(Route::Repositories),
+        )
+        .keywords(&["git", "repositories", "status"]),
+    );
+    list.push(
+        Command::new(
             "navigation.back",
             msg!("commands-navigation-back"),
             navigation(),

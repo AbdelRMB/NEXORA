@@ -227,7 +227,7 @@ fn language_cell(language: &str, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn branch_cell(project: &Project, cx: &App) -> AnyElement {
+pub(crate) fn branch_cell(project: &Project, cx: &App) -> AnyElement {
     let Some(git) = &project.git else {
         return div().into_any_element();
     };

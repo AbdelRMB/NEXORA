@@ -4,7 +4,7 @@
 
 pub(crate) mod actions;
 pub mod catalog;
-mod cells;
+pub(crate) mod cells;
 mod menus;
 pub(crate) mod name_dialog;
 pub mod project;
@@ -43,6 +43,7 @@ use self::catalog::{
     Criteria, GroupKey, ProjectMatch, SortKey, StatusView, filter_projects, group_of, sort_rows,
 };
 use self::state::{Layout, ListState};
+use crate::nav::Route;
 use crate::projects::{CATALOGUE_CHANGED, OpenTarget, PROJECT_OPENED, Projects};
 use crate::shell::Shell;
 use crate::startup::Services;
@@ -575,6 +576,17 @@ impl ProjectsView {
                 .loading(scanning)
                 .disabled(scanning)
                 .on_click(cx.listener(|this, _, _, cx| this.refresh(cx))),
+            )
+            .child(
+                Button::new("projects-git", msg!("projects-gitOverview"))
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Ghost)
+                    .icon(IconName::GitBranch)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        if let Some(shell) = this.shell.upgrade() {
+                            shell.update(cx, |s, cx| s.navigate(Route::Repositories, window, cx));
+                        }
+                    })),
             )
             .child(
                 Button::new("projects-add", msg!("projects-add-action"))
