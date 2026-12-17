@@ -154,3 +154,47 @@ pub struct RemotesChanged {
     /// Project.
     pub project_id: String,
 }
+
+/// A verification changed something. Payload: [`Verified`].
+pub const PROJECTS_VERIFIED: EventName = EventName::new("discovery.projectsVerified");
+
+/// Payload of [`PROJECTS_VERIFIED`] and the result of a verification.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Verified {
+    /// Projects checked.
+    pub checked: i64,
+    /// Projects whose folder disappeared.
+    pub missing: Vec<String>,
+    /// Projects whose drive is not connected.
+    pub unavailable: Vec<String>,
+    /// Projects found again.
+    pub restored: Vec<String>,
+    /// Duration.
+    pub duration_ms: i64,
+}
+
+/// Languages were detected. Payload: [`LanguagesDetected`].
+pub const LANGUAGES_DETECTED: EventName = EventName::new("discovery.languagesDetected");
+
+/// Payload of [`LANGUAGES_DETECTED`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LanguagesDetected {
+    /// Projects examined.
+    pub count: usize,
+}
+
+/// A watched repository changed on the disk. Payload: [`RepositoryChanged`].
+pub const REPOSITORY_CHANGED: EventName = EventName::new("discovery.repositoryChanged");
+
+/// Payload of [`REPOSITORY_CHANGED`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RepositoryChanged {
+    /// Project.
+    pub project_id: String,
+    /// Git files changed (`HEAD`, index, refs, configuration): the status
+    /// should be read again.
+    pub git: bool,
+    /// A project marker changed (`package.json`, `go.mod`…): the
+    /// technologies should be detected again.
+    pub markers: bool,
+}

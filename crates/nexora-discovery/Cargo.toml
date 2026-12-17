@@ -16,8 +16,10 @@ nexora-db.workspace = true
 nexora-git.workspace = true
 nexora-platform.workspace = true
 nexora-projects.workspace = true
+notify.workspace = true
 regex.workspace = true
 rusqlite.workspace = true
+serde_json.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]

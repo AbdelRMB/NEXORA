@@ -33,6 +33,10 @@ fn open() -> Fixture {
     );
     cfg.volumes = Box::new(|| Ok(Vec::new()));
     cfg.is_ssd = Box::new(|_| None);
+    // Removes the test folder instead of using the real Recycle Bin.
+    cfg.trash = Box::new(|p| std::fs::remove_dir_all(p).map_err(AppError::internal));
+    cfg.home = dir.path().join("home").display().to_string();
+    cfg.app_dirs = vec![dir.path().join("appdata").display().to_string()];
     cfg.dev_roots = None;
     std::fs::create_dir_all(dir.path().join("code")).unwrap();
     Fixture {
@@ -248,4 +252,141 @@ fn selected_folders_are_scanned_in_their_mode() {
         f.service.remove_root(&id).unwrap_err().code(),
         ErrorCode::NotFound
     );
+}
+
+fn project_id(f: &Fixture, name: &str) -> String {
+    f.db.read(|conn| {
+        Ok(conn
+            .query_row("SELECT id FROM projects WHERE name = ?", [name], |r| r.get(0))
+            .unwrap())
+    })
+    .unwrap()
+}
+
+fn status(f: &Fixture, id: &str) -> String {
+    f.db.read(|conn| {
+        Ok(conn
+            .query_row("SELECT status FROM projects WHERE id = ?", [id], |r| r.get(0))
+            .unwrap())
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_folder_is_added_by_hand_and_hidden_paths_are_restored() {
+    let f = open();
+    f.repo("app", "https://github.com/o/app");
+    let app = f.code().join("app").display().to_string();
+    let id = f.service.add_project(&app).unwrap();
+    assert_eq!(f.service.add_project(&app).unwrap(), id);
+    let source: String =
+        f.db.read(|conn| {
+            Ok(conn
+                .query_row("SELECT source FROM projects", [], |r| r.get(0))
+                .unwrap())
+        })
+        .unwrap();
+    assert_eq!(source, "manual");
+    let root = if cfg!(windows) { "C:\\" } else { "/" };
+    assert_eq!(
+        f.service.add_project(root).unwrap_err().code(),
+        ErrorCode::InvalidArgument
+    );
+    let absent = f.code().join("absent").display().to_string();
+    assert_eq!(
+        f.service.add_project(&absent).unwrap_err().code(),
+        ErrorCode::PathNotFound
+    );
+
+    f.service.ignore_project(&id).unwrap();
+    let ignored = f.service.ignored_paths().unwrap();
+    assert_eq!(ignored.len(), 1);
+    let restored = f.service.restore_ignored(&ignored[0].key).unwrap();
+    assert!(restored.is_some());
+    assert_eq!(f.service.ignored_paths().unwrap().len(), 0);
+    assert_eq!(f.projects().len(), 1);
+}
+
+#[test]
+fn verification_marks_missing_and_restored_projects_and_relocation_follows_a_move() {
+    let f = open();
+    f.repo("app", "https://github.com/o/app");
+    f.scan();
+    let id = project_id(&f, "app");
+    let moved = f.code().join("moved");
+    std::fs::rename(f.code().join("app"), &moved).unwrap();
+    let verified = f.service.verify().unwrap();
+    assert_eq!(verified.checked, 1);
+    assert_eq!(verified.missing, std::slice::from_ref(&id));
+    assert_eq!(status(&f, &id), "missing");
+
+    f.service.relocate(&id, &moved.display().to_string()).unwrap();
+    assert_eq!(status(&f, &id), "active");
+    f.repo("other", "https://github.com/o/other");
+    f.scan();
+    let other = f.code().join("other").display().to_string();
+    assert_eq!(
+        f.service.relocate(&id, &other).unwrap_err().code(),
+        ErrorCode::Conflict
+    );
+
+    std::fs::rename(&moved, f.code().join("app")).unwrap();
+    f.service
+        .relocate(&id, &f.code().join("app").display().to_string())
+        .unwrap();
+    let again = f.service.verify().unwrap();
+    assert_eq!(again.missing.len() + again.restored.len(), 0);
+}
+
+#[test]
+fn only_a_repository_outside_protected_folders_is_deleted() {
+    let f = open();
+    f.repo("app", "https://github.com/o/app");
+    write(&f.code(), "tool/Cargo.toml", "[package]");
+    f.scan();
+    let tool = project_id(&f, "tool");
+    let err = f.service.delete_from_disk(&tool).unwrap_err();
+    assert_eq!(err.code(), ErrorCode::ProjectDeleteRefused);
+    assert!(f.code().join("tool").exists());
+
+    let app = project_id(&f, "app");
+    f.service.delete_from_disk(&app).unwrap();
+    assert!(!f.code().join("app").exists());
+    assert_eq!(f.projects().len(), 1);
+
+    // The profile and NEXORA's folders, and their parents, are refused.
+    let home = f.dir.path().join("home");
+    std::fs::create_dir_all(home.join(".git")).unwrap();
+    let id = f.service.add_project(&home.display().to_string()).unwrap();
+    assert_eq!(
+        f.service.delete_from_disk(&id).unwrap_err().code(),
+        ErrorCode::ProjectDeleteRefused
+    );
+    let data = f.dir.path().join("appdata").join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let id = f.service.add_project(&data.display().to_string()).unwrap();
+    assert_eq!(
+        f.service.delete_from_disk(&id).unwrap_err().code(),
+        ErrorCode::ProjectDeleteRefused
+    );
+    assert!(data.exists());
+}
+
+#[test]
+fn languages_are_detected_once_then_refreshed_later() {
+    let f = open();
+    f.repo("app", "https://github.com/o/app");
+    write(&f.code(), "app/main.go", "package main");
+    write(&f.code(), "app/go.mod", "module app");
+    f.scan();
+    assert_eq!(f.service.detect_languages(10, &|| true).unwrap(), 1);
+    let language: Option<String> =
+        f.db.read(|conn| {
+            Ok(conn
+                .query_row("SELECT detected_language FROM projects", [], |r| r.get(0))
+                .unwrap())
+        })
+        .unwrap();
+    assert_eq!(language.as_deref(), Some("go"));
+    assert_eq!(f.service.detect_languages(10, &|| true).unwrap(), 0);
 }

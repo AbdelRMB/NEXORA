@@ -41,7 +41,7 @@ pub(crate) struct Reconciler {
     pub clock: Arc<dyn Clock>,
     pub run_id: String,
     /// Source of the projects it creates (`discovered`, `manual`).
-    pub source: &'static str,
+    pub source: String,
     /// Path keys removed by the user.
     pub ignored: HashSet<String>,
     /// Path keys already merged in this run.
@@ -51,13 +51,13 @@ pub(crate) struct Reconciler {
 }
 
 impl Reconciler {
-    pub fn new(db: Arc<Db>, bus: Bus, clock: Arc<dyn Clock>, run_id: String, source: &'static str) -> Self {
+    pub fn new(db: Arc<Db>, bus: Bus, clock: Arc<dyn Clock>, run_id: String, source: &str) -> Self {
         Self {
             db,
             bus,
             clock,
             run_id,
-            source,
+            source: source.to_string(),
             ignored: HashSet::new(),
             seen: HashSet::new(),
             added: 0,
@@ -140,14 +140,14 @@ impl Reconciler {
     /// Inserts or refreshes the project of a candidate, its technologies
     /// and its Git identity. Returns its id and whether it is new.
     #[allow(clippy::too_many_lines, reason = "one row and its dependent tables")]
-    fn upsert(
+    pub(crate) fn upsert(
         &self,
         tx: &Transaction<'_>,
         c: &Candidate,
         key: &str,
         now: i64,
     ) -> Result<(String, bool), AppError> {
-        let run = Some(self.run_id.clone());
+        let run = optional(&self.run_id);
         let is_git = i64::from(c.git.is_some());
         let (id, is_new) = match q::get_project_by_path_key(tx, key) {
             Ok(existing) => {
@@ -176,7 +176,7 @@ impl Reconciler {
                         name: c.name.clone(),
                         path: c.path.clone(),
                         path_key: key.to_string(),
-                        source: self.source.to_string(),
+                        source: self.source.clone(),
                         is_git,
                         volume_id: optional(&c.volume_id),
                         last_modified_at: millis(c.last_activity),

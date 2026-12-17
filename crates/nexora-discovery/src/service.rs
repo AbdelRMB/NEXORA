@@ -23,6 +23,8 @@ pub const ENV_ROOTS: &str = "NEXORA_DISCOVERY_ROOTS";
 
 /// Lists the volumes of the computer.
 pub type VolumesFn = dyn Fn() -> Result<Vec<Volume>, AppError> + Send + Sync;
+/// Moves a folder to the Recycle Bin.
+pub type TrashFn = dyn Fn(&Path) -> Result<(), AppError> + Send + Sync;
 /// The drive type of a volume: `Some(true)` for an SSD, `None` if unknown.
 pub type SsdFn = dyn Fn(&Path) -> Option<bool> + Send + Sync;
 
@@ -42,6 +44,9 @@ pub struct Config {
     pub volumes: Box<VolumesFn>,
     /// The drive type; `nexora_platform::system::is_ssd` by default.
     pub is_ssd: Box<SsdFn>,
+    /// Moves a folder to the Recycle Bin; `nexora_platform::shell::move_to_trash`
+    /// by default.
+    pub trash: Box<TrashFn>,
     /// The folders of [`ENV_ROOTS`], read in development builds only.
     pub dev_roots: Option<String>,
 }
@@ -58,6 +63,7 @@ impl Config {
             app_dirs,
             volumes: Box::new(system::volumes),
             is_ssd: Box::new(system::is_ssd),
+            trash: Box::new(nexora_platform::shell::move_to_trash),
             dev_roots: nexora_platform::env::DEV_BUILD
                 .then(|| std::env::var(ENV_ROOTS).ok())
                 .flatten()
