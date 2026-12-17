@@ -78,7 +78,7 @@ impl TextField {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self::build(&name.into(), &placeholder.into(), None, window, cx)
+        Self::build(&name.into(), &placeholder.into(), None, false, window, cx)
     }
 
     /// A text area of `rows` visible lines: Enter breaks the line, Ctrl+Enter
@@ -90,13 +90,25 @@ impl TextField {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self::build(&name.into(), &placeholder.into(), Some(rows), window, cx)
+        Self::build(&name.into(), &placeholder.into(), Some(rows), false, window, cx)
+    }
+
+    /// A field for a secret (a token): its text is drawn as `*` and never
+    /// copied.
+    pub fn masked(
+        name: impl Into<Text>,
+        placeholder: impl Into<Text>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::build(&name.into(), &placeholder.into(), None, true, window, cx)
     }
 
     fn build(
         name: &Text,
         placeholder: &Text,
         rows: Option<usize>,
+        masked: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -104,6 +116,7 @@ impl TextField {
             let input = TextInput::new(name.clone(), placeholder.clone(), cx);
             match rows {
                 Some(rows) => input.multiline(rows),
+                None if masked => input.masked(),
                 None => input,
             }
         });

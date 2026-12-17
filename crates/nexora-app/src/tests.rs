@@ -10,7 +10,7 @@ use nexora_ui::testing::{self, Tree};
 use nexora_ui::theme::Theme;
 
 use crate::layout::Layout;
-use crate::nav::{Page, Route};
+use crate::nav::{Page, Route, SettingsSection};
 use crate::shell::{Shell, ShellFiles};
 
 struct Fixture<'a> {
@@ -154,7 +154,7 @@ fn the_appearance_settings_change_the_theme_and_accent(cx: &mut TestAppContext) 
     assert!(testing::click(f.cx, Role::Link, "Appearance"));
     assert_eq!(
         f.shell.read_with(f.cx, |s, _| s.route()),
-        Route::Settings(crate::nav::SettingsSection::Appearance)
+        Route::Settings(SettingsSection::Appearance)
     );
     assert!(testing::click(f.cx, Role::RadioButton, "Light"));
     assert_eq!(setting(&mut f, nexora_settings::definitions::THEME), "light");
@@ -323,5 +323,33 @@ fn the_rows_of_the_changes_do_not_overlap(cx: &mut TestAppContext) {
     assert!(
         (a.origin.y - b.origin.y).abs() >= a.size.height,
         "rows overlap: {a:?} {b:?}"
+    );
+}
+
+#[gpui::test]
+fn the_github_settings_open_the_connection_dialog(cx: &mut TestAppContext) {
+    let f = open(cx);
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Settings(SettingsSection::GitHub), window, cx);
+    });
+    f.cx.run_until_parked();
+    assert!(
+        testing::click(f.cx, Role::Button, "Connect to GitHub"),
+        "{:?}",
+        Tree::capture(f.cx).names(Role::Button)
+    );
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    // No application identifier in the tests: only the token is offered.
+    assert!(
+        tree.find(Role::Button, "Check and connect").is_some(),
+        "{:?}",
+        tree.names(Role::Button)
+    );
+    let field = tree.find(Role::TextInput, "Personal access token").unwrap();
+    assert!(field.aria.get("value").is_none(), "the token is never exposed");
+    assert!(
+        tree.find(Role::Link, "GitHub API: 0 / 0 requests left").is_none(),
+        "no account"
     );
 }

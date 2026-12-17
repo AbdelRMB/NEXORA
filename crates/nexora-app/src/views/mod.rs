@@ -2,6 +2,7 @@
 
 pub mod dashboard;
 pub mod git;
+pub mod github;
 pub mod module;
 pub mod projects;
 pub mod settings;

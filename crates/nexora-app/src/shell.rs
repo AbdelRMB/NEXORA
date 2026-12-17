@@ -144,6 +144,7 @@ pub struct Shell {
     nav_menu: Entity<Menu>,
     pub(crate) jobs: Entity<crate::jobs::JobsIndicator>,
     pub(crate) discovery_status: Entity<crate::discovery_status::DiscoveryStatus>,
+    pub(crate) github_status: Entity<crate::views::github::status::GitHubStatusItem>,
     nav_menu_page: Option<Page>,
     pub(crate) workspace_menu: Entity<Menu>,
     overlay: Option<Overlay>,
@@ -241,6 +242,10 @@ impl Shell {
         let shell = cx.entity().downgrade();
         let discovery_status =
             cx.new(|cx| crate::discovery_status::DiscoveryStatus::new(discovery, shell, cx));
+        let github = services.github.clone();
+        let shell = cx.entity().downgrade();
+        let github_status =
+            cx.new(|cx| crate::views::github::status::GitHubStatusItem::new(github, shell, cx));
         subscriptions.push(cx.subscribe_in(&nav_menu, window, Self::on_nav_menu));
         let workspace_menu = cx.new(|cx| {
             Menu::new(
@@ -272,6 +277,7 @@ impl Shell {
             nav_menu,
             jobs,
             discovery_status,
+            github_status,
             nav_menu_page: None,
             workspace_menu,
             overlay: None,

@@ -14,7 +14,7 @@ use gpui::{
     IntoElement, KeyDownEvent, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, PaintQuad,
     ParentElement, Pixels, Point, Render, Role, ScrollEvent, ShapedLine, SharedString,
     StatefulInteractiveElement, Style, Styled, TextRun, UTF16Selection, UnderlineStyle, WeakFocusHandle,
-    Window, WrappedLine, div, fill, point, px, relative, size,
+    Window, WrappedLine, div, fill, point, prelude::FluentBuilder, px, relative, size,
 };
 
 use crate::a11y::Accessible;
@@ -79,6 +79,8 @@ pub struct TextInput {
     content_height: Pixels,
     scroll_y: Pixels,
     reveal_cursor: bool,
+    /// A secret: drawn as `*`, never copied, not exposed to assistive tools.
+    masked: bool,
 }
 
 impl std::fmt::Debug for TextInput {
@@ -115,6 +117,7 @@ impl TextInput {
             content_height: Pixels::ZERO,
             scroll_y: Pixels::ZERO,
             reveal_cursor: false,
+            masked: false,
         }
     }
 
@@ -123,6 +126,14 @@ impl TextInput {
     pub fn multiline(mut self, rows: usize) -> Self {
         self.rows = Some(rows.max(1));
         self.edit = self.edit.clone().with_multiline();
+        self
+    }
+
+    /// A secret (a token): one `*` per byte, so every offset of the text
+    /// stays valid in the drawing; copy and cut do nothing.
+    #[must_use]
+    pub fn masked(mut self) -> Self {
+        self.masked = true;
         self
     }
 
@@ -174,7 +185,7 @@ impl TextInput {
     }
 
     fn copy(&self, cx: &mut Context<Self>) {
-        if !self.edit.selection().is_empty() {
+        if !self.masked && !self.edit.selection().is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(self.edit.selected_text().to_string()));
         }
     }
@@ -594,7 +605,11 @@ impl Element for TextElement {
         let theme = cx.try_global::<Theme>().cloned().unwrap_or_default();
         let input = self.input.read(cx);
         let style = window.text_style();
-        let text: SharedString = input.edit.text().to_string().into();
+        let text: SharedString = if input.masked {
+            "*".repeat(input.edit.text().len()).into()
+        } else {
+            input.edit.text().to_string().into()
+        };
         let (shown, color) = if text.is_empty() {
             (
                 crate::i18n::text(&input.placeholder, cx),
@@ -852,7 +867,9 @@ impl Render for TextInput {
         div()
             .id(("text-input", cx.entity_id()))
             .accessible(role, name)
-            .aria_value(SharedString::from(self.edit.text().to_string()))
+            .when(!self.masked, |d| {
+                d.aria_value(SharedString::from(self.edit.text().to_string()))
+            })
             .aria_placeholder(crate::i18n::text(&self.placeholder, cx))
             .track_focus(&self.focus)
             .tab_stop(true)
@@ -902,14 +919,24 @@ mod tests {
     }
 
     fn form_with(cx: &mut TestAppContext, rows: Option<usize>) -> (Entity<Form>, &mut VisualTestContext) {
+        form_built(cx, move |input| match rows {
+            Some(rows) => input.multiline(rows),
+            None => input,
+        })
+    }
+
+    fn form_built(
+        cx: &mut TestAppContext,
+        build: impl FnOnce(TextInput) -> TextInput + 'static,
+    ) -> (Entity<Form>, &mut VisualTestContext) {
         cx.update(|cx| cx.set_global(Theme::default()));
         let (view, cx) = cx.add_window_view(|window, cx| {
             let input = cx.new(|cx| {
-                let input = TextInput::new(Text::data("Search"), Text::data("Type to search"), cx);
-                match rows {
-                    Some(rows) => input.multiline(rows),
-                    None => input,
-                }
+                build(TextInput::new(
+                    Text::data("Search"),
+                    Text::data("Type to search"),
+                    cx,
+                ))
             });
             let subscription = cx.subscribe(&input, |this: &mut Form, _, event: &Submitted, _| {
                 this.submitted.push(event.0.clone());
@@ -957,6 +984,23 @@ mod tests {
         let tree = crate::testing::Tree::capture(cx);
         let field = tree.find(Role::TextInput, "Search").cloned().unwrap();
         assert_eq!(field.aria["value"], "élloéllo");
+    }
+
+    #[gpui::test]
+    fn a_masked_field_hides_its_text(cx: &mut TestAppContext) {
+        let (view, cx) = form_built(cx, TextInput::masked);
+        cx.simulate_input("ghp_secret");
+        assert_eq!(text(&view, cx), "ghp_secret");
+        cx.write_to_clipboard(ClipboardItem::new_string("before".into()));
+        cx.simulate_keystrokes("ctrl-a ctrl-c");
+        assert_eq!(
+            cx.read_from_clipboard().and_then(|c| c.text()).as_deref(),
+            Some("before"),
+            "a secret is never copied"
+        );
+        let tree = crate::testing::Tree::capture(cx);
+        let field = tree.find(Role::TextInput, "Search").cloned().unwrap();
+        assert!(field.aria.get("value").is_none(), "{:?}", field.aria);
     }
 
     #[gpui::test]
