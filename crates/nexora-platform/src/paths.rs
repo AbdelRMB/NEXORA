@@ -75,6 +75,12 @@ impl AppPaths {
         self.data.join("window.json")
     }
 
+    /// The layout of the main window (sidebar, panels, last route).
+    #[must_use]
+    pub fn layout_file(&self) -> PathBuf {
+        self.data.join("layout.json")
+    }
+
     /// Creates every folder.
     ///
     /// # Errors

@@ -1,19 +1,34 @@
-//! The main window and its root view.
+//! The main window and its root view: the layout (sidebar, top bar, main
+//! area, bottom and details panels, status bar), the routes, the commands
+//! and their shortcuts. Its parts are drawn in [`crate::chrome`].
 
+use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, AppContext, Bounds, Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Pixels, Render, Styled, Window, WindowAppearance, WindowBounds, WindowOptions, div, point,
-    px, size,
+    AnyView, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, Render, Styled, Subscription, Task, Window, WindowAppearance, WindowOptions, div,
+    prelude::FluentBuilder, px, size,
 };
 use nexora_core::events::SETTINGS_CHANGED;
+use nexora_i18n::msg;
 use nexora_settings::{Registry, definitions};
 use nexora_ui::layers::{self, Modals};
-use nexora_ui::shortcuts::{KeyPress, Outcome, Registry as Shortcuts, Scope};
+use nexora_ui::shortcuts::{CHORD_TIMEOUT, KeyPress, Outcome, Registry as Shortcuts, Scope, Shortcut};
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Accent, Preference, Rgb, Theme};
-use nexora_ui::window::{self as win, CloseGuard, WindowState};
+use nexora_ui::window::{self as win, CloseGuard};
+use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
+use nexora_widgets::splitter::{PanelResized, PanelState};
+use nexora_widgets::toast::{ToastOptions, Toaster, Toasts};
+use nexora_widgets::{IconName, Msg};
+
+use crate::commands::{self, Action, Command};
+use crate::dialogs::{CustomizeSidebar, DialogDone, Palette, ShortcutsHelp};
+use crate::layout::{self, Layout};
+use crate::nav::{History, Page, Route};
+use crate::placement;
 
 /// The shortcut registry of the application.
 #[derive(Debug, Default)]
@@ -42,68 +57,23 @@ pub fn theme_from(settings: &Registry, appearance: WindowAppearance) -> Theme {
     Theme::new(mode, accent, settings.bool(definitions::REDUCE_MOTION))
 }
 
-fn to_rect(b: Bounds<Pixels>) -> win::Rect {
-    // Logical pixels of a screen: far inside the i32 range.
-    #[allow(clippy::cast_possible_truncation)]
-    let v = |p: Pixels| f32::from(p).round() as i32;
-    win::Rect {
-        x: v(b.origin.x),
-        y: v(b.origin.y),
-        width: v(b.size.width),
-        height: v(b.size.height),
-    }
-}
-
-#[allow(clippy::cast_precision_loss)]
-fn to_bounds(r: win::Rect) -> Bounds<Pixels> {
-    Bounds {
-        origin: point(px(r.x as f32), px(r.y as f32)),
-        size: size(px(r.width as f32), px(r.height as f32)),
-    }
-}
-
-/// Where the window opens: the saved place adapted to the current screens,
-/// or the default size centred on the primary screen.
-#[must_use]
-pub fn initial_bounds(saved: Option<WindowState>, cx: &App) -> WindowBounds {
-    let screens: Vec<win::Rect> = cx
-        .displays()
-        .iter()
-        .map(|d| to_rect(d.visible_bounds()))
-        .collect();
-    let primary_id = cx.primary_display().map(|d| d.id());
-    let primary = cx
-        .displays()
-        .iter()
-        .position(|d| Some(d.id()) == primary_id)
-        .unwrap_or(0);
-    let default = {
-        let area = screens.get(primary).copied().unwrap_or_default();
-        let (w, h) = win::DEFAULT_SIZE;
-        win::Rect {
-            x: area.x + (area.width - w) / 2,
-            y: area.y + (area.height - h) / 2,
-            width: w,
-            height: h,
-        }
-    };
-    let wanted = saved.map_or(default, |s| s.bounds);
-    let bounds = to_bounds(win::fit(wanted, &screens, primary, win::MIN_SIZE).unwrap_or(wanted));
-    if saved.is_some_and(|s| s.maximised) {
-        WindowBounds::Maximized(bounds)
-    } else {
-        WindowBounds::Windowed(bounds)
-    }
+/// The files of the main window.
+#[derive(Clone, Debug)]
+pub struct ShellFiles {
+    /// Size and position (`window.json`).
+    pub window: PathBuf,
+    /// Layout (`layout.json`).
+    pub layout: PathBuf,
 }
 
 /// Opens the main window; the application quits if it cannot be created
 /// (no graphics device…).
-pub fn open(settings: Arc<Registry>, state_file: std::path::PathBuf, cx: &mut App) {
-    let saved = win::load(&state_file);
+pub fn open(settings: Arc<Registry>, files: ShellFiles, cx: &mut App) {
+    let saved = win::load(&files.window);
     let (min_w, min_h) = win::MIN_SIZE;
     #[allow(clippy::cast_precision_loss)]
     let options = WindowOptions {
-        window_bounds: Some(initial_bounds(saved, cx)),
+        window_bounds: Some(placement::initial_bounds(saved, cx)),
         window_min_size: Some(size(px(min_w as f32), px(min_h as f32))),
         titlebar: Some(gpui::TitlebarOptions {
             title: Some("NEXORA".into()),
@@ -114,11 +84,12 @@ pub fn open(settings: Arc<Registry>, state_file: std::path::PathBuf, cx: &mut Ap
     };
     let opening = cx.open_window(options, move |window, cx| {
         cx.set_global(theme_from(&settings, window.appearance()));
-        let shell = cx.new(|cx| Shell::new(settings.clone(), window, cx));
+        let shell = cx.new(|cx| Shell::new(settings.clone(), files.layout.clone(), window, cx));
+        let state_file = files.window.clone();
         window.on_window_should_close(cx, move |window, cx| {
             let may_close = cx.try_global::<CloseGuard>().is_none_or(|g| g.may_close(cx));
             if may_close {
-                save_state(window, &state_file);
+                placement::save_state(window, &state_file);
             }
             // A blocked close is confirmed in the interface (R07).
             may_close
@@ -137,37 +108,80 @@ pub fn open(settings: Arc<Registry>, state_file: std::path::PathBuf, cx: &mut Ap
     .detach();
 }
 
-fn save_state(window: &Window, path: &std::path::Path) {
-    let (bounds, maximised) = match window.window_bounds() {
-        WindowBounds::Windowed(b) => (b, false),
-        WindowBounds::Maximized(b) | WindowBounds::Fullscreen(b) => (b, true),
-    };
-    let state = WindowState {
-        bounds: to_rect(bounds),
-        maximised,
-    };
-    if let Err(e) = win::save(path, &state) {
-        tracing::warn!(error = %e, "window state not saved");
-    }
+/// The open dialog of the shell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OverlayKind {
+    Palette,
+    Shortcuts,
+    CustomizeSidebar,
 }
 
-/// The root view: holds the theme in step with the settings and the system,
-/// and sends the keys to the shortcut registry.
+pub(crate) struct Overlay {
+    kind: OverlayKind,
+    view: AnyView,
+    _done: Subscription,
+}
+
+/// The panels of the window.
+pub(crate) struct Panels {
+    pub(crate) sidebar: Entity<PanelState>,
+    pub(crate) bottom: Entity<PanelState>,
+    pub(crate) right: Entity<PanelState>,
+}
+
+/// The root view.
 pub struct Shell {
     settings: Arc<Registry>,
     focus: FocusHandle,
-    toaster: gpui::Entity<nexora_widgets::toast::Toaster>,
-    _appearance: gpui::Subscription,
+    toaster: Entity<Toaster>,
+    layout: Layout,
+    layout_file: PathBuf,
+    history: History,
+    commands: Rc<Vec<Command>>,
+    pub(crate) panels: Panels,
+    nav_menu: Entity<Menu>,
+    nav_menu_page: Option<Page>,
+    pub(crate) workspace_menu: Entity<Menu>,
+    overlay: Option<Overlay>,
+    pub(crate) view: AnyView,
+    chord_timer: Option<Task<()>>,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl std::fmt::Debug for Shell {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Shell").finish_non_exhaustive()
+        f.debug_struct("Shell")
+            .field("route", &self.history.current())
+            .finish_non_exhaustive()
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+enum PanelSlot {
+    Sidebar,
+    Bottom,
+    Right,
+}
+
+fn panel(
+    bounds: layout::Bounds,
+    saved: layout::Panel,
+    collapsed_size: f32,
+    cx: &mut App,
+) -> Entity<PanelState> {
+    cx.new(|_| {
+        PanelState::new(saved.size, bounds.min, bounds.max).collapsible(collapsed_size, saved.collapsed)
+    })
+}
+
 impl Shell {
-    fn new(settings: Arc<Registry>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// The root view, its layout read from `layout_file`.
+    pub fn new(
+        settings: Arc<Registry>,
+        layout_file: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         observe_events(cx, &[SETTINGS_CHANGED], |this: &mut Self, _, cx| {
             nexora_ui::i18n::set_language(language_from(&this.settings), cx);
             this.refresh_theme(None, cx);
@@ -175,14 +189,112 @@ impl Shell {
         let appearance = cx.observe_window_appearance(window, |this, window, cx| {
             this.refresh_theme(Some(window.appearance()), cx);
         });
+        let layout = Layout::load(&layout_file);
+        let history = History::new(layout.route());
+        let panels = Panels {
+            sidebar: panel(layout::SIDEBAR, layout.sidebar, layout::SIDEBAR_COLLAPSED, cx),
+            bottom: panel(layout::BOTTOM, layout.bottom, 0.0, cx),
+            right: panel(layout::RIGHT, layout.right, 0.0, cx),
+        };
+        let mut subscriptions = vec![appearance];
+        for (state, slot) in [
+            (&panels.sidebar, PanelSlot::Sidebar),
+            (&panels.bottom, PanelSlot::Bottom),
+            (&panels.right, PanelSlot::Right),
+        ] {
+            subscriptions.push(
+                cx.subscribe(state, move |this: &mut Self, _, e: &PanelResized, cx| {
+                    let saved = layout::Panel {
+                        size: e.size,
+                        collapsed: e.collapsed,
+                    };
+                    this.edit_layout(
+                        |l| match slot {
+                            PanelSlot::Sidebar => l.sidebar = saved,
+                            PanelSlot::Bottom => l.bottom = saved,
+                            PanelSlot::Right => l.right = saved,
+                        },
+                        cx,
+                    );
+                }),
+            );
+        }
+        let nav_menu = cx.new(|cx| Menu::new(msg!("shell-sidebar-label"), Vec::new(), cx));
+        subscriptions.push(cx.subscribe_in(&nav_menu, window, Self::on_nav_menu));
+        let workspace_menu = cx.new(|cx| {
+            Menu::new(
+                msg!("shell-workspace-title"),
+                vec![
+                    MenuEntry::Label(msg!("shell-workspace-title").into()),
+                    MenuEntry::Item(
+                        MenuItem::new("default", msg!("shell-workspace-default")).icon(IconName::Check),
+                    ),
+                ],
+                cx,
+            )
+        });
+        let commands = Rc::new(commands::all());
+        register_shortcuts(&commands, cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        let view = crate::views::build(history.current(), window, cx);
         Self {
             settings,
             focus,
-            toaster: cx.new(|_| nexora_widgets::toast::Toaster),
-            _appearance: appearance,
+            toaster: cx.new(|_| Toaster),
+            layout,
+            layout_file,
+            history,
+            commands,
+            panels,
+            nav_menu,
+            nav_menu_page: None,
+            workspace_menu,
+            overlay: None,
+            view,
+            chord_timer: None,
+            _subscriptions: subscriptions,
         }
+    }
+
+    /// The current layout.
+    #[must_use]
+    pub fn layout(&self) -> &Layout {
+        &self.layout
+    }
+
+    /// The current route.
+    #[must_use]
+    pub fn route(&self) -> Route {
+        self.history.current()
+    }
+
+    /// The commands.
+    #[must_use]
+    pub fn commands(&self) -> &[Command] {
+        &self.commands
+    }
+
+    /// The open dialog of the shell.
+    pub(crate) fn overlay_kind(&self) -> Option<OverlayKind> {
+        self.overlay.as_ref().map(|o| o.kind)
+    }
+
+    /// Changes the layout and saves it.
+    pub fn edit_layout(&mut self, change: impl FnOnce(&mut Layout), cx: &mut Context<Self>) {
+        let before = self.layout.clone();
+        change(&mut self.layout);
+        if self.layout == before {
+            return;
+        }
+        let (layout, path) = (self.layout.clone(), self.layout_file.clone());
+        cx.background_spawn(async move {
+            if let Err(e) = layout.save(&path) {
+                tracing::warn!(error = %e, "layout not saved");
+            }
+        })
+        .detach();
+        cx.notify();
     }
 
     fn refresh_theme(&mut self, appearance: Option<WindowAppearance>, cx: &mut Context<Self>) {
@@ -200,7 +312,144 @@ impl Shell {
         }
     }
 
-    #[allow(clippy::unused_self, reason = "the signature of a GPUI listener")]
+    /// Opens `route` in the main area.
+    pub fn navigate(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+        if self.history.go(route) {
+            self.show_current(window, cx);
+        }
+    }
+
+    fn show_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let route = self.history.current();
+        self.view = crate::views::build(route, window, cx);
+        self.edit_layout(|l| l.route = route.path(), cx);
+        cx.notify();
+    }
+
+    /// Runs a command.
+    pub fn run(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+        match action {
+            Action::Palette => {
+                if self.overlay_kind() == Some(OverlayKind::Palette) {
+                    self.close_overlay(window, cx);
+                } else {
+                    let commands = self.commands.clone();
+                    let palette = cx.new(|cx| Palette::new(commands, window, cx));
+                    self.show_overlay(OverlayKind::Palette, palette, window, cx);
+                }
+            }
+            Action::ShortcutsHelp => {
+                let commands = self.commands.clone();
+                let help = cx.new(|cx| ShortcutsHelp::new(commands, window, cx));
+                self.show_overlay(OverlayKind::Shortcuts, help, window, cx);
+            }
+            Action::CustomizeSidebar => {
+                let shell = cx.entity().downgrade();
+                let layout = self.layout.clone();
+                let dialog = cx.new(|cx| CustomizeSidebar::new(shell, &layout, window, cx));
+                self.show_overlay(OverlayKind::CustomizeSidebar, dialog, window, cx);
+            }
+            Action::ToggleSidebar => self.panels.sidebar.update(cx, PanelState::toggle),
+            Action::ToggleBottom => self.panels.bottom.update(cx, PanelState::toggle),
+            Action::ToggleRight => self.panels.right.update(cx, PanelState::toggle),
+            Action::Theme(theme) => {
+                if let Err(e) = self
+                    .settings
+                    .set(&[(definitions::THEME, serde_json::json!(theme))])
+                {
+                    Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                }
+            }
+            Action::Go(route) => self.navigate(route, window, cx),
+            Action::Back => {
+                if self.history.back() {
+                    self.show_current(window, cx);
+                }
+            }
+            Action::Forward => {
+                if self.history.forward() {
+                    self.show_current(window, cx);
+                }
+            }
+        }
+    }
+
+    fn show_overlay<V>(
+        &mut self,
+        kind: OverlayKind,
+        view: Entity<V>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) where
+        V: Render + gpui::EventEmitter<DialogDone>,
+    {
+        let done = cx.subscribe_in(&view, window, |this, _, done: &DialogDone, window, cx| {
+            this.overlay = None;
+            if let Some(action) = done.0 {
+                this.run(action, window, cx);
+            }
+            cx.notify();
+        });
+        self.overlay = Some(Overlay {
+            kind,
+            view: view.into(),
+            _done: done,
+        });
+        cx.notify();
+    }
+
+    fn close_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.overlay.take().is_some() {
+            nexora_widgets::dialog::close(window, cx);
+            cx.notify();
+        }
+    }
+
+    /// Opens the menu of a sidebar entry at `position`.
+    pub(crate) fn open_nav_menu(
+        &mut self,
+        page: Page,
+        position: gpui::Point<gpui::Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let label = nexora_ui::i18n::t(&page.label(), cx).to_string();
+        let entries = vec![
+            MenuEntry::Item(
+                MenuItem::new("hide", msg!("shell-sidebar-hide", item = label))
+                    .icon(IconName::EyeOff)
+                    .disabled(page.locked()),
+            ),
+            MenuEntry::Separator,
+            MenuEntry::Item(
+                MenuItem::new("customize", msg!("shell-sidebar-customize")).icon(IconName::SlidersHorizontal),
+            ),
+        ];
+        self.nav_menu_page = Some(page);
+        self.nav_menu.update(cx, |m, cx| {
+            m.set_entries(entries, cx);
+            m.open_at(position, window, cx);
+        });
+    }
+
+    fn on_nav_menu(
+        &mut self,
+        _: &Entity<Menu>,
+        chosen: &MenuChosen,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match (chosen.0.as_ref(), self.nav_menu_page) {
+            ("hide", Some(page)) => self.edit_layout(|l| l.set_hidden(page, true), cx),
+            ("customize", _) => self.run(Action::CustomizeSidebar, window, cx),
+            _ => {}
+        }
+    }
+
+    fn action_of(&self, id: &str) -> Option<Action> {
+        self.commands.iter().find(|c| c.id == id).map(|c| c.action)
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let in_dialog = cx.try_global::<Modals>().is_some_and(Modals::any_open);
         // Tab moves the focus, and stays inside an open dialog. (The terminal,
@@ -228,26 +477,78 @@ impl Shell {
             Some(Outcome::Run(id)) => {
                 tracing::debug!(shortcut = %id, "shortcut");
                 cx.stop_propagation();
+                self.chord_timer = None;
+                if let Some(action) = self.action_of(&id) {
+                    self.run(action, window, cx);
+                }
+                cx.notify();
             }
-            Some(o) if o.consumed() => cx.stop_propagation(),
+            Some(Outcome::Pending) => {
+                cx.stop_propagation();
+                self.wait_for_chord(window, cx);
+                cx.notify();
+            }
+            Some(o) if o.consumed() => {
+                cx.stop_propagation();
+                self.chord_timer = None;
+                cx.notify();
+            }
             _ => {}
+        }
+    }
+
+    /// A chord was started: after the delay, it ends (running the shortcut
+    /// it already completes, if any).
+    fn wait_for_chord(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.chord_timer = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(CHORD_TIMEOUT).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let now = std::time::Instant::now();
+                let id = cx.global_mut::<AppShortcuts>().0.timeout(now);
+                if let Some(action) = id.and_then(|id| this.action_of(&id)) {
+                    this.run(action, window, cx);
+                }
+                cx.notify();
+            });
+        }));
+    }
+}
+
+/// Registers the shortcuts of the commands.
+fn register_shortcuts(commands: &[Command], cx: &mut App) {
+    let mac = cfg!(target_os = "macos");
+    let registry = &mut cx.default_global::<AppShortcuts>().0;
+    for command in commands {
+        let Some(keys) = command.keys else {
+            continue;
+        };
+        match Shortcut::new(&command.id, keys, Scope::Global, command.title.key(), mac) {
+            Ok(shortcut) => registry.register(shortcut),
+            Err(e) => tracing::warn!(error = %e, id = %command.id, "shortcut ignored"),
         }
     }
 }
 
 impl Render for Shell {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.global::<Theme>();
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.global::<Theme>().clone();
+        let overlay = self.overlay.as_ref().map(|o| o.view.clone());
         div()
             .id("shell")
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::on_key))
             .size_full()
+            .flex()
+            .flex_col()
             .bg(theme.palette.bg)
             .text_color(theme.palette.text)
             .font(nexora_ui::fonts::sans())
             .text_size(px(nexora_ui::theme::text::SM.size))
-            .child(div())
+            .child(self.topbar(window, cx))
+            .child(div().flex_1().min_h_0().child(self.workspace(window, cx)))
+            .child(Self::status_bar(cx))
+            .child(self.nav_menu.clone())
+            .when_some(overlay, ParentElement::child)
             .child(self.toaster.clone())
     }
 }

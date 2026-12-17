@@ -29,7 +29,10 @@ fn main() {
         Err(_) => None,
     };
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");
-    let state_file = paths.window_state_file();
+    let files = shell::ShellFiles {
+        window: paths.window_state_file(),
+        layout: paths.layout_file(),
+    };
     let services = match startup::start(paths) {
         Ok(services) => services,
         Err(e) => {
@@ -59,7 +62,7 @@ fn main() {
             nexora_ui::state::BusBridge::install(&bus, cx);
             cx.set_global(shell::AppShortcuts::default());
             cx.set_global(nexora_ui::window::CloseGuard::default());
-            shell::open(settings, state_file, cx);
+            shell::open(settings, files, cx);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();

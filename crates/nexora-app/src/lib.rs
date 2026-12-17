@@ -1,5 +1,15 @@
 //! NEXORA desktop application: services, views and entry point.
 
+mod chrome;
+pub mod commands;
+pub mod dialogs;
+pub mod layout;
 pub mod logging;
+pub mod nav;
+mod placement;
 pub mod shell;
 pub mod startup;
+pub mod views;
+
+#[cfg(test)]
+mod tests;

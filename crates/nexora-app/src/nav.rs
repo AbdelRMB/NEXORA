@@ -1,0 +1,379 @@
+//! The pages of the application, their routes and the navigation history.
+
+use nexora_i18n::{Msg, msg};
+use nexora_widgets::IconName;
+
+/// An entry of the sidebar: one page of the application.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Page {
+    /// Overview.
+    Dashboard,
+    /// Projects found on the computer.
+    Projects,
+    /// GitHub.
+    GitHub,
+    /// Terminals.
+    Terminals,
+    /// Tasks.
+    Tasks,
+    /// Notes.
+    Notes,
+    /// Snippets.
+    Snippets,
+    /// Environments.
+    Environments,
+    /// Search.
+    Search,
+    /// Extensions.
+    Extensions,
+    /// Settings: never hidden, so the sidebar can always be restored.
+    Settings,
+}
+
+impl Page {
+    /// Every page, in the default order of the sidebar.
+    pub const ALL: [Page; 11] = [
+        Page::Dashboard,
+        Page::Projects,
+        Page::GitHub,
+        Page::Terminals,
+        Page::Tasks,
+        Page::Notes,
+        Page::Snippets,
+        Page::Environments,
+        Page::Search,
+        Page::Extensions,
+        Page::Settings,
+    ];
+
+    /// Stable identifier (saved layout, commands).
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Page::Dashboard => "dashboard",
+            Page::Projects => "projects",
+            Page::GitHub => "github",
+            Page::Terminals => "terminals",
+            Page::Tasks => "tasks",
+            Page::Notes => "notes",
+            Page::Snippets => "snippets",
+            Page::Environments => "environments",
+            Page::Search => "search",
+            Page::Extensions => "extensions",
+            Page::Settings => "settings",
+        }
+    }
+
+    /// The page of an identifier.
+    #[must_use]
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.id() == id)
+    }
+
+    /// Its icon.
+    #[must_use]
+    pub const fn icon(self) -> IconName {
+        match self {
+            Page::Dashboard => IconName::LayoutDashboard,
+            Page::Projects => IconName::FolderGit2,
+            Page::GitHub => IconName::GitPullRequest,
+            Page::Terminals => IconName::SquareTerminal,
+            Page::Tasks => IconName::ListTodo,
+            Page::Notes => IconName::NotebookPen,
+            Page::Snippets => IconName::Braces,
+            Page::Environments => IconName::FileKey,
+            Page::Search => IconName::Search,
+            Page::Extensions => IconName::Blocks,
+            Page::Settings => IconName::Settings,
+        }
+    }
+
+    /// Its name.
+    #[must_use]
+    pub fn label(self) -> Msg {
+        match self {
+            Page::Dashboard => msg!("shell-nav-dashboard"),
+            Page::Projects => msg!("shell-nav-projects"),
+            Page::GitHub => msg!("shell-nav-github"),
+            Page::Terminals => msg!("shell-nav-terminals"),
+            Page::Tasks => msg!("shell-nav-tasks"),
+            Page::Notes => msg!("shell-nav-notes"),
+            Page::Snippets => msg!("shell-nav-snippets"),
+            Page::Environments => msg!("shell-nav-environments"),
+            Page::Search => msg!("shell-nav-search"),
+            Page::Extensions => msg!("shell-nav-extensions"),
+            Page::Settings => msg!("shell-nav-settings"),
+        }
+    }
+
+    /// A page that cannot be hidden.
+    #[must_use]
+    pub const fn locked(self) -> bool {
+        matches!(self, Page::Settings)
+    }
+
+    /// Default shortcut, as in the Go version.
+    #[must_use]
+    pub const fn shortcut(self) -> Option<&'static str> {
+        match self {
+            Page::Dashboard => Some("Mod+1"),
+            Page::Projects => Some("Mod+2"),
+            Page::GitHub => Some("Mod+3"),
+            Page::Terminals => Some("Mod+4"),
+            Page::Tasks => Some("Mod+5"),
+            Page::Notes => Some("Mod+6"),
+            Page::Settings => Some("Mod+,"),
+            _ => None,
+        }
+    }
+}
+
+/// A section of the settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SettingsSection {
+    /// Language, backups, folders.
+    General,
+    /// Theme, accent, animations.
+    Appearance,
+}
+
+impl SettingsSection {
+    /// Every section, in order.
+    pub const ALL: [SettingsSection; 2] = [SettingsSection::General, SettingsSection::Appearance];
+
+    /// Stable identifier.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            SettingsSection::General => "general",
+            SettingsSection::Appearance => "appearance",
+        }
+    }
+
+    /// Its icon.
+    #[must_use]
+    pub const fn icon(self) -> IconName {
+        match self {
+            SettingsSection::General => IconName::SlidersHorizontal,
+            SettingsSection::Appearance => IconName::Paintbrush,
+        }
+    }
+
+    /// Its name.
+    #[must_use]
+    pub fn label(self) -> Msg {
+        match self {
+            SettingsSection::General => msg!("settings-sections-general"),
+            SettingsSection::Appearance => msg!("settings-sections-appearance"),
+        }
+    }
+}
+
+/// Where the main area is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Route {
+    /// A page other than the settings.
+    Page(Page),
+    /// A section of the settings.
+    Settings(SettingsSection),
+}
+
+impl Default for Route {
+    fn default() -> Self {
+        Route::Page(Page::Dashboard)
+    }
+}
+
+impl Route {
+    /// The route of a sidebar entry (the settings open on their first section).
+    #[must_use]
+    pub const fn of(page: Page) -> Self {
+        match page {
+            Page::Settings => Route::Settings(SettingsSection::General),
+            other => Route::Page(other),
+        }
+    }
+
+    /// The sidebar entry it belongs to.
+    #[must_use]
+    pub const fn page(self) -> Page {
+        match self {
+            Route::Page(page) => page,
+            Route::Settings(_) => Page::Settings,
+        }
+    }
+
+    /// Its path, saved to reopen it: `/dashboard`, `/settings/general`.
+    #[must_use]
+    pub fn path(self) -> String {
+        match self {
+            Route::Page(page) => format!("/{}", page.id()),
+            Route::Settings(section) => format!("/settings/{}", section.id()),
+        }
+    }
+
+    /// The route of a saved path; `None` for an unknown one.
+    #[must_use]
+    pub fn parse(path: &str) -> Option<Self> {
+        let mut parts = path.strip_prefix('/')?.split('/');
+        let page = Page::from_id(parts.next()?)?;
+        let rest = parts.next().filter(|s| !s.is_empty());
+        if parts.next().is_some() {
+            return None;
+        }
+        match (page, rest) {
+            (Page::Settings, None) => Some(Route::of(page)),
+            (Page::Settings, Some(id)) => SettingsSection::ALL
+                .into_iter()
+                .find(|s| s.id() == id)
+                .map(Route::Settings),
+            (_, None) => Some(Route::Page(page)),
+            (_, Some(_)) => None,
+        }
+    }
+
+    /// The breadcrumb: each entry with the route it leads to (`None` for the
+    /// current one).
+    #[must_use]
+    pub fn crumbs(self) -> Vec<(Msg, Option<Route>)> {
+        match self {
+            Route::Page(page) => vec![(page.label(), None)],
+            Route::Settings(section) => vec![
+                (Page::Settings.label(), Some(Route::of(Page::Settings))),
+                (section.label(), None),
+            ],
+        }
+    }
+}
+
+/// Routes kept to go back.
+const MAX_HISTORY: usize = 50;
+
+/// Back and forward navigation.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct History {
+    back: Vec<Route>,
+    current: Route,
+    forward: Vec<Route>,
+}
+
+impl History {
+    /// A history that starts on `route`.
+    #[must_use]
+    pub fn new(route: Route) -> Self {
+        Self {
+            back: Vec::new(),
+            current: route,
+            forward: Vec::new(),
+        }
+    }
+
+    /// The current route.
+    #[must_use]
+    pub fn current(&self) -> Route {
+        self.current
+    }
+
+    /// Goes to `route`; `false` when it is already the current one.
+    pub fn go(&mut self, route: Route) -> bool {
+        if route == self.current {
+            return false;
+        }
+        self.back.push(self.current);
+        if self.back.len() > MAX_HISTORY {
+            self.back.remove(0);
+        }
+        self.forward.clear();
+        self.current = route;
+        true
+    }
+
+    /// Goes back; `false` at the start.
+    pub fn back(&mut self) -> bool {
+        let Some(route) = self.back.pop() else {
+            return false;
+        };
+        self.forward.push(self.current);
+        self.current = route;
+        true
+    }
+
+    /// Goes forward again; `false` at the end.
+    pub fn forward(&mut self) -> bool {
+        let Some(route) = self.forward.pop() else {
+            return false;
+        };
+        self.back.push(self.current);
+        self.current = route;
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_route_reads_back_from_its_path() {
+        for page in Page::ALL {
+            let route = Route::of(page);
+            assert_eq!(Route::parse(&route.path()), Some(route));
+        }
+        for section in SettingsSection::ALL {
+            let route = Route::Settings(section);
+            assert_eq!(Route::parse(&route.path()), Some(route));
+        }
+    }
+
+    #[test]
+    fn unknown_paths_are_refused() {
+        for path in [
+            "",
+            "dashboard",
+            "/",
+            "/nope",
+            "/dashboard/x",
+            "/settings/x",
+            "/settings/general/x",
+        ] {
+            assert_eq!(Route::parse(path), None, "{path}");
+        }
+        assert_eq!(
+            Route::parse("/settings"),
+            Some(Route::Settings(SettingsSection::General))
+        );
+    }
+
+    #[test]
+    fn the_history_goes_back_and_forward() {
+        let tasks = Route::of(Page::Tasks);
+        let notes = Route::of(Page::Notes);
+        let mut history = History::new(Route::default());
+        assert!(!history.go(Route::default()));
+        assert!(history.go(tasks));
+        assert!(history.go(notes));
+        assert!(history.back());
+        assert_eq!(history.current(), tasks);
+        assert!(history.forward());
+        assert_eq!(history.current(), notes);
+        assert!(!history.forward());
+        history.back();
+        history.go(Route::of(Page::Search));
+        assert!(!history.forward(), "a new route drops the forward routes");
+        assert!(history.back() && history.back());
+        assert!(!history.back());
+    }
+
+    #[test]
+    fn the_history_is_bounded() {
+        let mut history = History::new(Route::default());
+        for i in 0..(MAX_HISTORY * 2) {
+            history.go(Route::of(if i % 2 == 0 { Page::Tasks } else { Page::Notes }));
+        }
+        let mut steps = 0;
+        while history.back() {
+            steps += 1;
+        }
+        assert_eq!(steps, MAX_HISTORY);
+    }
+}
