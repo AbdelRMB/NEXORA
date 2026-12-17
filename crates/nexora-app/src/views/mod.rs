@@ -1,12 +1,17 @@
 //! The views of the main area, one per route.
 
+pub mod dashboard;
 pub mod module;
 
-use gpui::{AnyView, AppContext, Window};
+use gpui::{AnyView, AppContext, WeakEntity, Window};
 
-use crate::nav::Route;
+use crate::nav::{Page, Route};
+use crate::shell::Shell;
 
-/// The view of `route`.
-pub fn build(route: Route, _: &mut Window, cx: &mut gpui::App) -> AnyView {
-    cx.new(|_| module::ModuleView::new(route.page())).into()
+/// The view of `route`; `shell` runs the commands the view offers.
+pub fn build(route: Route, shell: WeakEntity<Shell>, _: &mut Window, cx: &mut gpui::App) -> AnyView {
+    match route {
+        Route::Page(Page::Dashboard) => cx.new(|_| dashboard::Dashboard::new(shell)).into(),
+        other => cx.new(|_| module::ModuleView::new(other.page())).into(),
+    }
 }

@@ -121,3 +121,13 @@ fn the_sidebar_can_be_customised_but_settings_stay(cx: &mut TestAppContext) {
             .is_none()
     );
 }
+
+#[gpui::test]
+fn the_dashboard_opens_the_palette(cx: &mut TestAppContext) {
+    let f = open(cx);
+    assert_eq!(f.shell.read_with(f.cx, |s, _| s.route()), Route::of(Page::Dashboard));
+    assert!(testing::click(f.cx, Role::Button, "Open command palette"));
+    assert!(Tree::capture(f.cx).find(Role::Dialog, "Command palette").is_some());
+    testing::keys(f.cx, "escape");
+    assert!(Tree::capture(f.cx).find(Role::Dialog, "Command palette").is_none());
+}

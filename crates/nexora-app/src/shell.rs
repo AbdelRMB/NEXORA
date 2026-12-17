@@ -237,7 +237,7 @@ impl Shell {
         register_shortcuts(&commands, cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        let view = crate::views::build(history.current(), window, cx);
+        let view = crate::views::build(history.current(), cx.entity().downgrade(), window, cx);
         Self {
             settings,
             focus,
@@ -321,7 +321,7 @@ impl Shell {
 
     fn show_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let route = self.history.current();
-        self.view = crate::views::build(route, window, cx);
+        self.view = crate::views::build(route, cx.entity().downgrade(), window, cx);
         self.edit_layout(|l| l.route = route.path(), cx);
         cx.notify();
     }
