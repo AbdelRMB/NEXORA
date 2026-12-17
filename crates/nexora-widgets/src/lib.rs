@@ -17,10 +17,13 @@ pub mod icon;
 pub mod input;
 pub mod kbd;
 pub mod menu;
+pub mod navigation;
 pub mod select;
+pub mod splitter;
 pub mod style;
 pub mod toast;
 pub mod tooltip;
+pub mod tree;
 
 #[cfg(test)]
 mod tests;

@@ -1,0 +1,561 @@
+//! A virtualised tree (files, folders), its children loaded the first time
+//! a node opens. Keyboard: Up, Down, Home, End; Right opens a node or goes
+//! to its first child, Left closes it or goes to its parent; Space selects,
+//! Enter selects and activates (also a double click).
+
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+use gpui::{
+    App, AppContext as _, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, Render, Role, ScrollStrategy, SharedString, StatefulInteractiveElement,
+    Styled, Task, UniformListScrollHandle, Window, div, prelude::FluentBuilder, px, uniform_list,
+};
+use nexora_core::AppError;
+use nexora_i18n::{Text, msg};
+use nexora_ui::a11y::Accessible;
+use nexora_ui::theme::text;
+
+use crate::IconName;
+use crate::feedback::Spinner;
+use crate::icon::{Icon, IconSize};
+use crate::style::{ring, text_size, theme, tr};
+
+/// Indentation of one level, in pixels.
+const INDENT: f32 = 12.0;
+
+/// A node of a tree.
+#[derive(Clone, Debug)]
+pub struct TreeItem {
+    /// Stable identifier (a path).
+    pub id: SharedString,
+    /// Its label.
+    pub label: Text,
+    /// An icon.
+    pub icon: Option<IconName>,
+    /// Known children; `None` with `has_children` loads them when opened.
+    pub children: Option<Vec<TreeItem>>,
+    /// Has children to load.
+    pub has_children: bool,
+}
+
+impl TreeItem {
+    /// A leaf.
+    #[must_use]
+    pub fn leaf(id: impl Into<SharedString>, label: impl Into<Text>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            icon: None,
+            children: None,
+            has_children: false,
+        }
+    }
+
+    /// A node whose children are known.
+    #[must_use]
+    pub fn branch(id: impl Into<SharedString>, label: impl Into<Text>, children: Vec<TreeItem>) -> Self {
+        Self {
+            children: Some(children),
+            ..Self::leaf(id, label)
+        }
+    }
+
+    /// A node whose children load when it opens.
+    #[must_use]
+    pub fn lazy(id: impl Into<SharedString>, label: impl Into<Text>) -> Self {
+        Self {
+            has_children: true,
+            ..Self::leaf(id, label)
+        }
+    }
+
+    /// An icon.
+    #[must_use]
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    fn expandable(&self) -> bool {
+        self.children
+            .as_ref()
+            .map_or(self.has_children, |c| !c.is_empty())
+    }
+}
+
+/// The children of a node, run on the background pool.
+pub type LoadChildren = Rc<dyn Fn(&TreeItem) -> Box<dyn FnOnce() -> Result<Vec<TreeItem>, AppError> + Send>>;
+
+/// Loaded children of lazy nodes.
+#[derive(Debug)]
+enum Loaded {
+    Loading,
+    Ready(Vec<TreeItem>),
+    Failed,
+}
+
+/// The loading of the children of a row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RowLoad {
+    Idle,
+    Loading,
+    Failed,
+}
+
+/// A visible row.
+#[derive(Clone, Debug)]
+struct Row {
+    item: TreeItem,
+    depth: usize,
+    parent: Option<SharedString>,
+    expandable: bool,
+    expanded: bool,
+    load: RowLoad,
+    position: usize,
+    set_size: usize,
+}
+
+/// A node was selected (click, Space, Enter).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TreeSelected(pub SharedString);
+
+/// A node was activated (Enter, double click).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TreeActivated(pub SharedString);
+
+/// A virtualised tree.
+pub struct TreeView {
+    label: Text,
+    roots: Vec<TreeItem>,
+    expanded: HashSet<SharedString>,
+    loaded: HashMap<SharedString, Loaded>,
+    load_children: Option<LoadChildren>,
+    selected: Option<SharedString>,
+    focused: Option<SharedString>,
+    rows: Vec<Row>,
+    focus: FocusHandle,
+    scroll: UniformListScrollHandle,
+    tasks: Vec<Task<()>>,
+}
+
+impl std::fmt::Debug for TreeView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TreeView")
+            .field("rows", &self.rows.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl EventEmitter<TreeSelected> for TreeView {}
+impl EventEmitter<TreeActivated> for TreeView {}
+
+impl TreeView {
+    /// A tree named `label` (for screen readers).
+    pub fn new(label: impl Into<Text>, roots: Vec<TreeItem>, cx: &mut Context<Self>) -> Self {
+        let mut tree = Self {
+            label: label.into(),
+            focused: roots.first().map(|r| r.id.clone()),
+            roots,
+            expanded: HashSet::new(),
+            loaded: HashMap::new(),
+            load_children: None,
+            selected: None,
+            rows: Vec::new(),
+            focus: cx.focus_handle(),
+            scroll: UniformListScrollHandle::new(),
+            tasks: Vec::new(),
+        };
+        tree.rebuild();
+        tree
+    }
+
+    /// How the children of lazy nodes are loaded.
+    #[must_use]
+    pub fn with_loader(
+        mut self,
+        load: impl Fn(&TreeItem) -> Box<dyn FnOnce() -> Result<Vec<TreeItem>, AppError> + Send> + 'static,
+    ) -> Self {
+        self.load_children = Some(Rc::new(load));
+        self
+    }
+
+    /// Nodes open from the start.
+    #[must_use]
+    pub fn with_expanded(mut self, ids: impl IntoIterator<Item = SharedString>) -> Self {
+        self.expanded.extend(ids);
+        self.rebuild();
+        self
+    }
+
+    /// Replaces the roots (the open nodes stay open).
+    pub fn set_roots(&mut self, roots: Vec<TreeItem>, cx: &mut Context<Self>) {
+        self.roots = roots;
+        self.loaded.clear();
+        self.rebuild();
+        cx.notify();
+    }
+
+    /// The selected node.
+    #[must_use]
+    pub fn selected(&self) -> Option<&SharedString> {
+        self.selected.as_ref()
+    }
+
+    /// Selects a node (without event).
+    pub fn set_selected(&mut self, id: Option<SharedString>, cx: &mut Context<Self>) {
+        self.selected = id;
+        cx.notify();
+    }
+
+    /// The labels of the visible rows, indented by depth (for tests).
+    #[must_use]
+    pub fn visible(&self) -> Vec<(usize, SharedString)> {
+        self.rows.iter().map(|r| (r.depth, r.item.id.clone())).collect()
+    }
+
+    fn rebuild(&mut self) {
+        fn walk(
+            tree: &TreeView,
+            nodes: &[TreeItem],
+            depth: usize,
+            parent: Option<&SharedString>,
+            out: &mut Vec<Row>,
+        ) {
+            for (i, item) in nodes.iter().enumerate() {
+                let expandable = item.expandable();
+                let expanded = expandable && tree.expanded.contains(&item.id);
+                let loaded = tree.loaded.get(&item.id);
+                out.push(Row {
+                    item: item.clone(),
+                    depth,
+                    parent: parent.cloned(),
+                    expandable,
+                    expanded,
+                    load: match loaded {
+                        Some(Loaded::Loading) => RowLoad::Loading,
+                        Some(Loaded::Failed) => RowLoad::Failed,
+                        _ => RowLoad::Idle,
+                    },
+                    position: i + 1,
+                    set_size: nodes.len(),
+                });
+                if expanded {
+                    let children = item.children.as_deref().or(match loaded {
+                        Some(Loaded::Ready(c)) => Some(c.as_slice()),
+                        _ => None,
+                    });
+                    if let Some(children) = children {
+                        walk(tree, children, depth + 1, Some(&item.id), out);
+                    }
+                }
+            }
+        }
+        let mut rows = Vec::new();
+        walk(self, &self.roots, 1, None, &mut rows);
+        self.rows = rows;
+    }
+
+    fn index_of(&self, id: Option<&SharedString>) -> Option<usize> {
+        id.and_then(|id| self.rows.iter().position(|r| r.item.id == *id))
+    }
+
+    fn set_open(&mut self, index: usize, open: bool, cx: &mut Context<Self>) {
+        let Some(row) = self.rows.get(index).cloned() else {
+            return;
+        };
+        if !row.expandable {
+            return;
+        }
+        if open {
+            self.expanded.insert(row.item.id.clone());
+            self.load(&row.item, cx);
+        } else {
+            self.expanded.remove(&row.item.id);
+        }
+        self.rebuild();
+        cx.notify();
+    }
+
+    fn load(&mut self, item: &TreeItem, cx: &mut Context<Self>) {
+        if item.children.is_some()
+            || matches!(
+                self.loaded.get(&item.id),
+                Some(Loaded::Loading | Loaded::Ready(_))
+            )
+        {
+            return;
+        }
+        let Some(loader) = &self.load_children else {
+            return;
+        };
+        let work = loader(item);
+        let id = item.id.clone();
+        self.loaded.insert(id.clone(), Loaded::Loading);
+        let running = cx.background_spawn(async move { work() });
+        self.tasks.push(cx.spawn(async move |tree, cx| {
+            let result = running.await;
+            let _ = tree.update(cx, |tree, cx| {
+                if let Err(e) = &result {
+                    tracing::warn!(code = %e.code(), "tree children not loaded");
+                }
+                let children = result.map_or(Loaded::Failed, Loaded::Ready);
+                tree.loaded.insert(id, children);
+                tree.rebuild();
+                cx.notify();
+            });
+        }));
+    }
+
+    fn focus_row(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(last) = self.rows.len().checked_sub(1) else {
+            return;
+        };
+        let index = index.min(last);
+        self.focused = Some(self.rows[index].item.id.clone());
+        self.scroll.scroll_to_item(index, ScrollStrategy::Top);
+        cx.notify();
+    }
+
+    fn select(&mut self, index: usize, activate: bool, cx: &mut Context<Self>) {
+        let Some(row) = self.rows.get(index) else {
+            return;
+        };
+        let id = row.item.id.clone();
+        self.focused = Some(id.clone());
+        self.selected = Some(id.clone());
+        cx.emit(TreeSelected(id.clone()));
+        if activate {
+            cx.emit(TreeActivated(id));
+        }
+        cx.notify();
+    }
+
+    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.rows.is_empty() {
+            return;
+        }
+        let index = self.index_of(self.focused.as_ref()).unwrap_or(0);
+        let row = self.rows[index].clone();
+        match event.keystroke.key.as_str() {
+            "down" => self.focus_row(index + 1, cx),
+            "up" => self.focus_row(index.saturating_sub(1), cx),
+            "home" => self.focus_row(0, cx),
+            "end" => self.focus_row(usize::MAX, cx),
+            "right" if row.expandable && !row.expanded => self.set_open(index, true, cx),
+            "right" if row.expanded => self.focus_row(index + 1, cx),
+            "left" if row.expanded => self.set_open(index, false, cx),
+            "left" => {
+                if let Some(parent) = self.index_of(row.parent.as_ref()) {
+                    self.focus_row(parent, cx);
+                }
+            }
+            "space" => self.select(index, false, cx),
+            "enter" => self.select(index, true, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+}
+
+impl Focusable for TreeView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for TreeView {
+    #[allow(clippy::too_many_lines, reason = "one row with its keys and mouse")]
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = theme(cx);
+        let ring = ring(&theme);
+        let focused_tree = self.focus.is_focused(window);
+        div()
+            .id("tree")
+            .accessible(Role::Tree, tr(&self.label, cx))
+            .track_focus(&self.focus)
+            .tab_index(0)
+            .on_key_down(cx.listener(Self::on_key))
+            .size_full()
+            .child(
+                uniform_list(
+                    "tree-rows",
+                    self.rows.len(),
+                    cx.processor(move |tree, range: std::ops::Range<usize>, _, cx| {
+                        range
+                            .map(|index| {
+                                let row = &tree.rows[index];
+                                let id = row.item.id.clone();
+                                let label = tr(&row.item.label, cx);
+                                let selected = tree.selected.as_ref() == Some(&id);
+                                let focused = tree.focused.as_ref() == Some(&id);
+                                let chevron = if row.load == RowLoad::Loading {
+                                    Spinner::new().size(IconSize::Xs).into_any_element()
+                                } else if row.expandable {
+                                    Icon::new(if row.expanded {
+                                        IconName::ChevronDown
+                                    } else {
+                                        IconName::ChevronRight
+                                    })
+                                    .size(IconSize::Xs)
+                                    .into_any_element()
+                                } else {
+                                    div().into_any_element()
+                                };
+                                text_size(
+                                    div()
+                                        .id(index)
+                                        .accessible(Role::TreeItem, label.clone())
+                                        .aria_level(row.depth)
+                                        .aria_position_in_set(row.position)
+                                        .aria_size_of_set(row.set_size)
+                                        .aria_selected(selected)
+                                        .when(row.expandable, |d| d.aria_expanded(row.expanded))
+                                        .when(focused, StatefulInteractiveElement::aria_active_descendant)
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(4.0))
+                                        .h(px(24.0))
+                                        .pr(px(8.0))
+                                        .pl(px(f32::from(u16::try_from(row.depth - 1).unwrap_or(u16::MAX))
+                                            * INDENT
+                                            + 4.0))
+                                        .map(|d| {
+                                            if selected {
+                                                d.bg(theme.accent_subtle()).text_color(theme.palette.text)
+                                            } else {
+                                                d.text_color(theme.palette.text_muted).hover(|s| {
+                                                    s.bg(theme.palette.surface_hover)
+                                                        .text_color(theme.palette.text)
+                                                })
+                                            }
+                                        })
+                                        .when(focused && focused_tree, |d| d.border_1().border_color(ring))
+                                        .on_click(cx.listener(
+                                            move |tree, event: &gpui::ClickEvent, _, cx| {
+                                                let Some(index) = tree.index_of(Some(&id)) else {
+                                                    return;
+                                                };
+                                                if event.click_count() >= 2 {
+                                                    tree.select(index, true, cx);
+                                                    return;
+                                                }
+                                                tree.select(index, false, cx);
+                                                let open = !tree.rows[index].expanded;
+                                                tree.set_open(index, open, cx);
+                                            },
+                                        )),
+                                    text::SM,
+                                )
+                                .child(div().w(px(14.0)).flex().justify_center().child(chevron))
+                                .when_some(row.item.icon, |d, icon| {
+                                    d.child(Icon::new(icon).size(IconSize::Sm))
+                                })
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .child(label),
+                                )
+                                .when(row.load == RowLoad::Failed, |d| {
+                                    d.child(
+                                        text_size(div(), text::XS)
+                                            .text_color(theme.palette.danger)
+                                            .child(tr(&msg!("ui-tree-loadError").into(), cx)),
+                                    )
+                                })
+                            })
+                            .collect()
+                    }),
+                )
+                .track_scroll(&self.scroll)
+                .size_full(),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::TestAppContext;
+
+    use super::*;
+
+    fn sample() -> Vec<TreeItem> {
+        vec![
+            TreeItem::branch(
+                "src",
+                Text::data("src"),
+                vec![
+                    TreeItem::leaf("src/main.rs", Text::data("main.rs")),
+                    TreeItem::lazy("src/ui", Text::data("ui")),
+                ],
+            ),
+            TreeItem::leaf("README.md", Text::data("README.md")),
+        ]
+    }
+
+    fn ids(tree: &TreeView) -> Vec<String> {
+        tree.visible()
+            .into_iter()
+            .map(|(d, id)| format!("{d}:{id}"))
+            .collect()
+    }
+
+    #[gpui::test]
+    fn nodes_open_close_and_load_their_children(cx: &mut TestAppContext) {
+        let tree = cx.new(|cx| {
+            TreeView::new(Text::data("Files"), sample(), cx).with_loader(|item| {
+                let id = item.id.to_string();
+                Box::new(move || {
+                    Ok(vec![TreeItem::leaf(
+                        format!("{id}/view.rs"),
+                        Text::data("view.rs"),
+                    )])
+                })
+            })
+        });
+        tree.update(cx, |t, cx| {
+            assert_eq!(ids(t), ["1:src", "1:README.md"]);
+            t.set_open(0, true, cx);
+            assert_eq!(ids(t), ["1:src", "2:src/main.rs", "2:src/ui", "1:README.md"]);
+            t.set_open(2, true, cx);
+        });
+        cx.run_until_parked();
+        tree.update(cx, |t, cx| {
+            assert_eq!(
+                ids(t),
+                [
+                    "1:src",
+                    "2:src/main.rs",
+                    "2:src/ui",
+                    "3:src/ui/view.rs",
+                    "1:README.md"
+                ]
+            );
+            t.set_open(0, false, cx);
+            assert_eq!(ids(t), ["1:src", "1:README.md"]);
+        });
+    }
+
+    #[gpui::test]
+    fn a_failed_load_is_marked_and_retried_on_the_next_opening(cx: &mut TestAppContext) {
+        let tree = cx.new(|cx| {
+            TreeView::new(
+                Text::data("Files"),
+                vec![TreeItem::lazy("a", Text::data("a"))],
+                cx,
+            )
+            .with_loader(|_| Box::new(|| Err(AppError::new(nexora_core::ErrorCode::Internal))))
+        });
+        tree.update(cx, |t, cx| t.set_open(0, true, cx));
+        cx.run_until_parked();
+        tree.update(cx, |t, cx| {
+            assert_eq!(t.rows[0].load, RowLoad::Failed);
+            t.set_open(0, false, cx);
+            t.set_open(0, true, cx);
+            assert_eq!(t.rows[0].load, RowLoad::Loading, "retried");
+        });
+    }
+}

@@ -301,3 +301,118 @@ fn escape_clears_a_search_then_lets_the_key_through(cx: &mut TestAppContext) {
     testing::keys(cx, "escape");
     assert_eq!(search.read_with(cx, |s, cx| s.text(cx).to_string()), "");
 }
+
+#[gpui::test]
+fn tabs_move_with_the_arrows_and_a_tab_bar_closes_with_delete(cx: &mut TestAppContext) {
+    use crate::navigation::{TabBar, TabBarItem, TabItem, Tabs};
+    setup(cx, Lang::En);
+    let state = Rc::new(RefCell::new((
+        SharedString::from("general"),
+        Vec::<String>::new(),
+    )));
+    let s = state.clone();
+    let (_, cx) = window(cx, move |_, _| {
+        let (value, closed) = s.borrow().clone();
+        let (a, b) = (s.clone(), s.clone());
+        let items = ["general", "appearance", "git"]
+            .map(|v| TabItem::new(v, Text::data(v)))
+            .to_vec();
+        let bar: Vec<TabBarItem> = ["one", "two"]
+            .into_iter()
+            .filter(|id| !closed.iter().any(|c| c == id))
+            .map(|id| TabBarItem::new(id, Text::data(id)))
+            .collect();
+        div()
+            .child(
+                Tabs::new("tabs", Text::data("Settings"), items, value)
+                    .on_select(move |v, _, _| a.borrow_mut().0 = v.clone()),
+            )
+            .child(
+                TabBar::new("bar", Text::data("Terminals"), bar)
+                    .active(Some("one".into()))
+                    .on_close(move |id, _, _| b.borrow_mut().1.push(id.to_string())),
+            )
+            .into_any_element()
+    });
+    let tree = Tree::capture(cx);
+    assert!(tree.find(Role::TabList, "Settings").is_some());
+    assert!(testing::click(cx, Role::Tab, "general"));
+    testing::keys(cx, "left");
+    assert_eq!(state.borrow().0, "git", "wraps to the last tab");
+    assert!(Tree::capture(cx).find(Role::Button, "Close one").is_some());
+    assert!(testing::click(cx, Role::Tab, "one"));
+    testing::keys(cx, "delete");
+    assert_eq!(state.borrow().1, ["one"]);
+}
+
+#[gpui::test]
+fn a_separator_resizes_and_collapses_its_panel_from_the_keyboard(cx: &mut TestAppContext) {
+    use crate::splitter::{PanelSide, PanelState, Splitter};
+    setup(cx, Lang::En);
+    let panel = cx.update(|cx| cx.new(|_| PanelState::new(200.0, 160.0, 400.0).collapsible(0.0, false)));
+    let p = panel.clone();
+    let (_, cx) = window(cx, move |_, _| {
+        Splitter::new(
+            "split",
+            gpui::Axis::Horizontal,
+            PanelSide::Start,
+            &p,
+            Text::data("Sidebar"),
+            div(),
+            div(),
+        )
+        .into_any_element()
+    });
+    assert!(Tree::capture(cx).find(Role::Splitter, "Sidebar").is_some());
+    testing::keys(cx, "tab right right");
+    assert!((panel.read_with(cx, |p, _| p.shown()) - 232.0).abs() < f32::EPSILON);
+    testing::keys(cx, "enter");
+    assert!(panel.read_with(cx, |p, _| p.is_collapsed()));
+}
+
+#[gpui::test]
+fn a_tree_is_walked_with_the_arrows(cx: &mut TestAppContext) {
+    use crate::tree::{TreeActivated, TreeItem, TreeView};
+    setup(cx, Lang::En);
+    let activated = log();
+    let a = activated.clone();
+    let slot = Rc::new(RefCell::new(None::<Entity<TreeView>>));
+    let s = slot.clone();
+    let (_, cx) = window(cx, move |window, cx| {
+        s.borrow_mut()
+            .get_or_insert_with(|| {
+                let roots = vec![
+                    TreeItem::branch(
+                        "src",
+                        Text::data("src"),
+                        vec![TreeItem::leaf("src/lib.rs", Text::data("lib.rs"))],
+                    ),
+                    TreeItem::leaf("README.md", Text::data("README.md")),
+                ];
+                let tree = cx.new(|cx| TreeView::new(Text::data("Files"), roots, cx));
+                let a = a.clone();
+                cx.subscribe(&tree, move |_, _, e: &TreeActivated, _| {
+                    a.borrow_mut().push(e.0.to_string());
+                })
+                .detach();
+                window.focus(&tree.focus_handle(cx), cx);
+                tree
+            })
+            .clone()
+            .into_any_element()
+    });
+    assert_eq!(Tree::capture(cx).names(Role::TreeItem), ["src", "README.md"]);
+    testing::keys(cx, "right");
+    assert_eq!(
+        Tree::capture(cx).names(Role::TreeItem),
+        ["src", "lib.rs", "README.md"]
+    );
+    testing::keys(cx, "right enter");
+    assert_eq!(*activated.borrow(), ["src/lib.rs"]);
+    testing::keys(cx, "left left");
+    assert_eq!(
+        Tree::capture(cx).names(Role::TreeItem),
+        ["src", "README.md"],
+        "back to the parent, then closed"
+    );
+}

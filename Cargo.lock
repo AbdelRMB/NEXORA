@@ -3275,6 +3275,7 @@ dependencies = [
  "nexora-i18n",
  "nexora-ui",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]
