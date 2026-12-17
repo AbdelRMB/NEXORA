@@ -1,0 +1,230 @@
+//! Tests of the GitHub Desktop-like actions, ported from the Go tests.
+#![allow(
+    clippy::too_many_lines,
+    reason = "scenarios ported from the Go tests, step by step"
+)]
+
+use std::path::Path;
+
+use nexora_core::ErrorCode;
+
+use crate::testgit::{Repo, never, real_git};
+use crate::{Operation, Side, validate_clone_url};
+
+macro_rules! git_or_skip {
+    () => {
+        match real_git() {
+            Some(git) => git,
+            None => return,
+        }
+    };
+}
+
+fn read(dir: &str, file: &str) -> String {
+    std::fs::read_to_string(Path::new(dir).join(file)).unwrap_or_default()
+}
+
+#[test]
+fn clone_urls_are_checked() {
+    for ok in [
+        "https://github.com/a/b.git",
+        "git@github.com:a/b.git",
+        "ssh://git@github.com/a/b",
+    ] {
+        assert!(validate_clone_url(ok).is_ok(), "{ok}");
+    }
+    for bad in [
+        "",
+        "-uhttps://x",
+        "ext::sh -c touch",
+        "file:///c/x",
+        r"C:\repo",
+        "/tmp/x",
+        "http://x/y",
+        "https://x/y z",
+    ] {
+        assert!(validate_clone_url(bad).is_err(), "{bad:?}");
+    }
+}
+
+#[test]
+fn clone_init_and_remotes() {
+    let git = git_or_skip!();
+    let n = never();
+    let src = Repo::new();
+    src.commit("init", &[("a.txt", "a\n")]);
+    let parent = tempfile::tempdir().unwrap();
+    let parent_dir = parent.path().display().to_string();
+    let dir = git
+        .clone_checked(&src.dir, &parent_dir, "copy", None, &n)
+        .unwrap();
+    assert_eq!(dir.file_name().unwrap(), "copy");
+    let dir = dir.display().to_string();
+    assert_eq!(
+        git.clone_checked(&src.dir, &parent_dir, "copy", None, &n)
+            .unwrap_err()
+            .code(),
+        ErrorCode::Conflict
+    );
+    assert_eq!(
+        git.clone_repository(&src.dir, &parent_dir, "other", None, &n)
+            .unwrap_err()
+            .code(),
+        ErrorCode::InvalidArgument
+    );
+    git.rename_remote(&dir, "origin", "upstream", &n).unwrap();
+    git.add_remote(&dir, "origin", "https://github.com/me/fork.git", &n)
+        .unwrap();
+    git.set_remote_url(&dir, "origin", "git@github.com:me/renamed.git", &n)
+        .unwrap();
+    let remotes = git.remotes(&dir, &n).unwrap();
+    assert_eq!(remotes.len(), 2);
+    let origin = remotes.iter().find(|r| r.name == "origin").unwrap();
+    assert_eq!(origin.fetch_url, "git@github.com:me/renamed.git");
+    let fresh = git
+        .init(&parent_dir, "new", "main", &n)
+        .unwrap()
+        .display()
+        .to_string();
+    let s = git.status(&fresh, &n).unwrap();
+    assert!(s.head.unborn);
+    assert_eq!(s.head.branch, "main");
+    assert_eq!(
+        git.init(&parent_dir, "../escape", "main", &n).unwrap_err().code(),
+        ErrorCode::InvalidArgument
+    );
+    assert_eq!(
+        git.init(&parent_dir, "x", "-b", &n).unwrap_err().code(),
+        ErrorCode::GitRefInvalid
+    );
+}
+
+#[test]
+fn undo_cherry_pick_revert_and_tags() {
+    let git = git_or_skip!();
+    let n = never();
+    let parent = tempfile::tempdir().unwrap();
+    let top = Repo::at(&parent.path().display().to_string());
+    let remote = parent.path().join("remote.git").display().to_string();
+    top.git(&["init", "-q", "--bare", "--initial-branch=main", &remote]);
+    let r = Repo::new();
+    r.commit("init", &[("a.txt", "a\n")]);
+    let first = r.head();
+    r.git(&["remote", "add", "origin", &remote]);
+    r.git(&["push", "-q", "-u", "origin", "main"]);
+    assert_eq!(
+        git.undo_last_commit(&r.dir, &n).unwrap_err().code(),
+        ErrorCode::GitCommitPushed
+    );
+    r.commit("second", &[("b.txt", "b\n")]);
+    let second = r.head();
+    git.undo_last_commit(&r.dir, &n).unwrap();
+    let s = git.status(&r.dir, &n).unwrap();
+    assert_eq!(s.head.commit, first);
+    assert_eq!(s.counts().staged, 1);
+
+    r.git(&["commit", "-q", "-m", "again"]);
+    git.revert(&r.dir, &r.head(), &n).unwrap();
+    assert!(!Path::new(&r.dir).join("b.txt").exists(), "revert kept the file");
+
+    r.git(&["checkout", "-q", "-b", "topic", &first]);
+    git.cherry_pick(&r.dir, &second, &n).unwrap();
+    assert_eq!(read(&r.dir, "b.txt"), "b\n");
+    assert_eq!(
+        git.cherry_pick(&r.dir, "HEAD", &n).unwrap_err().code(),
+        ErrorCode::InvalidArgument
+    );
+
+    git.create_tag(&r.dir, "v1.0", &first, "First", &n).unwrap();
+    git.create_tag(&r.dir, "light", &first, "", &n).unwrap();
+    let tags = r.git(&["tag", "-n1"]);
+    assert!(
+        tags.contains("v1.0") && tags.contains("First") && tags.contains("light"),
+        "{tags}"
+    );
+    assert_eq!(
+        git.create_tag(&r.dir, "-f", &first, "", &n).unwrap_err().code(),
+        ErrorCode::GitRefInvalid
+    );
+
+    // The first commit of a branch: it becomes unborn again.
+    let lone = Repo::new();
+    lone.commit("only", &[("x.txt", "x\n")]);
+    git.undo_last_commit(&lone.dir, &n).unwrap();
+    let s = git.status(&lone.dir, &n).unwrap();
+    assert!(s.head.unborn);
+    assert_eq!(s.counts().staged, 1);
+}
+
+#[test]
+fn merge_conflicts_rebase_and_compare() {
+    let git = git_or_skip!();
+    let n = never();
+    let r = Repo::new();
+    r.commit("init", &[("a.txt", "base\n"), ("c.txt", "c\n")]);
+    r.git(&["checkout", "-q", "-b", "topic"]);
+    r.commit("topic", &[("a.txt", "topic\n"), ("t.txt", "t\n")]);
+    r.git(&["checkout", "-q", "main"]);
+    r.commit("main", &[("a.txt", "main\n")]);
+
+    let cmp = git.compare_branches(&r.dir, "main", "topic", &n).unwrap();
+    assert_eq!((cmp.ahead, cmp.behind), (1, 1));
+    assert_eq!(cmp.commits.len(), 1);
+    assert_eq!(cmp.files.len(), 2);
+    assert_eq!(
+        git.compare_branches(&r.dir, "-x", "topic", &n)
+            .unwrap_err()
+            .code(),
+        ErrorCode::GitRefInvalid
+    );
+
+    assert_eq!(
+        git.merge(&r.dir, "topic", false, &n).unwrap_err().code(),
+        ErrorCode::GitConflict
+    );
+    assert_eq!(git.read_state(&r.dir, &n).unwrap().operation, Operation::Merge);
+    git.resolve_conflict(&r.dir, "a.txt", Side::Theirs, &n).unwrap();
+    assert_eq!(read(&r.dir, "a.txt"), "topic\n");
+    git.continue_operation(&r.dir, false, &n).unwrap();
+    assert_eq!(git.read_state(&r.dir, &n).unwrap().operation, Operation::None);
+
+    r.git(&["checkout", "-q", "topic"]);
+    r.commit("topic 2", &[("c.txt", "topic\n")]);
+    r.git(&["checkout", "-q", "main"]);
+    r.commit("main 2", &[("c.txt", "main\n")]);
+    r.git(&["checkout", "-q", "topic"]);
+    assert!(git.rebase(&r.dir, "main", &n).is_err(), "rebase without conflict");
+    assert_eq!(git.read_state(&r.dir, &n).unwrap().operation, Operation::Rebase);
+    git.continue_operation(&r.dir, true, &n).unwrap();
+    assert_eq!(
+        git.continue_operation(&r.dir, true, &n).unwrap_err().code(),
+        ErrorCode::Conflict
+    );
+
+    r.git(&["checkout", "-q", "main"]);
+    r.git(&["reset", "-q", "--hard"]);
+    r.git(&["checkout", "-q", "-b", "feature"]);
+    r.commit("f1", &[("f.txt", "1\n")]);
+    r.git(&["checkout", "-q", "main"]);
+    git.merge(&r.dir, "feature", true, &n).unwrap();
+    assert_eq!(git.status(&r.dir, &n).unwrap().counts().staged, 1);
+}
+
+#[test]
+fn ignore_adds_a_pattern_once() {
+    let git = git_or_skip!();
+    let n = never();
+    let r = Repo::new();
+    r.commit("init", &[("a.txt", "a\n")]);
+    r.write("debug.log", "x");
+    git.ignore(&r.dir, "*.log", &n).unwrap();
+    git.ignore(&r.dir, " *.log ", &n).unwrap();
+    assert_eq!(read(&r.dir, ".gitignore"), "*.log\n");
+    r.write(".gitignore", "target");
+    git.ignore(&r.dir, "*.tmp", &n).unwrap();
+    assert_eq!(read(&r.dir, ".gitignore"), "target\n*.tmp\n");
+    assert_eq!(
+        git.ignore(&r.dir, "a\nb", &n).unwrap_err().code(),
+        ErrorCode::InvalidArgument
+    );
+}

@@ -75,6 +75,9 @@ pub(crate) struct Command {
     /// Every path is literal (`*`, `:(exclude)`…): set for the commands
     /// that receive user paths on the standard input.
     pub literal: bool,
+    /// Git may open an editor (merge, rebase, continue): it keeps the
+    /// message git prepared instead.
+    pub editor: bool,
 }
 
 impl Command {
@@ -90,6 +93,7 @@ impl Command {
             raw: false,
             progress: None,
             literal: false,
+            editor: false,
         }
     }
 
@@ -117,6 +121,12 @@ impl Command {
 
     pub fn max_output(mut self, bytes: usize) -> Self {
         self.max_output = bytes;
+        self
+    }
+
+    /// Keeps the messages git prepares instead of opening an editor.
+    pub fn editor(mut self) -> Self {
+        self.editor = true;
         self
     }
 
@@ -283,6 +293,10 @@ impl Git {
         if c.literal || c.paths.is_some() {
             cmd = cmd.env("GIT_LITERAL_PATHSPECS", "1");
         }
+        if c.editor {
+            // Run by the shell of Git: keeps the message git prepared.
+            cmd = cmd.env("GIT_EDITOR", "true").env("GIT_SEQUENCE_EDITOR", "true");
+        }
         if c.max_output > 0 {
             cmd = cmd.max_output(c.max_output);
         }
@@ -317,6 +331,15 @@ impl Git {
     /// other writes of the same repository (reads never wait). A lock left
     /// by another program is reported as `GIT_LOCKED` before git is even
     /// started.
+    /// Waits for the other writes of the repository at `dir`.
+    pub(crate) fn lock_repository(
+        &self,
+        dir: &str,
+        cancel: &CancelToken,
+    ) -> Result<crate::lock::RepoGuard<'_>, AppError> {
+        self.locks.lock(dir, cancel)
+    }
+
     pub(crate) fn write(&self, c: &Command, cancel: &CancelToken) -> Result<Output, AppError> {
         let dir = c.dir.as_deref().unwrap_or_default();
         let _guard = self.locks.lock(dir, cancel)?;

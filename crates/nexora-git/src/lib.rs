@@ -9,6 +9,7 @@
 
 mod branch;
 pub mod config;
+mod desktop;
 mod diff;
 mod exec;
 mod lock;
@@ -27,6 +28,7 @@ mod status;
 mod version;
 
 pub use branch::{Branch, parse_branches};
+pub use desktop::{BranchComparison, Side, validate_clone_url};
 pub use diff::{Diff, DiffOptions, DiffSide, LARGE_DIFF, MAX_FILE_VERSION, Versions};
 pub use exec::{Git, Info, PROCESS_CATEGORY, Progress, redact};
 pub use log::{Commit, LogOptions, MAX_LOG_PAGE, is_hash, parse_log};
@@ -50,6 +52,8 @@ pub use version::{MIN_VERSION, Version, parse_version};
 mod testgit;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_desktop;
 #[cfg(test)]
 mod tests_exec;
 #[cfg(test)]

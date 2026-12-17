@@ -55,7 +55,7 @@ pub struct Diff {
     pub size: usize,
 }
 
-const DIFF_ARGS: &[&str] = &[
+pub(crate) const DIFF_ARGS: &[&str] = &[
     "diff",
     "--patch",
     "--no-color",

@@ -28,7 +28,7 @@ pub struct Commit {
 /// Field separator of [`LOG_FORMAT`].
 const FIELD_SEP: char = '\u{1f}';
 /// Hash, parents, author name, e-mail and date, refs, subject.
-const LOG_FORMAT: &str = "--format=%H\u{1f}%P\u{1f}%an\u{1f}%ae\u{1f}%at\u{1f}%D\u{1f}%s";
+pub(crate) const LOG_FORMAT: &str = "--format=%H\u{1f}%P\u{1f}%an\u{1f}%ae\u{1f}%at\u{1f}%D\u{1f}%s";
 
 /// Reads records of [`LOG_FORMAT`] separated by NUL.
 ///
