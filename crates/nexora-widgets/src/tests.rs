@@ -589,3 +589,17 @@ fn a_text_area_keeps_its_lines(cx: &mut TestAppContext) {
             .is_some()
     );
 }
+
+#[gpui::test]
+fn a_field_follows_a_change_of_language(cx: &mut TestAppContext) {
+    use crate::input::SearchInput;
+    setup(cx, Lang::En);
+    let (_, cx) = window(cx, |window, cx| {
+        cx.new(|cx| SearchInput::new(msg!("dev-gallery-search"), msg!("dev-gallery-search"), window, cx))
+            .into_any_element()
+    });
+    assert!(Tree::capture(cx).find(Role::TextInput, "Search").is_some());
+    cx.update(|_, cx| nexora_ui::i18n::set_language(Lang::Fr, cx));
+    cx.run_until_parked();
+    assert!(Tree::capture(cx).find(Role::TextInput, "Rechercher").is_some());
+}

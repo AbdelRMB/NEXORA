@@ -20,6 +20,7 @@ use gpui::{
 use crate::a11y::Accessible;
 use crate::text_edit::{EditKind, EditState, History, Unit};
 use crate::theme::Theme;
+use nexora_i18n::Text;
 
 /// The text changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,8 +67,8 @@ pub struct TextInput {
     focus: FocusHandle,
     edit: EditState,
     history: History,
-    name: SharedString,
-    placeholder: SharedString,
+    name: Text,
+    placeholder: Text,
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
     selecting: bool,
@@ -92,12 +93,9 @@ impl EventEmitter<Changed> for TextInput {}
 impl EventEmitter<Submitted> for TextInput {}
 
 impl TextInput {
-    /// A field with its accessible `name` and `placeholder` (both translated).
-    pub fn new(
-        name: impl Into<SharedString>,
-        placeholder: impl Into<SharedString>,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    /// A field with its accessible `name` and `placeholder`, translated each
+    /// time the field is drawn so that a change of language reaches them.
+    pub fn new(name: impl Into<Text>, placeholder: impl Into<Text>, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         let fields = cx.default_global::<TextFields>();
         fields.0.retain(|h| h.upgrade().is_some());
@@ -598,7 +596,10 @@ impl Element for TextElement {
         let style = window.text_style();
         let text: SharedString = input.edit.text().to_string().into();
         let (shown, color) = if text.is_empty() {
-            (input.placeholder.clone(), theme.palette.text_faint.into())
+            (
+                crate::i18n::text(&input.placeholder, cx),
+                theme.palette.text_faint.into(),
+            )
         } else {
             (text, style.color)
         };
@@ -842,16 +843,17 @@ fn multi_paint(
 
 impl Render for TextInput {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let name = crate::i18n::text(&self.name, cx);
         let role = if self.is_multiline() {
             Role::MultilineTextInput
         } else {
             Role::TextInput
         };
         div()
-            .id(ElementId::Name(self.name.clone()))
-            .accessible(role, self.name.clone())
+            .id(("text-input", cx.entity_id()))
+            .accessible(role, name)
             .aria_value(SharedString::from(self.edit.text().to_string()))
-            .aria_placeholder(self.placeholder.clone())
+            .aria_placeholder(crate::i18n::text(&self.placeholder, cx))
             .track_focus(&self.focus)
             .tab_stop(true)
             .cursor(CursorStyle::IBeam)
@@ -903,7 +905,7 @@ mod tests {
         cx.update(|cx| cx.set_global(Theme::default()));
         let (view, cx) = cx.add_window_view(|window, cx| {
             let input = cx.new(|cx| {
-                let input = TextInput::new("Search", "Type to search", cx);
+                let input = TextInput::new(Text::data("Search"), Text::data("Type to search"), cx);
                 match rows {
                     Some(rows) => input.multiline(rows),
                     None => input,

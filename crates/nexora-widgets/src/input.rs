@@ -13,7 +13,7 @@ use nexora_ui::theme::{Theme, radius, text};
 use crate::IconName;
 use crate::button::{ButtonSize, IconButton};
 use crate::icon::{Icon, IconSize};
-use crate::style::{text_size, theme, tr};
+use crate::style::{text_size, theme};
 
 /// The frame of a field: border, background, focus ring when focused,
 /// red border when invalid.
@@ -100,9 +100,8 @@ impl TextField {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (name, placeholder) = (tr(name, cx), tr(placeholder, cx));
         let input = cx.new(|cx| {
-            let input = TextInput::new(name, placeholder, cx);
+            let input = TextInput::new(name.clone(), placeholder.clone(), cx);
             match rows {
                 Some(rows) => input.multiline(rows),
                 None => input,
@@ -184,7 +183,7 @@ impl SearchInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (name, placeholder) = (tr(&name.into(), cx), tr(&placeholder.into(), cx));
+        let (name, placeholder) = (name.into(), placeholder.into());
         let input = cx.new(|cx| TextInput::new(name, placeholder, cx));
         let focus = input.focus_handle(cx);
         let mut subscriptions = Vec::from(watch_focus(&focus, window, cx));
@@ -316,9 +315,8 @@ impl NumberInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let name = tr(&name.into(), cx);
         let lang = nexora_ui::i18n::language(cx);
-        let input = cx.new(|cx| TextInput::new(name, "", cx));
+        let input = cx.new(|cx| TextInput::new(name, Text::data(""), cx));
         if let Some(v) = value {
             input.update(cx, |i, cx| i.set_text(&editable(v, lang), window, cx));
         }
