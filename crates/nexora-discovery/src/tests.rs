@@ -390,3 +390,47 @@ fn languages_are_detected_once_then_refreshed_later() {
     assert_eq!(language.as_deref(), Some("go"));
     assert_eq!(f.service.detect_languages(10, &|| true).unwrap(), 0);
 }
+
+#[test]
+fn remotes_reported_by_git_are_saved_when_they_change() {
+    let f = open();
+    f.repo("app", "git@github.com:owner/app.git");
+    f.scan();
+    let id = project_id(&f, "app");
+    let events = f
+        .bus
+        .subscribe(Some(Box::new(|n| n == crate::events::REMOTES_CHANGED)), 0);
+    let remote = |name: &str, url: &str| nexora_git::GitRemote {
+        name: name.into(),
+        fetch_url: url.into(),
+        push_url: String::new(),
+    };
+    let same = [remote("origin", "git@github.com:owner/app.git")];
+    assert!(!f.service.sync_remotes(&id, &same).unwrap());
+    let changed = [
+        remote("upstream", "https://me:secret@github.com/up/app.git"),
+        remote("origin", "https://github.com/owner/renamed.git"),
+    ];
+    assert!(f.service.sync_remotes(&id, &changed).unwrap());
+    assert!(events.recv_timeout(std::time::Duration::from_secs(1)).is_ok());
+    let rows: Vec<(String, String, i64)> =
+        f.db.read(|conn| {
+            let mut stmt = conn
+                .prepare("SELECT name, fetch_url, is_primary FROM git_remotes ORDER BY name")
+                .unwrap();
+            Ok(stmt
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect())
+        })
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(
+        rows[0],
+        ("origin".into(), "https://github.com/owner/renamed.git".into(), 1)
+    );
+    assert!(!rows[1].1.contains("secret"), "{rows:?}");
+    assert!(!f.service.sync_remotes(&id, &changed).unwrap());
+    assert!(!f.service.sync_remotes("unknown", &changed).unwrap());
+}

@@ -10,6 +10,7 @@ mod language;
 mod manual;
 pub mod plan;
 mod reconcile;
+mod remotes;
 mod scan;
 mod service;
 pub mod types;
