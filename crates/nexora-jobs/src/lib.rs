@@ -165,6 +165,7 @@ struct Inner {
 
 /// The handle a running job uses to report progress and honour pause and
 /// cancellation.
+#[derive(Clone)]
 pub struct Job {
     id: Id,
     cancel: CancelToken,

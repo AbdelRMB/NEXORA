@@ -1,0 +1,201 @@
+//! Tests of the Git service on a real repository, when git is installed.
+
+use std::time::{Duration, UNIX_EPOCH};
+
+use nexora_core::events;
+use nexora_platform::paths::AppPaths;
+use nexora_process::{Cmd, Runner};
+
+use super::*;
+use crate::startup::Services;
+
+#[test]
+fn small_helpers() {
+    assert!(is_image("img/Logo.PNG"));
+    assert!(!is_image("logo.svg"));
+    assert!(!is_image("Makefile"));
+    assert_eq!(subject_of("  feat: x\n\nbody"), "feat: x");
+    assert_eq!(subject_of(&"é".repeat(150)).len(), 200);
+    assert_eq!(
+        backup_folder(UNIX_EPOCH + Duration::from_millis(1_781_690_400_042)),
+        format!("{}-042", utc_stamp(UNIX_EPOCH + Duration::from_hours(494_914)))
+    );
+    assert_eq!(check_ids(&[]).unwrap_err().code(), ErrorCode::InvalidArgument);
+    assert!(check_ids(&["not-an-id".to_string()]).is_err());
+    assert!(check_ids(&[Id::new().to_string()]).is_ok());
+    let e = copy(&AppError::new(ErrorCode::GitAuthRequired).param("output", "denied"));
+    assert_eq!(e.code(), ErrorCode::GitAuthRequired);
+    assert_eq!(e.params().get("output").map(String::as_str), Some("denied"));
+}
+
+struct Fixture {
+    services: Services,
+    repo: tempfile::TempDir,
+    _data: tempfile::TempDir,
+}
+
+/// Runs git in the test repository, with its own identity.
+fn git(dir: &std::path::Path, args: &[&str]) {
+    let cmd = Cmd::new("git")
+        .args(args.iter().copied())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("LC_ALL", "C")
+        .dir(dir.display().to_string());
+    Runner::new().run(cmd).unwrap();
+}
+
+/// The services on a fresh database, with one repository; `None` when git
+/// is not installed.
+fn open() -> Option<(Fixture, String)> {
+    if Runner::new().look_path("git").is_err() {
+        return None;
+    }
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().to_string_lossy().into_owned();
+    let paths = AppPaths::resolve(|key| (key == "NEXORA_DATA_DIR").then(|| root.clone())).unwrap();
+    let services = crate::startup::start(paths).unwrap();
+    let repo = tempfile::tempdir().unwrap();
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    // Local settings win over the global ones of the computer.
+    git(repo.path(), &["config", "commit.gpgsign", "false"]);
+    git(repo.path(), &["config", "core.hooksPath", "no-hooks"]);
+    git(repo.path(), &["config", "core.autocrlf", "false"]);
+    let id = services
+        .discovery
+        .service()
+        .add_project(&repo.path().display().to_string())
+        .unwrap();
+    Some((
+        Fixture {
+            services,
+            repo,
+            _data: data,
+        },
+        id,
+    ))
+}
+
+#[test]
+fn a_change_is_staged_committed_and_announced() {
+    let Some((f, id)) = open() else {
+        return;
+    };
+    let service = &f.services.git;
+    let events = f
+        .services
+        .bus
+        .subscribe(events::names(&[COMMIT_CREATED, OPERATION_COMPLETED]), 16);
+    let identity = Identity {
+        name: "Test".into(),
+        email: "test@example.com".into(),
+    };
+    service.set_identity(&id, &identity, false).unwrap();
+    std::fs::write(f.repo.path().join("a.txt"), "one\n").unwrap();
+    let details = service.details(&id).unwrap();
+    assert!(details.status.head.unborn);
+    assert_eq!(details.status.entries.len(), 1);
+    assert!(details.protected, "main is protected by default");
+    assert_eq!(details.identity, identity);
+    assert!(details.last_commit.is_none());
+
+    service.stage(&id, &["a.txt".to_string()]).unwrap();
+    let hash = service.commit(&id, "feat: first\n\nbody", false).unwrap();
+    assert!(nexora_git::is_hash(&hash));
+    let mut created = None;
+    while let Ok(e) = events.recv_timeout(Duration::from_secs(1)) {
+        if let Some(c) = e.payload::<CommitCreated>() {
+            created = Some(c.clone());
+            break;
+        }
+    }
+    assert_eq!(
+        created,
+        Some(CommitCreated {
+            project_id: id.clone(),
+            hash: hash.clone(),
+            subject: "feat: first".into(),
+        })
+    );
+    let activity = f.services.projects.repository().list_activity(&id, 10).unwrap();
+    assert!(activity.iter().any(|a| a.kind == "commit"
+        && a.params.get("subject").map(String::as_str) == Some("feat: first")));
+    let detail = service.commit_detail(&id, &hash).unwrap();
+    assert_eq!(detail.files.len(), 1);
+    assert_eq!(service.log(&id, &LogOptions::default()).unwrap().len(), 1);
+    assert!(service.status(&id).unwrap().is_clean());
+}
+
+#[test]
+fn a_discard_keeps_a_copy_and_failures_are_announced() {
+    let Some((f, id)) = open() else {
+        return;
+    };
+    let service = &f.services.git;
+    let identity = Identity {
+        name: "Test".into(),
+        email: "test@example.com".into(),
+    };
+    service.set_identity(&id, &identity, false).unwrap();
+    std::fs::write(f.repo.path().join("a.txt"), "one\n").unwrap();
+    service.stage_all(&id).unwrap();
+    service.commit(&id, "first", false).unwrap();
+    std::fs::write(f.repo.path().join("a.txt"), "changed\n").unwrap();
+
+    service.discard(&id, &["a.txt".to_string()], &[], false).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(f.repo.path().join("a.txt")).unwrap(),
+        "one\n"
+    );
+    let kept = f.services.paths.data.join("discarded");
+    let folder = std::fs::read_dir(&kept).unwrap().next().unwrap().unwrap().path();
+    assert_eq!(
+        std::fs::read_to_string(folder.join("a.txt")).unwrap(),
+        "changed\n"
+    );
+
+    let events = f.services.bus.subscribe(events::names(&[OPERATION_COMPLETED]), 4);
+    let err = service.switch(&id, "nowhere", false, false).unwrap_err();
+    assert!(err.code().as_str().starts_with("GIT_"), "{err:?}");
+    let done = events.recv_timeout(Duration::from_secs(1)).unwrap();
+    let done = done.payload::<OperationCompleted>().unwrap();
+    assert_eq!(done.operation, "switch");
+    assert_eq!(done.error, Some(err.code()));
+
+    service.create_branch(&id, "feature", "", false).unwrap();
+    std::fs::write(f.repo.path().join("a.txt"), "left\n").unwrap();
+    service.switch(&id, "feature", false, true).unwrap();
+    let stashes = service.stashes(&id).unwrap();
+    assert_eq!(stashes.len(), 1);
+    assert!(
+        stashes[0]
+            .message
+            .ends_with(&format!("{LEFT_CHANGES_PREFIX}main"))
+    );
+    assert_eq!(service.status(&id).unwrap().head.branch, "feature");
+}
+
+#[test]
+fn requests_are_checked() {
+    let Some((f, id)) = open() else {
+        return;
+    };
+    let service = &f.services.git;
+    assert!(service.request_statuses(&[]).is_ok());
+    assert!(service.request_statuses(std::slice::from_ref(&id)).is_ok());
+    assert!(service.request_statuses(&["x".to_string()]).is_err());
+    assert_eq!(
+        service.fetch_many(&[]).unwrap_err().code(),
+        ErrorCode::InvalidArgument
+    );
+    assert_eq!(
+        service.images(&id, "notes.txt", false).unwrap_err().code(),
+        ErrorCode::InvalidArgument
+    );
+    assert_eq!(
+        service.details("bad").unwrap_err().code(),
+        ErrorCode::InvalidArgument
+    );
+    assert!(service.info().version.is_some());
+    let job = service.refresh().unwrap();
+    assert_eq!(service.refresh().unwrap(), job);
+}

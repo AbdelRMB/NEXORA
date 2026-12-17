@@ -21,6 +21,7 @@ path = "src/lib.rs"
 nexora-core.workspace = true
 nexora-db.workspace = true
 nexora-discovery.workspace = true
+nexora-git.workspace = true
 nexora-platform.workspace = true
 nexora-projects.workspace = true
 nexora-process.workspace = true

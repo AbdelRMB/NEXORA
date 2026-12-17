@@ -62,6 +62,8 @@ pub struct Services {
     pub discovery: Arc<Discovery>,
     /// The actions on projects.
     pub projects: crate::projects::Projects,
+    /// Git.
+    pub git: crate::git::GitService,
 }
 
 /// Prepares the services: folders, pending restore, database (migrated,
@@ -119,7 +121,17 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         settings.clone(),
         bus.clone(),
     );
+    let git = crate::git::GitService::new(crate::git::Deps {
+        db: db.clone(),
+        bus: bus.clone(),
+        settings: settings.clone(),
+        jobs: jobs.clone(),
+        projects: projects.repository().clone(),
+        discovery: discovery.service().clone(),
+        discarded: paths.data.join("discarded"),
+    });
     Ok(Services {
+        git,
         paths,
         jobs,
         discovery,
@@ -178,6 +190,7 @@ impl Services {
             }),
         );
         self.start_discovery();
+        self.git.start_background(&self.scheduler);
         self.scheduler.start(SCHEDULER_TICK);
     }
 
@@ -202,6 +215,7 @@ impl Services {
     pub fn stop_background(&self) {
         self.scheduler.stop();
         self.discovery.stop_background();
+        self.git.stop_background();
         if let Err(e) = self.jobs.shutdown(Duration::from_secs(5)) {
             tracing::warn!(error = %e, "jobs still running at exit");
         }

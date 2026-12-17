@@ -3212,6 +3212,7 @@ dependencies = [
  "nexora-core",
  "nexora-db",
  "nexora-discovery",
+ "nexora-git",
  "nexora-i18n",
  "nexora-jobs",
  "nexora-platform",
