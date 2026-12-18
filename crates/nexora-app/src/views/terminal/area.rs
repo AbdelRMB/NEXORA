@@ -665,7 +665,17 @@ impl Render for TerminalArea {
                     .update(cx, |w, cx| w.ensure_one(surface, window, cx));
             }
             let w = self.workspace.read(cx);
-            let title = w.error().map_or_else(|| msg!("terminal-empty"), Msg::error);
+            let title = w.error().map_or_else(
+                || msg!("terminal-empty"),
+                |e| {
+                    // The manager knows no shell at all on this computer.
+                    if e.code() == nexora_core::ErrorCode::UnsupportedPlatform {
+                        msg!("terminal-status-noShell")
+                    } else {
+                        Msg::error(e)
+                    }
+                },
+            );
             let dialog = w.dialog().cloned();
             return Self::empty(title, dialog, cx);
         }
