@@ -2,8 +2,8 @@
 //! publish, fork, sync the fork or follow a renamed repository.
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder, px,
 };
 use nexora_core::{AppError, ErrorCode};
@@ -68,6 +68,12 @@ fn row(label: &Msg, value: impl IntoElement, theme: &Theme, cx: &gpui::App) -> i
         )
         .child(div().flex_1().min_w_0().child(value))
 }
+
+/// Show the project's repository in the GitHub section.
+#[derive(Clone, Debug)]
+pub struct ShowInSection(pub String);
+
+impl EventEmitter<ShowInSection> for ProjectGitHub {}
 
 impl ProjectGitHub {
     /// The tab, reloaded when GitHub or the account changes.
@@ -261,6 +267,13 @@ impl ProjectGitHub {
             .when(r.fork, |d| d.child(Badge::new(msg!("github-table-fork"))))
             .child(Badge::new(access).tone(tone))
             .child(div().flex_1())
+            .child(
+                Button::new("github-open-section", msg!("github-project-openSection"))
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Secondary)
+                    .icon(IconName::GitPullRequest)
+                    .on_click(cx.listener(|this, _, _, cx| cx.emit(ShowInSection(this.project_id.clone())))),
+            )
             .child(
                 Button::new("github-open", msg!("github-table-openOnGitHub"))
                     .size(ButtonSize::Sm)

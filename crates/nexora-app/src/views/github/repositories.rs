@@ -162,6 +162,10 @@ fn disk_of(path: &str) -> SharedString {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenProject(pub String);
 
+/// Show a project's repository in the "current repository" tab.
+#[derive(Clone, Debug)]
+pub struct OpenHere(pub String);
+
 /// The table of the GitHub repositories.
 pub struct RepositoriesTable {
     github: GitHubService,
@@ -189,6 +193,7 @@ impl std::fmt::Debug for RepositoriesTable {
 }
 
 impl EventEmitter<OpenProject> for RepositoriesTable {}
+impl EventEmitter<OpenHere> for RepositoriesTable {}
 
 fn small(text_value: impl IntoElement, faint: bool, cx: &gpui::App) -> gpui::Div {
     let palette = &cx.global::<Theme>().palette;
@@ -369,6 +374,9 @@ fn row_entries(connected: bool) -> Vec<MenuEntry> {
     refresh.disabled = !connected;
     vec![
         MenuEntry::Item(MenuItem::new("open", msg!("github-table-openProject")).icon(IconName::FolderGit2)),
+        MenuEntry::Item(
+            MenuItem::new("current", msg!("github-table-openHere")).icon(IconName::GitPullRequest),
+        ),
         MenuEntry::Item(
             MenuItem::new("github", msg!("github-table-openOnGitHub")).icon(IconName::ExternalLink),
         ),
@@ -572,6 +580,7 @@ impl RepositoriesTable {
         let project = r.project_id.clone();
         match id {
             "open" => cx.emit(OpenProject(project)),
+            "current" => cx.emit(OpenHere(project)),
             "github" => {
                 let url = if r.html_url.starts_with("https://github.com/") {
                     r.html_url.clone()

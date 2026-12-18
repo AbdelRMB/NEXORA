@@ -2,11 +2,13 @@
 //! clone a repository or create a new one; the current repository, as in
 //! GitHub Desktop.
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, WeakEntity,
-    Window, div, px,
+    App, AppContext, Context, Entity, Global, IntoElement, ParentElement, Render, Styled, Subscription,
+    WeakEntity, Window, div, px,
 };
 use nexora_i18n::msg;
 use nexora_widgets::navigation::{TabItem, Tabs, ViewHeader};
@@ -14,12 +16,29 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use super::create::{CloneDialog, CreateDialog, Done};
 use super::current::CurrentRepository;
-use super::repositories::{OpenProject, RepositoriesTable};
+use super::repositories::{OpenHere, OpenProject, RepositoriesTable};
 use crate::git::GitService;
 use crate::github::GitHubService;
 use crate::nav::{Page, ProjectTab, Route};
 use crate::shell::Shell;
 use crate::startup::Services;
+
+/// The project whose repository the "current repository" tab shows next.
+/// Read through the cell: changing the global notifies its observers.
+#[derive(Debug, Default)]
+struct PendingRepository(Rc<RefCell<Option<String>>>);
+
+impl Global for PendingRepository {}
+
+/// Asks the GitHub section to show `project` in its "current repository"
+/// tab; navigating to the section is the caller's.
+pub(crate) fn show_in_section(project: String, cx: &mut App) {
+    let cell = cx
+        .try_global::<PendingRepository>()
+        .map_or_else(Default::default, |p| p.0.clone());
+    *cell.borrow_mut() = Some(project);
+    cx.set_global(PendingRepository(cell));
+}
 
 /// The GitHub page.
 pub struct GitHubPage {
@@ -55,14 +74,22 @@ impl GitHubPage {
     ) -> Self {
         let (github, git) = (services.github.clone(), services.git.clone());
         let table = cx.new(|cx| RepositoriesTable::new(github.clone(), git.clone(), window, cx));
-        let subscriptions = vec![cx.subscribe_in(
-            &table,
-            window,
-            |this: &mut Self, _, e: &OpenProject, window, cx| {
-                this.open_project(&e.0, ProjectTab::GitHub, window, cx);
-            },
-        )];
-        Self {
+        let subscriptions = vec![
+            cx.subscribe_in(
+                &table,
+                window,
+                |this: &mut Self, _, e: &OpenProject, window, cx| {
+                    this.open_project(&e.0, ProjectTab::GitHub, window, cx);
+                },
+            ),
+            cx.subscribe_in(&table, window, |this: &mut Self, _, e: &OpenHere, window, cx| {
+                this.show_repository(e.0.clone(), window, cx);
+            }),
+            cx.observe_global_in::<PendingRepository>(window, |this, window, cx| {
+                this.take_pending(window, cx);
+            }),
+        ];
+        let mut page = Self {
             shell,
             github,
             git,
@@ -73,6 +100,26 @@ impl GitHubPage {
             clone: None,
             create: None,
             subscriptions,
+        };
+        page.take_pending(window, cx);
+        page
+    }
+
+    /// Shows the repository another view asked for, if any.
+    fn take_pending(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let pending = cx
+            .try_global::<PendingRepository>()
+            .and_then(|p| p.0.borrow_mut().take());
+        if let Some(project) = pending {
+            self.show_repository(project, window, cx);
+        }
+    }
+
+    /// Shows a project's repository in the "current repository" tab.
+    fn show_repository(&mut self, project: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_section(true, window, cx);
+        if let Some(current) = &self.current {
+            current.update(cx, |c, cx| c.show(project, window, cx));
         }
     }
 

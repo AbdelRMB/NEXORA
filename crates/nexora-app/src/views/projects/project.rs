@@ -32,7 +32,7 @@ use super::menus::project_entries;
 use super::name_dialog::NameDialog;
 use super::state::TabMemory;
 use super::{RELOAD_ON, cells};
-use crate::nav::{ProjectTab, Route};
+use crate::nav::{Page, ProjectTab, Route};
 use crate::projects::{OpenTarget, Projects, UserStatus};
 use crate::shell::Shell;
 use crate::startup::Services;
@@ -221,8 +221,18 @@ impl ProjectView {
         if tab == ProjectTab::GitHub {
             let github = services.github.clone();
             let id = view.id.clone();
-            view.github =
-                Some(cx.new(|cx| crate::views::github::project::ProjectGitHub::new(github, id, cx)));
+            let tab = cx.new(|cx| crate::views::github::project::ProjectGitHub::new(github, id, cx));
+            view.subscriptions.push(cx.subscribe_in(
+                &tab,
+                window,
+                |this: &mut Self, _, e: &crate::views::github::project::ShowInSection, window, cx| {
+                    crate::views::github::page::show_in_section(e.0.clone(), cx);
+                    if let Some(shell) = this.shell.upgrade() {
+                        shell.update(cx, |s, cx| s.navigate(Route::Page(Page::GitHub), window, cx));
+                    }
+                },
+            ));
+            view.github = Some(tab);
         }
         view
     }
