@@ -13,6 +13,7 @@ use gpui::{
 use nexora_core::{AppError, ErrorCode, Event};
 use nexora_i18n::{Msg, Text, msg};
 use nexora_projects::{Activity, Metadata, Project, Status, TagInfo};
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{Format, t};
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::Changed;
@@ -694,6 +695,7 @@ impl ProjectView {
         let current = self.tab;
         div()
             .id("project-tabs")
+            .accessible(gpui::Role::TabList, t(&msg!("views-project-sections"), cx))
             .flex()
             .gap(px(4.0))
             .px(px(8.0))

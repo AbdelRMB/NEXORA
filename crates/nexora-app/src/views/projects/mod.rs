@@ -25,6 +25,7 @@ use nexora_core::{AppError, Event};
 use nexora_discovery::events as discovery_events;
 use nexora_i18n::{Msg, Text, msg};
 use nexora_projects::{Project, TagInfo};
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::Changed;
@@ -732,6 +733,7 @@ impl ProjectsView {
     fn selection_bar(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .id("projects-selection")
+            .accessible(gpui::Role::Toolbar, t(&msg!("projects-bulk-label"), cx))
             .flex()
             .items_center()
             .gap(px(8.0))
