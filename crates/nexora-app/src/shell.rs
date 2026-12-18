@@ -497,7 +497,8 @@ impl Shell {
         }
     }
 
-    /// Reads the favorite projects, again when the catalogue changes.
+    /// Reads the favorite projects, again when the catalogue changes; and
+    /// follows the terminals for the status bar.
     fn watch_favorites(&mut self, cx: &mut Context<Self>) {
         observe_events(
             cx,
@@ -505,6 +506,16 @@ impl Shell {
             |this: &mut Self, _, cx| {
                 this.load_favorites(cx);
             },
+        );
+        // The status bar counts the running terminals.
+        observe_events(
+            cx,
+            &[
+                nexora_terminal::SESSION_STARTED,
+                nexora_terminal::SESSION_EXITED,
+                nexora_terminal::SESSION_CLOSED,
+            ],
+            |_: &mut Self, _, cx| cx.notify(),
         );
         self.load_favorites(cx);
     }

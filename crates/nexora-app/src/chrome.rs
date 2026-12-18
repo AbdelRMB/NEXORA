@@ -558,6 +558,13 @@ impl Shell {
             .try_global::<AppShortcuts>()
             .map(|s| s.0.pending_keys().join(" "))
             .filter(|keys| !keys.is_empty());
+        let running = self
+            .services()
+            .terminals
+            .list()
+            .iter()
+            .filter(|s| s.exit_code().is_none())
+            .count();
         div()
             .id("status-bar")
             .accessible(Role::ContentInfo, t(&msg!("shell-statusBar-label"), cx))
@@ -573,6 +580,13 @@ impl Shell {
                 IconName::GitBranch,
                 &msg!("shell-statusBar-noProject").into(),
                 true,
+                &theme,
+                cx,
+            ))
+            .child(status_item(
+                IconName::SquareTerminal,
+                &msg!("shell-statusBar-terminals", count = running).into(),
+                false,
                 &theme,
                 cx,
             ))
