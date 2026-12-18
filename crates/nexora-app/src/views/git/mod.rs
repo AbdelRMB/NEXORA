@@ -10,6 +10,7 @@ mod desktop;
 pub mod diff;
 mod history;
 pub mod model;
+pub mod picker;
 pub mod repositories;
 mod stash;
 
@@ -100,6 +101,7 @@ pub struct GitView {
     extras: Option<coauthors::Extras>,
     push_menu: Entity<Menu>,
     confirm: Option<Entity<ConfirmDialog>>,
+    picker: Option<(Entity<picker::BranchPicker>, Subscription)>,
     focus: FocusHandle,
     subscriptions: Vec<Subscription>,
 }
@@ -189,6 +191,7 @@ impl GitView {
             extras: None,
             push_menu,
             confirm: None,
+            picker: None,
             focus: cx.focus_handle(),
             subscriptions,
         };
@@ -844,6 +847,7 @@ impl Render for GitView {
             .when_some(self.confirm.clone(), ParentElement::child)
             .when_some(self.commit.identity.clone(), ParentElement::child)
             .when_some(self.branches.naming.clone(), ParentElement::child)
+            .when_some(self.picker.as_ref().map(|(p, _)| p.clone()), ParentElement::child)
             .when_some(self.desktop.compare.clone(), ParentElement::child)
             .child(self.desktop.menu.clone())
             .into_any_element()

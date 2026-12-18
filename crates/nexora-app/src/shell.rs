@@ -464,6 +464,7 @@ impl Shell {
                 }
             }
             Action::ScanFolder => Self::scan_folder(cx),
+            Action::SwitchBranch => self.switch_branch(window, cx),
             Action::Back => {
                 if self.history.back() {
                     self.show_current(window, cx);
@@ -474,6 +475,26 @@ impl Shell {
                     self.show_current(window, cx);
                 }
             }
+        }
+    }
+
+    /// Opens the branch picker of the project shown, on its Git tab.
+    fn switch_branch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Route::Project(id, tab) = self.history.current() else {
+            Toasts::info(msg!("git-picker-noProject"), ToastOptions::default(), cx);
+            return;
+        };
+        if tab != crate::nav::ProjectTab::Git {
+            self.navigate(Route::Project(id, crate::nav::ProjectTab::Git), window, cx);
+        }
+        let git = self
+            .view
+            .clone()
+            .downcast::<crate::views::projects::project::ProjectView>()
+            .ok()
+            .and_then(|v| v.read(cx).git_view());
+        if let Some(git) = git {
+            git.update(cx, |g, cx| g.open_branch_picker(window, cx));
         }
     }
 

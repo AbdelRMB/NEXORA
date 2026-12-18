@@ -43,6 +43,8 @@ pub enum Action {
     RefreshProjects,
     /// Asks for a folder, then searches it for projects.
     ScanFolder,
+    /// Opens the branch picker of the project shown.
+    SwitchBranch,
 }
 
 /// A command of the palette.
@@ -211,6 +213,17 @@ pub fn all() -> Vec<Command> {
         )
         .keys("Mod+P")
         .keywords(&["project", "open", "switch"]),
+    );
+    list.push(
+        Command::new(
+            "git.switchBranch",
+            msg!("commands-git-switchBranch"),
+            msg!("commands-groups-git"),
+            IconName::GitBranch,
+            Action::SwitchBranch,
+        )
+        .keys("Mod+Shift+B")
+        .keywords(&["branch", "checkout", "switch"]),
     );
     list.push(
         Command::new(

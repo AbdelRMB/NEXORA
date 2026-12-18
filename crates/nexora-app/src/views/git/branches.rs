@@ -21,6 +21,7 @@ use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner, Tone};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
+use super::picker::{BranchPicker, Pick, Picked};
 use super::{GitView, Loaded, faint, notify};
 use crate::git::{Details, GitService};
 use crate::views::projects::name_dialog::{NameDialog, NameSpec, Named};
@@ -193,7 +194,38 @@ impl GitView {
         cx.notify();
     }
 
+    /// Opens the branch picker (Ctrl+Shift+B): a branch chosen is switched
+    /// to, a name typed becomes a new branch.
+    pub fn open_branch_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picker.is_some() {
+            return;
+        }
+        let (service, id) = (self.service.clone(), self.id.clone());
+        let picker = cx.new(|cx| BranchPicker::new(service, id, window, cx));
+        let done = cx.subscribe_in(
+            &picker,
+            window,
+            |this: &mut Self, _, picked: &Picked, window, cx| {
+                this.picker = None;
+                match picked.0.clone() {
+                    Some(Pick::Switch(branch)) if !branch.current => this.ask_switch(&branch, window, cx),
+                    Some(Pick::Create(name)) => this.ask_new_branch_named(&name, window, cx),
+                    _ => {}
+                }
+                cx.notify();
+            },
+        );
+        self.picker = Some((picker, done));
+        cx.notify();
+    }
+
     fn ask_new_branch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.ask_new_branch_named("", window, cx);
+    }
+
+    /// Asks for the name of a new branch (filled with `name`), created at
+    /// `HEAD` and checked out.
+    fn ask_new_branch_named(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let spec = NameSpec {
             title: msg!("git-branches-newTitle"),
             description: Some(msg!("git-branches-fromHead")),
@@ -214,6 +246,9 @@ impl GitView {
                 },
             );
         });
+        if let Some(dialog) = self.branches.naming.clone().filter(|_| !name.is_empty()) {
+            dialog.update(cx, |d, cx| d.set_value(name, window, cx));
+        }
     }
 
     fn ask_rename(&mut self, branch: &str, window: &mut Window, cx: &mut Context<Self>) {

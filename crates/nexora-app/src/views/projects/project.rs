@@ -43,6 +43,14 @@ pub fn tabs_file(data: &std::path::Path) -> std::path::PathBuf {
     data.join("project-tabs.json")
 }
 
+impl ProjectView {
+    /// The Git tab, when it is the one shown.
+    #[must_use]
+    pub fn git_view(&self) -> Option<Entity<crate::views::git::GitView>> {
+        self.git.clone()
+    }
+}
+
 /// The route of a project on the tab it showed last time.
 #[must_use]
 pub fn route_of(services: &Services, id: &str) -> Option<Route> {
