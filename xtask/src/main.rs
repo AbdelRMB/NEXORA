@@ -8,6 +8,7 @@
 mod i18n;
 mod layers;
 mod licenses;
+mod package;
 mod tools;
 
 use std::process::ExitCode;
@@ -18,6 +19,7 @@ Usage: cargo xtask <task>
 Tasks:
   build          Release build of nexora.exe (target/release)
   run            Build and run the release application
+  package        NSIS installer of the release build (--user: per-user, no administrator rights)
   dev            Run the application in development mode
   test           Run every test of the workspace
   lint           rustfmt, clippy, layers, licences and cargo-deny
@@ -40,6 +42,7 @@ fn main() -> ExitCode {
     let result = match task.as_str() {
         "build" => tools::cargo(&["build", "--release", "--locked", "--package", "nexora-app"]),
         "run" => tools::cargo(&["run", "--release", "--locked", "--package", "nexora-app"]),
+        "package" => package::run(rest.iter().any(|a| a == "--user")),
         "dev" => tools::cargo(&["run", "--package", "nexora-app"]),
         "gallery" => tools::cargo(&["run", "--package", "nexora-widgets", "--example", "gallery"]),
         "test" => tools::cargo(&["test", "--workspace", "--locked"]),

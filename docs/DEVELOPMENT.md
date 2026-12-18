@@ -78,8 +78,7 @@ Disponibles dès maintenant (phase R00) :
 | `cargo xtask check-layers` | Dépendances entre crates, `unsafe` confiné | `go run ./scripts/checklayers` |
 | `cargo xtask licenses` | Régénère la partie Rust de `THIRD_PARTY_NOTICES.md` | `task licenses` |
 | `cargo xtask build` · `run` · `dev` | Build release, lancement, version de développement | `task build` · `task run` · `task dev` |
-
-À venir : `cargo xtask gallery` (galerie des composants, MIG-066), `i18n-check` et `i18n-extract` (MIG-072), `package` (installateur NSIS, MIG-140).
+| `cargo xtask package` | Installateur NSIS (`--user` : sans droits d'administrateur), nécessite NSIS 3 | `task package` |
 
 **Ajouter…**
 

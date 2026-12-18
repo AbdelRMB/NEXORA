@@ -45,6 +45,9 @@ serde.workspace = true
 serde_json.workspace = true
 nucleo-matcher.workspace = true
 
+[build-dependencies]
+embed-resource.workspace = true
+
 [dev-dependencies]
 proptest.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
