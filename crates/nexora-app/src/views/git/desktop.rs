@@ -133,6 +133,11 @@ impl GitView {
         };
         let b = branch.to_string();
         let entries = vec![
+            MenuEntry::Item(
+                MenuItem::new("new", msg!("git-branches-newFrom", branch = b.clone()))
+                    .icon(IconName::GitBranchPlus),
+            ),
+            MenuEntry::Separator,
             item(
                 "merge",
                 msg!(
@@ -210,6 +215,7 @@ impl GitView {
             (Target::Commit { hash, subject }, "revert") => self.ask_revert(hash, &subject, window, cx),
             (Target::Commit { hash, .. }, "branch") => self.ask_branch_here(hash, window, cx),
             (Target::Commit { hash, .. }, "tag") => self.ask_tag(hash, window, cx),
+            (Target::Branch(branch), "new") => self.ask_new_branch_named("", &branch, window, cx),
             (Target::Branch(branch), "merge") => self.ask_merge(branch, false, window, cx),
             (Target::Branch(branch), "squash") => self.ask_merge(branch, true, window, cx),
             (Target::Branch(branch), "rebase") => self.ask_rebase(branch, window, cx),

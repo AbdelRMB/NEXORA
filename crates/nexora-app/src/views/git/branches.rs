@@ -28,6 +28,8 @@ use crate::views::projects::name_dialog::{NameDialog, NameSpec, Named};
 
 /// Longest branch name typed, in characters.
 pub(super) const MAX_NAME: usize = 200;
+/// Branches in the "recent" group.
+const RECENT: usize = 5;
 /// Height of a branch row.
 const ROW: f32 = 40.0;
 
@@ -209,7 +211,7 @@ impl GitView {
                 this.picker = None;
                 match picked.0.clone() {
                     Some(Pick::Switch(branch)) if !branch.current => this.ask_switch(&branch, window, cx),
-                    Some(Pick::Create(name)) => this.ask_new_branch_named(&name, window, cx),
+                    Some(Pick::Create(name)) => this.ask_new_branch_named(&name, "", window, cx),
                     _ => {}
                 }
                 cx.notify();
@@ -220,26 +222,37 @@ impl GitView {
     }
 
     fn ask_new_branch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.ask_new_branch_named("", window, cx);
+        self.ask_new_branch_named("", "", window, cx);
     }
 
     /// Asks for the name of a new branch (filled with `name`), created at
-    /// `HEAD` and checked out.
-    fn ask_new_branch_named(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// `start` (empty: `HEAD`) and checked out.
+    pub(super) fn ask_new_branch_named(
+        &mut self,
+        name: &str,
+        start: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let spec = NameSpec {
             title: msg!("git-branches-newTitle"),
-            description: Some(msg!("git-branches-fromHead")),
+            description: Some(if start.is_empty() {
+                msg!("git-branches-fromHead")
+            } else {
+                msg!("git-branches-fromBranch", branch = start.to_string())
+            }),
             label: msg!("git-branches-name"),
             confirm: msg!("git-branches-create"),
             max: MAX_NAME,
             note: None,
         };
-        self.ask_name(spec, window, cx, |this, name, window, cx| {
+        let from = start.to_string();
+        self.ask_name(spec, window, cx, move |this, name, window, cx| {
             let created = name.clone();
             this.work(
                 window,
                 cx,
-                move |s, id| s.create_branch(id, &name, "", true),
+                move |s, id| s.create_branch(id, &name, &from, true),
                 move |this, result, window, cx| {
                     notify(result, Some(msg!("git-branches-created", branch = created)), cx);
                     this.load_branches(window, cx);
@@ -513,6 +526,15 @@ impl GitView {
                         .into_any_element()
                 } else {
                     let mut rows: Vec<Line> = Vec::new();
+                    if text.is_empty() {
+                        let mut recent: Vec<&Branch> = shown.iter().copied().filter(|b| !b.remote).collect();
+                        recent.sort_by_key(|b| std::cmp::Reverse(b.date));
+                        recent.truncate(RECENT);
+                        if recent.len() > 1 {
+                            rows.push(Line::Title(msg!("git-branches-recent").into()));
+                            rows.extend(recent.into_iter().map(|b| Line::Branch(b.clone())));
+                        }
+                    }
                     for (remote, title) in [
                         (false, msg!("git-branches-local")),
                         (true, msg!("git-branches-remote")),

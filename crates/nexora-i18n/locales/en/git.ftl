@@ -51,6 +51,7 @@ git-branches-deleteRemoteAction = Delete on the remote…
 git-branches-deleted = Branch { $branch } deleted
 git-branches-dirtyDescription = Your changes would be overwritten by this branch. Stash them, then switch? You will find them in the Stashes tab.
 git-branches-dirtyTitle = Local changes are in the way
+git-branches-fromBranch = From { $branch }
 git-branches-fromHead = The current commit (HEAD)
 git-branches-gone = Upstream deleted
 git-branches-invalidName = Not a valid branch name.

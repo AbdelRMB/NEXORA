@@ -52,6 +52,7 @@ git-branches-deleteRemoteAction = Supprimer sur le remote…
 git-branches-deleted = Branche { $branch } supprimée
 git-branches-dirtyDescription = Vos modifications seraient écrasées par cette branche. Les mettre de côté (stash), puis changer de branche ? Vous les retrouverez dans l'onglet Stashes.
 git-branches-dirtyTitle = Des modifications locales gênent
+git-branches-fromBranch = À partir de { $branch }
 git-branches-fromHead = Le commit actuel (HEAD)
 git-branches-gone = Upstream supprimée
 git-branches-invalidName = Ce nom de branche n'est pas valide.
