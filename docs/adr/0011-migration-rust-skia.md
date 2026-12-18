@@ -82,4 +82,4 @@ Objectifs, mesurés en fin de migration : mémoire au repos (5 projets ouverts, 
 - **Chaîne d'approvisionnement** : `skia-safe` télécharge des binaires Skia précompilés pendant le build ; la version est figée, l'empreinte des binaires vérifiée, et la compilation de Skia depuis les sources reste possible (plus lente).
 - **ADR remplacés** : [ADR-0002](./0002-wails-v3.md) (Wails), [ADR-0003](./0003-paquets-et-couches.md) (paquets Go, remplacés par des crates), [ADR-0004](./0004-sqlite-goose-sqlc.md) pour sqlc et le pilote (le format goose est gardé), [ADR-0010](./0010-pty-et-transport-du-terminal.md) pour le transport (ConPTY direct est gardé). Les ADR 0005 à 0009 restent valables et sont portés tels quels.
 - **À revoir** si le prototype de la phase R01 échoue sur l'un de ses critères (mémoire, latence, saisie, accessibilité) : la décision serait alors réexaminée, avec GPUI ou egui comme alternatives.
-- Le plan détaillé est dans `ROADMAP_MIGRATION.md` (fichier local de planification).
+- Le plan détaillé (phases R00 à R13) a été suivi jusqu'à la fin de la migration, le 2026-12-18, puis retiré du dépôt.

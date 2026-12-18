@@ -1,6 +1,6 @@
 # Grille de parité Go → Rust
 
-> Tâche MIG-130 de la migration ([ROADMAP_MIGRATION.md](../ROADMAP_MIGRATION.md)). Chaque ligne de [Documentation.md](../Documentation.md) qui décrit la version Go a été comparée à la version Rust, écran par écran et service par service. Les écarts trouvés ont été corrigés ; ceux qui restent sont des différences voulues, listées en section 3.
+> Tâche MIG-130 de la migration vers Rust (terminée le 2026-12-18). Chaque ligne de [Documentation.md](../Documentation.md) qui décrit la version Go a été comparée à la version Rust, écran par écran et service par service. Les écarts trouvés ont été corrigés ; ceux qui restent sont des différences voulues, listées en section 3.
 
 Vérification du 2026-12-18, sur la machine de développement (Windows 11), avec la base de test de la version Rust et les dépôts réels de l'ordinateur.
 

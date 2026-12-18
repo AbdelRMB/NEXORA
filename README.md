@@ -687,7 +687,7 @@ cargo xtask fuzz          # Fuzzing des parsers
 
 ## 21. Roadmap
 
-La roadmap complète (24 phases, identifiants de tâches, priorités, estimations, critères d'acceptation) est disponible dans **[ROADMAP.md](./ROADMAP.md)**. La réécriture en Rust (phases R00 à R13 de `ROADMAP_MIGRATION.md`) est terminée ; les phases 08 et suivantes reprennent en Rust.
+La roadmap complète (24 phases, identifiants de tâches, priorités, estimations, critères d'acceptation) est disponible dans **[ROADMAP.md](./ROADMAP.md)**. La réécriture en Rust (phases R00 à R13) est terminée ; les phases 08 et suivantes reprennent en Rust.
 
 | Jalon | Contenu principal |
 |---|---|

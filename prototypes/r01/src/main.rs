@@ -1,4 +1,4 @@
-//! Throwaway prototype of phase R01 (ROADMAP_MIGRATION.md) on GPUI
+//! Throwaway prototype of migration phase R01 on GPUI
 //! (ADR-0012): proves the go / no-go criteria before the migration goes on.
 //! `cargo run -p proto-r01 --release -- --measure` runs the automatic
 //! measures and writes a JSON report; without argument, try it by hand.
