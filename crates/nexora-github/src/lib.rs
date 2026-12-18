@@ -16,9 +16,13 @@ mod slots;
 mod wire;
 
 #[cfg(test)]
+mod fake;
+#[cfg(test)]
 mod test_server;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_fake;
 
 pub use alias::{parse_hostname, resolve_aliases, valid_alias};
 pub use auth::{

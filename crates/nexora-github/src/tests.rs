@@ -12,17 +12,17 @@ use crate::test_server::{Reply, Server};
 use crate::*;
 use crate::{slots, wire};
 
-struct Fixture {
+pub(crate) struct Fixture {
     _dir: tempfile::TempDir,
-    db: Arc<Db>,
-    bus: Bus,
-    clock: Arc<FakeClock>,
-    store: Arc<Store>,
-    client: Client,
-    auth: Arc<Auth>,
+    pub(crate) db: Arc<Db>,
+    pub(crate) bus: Bus,
+    pub(crate) clock: Arc<FakeClock>,
+    pub(crate) store: Arc<Store>,
+    pub(crate) client: Client,
+    pub(crate) auth: Arc<Auth>,
 }
 
-fn fixture(api: &str, oauth: &str) -> Fixture {
+pub(crate) fn fixture(api: &str, oauth: &str) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let db = Arc::new(Db::open(&dir.path().join("nexora.db")).unwrap());
     nexora_db::migrate::migrate(&db, &dir.path().join("backups"), SystemTime::now()).unwrap();

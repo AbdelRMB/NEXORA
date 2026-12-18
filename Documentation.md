@@ -366,7 +366,7 @@ Résumé ; détail dans [docs/SECURITY.md](./docs/SECURITY.md).
 
 | Commande | Portée |
 |---|---|
-| `cargo xtask test` | Tests de l'espace de travail : cœur, `pathguard`, base (migrations, requêtes, compatibilité avec une base de la version Go), processus et pseudo-terminaux, découverte, projets, Git (dépôts réels), GitHub (serveur simulé), terminal, paramètres, traductions ; interface sans fenêtre (`TestAppContext` : navigation, raccourcis, Tab, rôles et noms d'accessibilité, vues) |
+| `cargo xtask test` | Tests de l'espace de travail : cœur, `pathguard`, base (migrations, requêtes, compatibilité avec une base de la version Go), processus et pseudo-terminaux, découverte, projets, Git (dépôts réels), GitHub (faux GitHub `fake` : compte, dépôts et organisations, `ETag` et `304` gratuits, pagination `Link`, quota et en-têtes `X-RateLimit-*`, pannes configurables par chemin — statut, jeton refusé, limite secondaire, organisation restreinte, validation —, Device Flow scripté), terminal, paramètres, traductions ; interface sans fenêtre (`TestAppContext` : navigation, raccourcis, Tab, rôles et noms d'accessibilité, vues) |
 | `cargo test --release --workspace fuzz_` | Tests de propriétés (`proptest`) : sortie du terminal, Markdown, remotes Git, adresses GitHub, lignes de commande des profils ; 200 000 cas chaque nuit en CI |
 | `cargo xtask lint` | `rustfmt --check`, `clippy` (avertissements bloquants), couches, traductions, licences à jour, `cargo deny check` |
 | `cargo run --release -p nexora-widgets --example list_bench` | Défilement d'une liste de 10 000 lignes |
@@ -464,3 +464,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-18 | 0.1.0-alpha.1 | GitHub : connexion uniquement par le navigateur (Device Flow), saisie d'un jeton retirée ; `cargo xtask release` exige `NEXORA_GITHUB_CLIENT_ID` |
 | 2026-12-18 | 0.1.0-alpha.2 | Préversion publiée sur le canal bêta : connexion GitHub par le navigateur, canal sans manifeste considéré à jour |
 | 2026-12-18 | 0.1.0-alpha.2 | Apparence (SET-011) : échelle de l'interface, taille du texte, densité, transparence Mica, personnalisation de la barre latérale et réinitialisation des panneaux depuis les paramètres |
+| 2026-12-18 | 0.1.0-alpha.2 | Tests (TEST-003) : faux GitHub pour les tests (compte, dépôts, `ETag`, pagination, quota, pannes configurables, Device Flow) |

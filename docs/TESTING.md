@@ -27,6 +27,7 @@ Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md
 | Outil | Rôle |
 |---|---|
 | `nexora_ui::testing` (fonctionnalité `test-support`) | Arbre d'accessibilité capturé (`Tree::capture`, `find`, `names`), `click` par rôle et nom, `keys`, `press`, `bounds` |
+| `nexora-github`, module `fake` | Faux GitHub local : compte, dépôts, organisations, `ETag` et `304`, pagination `Link`, quota, pannes par chemin (`fail`), réponses du Device Flow |
 | `nexora-git`, module `testgit` | Dépôts réels dans des dossiers temporaires, avec une configuration isolée (`env()`) |
 | `nexora-platform`, jonctions | Création de jonctions sans privilège, pour les tests de liens et de boucles de la découverte |
 | `nexora-db`, `tests/fixtures/go-v11.db` | Base produite par l'ancienne version Go |
