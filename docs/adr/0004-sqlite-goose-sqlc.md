@@ -1,6 +1,6 @@
 # ADR-0004 : Pilote SQLite, goose et sqlc
 
-- **Statut** : Remplacé en partie par [ADR-0011](./0011-migration-rust-skia.md) : `rusqlite` à la place du pilote et de sqlc ; le format des migrations goose est conservé
+- **Statut** : Remplacé en partie par [ADR-0011](./0011-migration-rust-skia.md) : `rusqlite` à la place du pilote et de sqlc ; le format des migrations goose est conservé (`crates/nexora-db/migrations`) ; pilote Go et sqlc retirés le 2026-12-18 (MIG-141)
 - **Date** : 2026-12-15
 - **Tâches** : FOUND-050, FOUND-051, FOUND-052
 

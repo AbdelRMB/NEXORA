@@ -1,6 +1,6 @@
 # ADR-0002 : Wails v3 plutôt que Wails v2
 
-- **Statut** : Remplacé par [ADR-0011](./0011-migration-rust-skia.md) (effectif à la fin de la migration)
+- **Statut** : Remplacé par [ADR-0011](./0011-migration-rust-skia.md) et [ADR-0012](./0012-interface-gpui.md) ; Wails retiré du dépôt le 2026-12-18 (fin de la migration, MIG-141)
 - **Date** : 2026-12-15
 - **Tâche** : FOUND-020
 

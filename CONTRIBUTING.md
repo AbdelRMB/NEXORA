@@ -36,7 +36,7 @@ Le titulaire est libre d'accepter, de modifier ou de refuser toute contribution.
 2. Créez une branche nommée `feat/…`, `fix/…`, `docs/…`, `refactor/…`, `chore/…` ou `security/…`.
 3. Rattachez la branche et la Pull Request à un identifiant de la roadmap quand il existe (pied de commit `Refs: GIT-012`).
 4. Respectez la convention [Conventional Commits](https://www.conventionalcommits.org/fr/v1.0.0/) : `<type>(<portée>): <description>`, en français, à l'impératif.
-5. Lancez `task lint` et `task test`, et pour le code Rust de la migration `cargo xtask lint` et `cargo xtask test` (voir [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)). Pendant la migration vers Rust ([ADR-0011](./docs/adr/0011-migration-rust-skia.md)), la version Go ne reçoit plus de nouvelle fonctionnalité.
+5. Lancez `cargo xtask lint` et `cargo xtask test` (voir [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)).
 6. Vérifiez qu'aucun secret ni aucune donnée personnelle n'est inclus dans vos commits.
 7. Mettez à jour [Documentation.md](./Documentation.md) si votre modification change un comportement.
 8. Ouvrez la Pull Request en décrivant le changement et la façon de le tester.

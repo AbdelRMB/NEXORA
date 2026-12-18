@@ -1,6 +1,6 @@
 # ADR-0010 : Pseudo-terminal ConPTY direct et transport par stream Wails
 
-- **Statut** : Remplacé en partie par [ADR-0011](./0011-migration-rust-skia.md) : ConPTY direct conservé, transport par stream Wails remplacé par un canal interne
+- **Statut** : Remplacé en partie par [ADR-0011](./0011-migration-rust-skia.md) : ConPTY direct conservé (`nexora-process`), transport par stream Wails remplacé par un canal interne ; version Go retirée le 2026-12-18 (MIG-141)
 - **Date** : 2026-12-16
 - **Tâche** : TERMINAL-001, TERMINAL-003
 

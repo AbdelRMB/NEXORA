@@ -1,6 +1,6 @@
 # ADR-0003 : Organisation des paquets Go et règles de couches
 
-- **Statut** : Remplacé par [ADR-0011](./0011-migration-rust-skia.md) (crates Rust ; effectif à la fin de la migration)
+- **Statut** : Remplacé par [ADR-0011](./0011-migration-rust-skia.md) (crates Rust, règles vérifiées par `cargo xtask check-layers`) ; paquets Go retirés le 2026-12-18 (MIG-141)
 - **Date** : 2026-12-15
 - **Tâches** : FOUND-011, FOUND-012, FOUND-013
 

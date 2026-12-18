@@ -1,12 +1,10 @@
 # Git
 
-> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md), interface avec GPUI : [ADR-0012](./adr/0012-interface-gpui.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
-
 Le module Git (Phase 05) : l'état des dépôts, la vue Git d'un projet et les opérations quotidiennes, sans terminal externe. NEXORA exécute uniquement le Git installé sur l'ordinateur ([ADR-0007](./adr/0007-git-cli-uniquement.md)) : hooks, signature, Git Credential Manager et configuration de l'utilisateur sont respectés.
 
 ## Exécution sûre
 
-Toutes les commandes passent par `internal/git/exec.go`, puis par `process.Runner` :
+Toutes les commandes passent par `nexora-git` (module `exec`), puis par `nexora-process` :
 
 - arguments séparés, jamais de shell ; `-C <dossier>` validé par `pathguard` ;
 - chemins des fichiers après `--`, ou par l'entrée standard (`--pathspec-from-file=- --pathspec-file-nul`) pour les listes longues, avec `GIT_LITERAL_PATHSPECS=1` : `*`, `[ab]` ou `:(exclude)` restent des noms de fichiers ;
@@ -19,7 +17,7 @@ Les échecs sont convertis en codes : `GIT_DIRTY`, `GIT_NOTHING_TO_COMMIT`, `GIT
 
 ## Statuts en arrière-plan
 
-Une file à priorités lit le statut des dépôts, 4 à la fois. L'ordre des priorités : projet affiché, puis projets visibles à l'écran (`GitService.RequestStatuses`), puis favoris et dépôts surveillés, puis le reste.
+Une file à priorités lit le statut des dépôts, 4 à la fois. L'ordre des priorités : projet affiché, puis projets visibles à l'écran, puis favoris et dépôts surveillés, puis le reste.
 
 - Une demande déjà en attente n'est pas dupliquée. Un dépôt redemandé pendant sa lecture est relu ensuite.
 - Au démarrage, tous les dépôts sont mis en file, la lecture étalée dans le temps (150 ms de pause entre deux dépôts de priorité basse).
@@ -70,8 +68,8 @@ Les opérations écrivent dans le dépôt, puis publient `git.operationCompleted
 
 Stage par bloc ou par ligne, amend avec contrôle du push, merge, rebase, assistant de conflits, comparaison de branches, tags, reset, `git init`, clonage, graphe des branches et blame arriveront en Bêta. En cas de conflit, la bannière l'indique et les fichiers apparaissent dans la section Conflits ; la résolution se fait dans l'éditeur, puis par un stage de chaque fichier résolu.
 
-## Migration vers Rust
+## Implémentation (`nexora-git`)
 
-- Le module devient le crate `nexora-git`. Git reste exécuté **en ligne de commande uniquement** ([ADR-0007](./adr/0007-git-cli-uniquement.md)), par `nexora-process`, avec les mêmes protections (arguments séparés, `--`, références validées, aucune invite d'identifiants, écritures sérialisées).
-- Les parsers (porcelaine v2, historique, diff) et leurs tests de fuzzing sont portés (`cargo-fuzz`, `proptest`).
+- Git est exécuté **en ligne de commande uniquement** ([ADR-0007](./adr/0007-git-cli-uniquement.md)), par `nexora-process` : arguments séparés, `--`, références validées, aucune invite d'identifiants, écritures sérialisées.
+- Parsers (porcelaine v2, historique, diff) testés sur des sorties enregistrées (`testdata/status`) et par des tests de propriétés (`proptest`).
 - Le diff coloré est une vue GPUI : coloration `syntect`, différences intra-ligne `imara-diff`, images affichées par GPUI (SVG toujours exclu des diffs).

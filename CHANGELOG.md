@@ -8,8 +8,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
-- Application desktop NEXORA (Go, Wails v3) : fenêtre principale qui retient sa taille et sa position, instance unique.
-- Interface React en anglais et en français, choisie selon la langue du système.
+- Application desktop NEXORA : fenêtre principale qui retient sa taille et sa position, instance unique.
+- Interface en anglais et en français, choisie selon la langue du système.
 - Base de données SQLite locale avec migrations automatiques.
 - Shell de l'application : barre latérale personnalisable (ordre, entrées masquées), barre du haut, barre de statut, panneaux inférieur et latéral redimensionnables ; disposition conservée entre les lancements.
 - Thèmes sombre et clair (ou celui du système), couleur d'accent au choix, option de réduction des animations.
@@ -51,6 +51,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Commandes enregistrées et commandes détectées (`package.json`, Go, Cargo, Compose, `Taskfile.yml`, `Makefile`) : jamais exécutées sans votre accord, boutons de lancement dans la vue projet et dans la palette, historique des exécutions avec leur code de sortie.
 - Les terminaux, leur disposition et leur ancienne sortie reviennent au démarrage, sans relancer aucune commande ; la sortie récente revient aussi après un rechargement de l'interface.
 - Confirmation avant de fermer un terminal ou NEXORA quand un programme tourne encore ; shell par défaut, nombre de terminaux et taille de l'historique réglables.
+
+### Modifié
+
+- NEXORA est réécrit en Rust, avec une interface native (GPUI) sans WebView : démarrage plus rapide, moins de mémoire, frappe plus réactive dans les terminaux. Vos projets, paramètres, connexion GitHub et terminaux sont repris tels quels, et l'installateur met à jour l'ancienne version en place.
+- L'application est utilisable entièrement au clavier et avec le Narrateur.
 
 ### Corrigé
 

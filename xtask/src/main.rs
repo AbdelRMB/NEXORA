@@ -26,7 +26,7 @@ Tasks:
   check-layers   Check the dependencies allowed between crates and the use of unsafe
   i18n-check     Check the Fluent catalogues (--unused: list keys no Rust code uses yet)
   i18n-extract   Add the keys used by the code and defined nowhere, empty, to every language
-  licenses       Regenerate the Rust part of THIRD_PARTY_NOTICES.md (--check: fail if out of date)
+  licenses       Regenerate the crate list of THIRD_PARTY_NOTICES.md (--check: fail if out of date)
   gallery        Open the component gallery (development)
   doctor         Check the development environment
 ";

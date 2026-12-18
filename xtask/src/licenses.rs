@@ -1,4 +1,4 @@
-//! The Rust part of `THIRD_PARTY_NOTICES.md`: every third-party crate linked
+//! The crate list of `THIRD_PARTY_NOTICES.md`: every third-party crate linked
 //! into `nexora.exe` (normal dependencies only, Windows target), with its
 //! version, licence and source.
 

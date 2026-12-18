@@ -1,6 +1,6 @@
-# Mesures et risques du prototype
+# Mesures de performance
 
-> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md), interface avec GPUI : [ADR-0012](./adr/0012-interface-gpui.md)) : ce document décrit la version actuelle (Go, Wails, React). Les mesures ci-dessous concernent la version Go. La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
+> Mesures de la version actuelle (Rust) : section [Mesures de la version Rust](#mesures-de-la-version-rust-r12-mig-131). Les sections 1 à 5 sont les mesures de l'ancienne version Go (Go, Wails, React, retirée du dépôt), gardées comme référence : leurs commandes de reproduction ne s'exécutent plus.
 
 Mesures prises le 2026-12-16 sur la machine de développement : Windows 11, Intel Core i7-12700F, SSD NVMe WD PC SN530 512 Go et disque dur Seagate 1 To, Go 1.27.5, WebView2. Elles valident le jalon Prototype (critère de sortie de la roadmap) et répondent aux risques R-01, R-02, R-05, R-12 et R-14.
 
@@ -90,7 +90,7 @@ Mémoire privée par étape : démarrage 2 Mo ; GPUI et DirectWrite initialisés
 
 **Comparaison avec un premier prototype sur Skia (abandonné)** : 202 Mo de mémoire privée au repos avec Direct3D 12 (le pilote graphique en représentait ≈ 170 Mo), première image en 574 ms ; même débit et même fluidité de défilement.
 
-## Migration vers Rust
+## Objectifs de la version Rust
 
 Objectifs de la version Rust, mesurés pendant le prototype (R01) puis avant la bascule (R12), sur la même machine :
 

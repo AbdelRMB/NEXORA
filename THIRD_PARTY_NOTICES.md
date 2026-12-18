@@ -1,219 +1,20 @@
 # Licences tierces
 
-NEXORA intègre les composants suivants, distribués sous leur propre licence. Liste générée à partir de `go-licenses report` et de `pnpm licenses list --prod` ; à mettre à jour à chaque ajout de dépendance.
+NEXORA intègre les composants suivants, distribués sous leur propre licence. La liste des crates est générée par `cargo xtask licenses` à partir des crates réellement intégrés à `nexora.exe` et vérifiée en CI (`cargo xtask licenses --check`, `cargo deny check`).
 
 Les outils de développement (lint, tests, build) ne sont pas distribués avec l'application et n'apparaissent pas ici.
 
-Après la migration vers Rust ([ADR-0011](./docs/adr/0011-migration-rust-skia.md)), cette liste sera générée par `cargo xtask licenses` à partir des crates réellement intégrés.
-
-## Backend (Go)
-
-| Module | Licence |
-|---|---|
-| `github.com/danieljoos/wincred` | MIT |
-| `github.com/dustin/go-humanize` | MIT |
-| `github.com/go-ole/go-ole` | MIT |
-| `github.com/godbus/dbus/v5` | BSD-2-Clause (Linux uniquement) |
-| `github.com/google/uuid` | BSD-3-Clause |
-| `github.com/mattn/go-isatty` | MIT |
-| `github.com/mfridman/interpolate` | MIT |
-| `github.com/ncruces/go-strftime` | MIT |
-| `github.com/pressly/goose/v3` | MIT |
-| `github.com/fsnotify/fsnotify` | BSD-3-Clause |
-| `github.com/remyoudompheng/bigfft` | BSD-3-Clause |
-| `github.com/wailsapp/wails/v3` | ISC |
-| `github.com/zalando/go-keyring` | MIT |
-| `go.uber.org/multierr` | MIT |
-| `golang.org/x/sync` | BSD-3-Clause |
-| `golang.org/x/sys` | BSD-3-Clause |
-| `gopkg.in/natefinch/lumberjack.v2` | MIT |
-| `modernc.org/libc` | BSD-3-Clause |
-| `modernc.org/mathutil` | BSD-3-Clause |
-| `modernc.org/memory` | BSD-3-Clause |
-| `modernc.org/sqlite` | BSD-3-Clause |
-
-## Interface (npm, dépendances de production)
-
-| Paquet | Version | Licence |
-|---|---|---|
-| `@dnd-kit/accessibility` | 3.1.1 | MIT |
-| `@dnd-kit/core` | 6.3.1 | MIT |
-| `@dnd-kit/modifiers` | 9.0.0 | MIT |
-| `@dnd-kit/sortable` | 10.0.0 | MIT |
-| `@dnd-kit/utilities` | 3.2.2 | MIT |
-| `@floating-ui/core` | 1.8.0 | MIT |
-| `@floating-ui/dom` | 1.8.0 | MIT |
-| `@floating-ui/react-dom` | 2.1.9 | MIT |
-| `@floating-ui/utils` | 0.2.12 | MIT |
-| `@fontsource-variable/inter` | 5.3.1 | OFL-1.1 |
-| `@fontsource-variable/jetbrains-mono` | 5.3.1 | OFL-1.1 |
-| `@formatjs/fast-memoize` | 3.1.8 | MIT |
-| `@formatjs/icu-messageformat-parser` | 3.5.23 | MIT |
-| `@formatjs/icu-skeleton-parser` | 2.1.13 | MIT |
-| `@radix-ui/react-accessible-icon` | 1.2.3 | MIT |
-| `@radix-ui/react-accordion` | 1.3.4 | MIT |
-| `@radix-ui/react-alert-dialog` | 1.2.4 | MIT |
-| `@radix-ui/react-arrow` | 1.1.20 | MIT |
-| `@radix-ui/react-aspect-ratio` | 1.2.3 | MIT |
-| `@radix-ui/react-avatar` | 1.3.4 | MIT |
-| `@radix-ui/react-checkbox` | 1.4.4 | MIT |
-| `@radix-ui/react-collapsible` | 1.2.4 | MIT |
-| `@radix-ui/react-collection` | 1.2.3 | MIT |
-| `@radix-ui/react-compose-refs` | 1.1.7 | MIT |
-| `@radix-ui/react-context` | 1.3.2 | MIT |
-| `@radix-ui/react-context-menu` | 2.4.4 | MIT |
-| `@radix-ui/react-dialog` | 1.3.4 | MIT |
-| `@radix-ui/react-direction` | 1.2.2 | MIT |
-| `@radix-ui/react-dismissable-layer` | 1.2.4 | MIT |
-| `@radix-ui/react-dropdown-menu` | 2.2.4 | MIT |
-| `@radix-ui/react-focus-guards` | 1.2.2 | MIT |
-| `@radix-ui/react-focus-scope` | 1.3.4 | MIT |
-| `@radix-ui/react-form` | 0.3.3 | MIT |
-| `@radix-ui/react-hover-card` | 1.2.4 | MIT |
-| `@radix-ui/react-id` | 1.1.6 | MIT |
-| `@radix-ui/react-label` | 2.1.20 | MIT |
-| `@radix-ui/react-menu` | 2.2.4 | MIT |
-| `@radix-ui/react-menubar` | 1.2.4 | MIT |
-| `@radix-ui/react-navigation-menu` | 1.4.4 | MIT |
-| `@radix-ui/react-one-time-password-field` | 0.2.4 | MIT |
-| `@radix-ui/react-password-toggle-field` | 0.2.4 | MIT |
-| `@radix-ui/react-popover` | 1.3.4 | MIT |
-| `@radix-ui/react-popper` | 1.4.3 | MIT |
-| `@radix-ui/react-portal` | 1.2.3 | MIT |
-| `@radix-ui/react-presence` | 1.1.13 | MIT |
-| `@radix-ui/react-primitive` | 2.2.3 | MIT |
-| `@radix-ui/react-progress` | 1.2.4 | MIT |
-| `@radix-ui/react-radio-group` | 1.5.4 | MIT |
-| `@radix-ui/react-roving-focus` | 1.2.4 | MIT |
-| `@radix-ui/react-scroll-area` | 1.4.3 | MIT |
-| `@radix-ui/react-select` | 2.4.4 | MIT |
-| `@radix-ui/react-separator` | 1.2.3 | MIT |
-| `@radix-ui/react-slider` | 1.6.4 | MIT |
-| `@radix-ui/react-slot` | 1.5.3 | MIT |
-| `@radix-ui/react-switch` | 1.4.4 | MIT |
-| `@radix-ui/react-tabs` | 1.2.4 | MIT |
-| `@radix-ui/react-toast` | 1.3.4 | MIT |
-| `@radix-ui/react-toggle` | 1.2.4 | MIT |
-| `@radix-ui/react-toggle-group` | 1.2.4 | MIT |
-| `@radix-ui/react-toolbar` | 1.2.4 | MIT |
-| `@radix-ui/react-tooltip` | 1.4.4 | MIT |
-| `@radix-ui/react-use-callback-ref` | 1.1.7 | MIT |
-| `@radix-ui/react-use-controllable-state` | 1.3.3 | MIT |
-| `@radix-ui/react-use-effect-event` | 0.0.7 | MIT |
-| `@radix-ui/react-use-escape-keydown` | 1.1.8 | MIT |
-| `@radix-ui/react-use-is-hydrated` | 0.1.5 | MIT |
-| `@radix-ui/react-use-layout-effect` | 1.1.6 | MIT |
-| `@radix-ui/react-use-previous` | 1.1.6 | MIT |
-| `@radix-ui/react-use-size` | 1.1.7 | MIT |
-| `@radix-ui/react-visually-hidden` | 1.2.16 | MIT |
-| `@radix-ui/utils` | 0.0.5 | MIT |
-| `@shikijs/core` | 4.6.1 | MIT |
-| `@shikijs/engine-javascript` | 4.6.1 | MIT |
-| `@shikijs/engine-oniguruma` | 4.6.1 | MIT |
-| `@shikijs/langs` | 4.6.1 | MIT |
-| `@shikijs/primitive` | 4.6.1 | MIT |
-| `@shikijs/themes` | 4.6.1 | MIT |
-| `@shikijs/types` | 4.6.1 | MIT |
-| `@shikijs/vscode-textmate` | 10.1.0 | MIT |
-| `@tanstack/history` | 1.162.5 | MIT |
-| `@tanstack/query-core` | 5.108.7 | MIT |
-| `@tanstack/react-query` | 5.108.7 | MIT |
-| `@tanstack/react-router` | 1.171.0 | MIT |
-| `@tanstack/react-store` | 0.11.4 | MIT |
-| `@tanstack/react-virtual` | 3.14.32 | MIT |
-| `@tanstack/router-core` | 1.172.0 | MIT |
-| `@tanstack/store` | 0.11.3 | MIT |
-| `@tanstack/virtual-core` | 3.19.17 | MIT |
-| `@types/hast` | 3.0.5 | MIT |
-| `@types/mdast` | 4.0.4 | MIT |
-| `@types/react` | 19.3.3 | MIT |
-| `@types/react-dom` | 19.3.0 | MIT |
-| `@types/unist` | 3.0.3 | MIT |
-| `@ungap/structured-clone` | 1.4.0 | ISC |
-| `@wailsio/runtime` | 3.1.0 | MIT |
-| `@xterm/addon-fit` | 0.11.0 | MIT |
-| `@xterm/addon-search` | 0.16.0 | MIT |
-| `@xterm/addon-serialize` | 0.14.0 | MIT |
-| `@xterm/addon-unicode11` | 0.9.0 | MIT |
-| `@xterm/addon-web-links` | 0.12.0 | MIT |
-| `@xterm/addon-webgl` | 0.19.0 | MIT |
-| `@xterm/xterm` | 6.0.0 | MIT |
-| `ccount` | 2.0.1 | MIT |
-| `character-entities-html4` | 2.1.0 | MIT |
-| `character-entities-legacy` | 3.0.0 | MIT |
-| `cmdk` | 1.1.1 | MIT |
-| `comma-separated-tokens` | 2.0.3 | MIT |
-| `cookie-es` | 3.1.1 | MIT |
-| `csstype` | 3.2.4 | MIT |
-| `dequal` | 2.0.3 | MIT |
-| `detect-node-es` | 1.1.0 | MIT |
-| `devlop` | 1.1.0 | MIT |
-| `get-nonce` | 1.0.1 | MIT |
-| `hast-util-to-html` | 9.0.7 | MIT |
-| `hast-util-whitespace` | 3.0.0 | MIT |
-| `html-parse-stringify` | 4.0.1 | MIT |
-| `html-void-elements` | 3.0.0 | MIT |
-| `i18next` | 27.2.11 | MIT |
-| `i18next-icu` | 2.7.1 | MIT |
-| `intl-messageformat` | 12.2.1 | BSD-3-Clause |
-| `isbot` | 5.2.5 | Unlicense |
-| `lucide-react` | 1.89.0 | ISC |
-| `mdast-util-to-hast` | 13.2.2 | MIT |
-| `micromark-util-character` | 2.1.1 | MIT |
-| `micromark-util-encode` | 2.0.1 | MIT |
-| `micromark-util-sanitize-uri` | 2.0.1 | MIT |
-| `micromark-util-symbol` | 2.0.1 | MIT |
-| `micromark-util-types` | 2.0.3 | MIT |
-| `oniguruma-parser` | 0.12.2 | MIT |
-| `oniguruma-to-es` | 4.3.6 | MIT |
-| `property-information` | 7.2.0 | MIT |
-| `radix-ui` | 1.8.4 | MIT |
-| `react` | 19.3.1 | MIT |
-| `react-dom` | 19.3.1 | MIT |
-| `react-i18next` | 18.0.3 | MIT |
-| `react-remove-scroll` | 2.7.2 | MIT |
-| `react-remove-scroll-bar` | 2.3.8 | MIT |
-| `react-resizable-panels` | 4.27.2 | MIT |
-| `react-style-singleton` | 2.2.3 | MIT |
-| `regex` | 6.1.0 | MIT |
-| `regex-recursion` | 6.0.2 | MIT |
-| `regex-utilities` | 2.3.0 | MIT |
-| `scheduler` | 0.28.0 | MIT |
-| `seroval` | 1.9.0 | MIT |
-| `seroval-plugins` | 1.9.0 | MIT |
-| `shiki` | 4.6.1 | MIT |
-| `space-separated-tokens` | 2.0.2 | MIT |
-| `stringify-entities` | 4.0.5 | MIT |
-| `trim-lines` | 3.0.1 | MIT |
-| `tslib` | 2.9.1 | 0BSD |
-| `typescript` | 6.0.3 | Apache-2.0 |
-| `unist-util-is` | 6.0.1 | MIT |
-| `unist-util-position` | 5.0.0 | MIT |
-| `unist-util-stringify-position` | 4.0.0 | MIT |
-| `unist-util-visit` | 5.2.0 | MIT |
-| `unist-util-visit-parents` | 6.1.0 | MIT |
-| `use-callback-ref` | 1.3.3 | MIT |
-| `use-sidecar` | 1.1.3 | MIT |
-| `use-sync-external-store` | 1.7.0 | MIT |
-| `vfile` | 6.0.3 | MIT |
-| `vfile-message` | 4.0.4 | MIT |
-| `zod` | 4.6.7 | MIT |
-| `zustand` | 5.1.0 | MIT |
-| `zwitch` | 2.0.4 | MIT |
-
 ## Logos de technologies
 
-Les logos des langages et technologies (`frontend/src/shared/ui/tech-logos.ts`) sont des tracés SVG repris de [Simple Icons](https://simpleicons.org) 16.41.0, sous **CC0 1.0** (domaine public), et embarqués dans l'application (aucun chargement réseau). Seules les icônes sans licence propre (couvertes par la licence CC0 du projet) ou explicitement sous CC0 sont reprises : Node.js, TypeScript, pnpm, npm, Bun, Go, Python, uv, Poetry, Gradle, Kotlin, .NET, F#, Dart, Swift, Elixir, CMake, Docker, Terraform, Wails, GitHub. Les icônes publiées sous une autre licence (CC-BY, CC-BY-SA, CC-BY-NC-ND, MIT, BSD) ne sont pas reprises : Yarn, Rust, PHP, Ruby, GNU Make, Tauri, Deno, OpenJDK utilisent une icône générique de Lucide.
-
-La version Rust embarque les mêmes logos, copiés en SVG dans `crates/nexora-widgets/assets/tech`.
+Les logos des langages et technologies (`crates/nexora-widgets/assets/tech`) sont des tracés SVG repris de [Simple Icons](https://simpleicons.org) 16.41.0, sous **CC0 1.0** (domaine public), et embarqués dans l'application (aucun chargement réseau). Seules les icônes sans licence propre (couvertes par la licence CC0 du projet) ou explicitement sous CC0 sont reprises : Node.js, TypeScript, pnpm, npm, Bun, Go, Python, uv, Poetry, Gradle, Kotlin, .NET, F#, Dart, Swift, Elixir, CMake, Docker, Terraform, Wails, GitHub. Les icônes publiées sous une autre licence (CC-BY, CC-BY-SA, CC-BY-NC-ND, MIT, BSD) ne sont pas reprises : Yarn, Rust, PHP, Ruby, GNU Make, Tauri, Deno, OpenJDK utilisent une icône générique de Lucide.
 
 Ces logos restent des marques de leurs propriétaires ; ils servent uniquement à identifier la technologie d'un projet.
 
-## Icônes de l'interface (version Rust)
+## Icônes de l'interface
 
-La version Rust embarque 95 icônes de [Lucide](https://lucide.dev) 1.89.0, les mêmes que la version Go (`lucide-react`), copiées en SVG dans `crates/nexora-widgets/assets/icons`. Lucide est sous licence **ISC** ; sa licence est conservée à côté des fichiers (`crates/nexora-widgets/assets/icons/LICENSE`).
+L'application embarque 95 icônes de [Lucide](https://lucide.dev) 1.89.0, copiées en SVG dans `crates/nexora-widgets/assets/icons`. Lucide est sous licence **ISC** ; sa licence est conservée à côté des fichiers (`crates/nexora-widgets/assets/icons/LICENSE`).
 
-## Grammaires de coloration syntaxique (version Rust)
+## Grammaires de coloration syntaxique
 
 La coloration du code utilise les grammaires embarquées par le crate `syntect` (licence MIT), compilées à partir des définitions de langages de Sublime Text ([sublimehq/Packages](https://github.com/sublimehq/Packages)). Aucun thème de couleurs tiers n'est embarqué : les couleurs viennent du thème de NEXORA.
 
@@ -221,20 +22,18 @@ La coloration du code utilise les grammaires embarquées par le crate `syntect` 
 
 Les polices de l'interface sont embarquées dans l'application (aucun chargement réseau) :
 
-| Police | Paquet | Licence |
-|---|---|---|
-| Inter | `@fontsource-variable/inter` | SIL Open Font License 1.1 |
-| JetBrains Mono | `@fontsource-variable/jetbrains-mono` | SIL Open Font License 1.1 |
+| Police | Licence |
+|---|---|
+| Inter | SIL Open Font License 1.1 |
+| JetBrains Mono | SIL Open Font License 1.1 |
 
-La version Rust embarque les mêmes polices en TrueType, prises dans les publications officielles des auteurs ([Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) : Regular, Medium, SemiBold, Bold ; [JetBrains Mono 2.304](https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304) : Regular, Bold), sous SIL Open Font License 1.1 ; leur licence est conservée à côté des fichiers (`crates/nexora-ui/assets/fonts/*-OFL.txt`).
+Elles sont embarquées en TrueType, prises dans les publications officielles des auteurs ([Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) : Regular, Medium, SemiBold, Bold ; [JetBrains Mono 2.304](https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304) : Regular, Bold), sous SIL Open Font License 1.1 ; leur licence est conservée à côté des fichiers (`crates/nexora-ui/assets/fonts/*-OFL.txt`).
 
-La SIL Open Font License autorise l'intégration et la redistribution des polices avec un logiciel, à condition de ne pas les vendre seules et de conserver leur licence (incluse dans les paquets).
+La SIL Open Font License autorise l'intégration et la redistribution des polices avec un logiciel, à condition de ne pas les vendre seules et de conserver leur licence.
 
-`isbot` (dépendance de TanStack Router) est sous Unlicense (domaine public).
+## Crates Rust
 
-## Crates Rust (migration en cours)
-
-Crates tiers intégrés à `nexora.exe` (version Rust), générés par `cargo xtask licenses` et vérifiés en CI.
+Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` et vérifiés en CI.
 
 <!-- rust-crates:begin -->
 | Crate | Version | Licence | Source |

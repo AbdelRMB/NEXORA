@@ -16,7 +16,7 @@ Vous recevrez un accusé de réception sous 7 jours. Merci de ne pas divulguer l
 
 Le projet est en développement : seule la branche `main` reçoit des correctifs. Une politique de support par version sera publiée avec la version 1.0.
 
-NEXORA est en cours de migration vers Rust ([ADR-0011](./docs/adr/0011-migration-rust-skia.md)) : jusqu'à la bascule, la version Go reste la version distribuée et reçoit les correctifs de sécurité.
+La première version, écrite en Go, Wails et React, a été remplacée par la version Rust ([ADR-0011](./docs/adr/0011-migration-rust-skia.md)) et ne reçoit plus de correctifs : mettez à jour avec l'installateur actuel, qui la remplace en gardant vos données.
 
 ## Mesures en place
 

@@ -1,7 +1,5 @@
 # Projets
 
-> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md), interface avec GPUI : [ADR-0012](./adr/0012-interface-gpui.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
-
 Le gestionnaire de projets (Phase 04) : la liste de tous les projets, leur vue détaillée, l'ouverture dans un éditeur ou l'explorateur, les tags et l'activité. La recherche des projets sur les disques est décrite dans [DISCOVERY.md](./DISCOVERY.md).
 
 ## Liste (*Projects*)
@@ -46,14 +44,14 @@ Nom unique sans tenir compte de la casse (40 caractères au plus), couleur facul
 
 ## Ouverture
 
-`ProjectsService.Open(id, "editor" | "explorer")` vérifie que le dossier existe, puis :
+L'ouverture d'un projet dans l'éditeur ou l'Explorateur vérifie que le dossier existe, puis :
 
 - **éditeur** : celui du projet (onglet *Settings*), sinon l'éditeur par défaut (*Settings › General › Code editor*), sinon le premier trouvé ; `EDITOR_NOT_FOUND` s'il n'y en a aucun ;
 - **explorateur** : le dossier est montré dans l'Explorateur de Windows (`SHOpenFolderAndSelectItems`).
 
 L'ouverture met à jour la dernière ouverture, écrit l'activité et publie `projects.opened`.
 
-**Éditeurs détectés** (`internal/editors`, détection relancée à chaque usage) :
+**Éditeurs détectés** (`nexora-projects`, module `editors`, détection relancée à chaque usage) :
 
 | Éditeur | Recherche | Arguments |
 |---|---|---|

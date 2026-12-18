@@ -4,15 +4,15 @@
 > Projets, dépôts Git, GitHub, terminaux, tâches, notes et environnements : tout est réuni dans une seule application desktop rapide, locale et sécurisée.
 
 > [!WARNING]
-> **Statut du projet : en développement, migration vers Rust décidée.**
-> La version actuelle (Go, Wails, React) couvre la découverte et la gestion des projets, Git, GitHub et les terminaux (section 5). NEXORA est en cours de **réécriture en Rust, avec une interface native écrite avec GPUI, sans WebView** ([ADR-0011](./docs/adr/0011-migration-rust-skia.md), [ADR-0012](./docs/adr/0012-interface-gpui.md)). Les sections techniques ci-dessous décrivent cette **architecture cible**. Ce qui existe réellement est décrit dans [Documentation.md](./Documentation.md).
+> **Statut du projet : en développement.**
+> NEXORA est écrit en **Rust, avec une interface native écrite avec GPUI, sans WebView** ([ADR-0011](./docs/adr/0011-migration-rust-skia.md), [ADR-0012](./docs/adr/0012-interface-gpui.md)). La découverte et la gestion des projets, Git, GitHub et les terminaux sont en place (section 5) ; les autres modules sont prévus. Ce qui existe réellement est décrit dans [Documentation.md](./Documentation.md).
 
 | | |
 |---|---|
 | **Version** | `0.0.0` (développement du socle) |
 | **Plateforme cible initiale** | Windows 10 (1809+) et Windows 11 |
 | **Plateformes futures** | Linux et macOS (architecture prévue dès le départ) |
-| **Stack** | Cible : Rust · GPUI (interface native, sans WebView) · SQLite (migrations au format goose). Version actuelle : Go · Wails · React |
+| **Stack** | Rust · GPUI (interface native, sans WebView) · SQLite (migrations au format goose) |
 | **Licence** | [PolyForm Strict 1.0.0](./LICENSE) : usage non commercial, modification par Pull Request uniquement (voir [Licence](#25-licence)) |
 | **Documentation** | [Documentation.md](./Documentation.md) |
 | **Roadmap** | [ROADMAP.md](./ROADMAP.md) |
@@ -137,7 +137,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 | Module | Fonctionnalité | Statut |
 |---|---|---|
-| Fondations | Application Wails (Go + React), base SQLite, migrations goose, CI | ✅ |
+| Fondations | Application Rust native (GPUI), base SQLite, migrations au format goose, installateur NSIS, CI | ✅ |
+| Migration vers Rust | Réécriture de la première version (Go, Wails, React) à périmètre égal ; données, paramètres, connexion GitHub et terminaux repris, mise à jour en place par l'installateur | ✅ |
 | Sauvegardes | Sauvegarde quotidienne de la base de NEXORA (7 gardées), sauvegarde manuelle, restauration en un clic, vérification de la base | ✅ |
 | Cœur de l'application | Erreurs à codes stables, événements vers l'interface, logs sans secrets, exécution sécurisée de programmes, coffre de secrets du système, tâches de fond (pause, annulation), paramètres enregistrés en base, sauvegarde de la base avant mise à jour | ✅ |
 | Design System | Thèmes sombre/clair, couleur d'accent, composants, shell d'application (barre latérale personnalisable, panneaux redimensionnables, barre de statut), raccourcis clavier | ✅ |
@@ -363,7 +364,7 @@ Pour éviter les fonctionnalités redondantes, ces règles s'appliquent à toute
 
 ## 8. Architecture technique
 
-> **Architecture cible (Rust).** L'application distribuée aujourd'hui est encore écrite en Go avec Wails et React ; son architecture réelle est décrite dans [Documentation.md](./Documentation.md#3-architecture). La migration suit `ROADMAP_MIGRATION.md` ([ADR-0011](./docs/adr/0011-migration-rust-skia.md), [ADR-0012](./docs/adr/0012-interface-gpui.md)).
+> Architecture de l'application ; le détail de ce qui est implémenté est dans [Documentation.md](./Documentation.md#3-architecture) ([ADR-0011](./docs/adr/0011-migration-rust-skia.md), [ADR-0012](./docs/adr/0012-interface-gpui.md)).
 
 ### 8.1 Vue d'ensemble
 
@@ -482,7 +483,7 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est écrite
 
 ## 10. Structure des dossiers envisagée
 
-> Arborescence **cible** après la migration. La structure réelle actuelle est décrite dans [Documentation.md](./Documentation.md#2-structure-du-dépôt).
+> Arborescence envisagée, modules prévus compris. La structure réelle est décrite dans [Documentation.md](./Documentation.md#2-structure-du-dépôt).
 
 ```
 NEXORA/
@@ -591,9 +592,9 @@ Le Client ID GitHub public et la version sont injectés à la compilation (varia
 
 ## 16. Base de données
 
-- **Moteur** : SQLite (`rusqlite`, SQLite intégré au binaire ; aujourd'hui `modernc.org/sqlite` dans la version Go), mode WAL, `foreign_keys = ON`, `busy_timeout` configuré.
-- **Migrations** : au **format goose**. Fichiers SQL numérotés (`crates/nexora-db/migrations/00001_init.sql` ; aujourd'hui `internal/db/migrations/`), embarqués dans le binaire, appliqués par un exécuteur compatible avec la table `goose_db_version` (une base créée par la version Go est reprise telle quelle), appliqués automatiquement au démarrage, chacun dans une transaction, **précédés d'une sauvegarde automatique** (`VACUUM INTO`). Les sections `-- +goose Down` existent pour le développement ; en production, la restauration se fait depuis la sauvegarde.
-- **Requêtes** : écrites en SQL, appelées par des fonctions Rust typées ; un test prépare chaque requête sur une base migrée (aujourd'hui : code Go généré par sqlc).
+- **Moteur** : SQLite (`rusqlite`, SQLite intégré au binaire), mode WAL, `foreign_keys = ON`, `busy_timeout` configuré.
+- **Migrations** : au **format goose**. Fichiers SQL numérotés (`crates/nexora-db/migrations/00001_init.sql`), embarqués dans le binaire, appliqués par un exécuteur compatible avec la table `goose_db_version` (une base créée par la version Go est reprise telle quelle), appliqués automatiquement au démarrage, chacun dans une transaction, **précédés d'une sauvegarde automatique** (`VACUUM INTO`). Les sections `-- +goose Down` existent pour le développement ; en production, la restauration se fait depuis la sauvegarde.
+- **Requêtes** : écrites en SQL, appelées par des fonctions Rust typées ; un test prépare chaque requête sur une base migrée.
 - **Identifiants** : UUIDv7 (`TEXT`), triables chronologiquement, compatibles avec une future synchronisation.
 - **Dates** : entiers (millisecondes UTC). Les booléens sont des `INTEGER` contraints (`CHECK (x IN (0,1))`).
 - **Sauvegardes** : avant chaque migration, quotidiennement en rotation (7 par défaut), manuellement depuis *Settings › Storage*. Export et import disponibles.
@@ -665,7 +666,7 @@ Moyens : parcours parallèle à concurrence bornée et **élagage** des sous-arb
 
 ## 20. Tests
 
-> Stratégie cible en Rust. Les tests actuels (Go et Vitest) sont décrits dans [Documentation.md](./Documentation.md#9-tests-et-qualité) ; chacun est porté pendant la migration.
+> Stratégie de test ; les tests en place sont décrits dans [Documentation.md](./Documentation.md#9-tests-et-qualité).
 
 | Niveau | Outils | Portée |
 |---|---|---|
@@ -686,11 +687,11 @@ cargo xtask fuzz          # Fuzzing des parsers
 
 ## 21. Roadmap
 
-La roadmap complète (24 phases, identifiants de tâches, priorités, estimations, critères d'acceptation) est disponible dans **[ROADMAP.md](./ROADMAP.md)**. La réécriture en Rust suit **`ROADMAP_MIGRATION.md`** (phases R00 à R13) avant la reprise des phases 08 et suivantes.
+La roadmap complète (24 phases, identifiants de tâches, priorités, estimations, critères d'acceptation) est disponible dans **[ROADMAP.md](./ROADMAP.md)**. La réécriture en Rust (phases R00 à R13 de `ROADMAP_MIGRATION.md`) est terminée ; les phases 08 et suivantes reprennent en Rust.
 
 | Jalon | Contenu principal |
 |---|---|
-| **Migration** | Réécriture en Rust avec une interface GPUI, sans WebView, à périmètre égal ([ADR-0011](./docs/adr/0011-migration-rust-skia.md), [ADR-0012](./docs/adr/0012-interface-gpui.md)) |
+| **Migration** ✅ | Réécriture en Rust avec une interface GPUI, sans WebView, à périmètre égal ([ADR-0011](./docs/adr/0011-migration-rust-skia.md), [ADR-0012](./docs/adr/0012-interface-gpui.md)) |
 | **Prototype** | Shell d'application, base SQLite et goose, scan de tout l'ordinateur (version de base), liste des projets, terminal PowerShell, statut Git en lecture |
 | **MVP** | Découverte complète, incrémentale et reprenable ; Project Manager ; Git quotidien ; terminaux multiples ; connexion GitHub et page GitHub globale ; dashboard de base |
 | **Beta** | PR, issues, Actions, merge/rebase/conflits, tâches, notes, snippets, environnements, fichiers, recherche globale, workspaces, notifications |
@@ -778,7 +779,6 @@ Toute autre utilisation nécessite un accord écrit du titulaire, à demander vi
 | Fichiers cloud (OneDrive), lecteurs réseau, `\\wsl$` | Téléchargements involontaires, blocages | Attributs « à la demande » détectés et ignorés, réseau et WSL exclus par défaut, timeouts par dossier |
 | Perception d'intrusion du scan complet | Méfiance des utilisateurs | Écran de consentement, lecture seule, données locales, mode « Dossiers choisis » |
 | Particularités de ConPTY (redimensionnement, séquences, anciens Windows 10) | Terminaux instables | Prototype précoce, version minimale de Windows documentée |
-| Durée de la réécriture en Rust (framework d'interface maison) | Retard des modules suivants | Prototype décisif (R01), gel fonctionnel de la version Go, composants priorisés |
 | GPUI n'est pas en version 1.0 (changements d'API) | Travail de mise à niveau | Version figée, montées de version dédiées et testées, vues isolées derrière `nexora-ui` |
 | Saisie de texte (IME, touches mortes) et accessibilité d'une interface native | Utilisateurs exclus | Testées dès le prototype ; accessibilité de GPUI ; parcours au Narrateur avant la bascule |
 | Mémoire du pilote graphique | Objectif de mémoire au repos difficile à tenir | Mesurée dès le prototype ; objectif révisé avec les mesures si nécessaire |

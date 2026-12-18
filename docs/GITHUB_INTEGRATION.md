@@ -1,7 +1,5 @@
 # Intégration GitHub
 
-> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md), interface avec GPUI : [ADR-0012](./adr/0012-interface-gpui.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
-
 La Phase 06 (MVP) ajoute la connexion du compte, l'inventaire GitHub de tous les dépôts de l'ordinateur, une synchronisation honnête et la section GitHub façon GitHub Desktop. Les Pull Requests, issues, Actions et releases arrivent en Bêta.
 
 ## Identification des dépôts
@@ -22,7 +20,7 @@ Aucun scan supplémentaire : chaque dépôt trouvé par la découverte est class
 
 ## Client API
 
-Le client est écrit dans le projet (`internal/github`, [ADR-0008](./adr/0008-client-github-maison.md)) et utilise `net/http`. Chaque requête envoie `User-Agent: Nexora/<version>`, `Accept: application/vnd.github+json` et `X-GitHub-Api-Version: 2022-11-28`.
+Le client est écrit dans le projet (`nexora-github`, [ADR-0008](./adr/0008-client-github-maison.md)) et utilise `ureq` avec `native-tls` (SChannel, certificats du système). Chaque requête envoie `User-Agent: Nexora/<version>`, `Accept: application/vnd.github+json` et `X-GitHub-Api-Version: 2022-11-28`.
 
 - **Cache persistant** (`github_api_cache`) : la clé combine compte, méthode et URL, et l'entrée garde l'ETag. Une copie fraîche est servie sans requête ; au-delà, une requête conditionnelle `If-None-Match` est envoyée, et une réponse 304 reprend la copie sans consommer de quota.
   - Durées de fraîcheur : dépôt 1 h, branche 2 min, listes 5 min, profil 6 h.
@@ -60,7 +58,7 @@ Voir [ADR-0009](./adr/0009-authentification-github.md).
 - **Stockage** :
   - le jeton est gardé uniquement dans le coffre système (`github:<id>`) ;
   - `github_accounts` garde le login, le nom, l'avatar, les scopes et la méthode, jamais le jeton ;
-  - le jeton n'est injecté que dans l'en-tête `Authorization`, par le client Go. Des tests vérifient qu'il n'apparaît ni en base ni dans les DTO.
+  - le jeton n'est injecté que dans l'en-tête `Authorization`, par le client. Des tests vérifient qu'il n'apparaît ni en base ni dans les événements.
 - **Compte** : relu au démarrage (après 1 min) puis toutes les 6 h. L'avatar et le login s'affichent dans la barre d'état et dans *Settings › GitHub*.
 - **Déconnexion** : elle supprime le jeton, le compte et le cache, puis propose la page de révocation de github.com.
 
@@ -141,9 +139,8 @@ Elle affiche le dépôt, la visibilité, l'accès, la description, le remote, la
 | Pull Requests, issues, Actions, releases, notifications, gists | Pas encore (Bêta) |
 | Facturation, sécurité du compte (2FA, mot de passe, sessions) | Impossible par l'API : lien vers github.com |
 
-## Migration vers Rust
+## Implémentation (`nexora-github`)
 
-- Le module devient le crate `nexora-github`. Le client écrit dans le projet ([ADR-0008](./adr/0008-client-github-maison.md)) et l'authentification ([ADR-0009](./adr/0009-authentification-github.md)) sont portés.
-- HTTP : `ureq` avec `native-tls` (SChannel, certificats du système) à la place de `net/http`.
-- Le cache ETag, les tables `github_*` et le jeton dans le coffre (`NEXORA:github:*`) sont repris : la connexion d'un utilisateur de la version Go est conservée.
-- L'identifiant de l'application OAuth est injecté au build (`option_env!("NEXORA_GITHUB_CLIENT_ID")`).
+- Client écrit dans le projet ([ADR-0008](./adr/0008-client-github-maison.md)) et authentification ([ADR-0009](./adr/0009-authentification-github.md)).
+- Cache ETag, tables `github_*` et jeton dans le coffre (`NEXORA:github:*`) au format de la version Go : la connexion d'un utilisateur de cette version est conservée.
+- L'identifiant de l'application OAuth est injecté au build (`option_env!("NEXORA_GITHUB_CLIENT_ID")`) ; sans lui, seule la connexion par jeton est proposée.

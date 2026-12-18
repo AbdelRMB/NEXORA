@@ -1,7 +1,5 @@
 # Découverte des projets
 
-> **Migration vers Rust décidée** ([ADR-0011](./adr/0011-migration-rust-skia.md), interface avec GPUI : [ADR-0012](./adr/0012-interface-gpui.md)) : ce document décrit la version actuelle (Go, Wails, React). La cible est décrite dans la section [Migration vers Rust](#migration-vers-rust).
-
 La découverte recherche les **dépôts GitHub** de l'ordinateur. Elle se lance **toute seule à chaque ouverture de NEXORA**, en arrière-plan, et peut être relancée sans redémarrer (bouton « Refresh » de la vue *Projects*, ou commande « Refresh GitHub projects »). Le scan ne fait **que lire** : aucun fichier n'est créé ou modifié, et aucune donnée ne quitte l'ordinateur. Seuls les dépôts dont le remote principal est sur `github.com` sont gardés ; les autres dépôts et les dossiers sans Git ne sont pas importés. Un dossier peut être ajouté à la main, qu'il soit sur GitHub ou non.
 
 ## Modes
@@ -24,7 +22,7 @@ Les volumes sont parcourus en parallèle, les racines d'un même volume l'une ap
 | Utilisateur | Ajoutées dans *Settings › Projects* ou par « Exclude this folder from scans » (vue *Projects*) |
 | Fichier `.nexora-ignore` | Un dossier qui contient ce fichier n'est pas parcouru (sauf s'il est lui-même une racine) |
 
-**Règles de l'utilisateur** (`DiscoveryService.AddExclusion`) :
+**Règles de l'utilisateur** (*Settings › Projects*) :
 
 | Type | Exemple | Effet |
 |---|---|---|
@@ -64,13 +62,13 @@ La comparaison ignore la casse sous Windows et macOS.
 
 Un dépôt n'est pas parcouru plus profondément, sauf avec `discovery.nestedRepositories`. Dans un projet, seuls les dépôts imbriqués sont recherchés.
 
-Les informations Git sont lues sans lancer `git` : branche ou commit de `HEAD` (`internal/git/config`), remotes de la configuration avec `url.<base>.insteadOf`, inclusions de configuration signalées. Les URL de remotes sont analysées par `internal/github/remoteurl` (GitHub, GitHub Enterprise `*.ghe.com`, GitLab, Bitbucket, Azure DevOps, autre, local) ; les identifiants qu'elles contiennent sont retirés avant l'enregistrement. Le remote principal est `origin`, sinon le premier.
+Les informations Git sont lues sans lancer `git` : branche ou commit de `HEAD` (`nexora-git`, module `config`), remotes de la configuration avec `url.<base>.insteadOf`, inclusions de configuration signalées. Les URL de remotes sont analysées par `internal/github/remoteurl` (GitHub, GitHub Enterprise `*.ghe.com`, GitLab, Bitbucket, Azure DevOps, autre, local) ; les identifiants qu'elles contiennent sont retirés avant l'enregistrement. Le remote principal est `origin`, sinon le premier.
 
-Les technologies viennent de la table des marqueurs (`internal/projects/markers.go`) et des dépendances de `package.json` (React, Vue, Svelte, Next.js, Vite, Electron, Tauri, Wails…).
+Les technologies viennent de la table des marqueurs (`nexora-projects`, module `markers`) et des dépendances de `package.json` (React, Vue, Svelte, Next.js, Vite, Electron, Tauri, Wails…).
 
-**Monorepos** (`projects.DetectWorkspace`) : `pnpm-workspace.yaml` (liste `packages`, négations `!`), champ `workspaces` de `package.json` (liste ou objet `packages`), `go.work` (`use`), `Cargo.toml` (`members` de `[workspace]`), `settings.gradle(.kts)` (`include`, `:a:b` = dossier `a/b`). Les motifs sont développés d'un niveau ; seuls les dossiers existants du projet sont gardés (500 au plus). La détection ne s'exécute que si l'un de ces fichiers existe. La liste affiche « Monorepo pnpm · N modules », la liste des modules en infobulle.
+**Monorepos** (`nexora-projects`) : `pnpm-workspace.yaml` (liste `packages`, négations `!`), champ `workspaces` de `package.json` (liste ou objet `packages`), `go.work` (`use`), `Cargo.toml` (`members` de `[workspace]`), `settings.gradle(.kts)` (`include`, `:a:b` = dossier `a/b`). Les motifs sont développés d'un niveau ; seuls les dossiers existants du projet sont gardés (500 au plus). La détection ne s'exécute que si l'un de ces fichiers existe. La liste affiche « Monorepo pnpm · N modules », la liste des modules en infobulle.
 
-**Langage principal** (`projects.SampleLanguage`) : extensions d'un échantillon des fichiers du projet (5 000 au plus, profondeur 6), sans ouvrir aucun fichier ; dossiers cachés, de dépendances et de build sautés, ainsi que les noms et chemins simples du `.gitignore` racine (négations non prises en charge). Un marqueur (`go.mod`, `package.json`…) ajoute à son langage un bonus d'un dixième des fichiers vus (10 au moins). Calculé en tâche de fond (`discovery.languages`, 100 projets toutes les 5 minutes, favoris et projets ouverts récemment d'abord), recalculé après 7 jours. Le langage choisi par l'utilisateur (`primary_language`) passe avant le langage détecté, qui passe avant les marqueurs.
+**Langage principal** (`nexora-projects`, module `language`) : extensions d'un échantillon des fichiers du projet (5 000 au plus, profondeur 6), sans ouvrir aucun fichier ; dossiers cachés, de dépendances et de build sautés, ainsi que les noms et chemins simples du `.gitignore` racine (négations non prises en charge). Un marqueur (`go.mod`, `package.json`…) ajoute à son langage un bonus d'un dixième des fichiers vus (10 au moins). Calculé en tâche de fond (`discovery.languages`, 100 projets toutes les 5 minutes, favoris et projets ouverts récemment d'abord), recalculé après 7 jours. Le langage choisi par l'utilisateur (`primary_language`) passe avant le langage détecté, qui passe avant les marqueurs.
 
 ## Rapprochement
 
@@ -102,11 +100,11 @@ Tant que NEXORA est ouvert, un planificateur (`jobs.Scheduler`, vérification to
 | Langages | 1 min après le lancement, puis toutes les 5 min | Voir *Langage principal* |
 | Régulation du scan en cours | Toutes les 30 s | Sur batterie : pause, puis reprise sur secteur (`discovery.pauseOnBattery`). Ordinateur occupé (saisie depuis moins de 30 s et processeurs chargés à 70 % ou plus) : chaque dossier attend 2 ms (`discovery.throttleWhenBusy`) |
 
-**Scan ciblé** (`DiscoveryService.ScanFolder`, mode `targeted`) : parcourt un seul disque ou dossier, sur demande, avec les autres réglages.
+**Scan ciblé** (mode `targeted`) : parcourt un seul disque ou dossier, sur demande, avec les autres réglages.
 
 ## Ajout à la main
 
-`DiscoveryService.AddProject(path)` ajoute n'importe quel dossier (chemin validé par `pathguard`, dossier existant, pas un disque entier), même hors des racines ou dans un dossier exclu. Ses informations Git sont lues s'il s'agit d'un dépôt. Un chemin masqué auparavant est de nouveau affiché. Un dossier ajouté à la main reste listé après les scans, même s'il n'est pas sur GitHub.
+L'ajout manuel d'un projet accepte n'importe quel dossier (chemin validé par `pathguard`, dossier existant, pas un disque entier), même hors des racines ou dans un dossier exclu. Ses informations Git sont lues s'il s'agit d'un dépôt. Un chemin masqué auparavant est de nouveau affiché. Un dossier ajouté à la main reste listé après les scans, même s'il n'est pas sur GitHub.
 
 ## Projets masqués
 
@@ -126,9 +124,9 @@ Tant que NEXORA est ouvert, un planificateur (`jobs.Scheduler`, vérification to
 
 En build de développement, `NEXORA_DISCOVERY_ROOTS` (chemins séparés par le séparateur de liste du système) force le mode `selected_roots` sur ces dossiers.
 
-## Migration vers Rust
+## Implémentation (`nexora-discovery`)
 
-- Le module devient le crate `nexora-discovery`. Le parcours parallèle écrit dans le projet ([ADR-0006](./adr/0006-walker-maison.md)) est porté tel quel : plan de scan, exclusions, élagage, concurrence bornée, priorité basse, lecture seule.
+- Parcours parallèle écrit dans le projet ([ADR-0006](./adr/0006-walker-maison.md)) : plan de scan, exclusions, élagage, concurrence bornée, priorité basse, lecture seule.
 - Les appels Windows (volumes, attributs OneDrive, identifiant de fichier, priorité E/S) passent par `nexora-platform` (crate `windows`).
-- La surveillance des dépôts utilise `notify` à la place de `fsnotify`.
-- Les arborescences synthétiques de test (jonctions, dossiers interdits) sont reprises dans un crate de test.
+- La surveillance des dépôts utilise `notify`.
+- Les tests créent des arborescences synthétiques (jonctions, dossiers interdits) dans des dossiers temporaires.
