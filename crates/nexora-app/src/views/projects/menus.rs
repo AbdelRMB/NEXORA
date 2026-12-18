@@ -264,6 +264,22 @@ impl ProjectsView {
                 )
             }));
         }
+        let technologies: BTreeSet<&str> = self
+            .catalogue
+            .iter()
+            .flat_map(|p| p.technologies.iter().map(String::as_str))
+            .filter(|t| !t.is_empty())
+            .collect();
+        if !technologies.is_empty() {
+            entries.push(MenuEntry::Label(msg!("projects-filters-technologies").into()));
+            entries.extend(technologies.into_iter().map(|t| {
+                item(
+                    format!("technology:{t}"),
+                    Text::data(tech_name(t)),
+                    c.technologies.iter().any(|x| x == t),
+                )
+            }));
+        }
         let volumes: BTreeSet<&str> = self
             .catalogue
             .iter()
@@ -317,6 +333,7 @@ impl ProjectsView {
                 }
                 Some(("tag", v)) => toggle(&mut c.tags, v.to_string()),
                 Some(("language", v)) => toggle(&mut c.languages, v.to_string()),
+                Some(("technology", v)) => toggle(&mut c.technologies, v.to_string()),
                 Some(("volume", v)) => toggle(&mut c.volumes, v.to_string()),
                 _ => {}
             },
