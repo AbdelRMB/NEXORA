@@ -25,6 +25,8 @@ pub enum BackupKind {
     Migration,
     /// The database replaced by a restore.
     BeforeRestore,
+    /// Before an automatic update of the application.
+    BeforeUpdate,
 }
 
 impl BackupKind {
@@ -34,6 +36,7 @@ impl BackupKind {
             BackupKind::Manual => "manual",
             BackupKind::Migration => "migration",
             BackupKind::BeforeRestore => "beforeRestore",
+            BackupKind::BeforeUpdate => "beforeUpdate",
         }
     }
 }
@@ -54,8 +57,9 @@ pub struct BackupFile {
 
 /// The files of the backups folder: the kinds above and the migration
 /// backups `nexora-v<version>-<time>.db`.
-static BACKUP_NAME: LazyLock<Option<Regex>> =
-    LazyLock::new(|| Regex::new(r"^nexora-(daily|manual|beforeRestore|v\d+)-(\d{8}-\d{6})\.db$").ok());
+static BACKUP_NAME: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(r"^nexora-(daily|manual|beforeRestore|beforeUpdate|v\d+)-(\d{8}-\d{6})\.db$").ok()
+});
 
 /// Whether `name` is the name of a backup file (and nothing else: no
 /// folder, no other file).
@@ -71,6 +75,7 @@ fn parse_backup_name(name: &str) -> Option<(BackupKind, SystemTime)> {
         "daily" => BackupKind::Daily,
         "manual" => BackupKind::Manual,
         "beforeRestore" => BackupKind::BeforeRestore,
+        "beforeUpdate" => BackupKind::BeforeUpdate,
         _ => BackupKind::Migration,
     };
     Some((kind, at))
@@ -360,6 +365,10 @@ mod tests {
         assert!(manual.size > 0);
         assert!(list[1..].iter().all(|f| f.kind == BackupKind::Daily));
         assert!(valid_backup_name(&manual.name) && valid_backup_name("nexora-v3-20260301-080000.db"));
+        assert_eq!(
+            parse_backup_name("nexora-beforeUpdate-20261218-120000.db").map(|(k, _)| k),
+            Some(BackupKind::BeforeUpdate)
+        );
         for bad in [
             "../nexora.db",
             "notes.txt",

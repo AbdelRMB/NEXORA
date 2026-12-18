@@ -516,6 +516,42 @@ impl Runner {
     }
 }
 
+impl Runner {
+    /// Starts an installer (`.exe`) with switches only (`/S`, `/UPDATE`),
+    /// through the shell so that Windows asks for elevation when the
+    /// installer needs it. Not waited for, not attached to NEXORA.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (a relative path, not an `.exe`, an argument that
+    /// is not a plain switch), `PROCESS_NOT_FOUND`, `CANCELLED` (elevation
+    /// refused), `PROCESS_FAILED`.
+    pub fn launch_installer(&self, program: &Path, switches: &[&str]) -> Result<(), AppError> {
+        let invalid = |field: &str| AppError::new(ErrorCode::InvalidArgument).param("field", field);
+        if !program.is_absolute() || !program.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
+            return Err(invalid("program"));
+        }
+        if !switches.iter().all(|s| is_switch(s)) {
+            return Err(invalid("args"));
+        }
+        if !program.is_file() {
+            return Err(AppError::new(ErrorCode::ProcessNotFound).param("program", file_name(program)));
+        }
+        nexora_platform::shell::shell_start(program, &switches.join(" "))
+    }
+}
+
+/// A plain installer switch: `/` then letters, digits, `=` or `_`, nothing
+/// the shell could split or interpret.
+fn is_switch(arg: &str) -> bool {
+    arg.strip_prefix('/').is_some_and(|rest| {
+        !rest.is_empty()
+            && rest
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '=' || c == '_')
+    })
+}
+
 /// The command of `cmd`: separate arguments, piped output, environment.
 fn build_command(cmd: &Cmd, path: &Path, dir: Option<&Path>) -> Command {
     let mut command = Command::new(path);

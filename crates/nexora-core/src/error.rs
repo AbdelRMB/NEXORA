@@ -136,6 +136,14 @@ error_codes! {
     /// Parameter `limit`.
     TerminalLimitReached = "TERMINAL_LIMIT_REACHED",
     TerminalConsentRequired = "TERMINAL_CONSENT_REQUIRED",
+    // Updates.
+    /// The update server cannot be reached.
+    UpdateUnavailable = "UPDATE_UNAVAILABLE",
+    /// A manifest or a downloaded installer failed its checks (signature,
+    /// size, fingerprint): nothing is installed.
+    UpdateInvalid = "UPDATE_INVALID",
+    /// Parameter `version`: the update to this version did not install.
+    UpdateInstallFailed = "UPDATE_INSTALL_FAILED",
 }
 
 impl ErrorCode {
@@ -149,6 +157,7 @@ impl ErrorCode {
                 | ErrorCode::ProcessTimeout
                 | ErrorCode::GitHubOffline
                 | ErrorCode::GitHubUnavailable
+                | ErrorCode::UpdateUnavailable
         )
     }
 }

@@ -247,3 +247,30 @@ mod windows {
             .unwrap();
     }
 }
+
+#[test]
+fn an_installer_takes_switches_only() {
+    let runner = Runner::new();
+    let tmp = tempfile::tempdir().unwrap();
+    let exe = tmp.path().join("setup.exe");
+    std::fs::write(&exe, b"").unwrap();
+    for bad in [
+        &["/S", "& calc"][..],
+        &["/S /D=C:\\x"],
+        &["S"],
+        &["/"],
+        &["/a\"b"],
+    ] {
+        let err = runner.launch_installer(&exe, bad).unwrap_err();
+        assert_eq!(err.code(), ErrorCode::InvalidArgument, "{bad:?}");
+    }
+    let err = runner
+        .launch_installer(Path::new("setup.exe"), &["/S"])
+        .unwrap_err();
+    assert_eq!(err.code(), ErrorCode::InvalidArgument);
+    let err = runner
+        .launch_installer(&tmp.path().join("missing.exe"), &["/S"])
+        .unwrap_err();
+    assert_eq!(err.code(), ErrorCode::ProcessNotFound);
+    assert!(is_switch("/UPDATE") && is_switch("/D=C"));
+}

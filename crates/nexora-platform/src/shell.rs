@@ -98,6 +98,56 @@ pub fn move_to_trash(path: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Starts `program` with `parameters` through the shell, so that Windows
+/// asks for elevation when the program requires it (an installer for every
+/// user). Not waited for.
+///
+/// # Errors
+///
+/// `CANCELLED` when the user refused the elevation, `PROCESS_FAILED`
+/// (`program`) otherwise. Callers validate the program and the parameters
+/// (`nexora-process`).
+#[cfg(windows)]
+pub fn shell_start(program: &Path, parameters: &str) -> Result<(), AppError> {
+    use nexora_core::ErrorCode;
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{HSTRING, w};
+
+    const ERROR_CANCELLED: isize = 1223;
+    let (file, params) = (HSTRING::from(program.as_os_str()), HSTRING::from(parameters));
+    // SAFETY: the wide strings outlive the call; no owner window, no folder.
+    let result = unsafe { ShellExecuteW(None, w!("open"), &file, &params, None, SW_SHOWNORMAL) };
+    // Values above 32 mean success; below are error codes.
+    let code = result.0 as isize;
+    if code > 32 {
+        return Ok(());
+    }
+    // SAFETY: reads the error of the call above on this thread.
+    let last = unsafe { windows::Win32::Foundation::GetLastError() }.0;
+    if code == ERROR_CANCELLED || last == 1223 {
+        return Err(AppError::new(ErrorCode::Cancelled));
+    }
+    Err(AppError::new(ErrorCode::ProcessFailed)
+        .param(
+            "program",
+            program
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        )
+        .with_cause(format!("shell error {code}, {last}")))
+}
+
+/// Starting through the shell exists only on Windows.
+///
+/// # Errors
+///
+/// Always `UNSUPPORTED_PLATFORM`.
+#[cfg(not(windows))]
+pub fn shell_start(_program: &Path, _parameters: &str) -> Result<(), AppError> {
+    Err(AppError::new(nexora_core::ErrorCode::UnsupportedPlatform))
+}
+
 /// The Recycle Bin is only used on Windows for now.
 ///
 /// # Errors

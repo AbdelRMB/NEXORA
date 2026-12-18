@@ -84,6 +84,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "nexora-settings",
         ],
     ),
+    ("nexora-updates", &["nexora-core"]),
     // Interface
     ("nexora-ui", &["nexora-core", "nexora-platform", "nexora-i18n"]),
     ("nexora-widgets", &["nexora-core", "nexora-i18n", "nexora-ui"]),
@@ -104,11 +105,13 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "nexora-git",
             "nexora-github",
             "nexora-terminal",
+            "nexora-updates",
             "nexora-ui",
             "nexora-widgets",
         ],
     ),
-    ("xtask", &[]),
+    // Release tools: the update signing and the vault of the signing key.
+    ("xtask", &["nexora-secrets", "nexora-updates"]),
     // Throwaway prototypes (prototypes/): no NEXORA dependency, removed after their phase.
     ("proto-r01", &[]),
 ];

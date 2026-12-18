@@ -27,6 +27,7 @@ nexora-ui = { path = "crates/nexora-ui" }
 nexora-i18n = { path = "crates/nexora-i18n" }
 nexora-widgets = { path = "crates/nexora-widgets" }
 nexora-terminal = { path = "crates/nexora-terminal" }
+nexora-updates = { path = "crates/nexora-updates" }
 crossbeam-channel = "0.5"
 proptest = "1"
 accesskit = "0.24"
@@ -54,6 +55,10 @@ uuid = { version = "1", features = ["v7", "std"] }
 windows = "0.101"
 imara-diff = "0.2"
 ureq = { version = "3", default-features = false, features = ["native-tls-no-default", "gzip"] }
+ed25519-dalek = "3"
+hex = "0.4"
+getrandom = "0.3"
+semver = "1"
 
 [workspace.lints.rust]
 # Only nexora-platform may allow it, at its crate root (checked by `cargo xtask check-layers`).
