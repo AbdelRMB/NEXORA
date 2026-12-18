@@ -192,6 +192,9 @@ impl GitView {
                     .gap(px(6.0))
                     .text_size(px(text::XS.size))
                     .child(div().flex_1().min_w_0().truncate().child(commit.subject.clone()))
+                    .when(commit.parents.len() > 1, |d| {
+                        d.child(Badge::new(msg!("git-history-merge")))
+                    })
                     .children(
                         commit
                             .refs
