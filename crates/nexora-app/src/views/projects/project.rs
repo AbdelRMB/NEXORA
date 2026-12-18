@@ -855,7 +855,7 @@ impl ProjectView {
                         Button::new("project-github", msg!("views-project-openOnGitHub"))
                             .size(ButtonSize::Xs)
                             .icon(IconName::ExternalLink)
-                            .on_click(move |_, _, cx| cx.open_url(&url)),
+                            .on_click(move |_, _, cx| crate::views::github::external::open(&url, cx)),
                     )
                     .into_any_element()
             }
