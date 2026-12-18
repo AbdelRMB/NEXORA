@@ -2,7 +2,11 @@
 //! Only commands of modules that exist are listed.
 
 use nexora_i18n::{Msg, msg};
+use nexora_ui::shortcuts::Scope;
 use nexora_widgets::IconName;
+
+pub use crate::views::terminal::area::TerminalCommand;
+use crate::views::terminal::panes::Direction;
 
 use crate::nav::{Page, Route};
 
@@ -29,6 +33,8 @@ pub enum Action {
     Back,
     /// Next route.
     Forward,
+    /// Acts on the terminals shown.
+    Terminal(TerminalCommand),
 }
 
 /// A command of the palette.
@@ -48,6 +54,8 @@ pub struct Command {
     pub keywords: &'static [&'static str],
     /// What it does.
     pub action: Action,
+    /// Where its shortcut works.
+    pub scope: Scope,
 }
 
 impl Command {
@@ -60,7 +68,14 @@ impl Command {
             keys: None,
             keywords: &[],
             action,
+            scope: Scope::Global,
         }
+    }
+
+    /// Its shortcut works only while a terminal has the focus.
+    const fn in_terminal(mut self) -> Self {
+        self.scope = Scope::Terminal;
+        self
     }
 
     const fn keys(mut self, keys: &'static str) -> Self {
@@ -175,6 +190,7 @@ pub fn all() -> Vec<Command> {
         )
         .keywords(&["git", "repositories", "status"]),
     );
+    list.extend(terminal_commands());
     list.push(
         Command::new(
             "navigation.back",
@@ -227,6 +243,102 @@ pub fn rank(texts: &[String], query: &str) -> Vec<usize> {
     // Stable: equal scores keep the order of the palette.
     scored.sort_by_key(|s| std::cmp::Reverse(s.1));
     scored.into_iter().map(|(i, _)| i).collect()
+}
+
+/// The commands of the terminals.
+fn terminal_commands() -> Vec<Command> {
+    let group = || msg!("commands-groups-terminal");
+    let t = |id: &str, title: Msg, icon: IconName, command: TerminalCommand| {
+        Command::new(id, title, group(), icon, Action::Terminal(command))
+    };
+    vec![
+        t(
+            "terminal.newTab",
+            msg!("commands-terminal-new"),
+            IconName::SquareTerminal,
+            TerminalCommand::New,
+        )
+        .keys("Mod+Shift+T")
+        .keywords(&["terminal", "shell", "console"]),
+        t(
+            "terminal.splitRight",
+            msg!("terminal-tabs-splitRight"),
+            IconName::Columns2,
+            TerminalCommand::SplitRight,
+        )
+        .keywords(&["terminal", "pane"]),
+        t(
+            "terminal.splitDown",
+            msg!("terminal-tabs-splitDown"),
+            IconName::Rows2,
+            TerminalCommand::SplitDown,
+        )
+        .keywords(&["terminal", "pane"]),
+        t(
+            "terminal.closePane",
+            msg!("terminal-shortcuts-closePane"),
+            IconName::X,
+            TerminalCommand::Close,
+        )
+        .keys("Mod+Shift+W")
+        .in_terminal(),
+        t(
+            "terminal.zoom",
+            msg!("terminal-shortcuts-zoom"),
+            IconName::Maximize2,
+            TerminalCommand::Zoom,
+        )
+        .keys("Mod+Shift+Enter")
+        .in_terminal(),
+        t(
+            "terminal.nextTab",
+            msg!("terminal-shortcuts-nextTab"),
+            IconName::ArrowRight,
+            TerminalCommand::NextTab,
+        )
+        .keys("Ctrl+Tab")
+        .in_terminal(),
+        t(
+            "terminal.previousTab",
+            msg!("terminal-shortcuts-previousTab"),
+            IconName::ArrowLeft,
+            TerminalCommand::PreviousTab,
+        )
+        .keys("Ctrl+Shift+Tab")
+        .in_terminal(),
+        t(
+            "terminal.paneLeft",
+            msg!("terminal-shortcuts-paneLeft"),
+            IconName::ArrowLeft,
+            TerminalCommand::Pane(Direction::Left),
+        )
+        .keys("Alt+Left")
+        .in_terminal(),
+        t(
+            "terminal.paneRight",
+            msg!("terminal-shortcuts-paneRight"),
+            IconName::ArrowRight,
+            TerminalCommand::Pane(Direction::Right),
+        )
+        .keys("Alt+Right")
+        .in_terminal(),
+        t(
+            "terminal.paneUp",
+            msg!("terminal-shortcuts-paneUp"),
+            IconName::ArrowUp,
+            TerminalCommand::Pane(Direction::Up),
+        )
+        .keys("Alt+Up")
+        .in_terminal(),
+        t(
+            "terminal.paneDown",
+            msg!("terminal-shortcuts-paneDown"),
+            IconName::ArrowDown,
+            TerminalCommand::Pane(Direction::Down),
+        )
+        .keys("Alt+Down")
+        .in_terminal(),
+    ]
 }
 
 #[cfg(test)]

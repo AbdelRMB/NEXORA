@@ -656,3 +656,79 @@ fn the_bottom_panel_runs_a_terminal_that_gets_the_keys(cx: &mut TestAppContext) 
     assert!(Tree::capture(f.cx).find(Role::Region, "Terminals").is_none());
     f.services.terminals.close_all();
 }
+
+/// The terminals of the window.
+fn terminals(cx: &mut VisualTestContext) -> Entity<crate::views::terminal::TerminalWorkspace> {
+    cx.update(|_, cx| {
+        cx.global::<crate::views::terminal::workspace::Terminals>()
+            .0
+            .clone()
+    })
+}
+
+#[cfg(windows)]
+#[gpui::test]
+fn terminals_split_zoom_close_and_change_tabs(cx: &mut TestAppContext) {
+    use crate::views::terminal::Surface;
+    let f = open(cx);
+    testing::keys(f.cx, "ctrl-j");
+    assert_eq!(f.services.terminals.list().len(), 1);
+    assert!(testing::click(f.cx, Role::Button, "Split right"));
+    assert_eq!(f.services.terminals.list().len(), 2);
+    assert_eq!(Tree::capture(f.cx).names(Role::Terminal).len(), 2);
+    let ws = terminals(f.cx);
+    let (first, second) = f.cx.update(|_, cx| {
+        let tab = ws.read(cx).active_tab(Surface::Bottom).unwrap().clone();
+        let leaves: Vec<String> = tab.root.leaves().into_iter().map(String::from).collect();
+        assert_eq!(tab.active, leaves[1], "the new pane has the focus");
+        (leaves[0].clone(), leaves[1].clone())
+    });
+    // Maximised, then restored.
+    testing::keys(f.cx, "ctrl-shift-enter");
+    assert_eq!(Tree::capture(f.cx).names(Role::Terminal).len(), 1);
+    testing::keys(f.cx, "ctrl-shift-enter");
+    assert_eq!(Tree::capture(f.cx).names(Role::Terminal).len(), 2);
+    // Alt+Left reaches the pane on the left.
+    testing::keys(f.cx, "alt-left");
+    let active =
+        f.cx.update(|_, cx| ws.read(cx).active_tab(Surface::Bottom).unwrap().active.clone());
+    assert_eq!(active, first);
+    // Closing it leaves the other pane alone in the tab.
+    // (Ctrl+Shift+W is a physical key: run its command, whatever the layout.)
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.run(
+            crate::commands::Action::Terminal(crate::commands::TerminalCommand::Close),
+            window,
+            cx,
+        );
+    });
+    f.cx.run_until_parked();
+    let ids: Vec<String> = f.services.terminals.list().iter().map(|s| s.id.clone()).collect();
+    assert_eq!(ids, std::slice::from_ref(&second));
+    // A new tab, then back to the first one.
+    testing::keys(f.cx, "ctrl-shift-t");
+    let (tabs, front) = f.cx.update(|_, cx| {
+        let w = ws.read(cx);
+        (
+            w.all_tabs().len(),
+            w.active_tab(Surface::Bottom).unwrap().active.clone(),
+        )
+    });
+    assert_eq!(tabs, 2);
+    assert_ne!(front, second);
+    testing::keys(f.cx, "ctrl-tab");
+    let front =
+        f.cx.update(|_, cx| ws.read(cx).active_tab(Surface::Bottom).unwrap().active.clone());
+    assert_eq!(front, second);
+    // The Terminals view shows them; the bottom panel offers to take them back.
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Page(Page::Terminals), window, cx);
+    });
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    assert!(tree.find(Role::Button, "Show them here").is_some());
+    assert_eq!(tree.names(Role::Terminal).len(), 1);
+    assert!(testing::click(f.cx, Role::Button, "Show them here"));
+    assert!(Tree::capture(f.cx).find(Role::Button, "Show them here").is_some());
+    f.services.terminals.close_all();
+}

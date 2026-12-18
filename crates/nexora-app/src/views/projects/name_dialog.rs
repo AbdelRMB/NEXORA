@@ -96,6 +96,13 @@ impl NameDialog {
         }
     }
 
+    /// Fills the field with `value` (renaming).
+    pub fn set_value(&mut self, value: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let value: String = value.chars().take(self.spec.max).collect();
+        self.field.update(cx, |f, cx| f.set_text(&value, window, cx));
+        self.name = value;
+    }
+
     fn answer(&mut self, save: bool, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.name.trim().to_string();
         if self.answered || (save && name.is_empty()) {

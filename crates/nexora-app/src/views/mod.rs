@@ -52,6 +52,11 @@ pub fn build(
             cx.new(|cx| git::repositories::RepositoriesView::new(shell, services, window, cx))
                 .into()
         }
+        Route::Page(Page::Terminals) => {
+            let services = services.clone();
+            cx.new(|cx| terminal::page::TerminalsPage::new(services, window, cx))
+                .into()
+        }
         other @ Route::Page(_) => cx.new(|_| module::ModuleView::new(other.page())).into(),
     }
 }

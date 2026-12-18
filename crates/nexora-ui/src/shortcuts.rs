@@ -24,7 +24,12 @@ pub enum Scope {
 }
 
 /// Global shortcuts that keep working inside the terminal.
-pub const RESERVED_IN_TERMINAL: [&str; 3] = ["palette.open", "shortcuts.help", "layout.toggleBottomPanel"];
+pub const RESERVED_IN_TERMINAL: [&str; 4] = [
+    "palette.open",
+    "shortcuts.help",
+    "layout.toggleBottomPanel",
+    "terminal.newTab",
+];
 
 /// How long a chord waits for its next key.
 pub const CHORD_TIMEOUT: Duration = Duration::from_millis(1500);

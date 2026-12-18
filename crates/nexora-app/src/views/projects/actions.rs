@@ -25,6 +25,22 @@ pub(crate) trait ActionHost: Sized + 'static {
     fn keep(&mut self, subscription: Subscription);
     /// Shows or drops the name dialog in progress.
     fn set_naming(&mut self, dialog: Option<Entity<NameDialog>>);
+    /// The window shell (to open a terminal).
+    fn shell(&self) -> gpui::WeakEntity<crate::shell::Shell>;
+}
+
+/// Opens a terminal in the folder of `project`, where the terminals are
+/// shown.
+pub(crate) fn open_terminal<V: ActionHost>(
+    view: &V,
+    project: &Project,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) {
+    let (dir, id) = (std::path::PathBuf::from(&project.path), project.id.clone());
+    if let Some(shell) = view.shell().upgrade() {
+        shell.update(cx, |s, cx| s.open_terminal_in(dir, id, window, cx));
+    }
 }
 
 pub(crate) fn ids_of(projects: &[Rc<Project>]) -> Vec<String> {
@@ -249,6 +265,7 @@ pub(crate) fn choose<V: ActionHost>(
         "locate" => locate(&first, cx),
         "editor" => open_in(view, ids_of(targets), OpenTarget::Editor, cx),
         "explorer" => open_in(view, ids_of(targets), OpenTarget::Explorer, cx),
+        "terminal" => open_terminal(view, &first, window, cx),
         "favorite" => {
             let all = targets.iter().all(|p| p.favorite);
             set_favorites(view, targets, !all, cx);

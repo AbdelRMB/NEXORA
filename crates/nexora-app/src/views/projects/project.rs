@@ -95,6 +95,7 @@ pub struct ProjectView {
     naming: Option<Entity<NameDialog>>,
     git: Option<Entity<crate::views::git::GitView>>,
     github: Option<Entity<crate::views::github::project::ProjectGitHub>>,
+    terminals: Option<Entity<crate::views::terminal::TerminalArea>>,
     subscriptions: Vec<Subscription>,
 }
 
@@ -118,6 +119,10 @@ impl ActionHost for ProjectView {
 
     fn keep(&mut self, subscription: Subscription) {
         self.subscriptions.push(subscription);
+    }
+
+    fn shell(&self) -> WeakEntity<Shell> {
+        self.shell.clone()
     }
 
     fn set_naming(&mut self, dialog: Option<Entity<NameDialog>>) {
@@ -188,6 +193,7 @@ impl ProjectView {
             naming: None,
             git: None,
             github: None,
+            terminals: None,
             subscriptions,
         };
         view.load(cx);
@@ -196,6 +202,14 @@ impl ProjectView {
             let data = services.paths.data.clone();
             let id = view.id.clone();
             view.git = Some(cx.new(|cx| crate::views::git::GitView::new(id, git, &data, window, cx)));
+        }
+        if tab == ProjectTab::Terminals
+            && let Ok(uuid) = uuid::Uuid::parse_str(&view.id)
+        {
+            let workspace = crate::views::terminal::workspace::workspace(&services, cx);
+            let surface = crate::views::terminal::Surface::Project(uuid);
+            view.terminals =
+                Some(cx.new(|cx| crate::views::terminal::TerminalArea::new(workspace, surface, window, cx)));
         }
         if tab == ProjectTab::GitHub {
             let github = services.github.clone();
@@ -1178,10 +1192,19 @@ impl Render for ProjectView {
                 }
                 None => self.coming_soon(cx).into_any_element(),
             },
+            ProjectTab::Terminals if present(&project) => match &self.terminals {
+                Some(area) => {
+                    let dir = std::path::PathBuf::from(&project.path);
+                    area.update(cx, |a, _| a.set_project_dir(dir));
+                    area.clone().into_any_element()
+                }
+                None => self.coming_soon(cx).into_any_element(),
+            },
             _ => self.coming_soon(cx).into_any_element(),
         };
         let full = (self.tab == ProjectTab::Git && self.git.is_some())
-            || (self.tab == ProjectTab::GitHub && self.github.is_some());
+            || (self.tab == ProjectTab::GitHub && self.github.is_some())
+            || (self.tab == ProjectTab::Terminals && self.terminals.is_some());
         div()
             .id("project-view")
             .flex()

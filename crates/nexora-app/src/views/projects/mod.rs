@@ -404,8 +404,15 @@ impl ProjectsView {
         }
     }
 
-    /// Keys on the active row: F (favorite), Ctrl+Enter (editor).
-    fn row_key(&mut self, item: &Item, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) -> bool {
+    /// Keys on the active row: F (favorite), Ctrl+Enter (editor), ``Ctrl+` ``
+    /// (terminal).
+    fn row_key(
+        &mut self,
+        item: &Item,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let k = &event.keystroke;
         let m = k.modifiers;
         match k.key.as_str() {
@@ -416,6 +423,16 @@ impl ProjectsView {
             }
             "enter" if m.control && !m.shift && !m.alt => {
                 actions::open_in(self, vec![item.project.id.clone()], OpenTarget::Editor, cx);
+                true
+            }
+            "`" if m.control && !m.shift && !m.alt => {
+                let p = item.project.clone();
+                if !matches!(
+                    p.status,
+                    nexora_projects::Status::Missing | nexora_projects::Status::VolumeUnavailable
+                ) {
+                    actions::open_terminal(self, &p, window, cx);
+                }
                 true
             }
             _ => false,
@@ -823,6 +840,10 @@ impl actions::ActionHost for ProjectsView {
 
     fn keep(&mut self, subscription: Subscription) {
         self.subscriptions.push(subscription);
+    }
+
+    fn shell(&self) -> WeakEntity<Shell> {
+        self.shell.clone()
     }
 
     fn set_naming(&mut self, dialog: Option<Entity<name_dialog::NameDialog>>) {

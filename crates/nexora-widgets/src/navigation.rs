@@ -4,9 +4,10 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Axis, Bounds, ElementId, Empty, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
-    ListState, MouseButton, ParentElement, Pixels, Point, Render, RenderOnce, Role, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, point, prelude::FluentBuilder, px,
+    AnyElement, App, Axis, Bounds, ElementId, Empty, FontWeight, InteractiveElement, IntoElement,
+    KeyDownEvent, ListState, MouseButton, ParentElement, Pixels, Point, Render, RenderOnce, Role,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, point,
+    prelude::FluentBuilder, px,
 };
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
@@ -226,6 +227,19 @@ pub struct TabBarItem {
     pub icon: Option<IconName>,
     /// Can be closed (default true).
     pub closable: bool,
+    /// A state shown after the label.
+    pub mark: Option<TabMark>,
+}
+
+/// A state shown after the label of a [`TabBarItem`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum TabMark {
+    /// Something runs: an accent dot, the text in its tooltip.
+    Busy(Text),
+    /// Ended with this code: green for 0, red otherwise.
+    Exit(i32, Text),
+    /// New content in the background: a blue dot, the text in its tooltip.
+    Unread(Text),
 }
 
 impl TabBarItem {
@@ -237,6 +251,7 @@ impl TabBarItem {
             label: label.into(),
             icon: None,
             closable: true,
+            mark: None,
         }
     }
 
@@ -251,6 +266,13 @@ impl TabBarItem {
     #[must_use]
     pub fn closable(mut self, closable: bool) -> Self {
         self.closable = closable;
+        self
+    }
+
+    /// A state after the label.
+    #[must_use]
+    pub fn mark(mut self, mark: Option<TabMark>) -> Self {
+        self.mark = mark;
         self
     }
 }
@@ -279,6 +301,9 @@ pub struct DraggedTab {
 /// A new order of tabs.
 pub type OnReorder = Rc<dyn Fn(Vec<SharedString>, &mut Window, &mut App)>;
 
+/// The context menu of a tab is asked for, at a position of the window.
+pub type OnTabMenu = Rc<dyn Fn(&SharedString, Point<Pixels>, &mut Window, &mut App)>;
+
 /// An editor-like tab strip (terminals, files): close with the button, a
 /// middle click or Delete; reorder by dragging, or Ctrl+Shift+arrows.
 #[derive(IntoElement)]
@@ -290,6 +315,9 @@ pub struct TabBar {
     on_select: Option<OnSelect>,
     on_close: Option<OnSelect>,
     on_reorder: Option<OnReorder>,
+    on_rename: Option<OnSelect>,
+    on_menu: Option<OnTabMenu>,
+    end: Vec<AnyElement>,
 }
 
 impl std::fmt::Debug for TabBar {
@@ -312,7 +340,34 @@ impl TabBar {
             on_select: None,
             on_close: None,
             on_reorder: None,
+            on_rename: None,
+            on_menu: None,
+            end: Vec::new(),
         }
+    }
+
+    /// A tab is double-clicked (or F2 is pressed on it): rename it.
+    #[must_use]
+    pub fn on_rename(mut self, handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
+        self.on_rename = Some(Rc::new(handler));
+        self
+    }
+
+    /// A tab is right-clicked (or Shift+F10 is pressed on it).
+    #[must_use]
+    pub fn on_menu(
+        mut self,
+        handler: impl Fn(&SharedString, Point<Pixels>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_menu = Some(Rc::new(handler));
+        self
+    }
+
+    /// Buttons after the tabs, on the right of the strip.
+    #[must_use]
+    pub fn end(mut self, element: impl IntoElement) -> Self {
+        self.end.push(element.into_any_element());
+        self
     }
 
     /// The active tab.
@@ -408,11 +463,23 @@ impl RenderOnce for TabBar {
                         .focus_visible(move |s| s.bg(ring.opacity(0.15)))
                         .on_click({
                             let (select, id) = (select.clone(), id.clone());
-                            move |_, window, cx| {
-                                if let Some(select) = &select {
+                            let rename = self.on_rename.clone();
+                            move |event, window, cx| {
+                                if event.click_count() == 2
+                                    && let Some(rename) = &rename
+                                {
+                                    rename(&id, window, cx);
+                                } else if let Some(select) = &select {
                                     select(&id, window, cx);
                                 }
                             }
+                        })
+                        .when_some(self.on_menu.clone(), |d, menu| {
+                            let id = id.clone();
+                            d.on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                                cx.stop_propagation();
+                                menu(&id, event.position, window, cx);
+                            })
                         })
                         .when_some(close.clone(), |d, close| {
                             let id = id.clone();
@@ -420,6 +487,7 @@ impl RenderOnce for TabBar {
                         })
                         .on_key_down({
                             let (ids, id) = (ids.clone(), id.clone());
+                            let (rename, menu) = (self.on_rename.clone(), self.on_menu.clone());
                             move |event: &KeyDownEvent, window, cx| {
                                 let key = event.keystroke.key.as_str();
                                 let m = event.keystroke.modifiers;
@@ -430,6 +498,16 @@ impl RenderOnce for TabBar {
                                     {
                                         cx.stop_propagation();
                                         reorder(order, window, cx);
+                                    }
+                                } else if key == "f2" && !m.control && !m.alt {
+                                    if let Some(rename) = &rename {
+                                        cx.stop_propagation();
+                                        rename(&id, window, cx);
+                                    }
+                                } else if key == "f10" && m.shift && !m.control {
+                                    if let Some(menu) = &menu {
+                                        cx.stop_propagation();
+                                        menu(&id, window.mouse_position(), window, cx);
                                     }
                                 } else if key == "delete" {
                                     if let Some(close) = &close {
@@ -480,6 +558,9 @@ impl RenderOnce for TabBar {
                         .whitespace_nowrap()
                         .child(label),
                 )
+                .when_some(item.mark.clone(), |d, mark| {
+                    d.child(tab_mark(index, &mark, &theme, cx))
+                })
                 .map(|d| match close_button {
                     Some(button) => d.child(
                         div()
@@ -502,7 +583,63 @@ impl RenderOnce for TabBar {
             .bg(theme.palette.bg_subtle)
             .border_b_1()
             .border_color(theme.palette.border)
-            .children(tabs)
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .items_center()
+                    .children(tabs),
+            )
+            .when(!self.end.is_empty(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_shrink_0()
+                        .items_center()
+                        .gap(px(2.0))
+                        .px(px(4.0))
+                        .children(self.end),
+                )
+            })
+    }
+}
+
+/// The state shown after the label of a tab.
+fn tab_mark(index: usize, mark: &TabMark, theme: &nexora_ui::theme::Theme, cx: &mut App) -> AnyElement {
+    match mark {
+        TabMark::Busy(tip) | TabMark::Unread(tip) => {
+            let colour = if matches!(mark, TabMark::Busy(_)) {
+                theme.accent.color
+            } else {
+                theme.palette.info
+            };
+            div()
+                .id(("tab-mark", index))
+                .accessible(Role::Status, tr(tip, cx))
+                .flex_shrink_0()
+                .size(px(7.0))
+                .rounded_full()
+                .bg(colour)
+                .tooltip(crate::tooltip::tooltip(tip.clone(), None))
+                .into_any_element()
+        }
+        TabMark::Exit(code, tip) => text_size(
+            div()
+                .id(("tab-mark", index))
+                .accessible(Role::Status, tr(tip, cx))
+                .flex_shrink_0()
+                .text_color(if *code == 0 {
+                    theme.palette.success
+                } else {
+                    theme.palette.danger
+                })
+                .tooltip(crate::tooltip::tooltip(tip.clone(), None))
+                .child(code.to_string()),
+            text::XS,
+        )
+        .into_any_element(),
     }
 }
 
@@ -512,7 +649,7 @@ pub struct ViewHeader {
     icon: IconName,
     title: Text,
     description: Option<Text>,
-    actions: Vec<gpui::AnyElement>,
+    actions: Vec<AnyElement>,
 }
 
 impl std::fmt::Debug for ViewHeader {

@@ -58,6 +58,13 @@ pub fn project_entries(projects: &[Rc<Project>], tags: &[(String, String)]) -> V
         entries.push(MenuEntry::Item(
             MenuItem::new("explorer", msg!("projects-open-explorer")).icon(IconName::FolderOpen),
         ));
+        if single {
+            entries.push(MenuEntry::Item(
+                MenuItem::new("terminal", msg!("projects-terminal-action"))
+                    .icon(IconName::SquareTerminal)
+                    .shortcut("Mod+`"),
+            ));
+        }
         entries.push(MenuEntry::Separator);
     }
     let favorite = MenuItem::new(
@@ -406,7 +413,8 @@ mod tests {
         assert_eq!(
             one,
             [
-                "editor", "explorer", "favorite", "new-tag", "archive", "hide", "exclude", "remove", "delete"
+                "editor", "explorer", "terminal", "favorite", "new-tag", "archive", "hide", "exclude",
+                "remove", "delete"
             ]
         );
         let missing = ids(&project_entries(&[project(Status::Missing, false)], &[]));

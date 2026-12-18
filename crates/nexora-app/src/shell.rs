@@ -24,7 +24,7 @@ use nexora_widgets::splitter::{PanelResized, PanelState};
 use nexora_widgets::toast::{ToastOptions, Toaster, Toasts};
 use nexora_widgets::{IconName, Msg};
 
-use crate::commands::{self, Action, Command};
+use crate::commands::{self, Action, Command, TerminalCommand};
 use crate::dialogs::{CustomizeSidebar, DialogDone, Palette, ShortcutsHelp};
 use crate::layout::{self, Layout};
 use crate::nav::{History, Page, Route};
@@ -147,7 +147,7 @@ pub struct Shell {
     pub(crate) github_status: Entity<crate::views::github::status::GitHubStatusItem>,
     nav_menu_page: Option<Page>,
     pub(crate) workspace_menu: Entity<Menu>,
-    pub(crate) terminal_panel: Entity<crate::views::terminal::TerminalPanel>,
+    pub(crate) terminal_panel: Entity<crate::views::terminal::TerminalArea>,
     overlay: Option<Overlay>,
     pub(crate) view: AnyView,
     chord_timer: Option<Task<()>>,
@@ -265,8 +265,7 @@ impl Shell {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let view = crate::views::build(history.current(), cx.entity().downgrade(), &services, window, cx);
-        let terminal_services = services.clone();
-        let terminal_panel = cx.new(|_| crate::views::terminal::TerminalPanel::new(terminal_services));
+        let terminal_panel = crate::views::terminal::bottom_panel(&services, window, cx);
         Self {
             settings: services.settings.clone(),
             services,
@@ -420,6 +419,7 @@ impl Shell {
                 }
             }
             Action::Go(route) => self.navigate(route, window, cx),
+            Action::Terminal(command) => self.run_terminal(command, window, cx),
             Action::Back => {
                 if self.history.back() {
                     self.show_current(window, cx);
@@ -431,6 +431,40 @@ impl Shell {
                 }
             }
         }
+    }
+
+    /// Runs a terminal command in the place that shows the terminals; the
+    /// bottom panel opens when it is that place.
+    fn run_terminal(&mut self, command: TerminalCommand, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = crate::views::terminal::workspace::workspace(&self.services, cx);
+        let area = workspace
+            .read(cx)
+            .owner_area()
+            .unwrap_or_else(|| self.terminal_panel.clone());
+        if area == self.terminal_panel && self.panels.bottom.read(cx).is_collapsed() {
+            self.panels.bottom.update(cx, |p, cx| p.set_collapsed(false, cx));
+        }
+        area.update(cx, |a, cx| a.run(command, window, cx));
+    }
+
+    /// Opens a terminal in a project folder, where the terminals are shown.
+    pub fn open_terminal_in(
+        &mut self,
+        dir: PathBuf,
+        project_id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let workspace = crate::views::terminal::workspace::workspace(&self.services, cx);
+        let area = workspace
+            .read(cx)
+            .owner_area()
+            .unwrap_or_else(|| self.terminal_panel.clone());
+        if area == self.terminal_panel && self.panels.bottom.read(cx).is_collapsed() {
+            self.panels.bottom.update(cx, |p, cx| p.set_collapsed(false, cx));
+        }
+        let surface = area.read(cx).surface();
+        workspace.update(cx, |w, cx| w.open_in(surface, dir, project_id, window, cx));
     }
 
     fn show_overlay<V>(
@@ -522,6 +556,8 @@ impl Shell {
         }
         let scopes: &[Scope] = if in_dialog {
             &[Scope::Dialog]
+        } else if in_terminal {
+            &[Scope::Global, Scope::View, Scope::Terminal]
         } else {
             &[Scope::Global, Scope::View]
         };
@@ -534,9 +570,6 @@ impl Shell {
                 .handle(&press, scopes, in_field, now)
         });
         match outcome {
-            Some(Outcome::Run(id)) if in_terminal && !passes_terminal(&id) => {
-                self.chord_timer = None;
-            }
             Some(Outcome::Run(id)) => {
                 tracing::debug!(shortcut = %id, "shortcut");
                 cx.stop_propagation();
@@ -577,12 +610,6 @@ impl Shell {
     }
 }
 
-/// The shortcuts that work while a terminal has the focus; the others are
-/// keys of the program (Ctrl+B, Alt+arrows…).
-fn passes_terminal(id: &str) -> bool {
-    matches!(id, "palette.open" | "layout.toggleBottomPanel") || id.starts_with("nav.")
-}
-
 /// Registers the shortcuts of the commands.
 fn register_shortcuts(commands: &[Command], cx: &mut App) {
     let mac = cfg!(target_os = "macos");
@@ -591,7 +618,7 @@ fn register_shortcuts(commands: &[Command], cx: &mut App) {
         let Some(keys) = command.keys else {
             continue;
         };
-        match Shortcut::new(&command.id, keys, Scope::Global, command.title.key(), mac) {
+        match Shortcut::new(&command.id, keys, command.scope, command.title.key(), mac) {
             Ok(shortcut) => registry.register(shortcut),
             Err(e) => tracing::warn!(error = %e, id = %command.id, "shortcut ignored"),
         }
