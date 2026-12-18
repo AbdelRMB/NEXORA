@@ -431,11 +431,19 @@ fn the_github_settings_open_the_connection_dialog(cx: &mut TestAppContext) {
     f.cx.run_until_parked();
     let tree = Tree::capture(f.cx);
     // Only the browser connects; without the identifier of the OAuth App
-    // (none in the tests) the dialog says so and asks for no token.
-    assert!(
-        tree.find(Role::Alert, "This version of NEXORA cannot connect to GitHub.")
-            .is_some()
-    );
+    // in the build, the dialog says so. A token is never asked.
+    if crate::github::CLIENT_ID.is_empty() {
+        assert!(
+            tree.find(Role::Alert, "This version of NEXORA cannot connect to GitHub.")
+                .is_some()
+        );
+    } else {
+        assert!(
+            tree.find(Role::Button, "Get a code").is_some(),
+            "{:?}",
+            tree.names(Role::Button)
+        );
+    }
     assert!(tree.find(Role::TextInput, "Personal access token").is_none());
     assert!(
         tree.find(Role::Link, "GitHub API: 0 / 0 requests left").is_none(),
