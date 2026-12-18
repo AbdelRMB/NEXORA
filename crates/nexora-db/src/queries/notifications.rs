@@ -65,10 +65,23 @@ pub fn purge_notifications(conn: &Connection, created_at: i64) -> rusqlite::Resu
     stmt.execute(rusqlite::params![created_at])
 }
 
+const DELETE_NOTIFICATIONS: &str = r"DELETE FROM notifications";
+
+/// `DeleteNotifications` (`:execrows`).
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn delete_notifications(conn: &Connection) -> rusqlite::Result<usize> {
+    let mut stmt = conn.prepare_cached(DELETE_NOTIFICATIONS)?;
+    stmt.execute([])
+}
+
 /// Every query of the file, for the test that prepares them.
 #[cfg(test)]
 pub(crate) const ALL: &[(&str, &str)] = &[
     ("InsertNotification", INSERT_NOTIFICATION),
     ("CountNotifications", COUNT_NOTIFICATIONS),
     ("PurgeNotifications", PURGE_NOTIFICATIONS),
+    ("DeleteNotifications", DELETE_NOTIFICATIONS),
 ];

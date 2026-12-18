@@ -146,7 +146,10 @@ fn changes_are_announced_and_reset_restores_defaults() {
         seen.lock().unwrap()[0],
         [definitions::REDUCE_MOTION, definitions::THEME]
     );
+    assert!(r.is_modified(definitions::THEME));
+    assert!(!r.is_modified(definitions::ACCENT));
     r.reset(&[]).unwrap();
+    assert!(!r.is_modified(definitions::THEME));
     assert_eq!(r.string(definitions::THEME), "system");
     assert!(!r.bool(definitions::REDUCE_MOTION));
 }

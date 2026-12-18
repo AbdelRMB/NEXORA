@@ -541,6 +541,16 @@ pub fn purge(db: &Db, now: i64) -> Result<usize, AppError> {
     db.write(|tx| nexora_db::queries::notifications::purge_notifications(tx, before).db())
 }
 
+/// Removes every notification (Settings › Privacy).
+///
+/// # Errors
+///
+/// Database errors.
+pub fn clear(db: &Db) -> Result<usize, AppError> {
+    use nexora_db::DbResultExt;
+    db.write(|tx| nexora_db::queries::notifications::delete_notifications(tx).db())
+}
+
 /// Starts the rules on a thread of their own, until the bus closes.
 pub fn start(
     bus: &Bus,

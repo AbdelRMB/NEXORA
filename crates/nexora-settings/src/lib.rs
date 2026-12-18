@@ -47,7 +47,9 @@ pub enum Default {
 }
 
 impl Default {
-    fn value(self) -> Value {
+    /// The value it stands for.
+    #[must_use]
+    pub fn value(self) -> Value {
         match self {
             Default::Bool(b) => Value::Bool(b),
             Default::Int(n) => Value::Int(n),
@@ -469,6 +471,14 @@ impl Registry {
             changes.push((key, def.default.value().to_json()));
         }
         self.set(&changes)
+    }
+
+    /// Whether `key` differs from its default.
+    #[must_use]
+    pub fn is_modified(&self, key: &str) -> bool {
+        self.defs
+            .get(key)
+            .is_some_and(|def| self.value(key).is_some_and(|v| v != def.default.value()))
     }
 
     /// Calls `listener` after every successful change, with the sorted keys.

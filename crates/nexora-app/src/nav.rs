@@ -139,21 +139,30 @@ pub enum SettingsSection {
     Projects,
     /// Shells, appearance, sessions of the terminals.
     Terminal,
+    /// Git executable, pull, automatic fetch, protected branches.
+    Git,
     /// Account, quota, refresh.
     GitHub,
     /// Version, automatic updates.
     Updates,
+    /// What is kept on the computer, and clearing it.
+    Privacy,
+    /// Logs and diagnostics.
+    Advanced,
 }
 
 impl SettingsSection {
     /// Every section, in order.
-    pub const ALL: [SettingsSection; 6] = [
+    pub const ALL: [SettingsSection; 9] = [
         SettingsSection::General,
         SettingsSection::Appearance,
         SettingsSection::Projects,
         SettingsSection::Terminal,
+        SettingsSection::Git,
         SettingsSection::GitHub,
         SettingsSection::Updates,
+        SettingsSection::Privacy,
+        SettingsSection::Advanced,
     ];
 
     /// Stable identifier.
@@ -164,8 +173,11 @@ impl SettingsSection {
             SettingsSection::Appearance => "appearance",
             SettingsSection::Projects => "projects",
             SettingsSection::Terminal => "terminal",
+            SettingsSection::Git => "git",
             SettingsSection::GitHub => "github",
             SettingsSection::Updates => "updates",
+            SettingsSection::Privacy => "privacy",
+            SettingsSection::Advanced => "advanced",
         }
     }
 
@@ -177,8 +189,11 @@ impl SettingsSection {
             SettingsSection::Appearance => IconName::Paintbrush,
             SettingsSection::Projects => IconName::FolderGit2,
             SettingsSection::Terminal => IconName::SquareTerminal,
+            SettingsSection::Git => IconName::GitBranch,
             SettingsSection::GitHub => IconName::GitPullRequest,
             SettingsSection::Updates => IconName::CloudDownload,
+            SettingsSection::Privacy => IconName::ShieldCheck,
+            SettingsSection::Advanced => IconName::Settings,
         }
     }
 
@@ -190,8 +205,11 @@ impl SettingsSection {
             SettingsSection::Appearance => msg!("settings-sections-appearance"),
             SettingsSection::Projects => msg!("settings-sections-projects"),
             SettingsSection::Terminal => msg!("settings-sections-terminal"),
+            SettingsSection::Git => msg!("settings-sections-git"),
             SettingsSection::GitHub => msg!("settings-sections-github"),
             SettingsSection::Updates => msg!("settings-sections-updates"),
+            SettingsSection::Privacy => msg!("settings-sections-privacy"),
+            SettingsSection::Advanced => msg!("settings-sections-advanced"),
         }
     }
 }

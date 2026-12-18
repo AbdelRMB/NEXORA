@@ -218,6 +218,41 @@ fn the_appearance_settings_change_the_theme_and_accent(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn the_settings_are_searched_and_drawn_from_the_registry(cx: &mut TestAppContext) {
+    let f = open(cx);
+    assert!(testing::click(f.cx, Role::Link, "Settings"));
+    assert!(testing::click(f.cx, Role::TextInput, "Search the settings"));
+    f.cx.simulate_input("pull strategy");
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    assert_eq!(
+        tree.names(Role::Button)
+            .iter()
+            .filter(|n| *n == "Open the section")
+            .count(),
+        1
+    );
+    assert!(testing::click(f.cx, Role::Button, "Open the section"));
+    f.cx.run_until_parked();
+    assert_eq!(
+        f.shell.read_with(f.cx, |s, _| s.route()),
+        Route::Settings(SettingsSection::Git)
+    );
+    assert!(testing::click(f.cx, Role::Switch, "Fetch automatically"));
+    assert!(f.shell.read_with(f.cx, |s, _| {
+        s.services()
+            .settings
+            .bool(nexora_settings::definitions::GIT_AUTO_FETCH)
+    }));
+    assert!(testing::click(f.cx, Role::Button, "Reset to default"));
+    assert!(!f.shell.read_with(f.cx, |s, _| {
+        s.services()
+            .settings
+            .bool(nexora_settings::definitions::GIT_AUTO_FETCH)
+    }));
+}
+
+#[gpui::test]
 fn a_backup_is_made_from_the_general_settings(cx: &mut TestAppContext) {
     let f = open(cx);
     assert!(testing::click(f.cx, Role::Link, "Settings"));

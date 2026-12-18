@@ -151,6 +151,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | GitHub | Connexion (navigateur ou jeton), tous les dépôts GitHub de l'ordinateur avec leur synchronisation vérifiée, vue façon GitHub Desktop, cloner, créer, publier, forker | 🚧 |
 | Recherche | Palette (Ctrl+K) : commandes, commandes enregistrées et projets, préfixes `>` et `p:`, choix récents en tête | ✅ |
 | Notifications | Toasts quand une opération Git, une commande ou la recherche de projets se termine ou échoue, conflits, connexion GitHub expirée ; rafales regroupées, bouton vers l'élément concerné | ✅ |
+| Paramètres | Recherche dans tous les paramètres, sections Git, Confidentialité (effacement de l'historique) et Avancé (niveau de log, dossiers), réinitialisation de chaque paramètre | ✅ |
 
 ### Fonctionnalités expérimentales
 
@@ -186,7 +187,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Notifications | Centre de notifications, préférences, notifications système | 📋 | Beta | Importante |
 | Extensions | Manifest, permissions, modules internes activables | 📋 | RC | Secondaire |
 | Statistiques | Statistiques locales, monitoring des ressources | 📋 | RC | Secondaire |
-| Paramètres | Paramètres complets, raccourcis, import/export | 📋 | MVP → RC | Essentielle |
+| Paramètres | Recherche, sections Git, Confidentialité et Avancé, réinitialisation par paramètre | ✅ | MVP | Essentielle |
+| Paramètres | Raccourcis modifiables, notifications, import/export, stockage | 📋 | Beta → RC | Essentielle |
 | Mises à jour | Mise à jour signée intégrée | 📋 | RC | Essentielle |
 | Extensions tierces | Runtime isolé (WASM via wazero), catalogue | 🔭 | V1.x | Future |
 | Forges | GitLab, Bitbucket, GitHub Enterprise | 🔭 | V1.x / V2 | Future |

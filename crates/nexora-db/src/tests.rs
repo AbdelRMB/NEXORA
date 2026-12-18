@@ -215,7 +215,7 @@ fn errors_are_converted() {
 fn every_query_prepares_on_a_migrated_database() {
     let (_dir, db) = migrated();
     let all = queries::all();
-    assert_eq!(all.len(), 125);
+    assert_eq!(all.len(), 126);
     db.with_writer(|c| {
         for (name, sql) in &all {
             if let Err(e) = c.prepare(sql) {

@@ -200,6 +200,9 @@ fn notifications_are_kept_then_purged() {
     let later = 1_000 + i64::try_from(RETENTION.as_millis()).unwrap() + 1;
     assert_eq!(purge(&db, later).unwrap(), 1);
     assert_eq!(count(), 0);
+    store(&db, &n).unwrap();
+    assert_eq!(clear(&db).unwrap(), 1);
+    assert_eq!(count(), 0);
 }
 
 #[test]
