@@ -9,6 +9,7 @@ mod i18n;
 mod layers;
 mod licenses;
 mod package;
+mod release;
 mod tools;
 
 use std::process::ExitCode;
@@ -20,6 +21,8 @@ Tasks:
   build          Release build of nexora.exe (target/release)
   run            Build and run the release application
   package        NSIS installer of the release build (--user: per-user, no administrator rights)
+  keygen         Signing key of the updates (--backup <file outside the repository>)
+  release        Installers and signed update manifest in target/release/update (--channel, --notes-en, --notes-fr)
   dev            Run the application in development mode
   test           Run every test of the workspace
   lint           rustfmt, clippy, layers, licences and cargo-deny
@@ -42,6 +45,8 @@ fn main() -> ExitCode {
         "build" => tools::cargo(&["build", "--release", "--locked", "--package", "nexora-app"]),
         "run" => tools::cargo(&["run", "--release", "--locked", "--package", "nexora-app"]),
         "package" => package::run(rest.iter().any(|a| a == "--user")),
+        "keygen" => release::keygen(rest),
+        "release" => release::release(rest),
         "dev" => tools::cargo(&["run", "--package", "nexora-app"]),
         "gallery" => tools::cargo(&["run", "--package", "nexora-widgets", "--example", "gallery"]),
         "test" => tools::cargo(&["test", "--workspace", "--locked"]),

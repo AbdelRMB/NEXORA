@@ -83,12 +83,25 @@ LangString Running ${LANG_FRENCH} "${PRODUCT} est ouvert. Fermez-le, puis choisi
 LangString Needs64 ${LANG_ENGLISH} "${PRODUCT} needs a 64-bit (x64) version of Windows 10 or later."
 LangString Needs64 ${LANG_FRENCH} "${PRODUCT} nécessite une version 64 bits (x64) de Windows 10 ou plus récente."
 
-; Removes the executable, asking to close NEXORA while it is in use.
+; Started by NEXORA itself to update (/UPDATE): waits for it to close,
+; keeps the shortcuts the user removed, starts it again at the end.
+Var Updating
+
+; Removes the executable, asking to close NEXORA while it is in use. An
+; update first waits up to 30 seconds for NEXORA to finish closing.
 !macro RemoveExe UN
 Function ${UN}RemoveExe
+    StrCpy $1 0
     retry:
     ClearErrors
     Delete "$INSTDIR\${EXE}"
+    ${If} ${Errors}
+    ${AndIf} $Updating == "1"
+    ${AndIf} $1 < 60
+        IntOp $1 $1 + 1
+        Sleep 500
+        Goto retry
+    ${EndIf}
     ${If} ${Errors}
         MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(Running)" /SD IDCANCEL IDRETRY retry
         Abort
@@ -104,6 +117,13 @@ Function .onInit
         Abort
     ${EndIf}
     SetRegView 64
+    StrCpy $Updating "0"
+    ${GetParameters} $R0
+    ClearErrors
+    ${GetOptions} $R0 "/UPDATE" $R1
+    ${IfNot} ${Errors}
+        StrCpy $Updating "1"
+    ${EndIf}
     ; Update in place: reuse the folder of an installed version (Go or Rust).
     ReadRegStr $0 ${ROOT} "${UNINST_KEY}" "InstallLocation"
     ${If} $0 == ""
@@ -137,7 +157,9 @@ Section "Install"
     WriteUninstaller "$INSTDIR\uninstall.exe"
 
     CreateShortcut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\${EXE}"
-    CreateShortcut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\${EXE}"
+    ${If} $Updating != "1"
+        CreateShortcut "$DESKTOP\${PRODUCT}.lnk" "$INSTDIR\${EXE}"
+    ${EndIf}
 
     WriteRegStr ${ROOT} "${UNINST_KEY}" "DisplayName" "${PRODUCT}"
     WriteRegStr ${ROOT} "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
@@ -156,6 +178,12 @@ Section "Install"
     SetShellVarContext current
     RMDir /r "$APPDATA\${EXE}\EBWebView"
     RMDir "$APPDATA\${EXE}"
+
+    ; After an update, start NEXORA again, through the shell so that it
+    ; never runs with the rights of an elevated installer.
+    ${If} $Updating == "1"
+        Exec '"$WINDIR\explorer.exe" "$INSTDIR\${EXE}"'
+    ${EndIf}
 SectionEnd
 
 Section "Uninstall"

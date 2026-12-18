@@ -10,6 +10,13 @@ use crate::tools;
 pub fn run(user: bool) -> Result<(), String> {
     let version = version()?;
     tools::cargo(&["build", "--release", "--locked", "--package", "nexora-app"])?;
+    let out = installer(&version, user)?;
+    println!("{}", out.display());
+    Ok(())
+}
+
+/// The installer of the release build already in `target/release`.
+pub fn installer(version: &str, user: bool) -> Result<PathBuf, String> {
     let root = tools::root();
     let binary = root.join("target").join("release").join("nexora.exe");
     let name = if user {
@@ -20,7 +27,7 @@ pub fn run(user: bool) -> Result<(), String> {
     let out = root.join("target").join("release").join(name);
     let mut cmd = Command::new(makensis()?);
     cmd.arg("/V2")
-        .arg(format!("/DVERSION={}", numeric(&version)))
+        .arg(format!("/DVERSION={}", numeric(version)))
         .arg(format!("/DBINARY={}", binary.display()))
         .arg(format!("/DOUTFILE={}", out.display()));
     if user {
@@ -34,8 +41,7 @@ pub fn run(user: bool) -> Result<(), String> {
     if !status.success() {
         return Err("makensis failed".into());
     }
-    println!("{}", out.display());
-    Ok(())
+    Ok(out)
 }
 
 /// `makensis` from the `PATH`, else from its default folder.
@@ -51,7 +57,7 @@ fn makensis() -> Result<PathBuf, String> {
 }
 
 /// The version of `[workspace.package]` in the root `Cargo.toml`.
-fn version() -> Result<String, String> {
+pub fn version() -> Result<String, String> {
     let text = std::fs::read_to_string(tools::root().join("Cargo.toml")).map_err(|e| e.to_string())?;
     let section = text
         .split("[workspace.package]")
