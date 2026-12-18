@@ -104,3 +104,34 @@ Objectifs de la version Rust, mesurés pendant le prototype (R01) puis avant la 
 | Taille du binaire | ~24 Mo + WebView2 | < 30 Mo, sans dépendance d'exécution |
 
 Méthode : mémoire privée et ensemble de travail lus par `GetProcessMemoryInfo` après 30 s d'inactivité ; processeur par `GetProcessTimes` sur 30 s ; latence de frappe par le mode de mesure du terminal ; images perdues comptées par la boucle de rendu.
+
+### Mesures de la version Rust (R12, MIG-131)
+
+Mesures du 2026-12-18 sur la machine du prototype (Intel Core i7-12700F, RTX 3060 Ti, écran 240 Hz, Windows 11), build `release` (`opt-level = "s"`, LTO complet). Données : 18 projets, 18 dépôts GitHub classés, 3 terminaux PowerShell restaurés, scan de l'ordinateur au démarrage.
+
+| Indicateur | Cible | Mesure | |
+|---|---|---|---|
+| Première image affichée | < 400 ms | **246 à 295 ms** (temps écrit dans le log : `first frame shown`) | ✅ |
+| Mémoire privée au repos | < 100 Mo | **93 Mo** (79 Mo sans terminal) | ✅ |
+| Ensemble de travail au repos | < 80 Mo | **81 à 83 Mo** (71 Mo sans terminal) | ⚠️ |
+| Processeur au repos | 0 % | **Aucune image redessinée** ; 0,8 à 1,7 % d'un cœur (réveil du `VSyncProvider` de GPUI, accepté en R04) | ⚠️ accepté |
+| Latence de frappe du terminal | < 8 ms (médiane) | **7,1 ms** médiane, 9,1 ms au 95e centile, 16 ms au plus (200 frappes) | ✅ |
+| Défilement de 10 000 projets | 120 images/s | **240 images/s** (1 200 images en 5 s, 0 à 3 perdues), `DataList` de 10 000 lignes | ✅ |
+| Taille du binaire | < 30 Mo | **22,3 Mo** (31,5 Mo avec `opt-level = 3`), sans dépendance d'exécution | ✅ |
+
+Corrections faites pendant la mesure :
+
+- **Première image** : les terminaux enregistrés étaient rouverts avant la première image, qui attendait le démarrage de leurs shells (435 à 545 ms). Ils sont rouverts juste après.
+- **Mémoire** : chaque terminal réservait tout son tampon de restauration (2 Mo par défaut) dès l'ouverture ; il grandit maintenant avec la sortie (mémoire privée : 101 → 93 Mo).
+- **Taille** : `opt-level = "s"` au lieu de `3`. Première image, latence de frappe, mémoire et défilement sont identiques à la mesure près ; le profil `release-fast` garde `opt-level = 3` pour comparer.
+
+L'ensemble de travail dépasse la cible de 1 à 3 Mo avec trois terminaux : chacun coûte environ 4 Mo (grille, historique, rendu du texte). Windows réduit cet ensemble quand la mémoire manque ; la mémoire privée, qui ne se réduit pas, est sous sa cible.
+
+Reproduire :
+
+| Mesure | Commande |
+|---|---|
+| Première image | Lancer `nexora.exe`, lire `first frame shown` (champ `ms`) dans le log |
+| Latence de frappe | `NEXORA_TERMINAL_METRICS=1`, puis taper dans un terminal : résumé dans le log toutes les 100 frappes |
+| Défilement | `cargo run --release -p nexora-widgets --example list_bench` (10 000 lignes, une ligne par image pendant 5 s, résultat en JSON) |
+| Mémoire et processeur | Compteurs du processus (`Get-Process nexora` : `WorkingSet64`, `PrivateMemorySize64`, `TotalProcessorTime`) après 60 s, puis sur 30 s |
