@@ -1,6 +1,6 @@
 # Documentation — NEXORA
 
-> **Version documentée** : `0.0.0` (version Rust : découverte et catalogue des projets, Git, GitHub, terminaux, mises à jour automatiques, notifications ; migration depuis la version Go terminée)
+> **Version documentée** : `0.1.0-alpha.1` (version Rust : découverte et catalogue des projets, Git, GitHub, terminaux, mises à jour automatiques, notifications ; migration depuis la version Go terminée)
 > **Dernière mise à jour** : 2026-12-18
 
 Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à jour à chaque changement de comportement, d'architecture, de commande, de configuration, de schéma de base, d'événement, de code d'erreur ou de procédure.
@@ -455,3 +455,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-18 | 0.0.0 | MVP, Phase 19 : paramètres `general.startWithSystem` (démarrage avec Windows, `nexora-platform::autostart`, valeur retirée par le désinstalleur) et `general.startPage` (page au lancement) |
 | 2026-12-18 | 0.0.0 | MVP, Phase 22 (REL-030/031) : `cargo xtask version` (SemVer, préversions `-alpha.N`, `-beta.N`, `-rc.N`, tags `vX.Y.Z`) et `cargo xtask changelog` (brouillon depuis les Conventional Commits), ADR-0014 ; procédure de publication de `docs/UPDATES.md` mise à jour |
 | 2026-12-18 | 0.0.0 | REL-032 : `cargo xtask publish` (envoi des installateurs puis du manifeste au serveur des mises à jour par SSH), variable `NEXORA_PUBLISH_TARGET` ; clé publique de signature commitée (`build/update-key.pub`) |
+| 2026-12-18 | 0.1.0-alpha.1 | Première préversion publiée sur le canal bêta du serveur des mises à jour |

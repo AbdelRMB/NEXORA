@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.1] - 2026-12-18
+
 ### Ajouté
 
 - Application desktop NEXORA : fenêtre principale qui retient sa taille et sa position, instance unique.
@@ -66,3 +68,4 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 ### Corrigé
 
 - Git ne peut plus attendre indéfiniment des identifiants quand NEXORA est lancé depuis un terminal de VS Code (programme `askpass` hérité désactivé).
+
