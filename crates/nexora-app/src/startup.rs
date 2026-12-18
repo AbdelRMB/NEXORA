@@ -2,7 +2,8 @@
 //! database and its migrations, the settings, discovery.
 
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant, SystemTime};
 
 use nexora_core::events::EventName;
 use nexora_core::{AppError, Bus, ErrorCode, SystemClock};
@@ -301,6 +302,20 @@ impl Services {
 /// Longest wait for the instance being replaced to end (`--after-pid`).
 const AFTER_PID_WAIT: Duration = Duration::from_secs(30);
 
+/// When the process started, as early as `main` can tell.
+static STARTED: OnceLock<Instant> = OnceLock::new();
+
+/// Marks the start of the process; called first in `main`.
+pub fn mark_started() {
+    let _ = STARTED.set(Instant::now());
+}
+
+/// The time since [`mark_started`] (zero when it was not called).
+#[must_use]
+pub fn since_start() -> Duration {
+    STARTED.get().map_or(Duration::ZERO, Instant::elapsed)
+}
+
 /// When started with `--after-pid <pid>` (a restart, to restore a backup),
 /// waits for that process to end so the database and the single-instance
 /// lock are free.
@@ -312,7 +327,7 @@ pub fn wait_for_previous_instance(args: &[String]) {
     else {
         return;
     };
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     while nexora_platform::procs::is_alive(pid) && start.elapsed() < AFTER_PID_WAIT {
         std::thread::sleep(Duration::from_millis(100));
     }

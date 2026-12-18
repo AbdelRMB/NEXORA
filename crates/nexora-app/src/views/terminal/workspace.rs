@@ -131,20 +131,31 @@ pub struct Terminals(pub Entity<TerminalWorkspace>);
 
 impl Global for Terminals {}
 
-/// The terminals of the window, created at the first call.
+/// The terminals of the window, created empty at the first call: the saved
+/// terminals come back with [`restore_saved`].
 pub fn workspace(services: &Arc<Services>, cx: &mut App) -> Entity<TerminalWorkspace> {
     if let Some(t) = cx.try_global::<Terminals>() {
         return t.0.clone();
     }
     let services = services.clone();
-    let entity = cx.new(|cx| {
-        let mut w = TerminalWorkspace::new(services);
-        w.restore(cx);
-        w.persist(cx);
-        w
-    });
+    let entity = cx.new(|_| TerminalWorkspace::new(services));
     cx.set_global(Terminals(entity.clone()));
     entity
+}
+
+/// Restores the saved terminals, then saves the layout as it changes. Called
+/// once the first frame is shown: starting the shells does not delay it.
+pub fn restore_saved(cx: &mut App) {
+    let Some(entity) = cx.try_global::<Terminals>().map(|t| t.0.clone()) else {
+        return;
+    };
+    entity.update(cx, |w, cx| {
+        if w.persistence.is_empty() {
+            w.restore(cx);
+            w.persist(cx);
+            cx.notify();
+        }
+    });
 }
 
 impl TerminalWorkspace {

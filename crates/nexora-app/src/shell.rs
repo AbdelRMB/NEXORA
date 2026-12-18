@@ -88,6 +88,14 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
     let opening = cx.open_window(options, move |window, cx| {
         cx.set_global(theme_from(&services.settings, window.appearance()));
         let shell = cx.new(|cx| Shell::new(services.clone(), files.clone(), window, cx));
+        // The first frame is drawn when the callback of the next one runs.
+        window.on_next_frame(|window, _| {
+            window.on_next_frame(|_, cx| {
+                let ms = u64::try_from(crate::startup::since_start().as_millis()).unwrap_or(u64::MAX);
+                tracing::info!(ms, "first frame shown");
+                crate::views::terminal::workspace::restore_saved(cx);
+            });
+        });
         shell.update(cx, Shell::watch_favorites);
         shell.update(cx, |_, cx| Shell::watch_links(window, cx));
         let state_file = files.window.clone();

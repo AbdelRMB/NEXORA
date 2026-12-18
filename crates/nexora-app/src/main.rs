@@ -12,6 +12,7 @@ use nexora_platform::instance::{Acquired, SingleInstance};
 use nexora_platform::paths::AppPaths;
 
 fn main() {
+    startup::mark_started();
     // A restart (to restore a backup) waits for the instance it replaces.
     startup::wait_for_previous_instance(&std::env::args().collect::<Vec<_>>());
     // A second start shows the running window and ends.
