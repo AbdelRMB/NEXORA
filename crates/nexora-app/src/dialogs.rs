@@ -29,7 +29,7 @@ use crate::shell::AppShortcuts;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DialogDone(pub Option<Action>);
 
-fn scrim(theme: &Theme) -> gpui::Hsla {
+pub(crate) fn scrim(theme: &Theme) -> gpui::Hsla {
     gpui::black().opacity(if theme.mode == nexora_ui::theme::Mode::Dark {
         0.6
     } else {

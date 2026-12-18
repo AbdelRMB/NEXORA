@@ -125,6 +125,7 @@ pub(crate) enum OverlayKind {
     Palette,
     Shortcuts,
     CustomizeSidebar,
+    GoToProject,
 }
 
 pub(crate) struct Overlay {
@@ -447,6 +448,22 @@ impl Shell {
             Action::Go(route) => self.navigate(route, window, cx),
             Action::Terminal(command) => self.run_terminal(command, window, cx),
             Action::RunSaved(id) => self.run_saved(id, window, cx),
+            Action::GoToProject => {
+                if self.overlay_kind() == Some(OverlayKind::GoToProject) {
+                    self.close_overlay(window, cx);
+                } else {
+                    let services = self.services.clone();
+                    let dialog =
+                        cx.new(|cx| crate::views::projects::go_to::GoToProject::new(services, window, cx));
+                    self.show_overlay(OverlayKind::GoToProject, dialog, window, cx);
+                }
+            }
+            Action::RefreshProjects => {
+                if let Err(e) = self.services.discovery.start() {
+                    Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                }
+            }
+            Action::ScanFolder => Self::scan_folder(cx),
             Action::Back => {
                 if self.history.back() {
                     self.show_current(window, cx);
@@ -458,6 +475,21 @@ impl Shell {
                 }
             }
         }
+    }
+
+    /// Asks for a folder or a drive, then searches it for projects.
+    fn scan_folder(cx: &mut Context<Self>) {
+        let prompt = msg!("commands-projects-scanFolderDialog");
+        crate::views::projects::actions::choose_folder(&prompt, cx, |this: &mut Self, path, cx| {
+            let discovery = this.services.discovery.clone();
+            let task = cx.background_spawn(async move { discovery.scan_folder(&path) });
+            cx.spawn(async move |_, cx| {
+                if let Err(e) = task.await {
+                    cx.update(|cx| Toasts::error(Msg::error(&e), ToastOptions::default(), cx));
+                }
+            })
+            .detach();
+        });
     }
 
     /// Runs a terminal command in the place that shows the terminals; the

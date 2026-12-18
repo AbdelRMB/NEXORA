@@ -37,6 +37,12 @@ pub enum Action {
     Terminal(TerminalCommand),
     /// Runs a saved command (after approval) in the project shown.
     RunSaved(uuid::Uuid),
+    /// Opens "Go to a project".
+    GoToProject,
+    /// Searches the computer for projects again.
+    RefreshProjects,
+    /// Asks for a folder, then searches it for projects.
+    ScanFolder,
 }
 
 /// A command of the palette.
@@ -194,6 +200,18 @@ pub fn all() -> Vec<Command> {
         }
         list.push(command);
     }
+    let projects = || msg!("commands-groups-projects");
+    list.push(
+        Command::new(
+            "projects.goTo",
+            msg!("commands-projects-goTo"),
+            projects(),
+            IconName::FolderGit2,
+            Action::GoToProject,
+        )
+        .keys("Mod+P")
+        .keywords(&["project", "open", "switch"]),
+    );
     list.push(
         Command::new(
             "git.repositories",
@@ -226,6 +244,26 @@ pub fn all() -> Vec<Command> {
         )
         .keys("Alt+Right")
         .keywords(&["history", "next"]),
+    );
+    list.push(
+        Command::new(
+            "projects.refresh",
+            msg!("commands-projects-refresh"),
+            projects(),
+            IconName::RefreshCw,
+            Action::RefreshProjects,
+        )
+        .keywords(&["scan", "github", "refresh"]),
+    );
+    list.push(
+        Command::new(
+            "projects.scanFolder",
+            msg!("commands-projects-scanFolder"),
+            projects(),
+            IconName::FolderSearch,
+            Action::ScanFolder,
+        )
+        .keywords(&["scan", "search", "folder", "drive"]),
     );
     list
 }

@@ -38,7 +38,7 @@ pub fn char_ranges(text: &str, indices: &[usize]) -> Vec<Range<usize>> {
 }
 
 /// `text` with the characters found by the search in bold, accent colour.
-fn highlighted(text: &str, indices: &[usize], cx: &App) -> StyledText {
+pub(crate) fn highlighted(text: &str, indices: &[usize], cx: &App) -> StyledText {
     let accent = cx.global::<Theme>().accent.color;
     let style = HighlightStyle {
         color: Some(accent.into()),
