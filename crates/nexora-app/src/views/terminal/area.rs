@@ -98,6 +98,8 @@ pub struct TerminalArea {
     menu_tab: Option<String>,
     new_menu: Entity<Menu>,
     started: bool,
+    /// The accessible name of the pane dividers, in the current language.
+    divider: SharedString,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -137,6 +139,7 @@ impl TerminalArea {
             menu_tab: None,
             new_menu,
             started: false,
+            divider: SharedString::default(),
             _subscriptions: subscriptions,
         }
     }
@@ -557,7 +560,7 @@ impl TerminalArea {
             .id(ElementId::Name(
                 format!("terminal-border-{tab}-{path:?}-{index}").into(),
             ))
-            .accessible(Role::Splitter, "")
+            .accessible(Role::Splitter, self.divider.clone())
             .tab_index(0)
             .relative()
             .flex_shrink_0()
@@ -714,6 +717,7 @@ impl Render for TerminalArea {
         for el in self.toolbar(zoomed, splits, cx) {
             bar = bar.end(el);
         }
+        self.divider = t(&msg!("terminal-paneDivider"), cx);
         let w = self.workspace.read(cx);
         let body = front.as_ref().map(|tab| {
             if tab.zoomed {

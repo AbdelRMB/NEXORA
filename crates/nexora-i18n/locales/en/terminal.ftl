@@ -62,6 +62,7 @@ terminal-list-search = Search the terminals
 terminal-new-default = New terminal
 terminal-new-label = New terminal
 terminal-new-profiles = Profiles
+terminal-paneDivider = Pane divider
 terminal-paneLabel = Terminal { $title }
 terminal-paste-confirm = Paste
 terminal-paste-description = Each line can run as a command in the shell.

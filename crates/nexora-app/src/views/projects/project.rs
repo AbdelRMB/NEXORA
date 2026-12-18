@@ -495,7 +495,10 @@ fn present(p: &Project) -> bool {
 }
 
 fn card(title: &Msg, body: impl IntoElement, wide: bool, theme: &Theme, cx: &App) -> AnyElement {
+    let name = t(title, cx);
     div()
+        .id(gpui::ElementId::Name(format!("card-{}", title.key()).into()))
+        .accessible(gpui::Role::Group, name.clone())
         .flex()
         .flex_col()
         .gap(px(8.0))
@@ -509,20 +512,27 @@ fn card(title: &Msg, body: impl IntoElement, wide: bool, theme: &Theme, cx: &App
         .bg(theme.palette.bg_subtle)
         .child(
             div()
+                .id("title")
+                .accessible(gpui::Role::Heading, name.clone())
+                .aria_level(2)
                 .text_size(px(text::XS.size))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.palette.text_muted)
-                .child(t(title, cx)),
+                .child(name),
         )
         .child(body)
         .into_any_element()
 }
 
 fn faint(message: &Msg, theme: &Theme, cx: &App) -> AnyElement {
+    let text = t(message, cx);
     div()
+        .id(gpui::ElementId::Name(format!("faint-{text}").into()))
+        .accessible(gpui::Role::Label, text.clone())
+        .aria_value(text.clone())
         .text_size(px(text::XS.size))
         .text_color(theme.palette.text_faint)
-        .child(t(message, cx))
+        .child(text)
         .into_any_element()
 }
 
@@ -559,6 +569,9 @@ impl ProjectView {
                     })
                     .child(
                         div()
+                            .id("project-title")
+                            .accessible(gpui::Role::Heading, p.title().to_string())
+                            .aria_level(1)
                             .truncate()
                             .text_size(px(text::LG.size))
                             .font_weight(FontWeight::SEMIBOLD)
@@ -715,6 +728,7 @@ impl ProjectView {
                             .size(ButtonSize::Sm)
                             .variant(ButtonVariant::Ghost)
                             .pressed(active)
+                            .tab(active)
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 if tab != this.tab {
                                     this.go(tab, window, cx);

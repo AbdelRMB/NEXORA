@@ -261,6 +261,8 @@ impl Render for NoPreview {
 
 /// How rows are grouped.
 pub type GroupFn<T> = Rc<dyn Fn(&T) -> SharedString>;
+/// The accessible name of a row.
+pub type RowName<T> = Rc<dyn Fn(&T) -> SharedString>;
 
 /// A virtualised list with columns.
 pub struct DataList<T: 'static> {
@@ -284,6 +286,7 @@ pub struct DataList<T: 'static> {
     anchor: usize,
     focus: FocusHandle,
     scroll: UniformListScrollHandle,
+    row_name: Option<RowName<T>>,
 }
 
 impl<T> std::fmt::Debug for DataList<T> {
@@ -324,9 +327,18 @@ impl<T: 'static> DataList<T> {
             selection: HashSet::new(),
             active: 0,
             anchor: 0,
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
             scroll: UniformListScrollHandle::new(),
+            row_name: None,
         }
+    }
+
+    /// The name screen readers give each row (by default the text of the
+    /// first column sorted by text, or the row's id).
+    #[must_use]
+    pub fn row_name(mut self, name: impl Fn(&T) -> SharedString + 'static) -> Self {
+        self.row_name = Some(Rc::new(name));
+        self
     }
 
     /// The height of every row, for cells of more than one line
@@ -743,13 +755,18 @@ impl<T: 'static> DataList<T> {
                             .child((column.cell)(row, window, cx))
                     })
                     .collect();
-                let name = self.columns.first().and_then(|c| c.sort.as_ref()).map_or_else(
-                    || id.clone(),
-                    |key| match key(row) {
-                        SortKey::Text(t) => t.into(),
-                        SortKey::Number(_) => id.clone(),
-                    },
-                );
+                let name = match &self.row_name {
+                    Some(name) => name(row),
+                    None => self
+                        .columns
+                        .iter()
+                        .filter_map(|c| c.sort.as_ref())
+                        .find_map(|key| match key(row) {
+                            SortKey::Text(t) => Some(t.into()),
+                            SortKey::Number(_) => None,
+                        })
+                        .unwrap_or_else(|| id.clone()),
+                };
                 text_size(
                     div()
                         .id(("row", r))
@@ -960,8 +977,9 @@ impl RenderOnce for RelativeTime {
         let full = format.date_time(self.at_millis);
         div()
             .id(self.id)
+            // Not a Tab stop: screen readers read the full date in its name,
+            // and a table of dates would take a Tab per row.
             .accessible(Role::Time, SharedString::from(full.clone()))
-            .tab_index(0)
             .tooltip(tooltip(Text::data(full), None))
             .child(label)
     }

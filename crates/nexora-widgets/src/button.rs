@@ -118,6 +118,8 @@ pub struct Button {
     loading: bool,
     disabled: bool,
     pressed: bool,
+    /// Announced as a tab, selected or not, instead of a button.
+    tab: Option<bool>,
     focus: Option<FocusHandle>,
     on_click: Option<OnClick>,
 }
@@ -143,9 +145,17 @@ impl Button {
             loading: false,
             disabled: false,
             pressed: false,
+            tab: None,
             focus: None,
             on_click: None,
         }
+    }
+
+    /// Announces the button as a tab of a tab list, `selected` or not.
+    #[must_use]
+    pub const fn tab(mut self, selected: bool) -> Self {
+        self.tab = Some(selected);
+        self
     }
 
     /// The look.
@@ -236,6 +246,7 @@ impl RenderOnce for Button {
             .text_color(c.fg)
             .when(!inert, |d| d.hover(move |s| s.bg(c.hover)))
             .map(|d| text_size(d, size))
+            .when_some(self.tab, |d, selected| d.role(Role::Tab).aria_selected(selected))
             .when_some(leading, ParentElement::child)
             .child(label)
             .when_some(self.on_click.filter(|_| !inert), |d, handler| {

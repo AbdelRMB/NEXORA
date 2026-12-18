@@ -128,7 +128,7 @@ impl Select {
             highlighted: 0,
             typed: String::new(),
             typed_at: None,
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
             disabled: false,
             searchable: false,
             query: String::new(),

@@ -175,6 +175,7 @@ impl ProjectsView {
                 |item: &Item| item.id.clone(),
                 cx,
             )
+            .row_name(|item: &Item| item.project.title().to_string().into())
             .on_row_key({
                 let this = this.clone();
                 move |item, event, window, cx| {

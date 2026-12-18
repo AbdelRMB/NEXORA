@@ -146,7 +146,7 @@ impl Focusable for TerminalView {
 impl TerminalView {
     /// The view of `session`.
     pub fn new(session: Arc<Session>, services: Arc<Services>, cx: &mut Context<Self>) -> Self {
-        let focus = cx.focus_handle();
+        let focus = cx.focus_handle().tab_stop(true);
         super::register_focus(&focus, cx);
         let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();
         // The test scheduler of GPUI refuses wakes from other threads: tests
@@ -792,12 +792,8 @@ impl TerminalView {
     /// The text announced for the terminal: its title and, once ended, its
     /// exit code.
     fn label(&self, cx: &App) -> String {
-        let title = self.session.title();
-        let title = if title.is_empty() {
-            self.session.shell.id.clone()
-        } else {
-            title
-        };
+        // The name of its tab, not a shell's path set as console title.
+        let title = super::area::tab_title(&self.session, cx);
         t(&msg!("terminal-paneLabel", title = title), cx).to_string()
     }
 }

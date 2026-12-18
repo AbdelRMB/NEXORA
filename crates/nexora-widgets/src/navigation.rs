@@ -713,18 +713,25 @@ impl RenderOnce for ViewHeader {
                     .min_w_0()
                     .child(
                         text_size(div(), text::BASE)
+                            .id("view-title")
+                            .accessible(Role::Heading, title.clone())
+                            .aria_level(1)
                             .font_weight(FontWeight::SEMIBOLD)
                             .overflow_hidden()
                             .whitespace_nowrap()
                             .child(title),
                     )
                     .when_some(self.description, |d, desc| {
+                        let desc = tr(&desc, cx);
                         d.child(
                             text_size(div(), text::XS)
+                                .id("view-description")
+                                .accessible(Role::Label, desc.clone())
+                                .aria_value(desc.clone())
                                 .text_color(theme.palette.text_faint)
                                 .overflow_hidden()
                                 .whitespace_nowrap()
-                                .child(tr(&desc, cx)),
+                                .child(desc),
                         )
                     }),
             )

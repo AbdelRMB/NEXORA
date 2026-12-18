@@ -108,7 +108,7 @@ impl TerminalsPage {
         };
         div()
             .id(ElementId::Name(format!("terminal-row-{}", row.session).into()))
-            .accessible(Role::Button, format!("{} {}", row.title, state))
+            .accessible(Role::Button, format!("{}, {}, {}", row.title, row.dir, state))
             .aria_selected(active)
             .tab_index(0)
             .flex()

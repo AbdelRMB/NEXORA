@@ -7,11 +7,12 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, FontWeight, Image, ImageFormat, InteractiveElement, IntoElement,
-    ObjectFit, ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription,
-    Window, div, img, prelude::FluentBuilder, px, uniform_list,
+    ObjectFit, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, StyledImage,
+    Subscription, Window, div, img, prelude::FluentBuilder, px, uniform_list,
 };
 use nexora_git::{DiffOptions, DiffSide};
 use nexora_i18n::{Text, msg};
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{Format, t};
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, text};
@@ -460,7 +461,18 @@ impl GitView {
                 };
                 let discarded = item.clone();
                 let selected = item.clone();
+                let chosen = item.clone();
                 base(format!("git-file-{}", item.key).into(), *depth)
+                    .accessible(Role::ListItem, item.path.clone())
+                    .aria_selected(active)
+                    .tab_index(0)
+                    .focus_visible(|s| s.border_color(theme.focus_ring()))
+                    .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
+                        if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                            this.select(&chosen, cx);
+                            cx.stop_propagation();
+                        }
+                    }))
                     .when(active, |d| d.bg(theme.accent_subtle()))
                     .child(
                         div()
@@ -499,7 +511,7 @@ impl GitView {
                                 IconButton::new(
                                     discard_id,
                                     IconName::Undo2,
-                                    msg!("git-changes-discard", count = 1),
+                                    msg!("git-changes-discardFile", path = item.path.clone()),
                                 )
                                 .size(ButtonSize::Xs)
                                 .variant(ButtonVariant::Ghost)

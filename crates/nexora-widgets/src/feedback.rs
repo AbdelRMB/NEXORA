@@ -461,19 +461,27 @@ impl RenderOnce for EmptyState {
                     .bg(theme.palette.surface)
                     .child(Icon::new(self.icon).size(IconSize::Lg)),
             )
-            .child(
+            .child({
+                let title = tr(&self.title, cx);
                 text_size(div(), text::BASE)
+                    .id(ElementId::Name(format!("empty-title-{title}").into()))
+                    .accessible(Role::Heading, title.clone())
+                    .aria_level(2)
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.palette.text)
-                    .child(tr(&self.title, cx)),
-            )
+                    .child(title)
+            })
             .when_some(self.description, |d, desc| {
+                let desc = tr(&desc, cx);
                 d.child(
                     text_size(div(), text::SM)
+                        .id(ElementId::Name(format!("empty-description-{desc}").into()))
+                        .accessible(Role::Label, desc.clone())
+                        .aria_value(desc.clone())
                         .max_w(px(360.0))
                         .text_center()
                         .text_color(theme.palette.text_muted)
-                        .child(tr(&desc, cx)),
+                        .child(desc),
                 )
             })
             .when_some(self.action, |d, a| d.child(div().pt(px(8.0)).child(a)))

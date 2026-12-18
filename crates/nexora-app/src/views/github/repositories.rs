@@ -445,6 +445,7 @@ impl RepositoriesTable {
                 cx,
             )
             .row_height(TWO_LINES)
+            .row_name(|r: &Rc<Repo>| r.full_name.clone().into())
             .sorted_by("last", false)
             .empty_text(msg!("github-table-noMatch"))
         });

@@ -155,6 +155,29 @@ fn checkbox_switch_and_radio_group_report_their_new_value(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+fn tab_goes_from_a_select_to_the_next(cx: &mut TestAppContext) {
+    setup(cx, Lang::En);
+    let selects = Rc::new(RefCell::new(Vec::<Entity<Select>>::new()));
+    let slot = selects.clone();
+    let (_, cx) = window(cx, move |window, cx| {
+        let mut list = slot.borrow_mut();
+        if list.is_empty() {
+            for name in ["first", "second"] {
+                let options = vec![SelectOption::new("a", Text::data("A"))];
+                list.push(cx.new(|cx| Select::new(name, Text::data(name), options, None, cx)));
+            }
+            window.focus(&list[0].focus_handle(cx), cx);
+        }
+        div().children(list.iter().cloned()).into_any_element()
+    });
+    let second = selects.borrow()[1].clone();
+    cx.update(Window::focus_next);
+    cx.run_until_parked();
+    let focused = cx.update(|window, cx| second.focus_handle(cx).is_focused(window));
+    assert!(focused, "a focus handle given to track_focus must be a tab stop");
+}
+
+#[gpui::test]
 fn a_select_opens_moves_and_chooses_with_the_keyboard(cx: &mut TestAppContext) {
     setup(cx, Lang::En);
     let chosen = log();

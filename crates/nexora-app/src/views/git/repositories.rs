@@ -282,6 +282,7 @@ impl RepositoriesView {
                 |p: &Rc<Project>| p.id.clone().into(),
                 cx,
             )
+            .row_name(|p: &Rc<Project>| p.title().to_string().into())
             .sorted_by("last", false)
             .empty_text(msg!("git-all-noMatch"))
         });

@@ -124,6 +124,7 @@ git-changes-sections-untracked = Untracked
 git-changes-stage = Stage
 git-changes-stageEverything = Stage every change
 git-changes-stageFile = Stage { $path }
+git-changes-discardFile = Discard changes to { $path }…
 git-changes-stageSection = Stage every file of “{ $section }”
 git-changes-unstage = Unstage
 git-changes-unstageAll = Unstage everything

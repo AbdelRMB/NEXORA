@@ -1,10 +1,11 @@
 //! The dashboard: first steps and information about this build.
 
 use gpui::{
-    App, Context, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, WeakEntity, Window,
-    div, px,
+    App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString,
+    StatefulInteractiveElement, Styled, WeakEntity, Window, div, px,
 };
 use nexora_i18n::{Msg, msg};
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::kbd::KbdSequence;
@@ -73,8 +74,11 @@ impl Dashboard {
     }
 }
 
-fn card(title: &Msg, body: impl IntoElement, theme: &Theme, cx: &App) -> impl IntoElement {
+fn card(id: &'static str, title: &Msg, body: impl IntoElement, theme: &Theme, cx: &App) -> impl IntoElement {
+    let title = t(title, cx);
     div()
+        .id(id)
+        .accessible(Role::Group, title.clone())
         .flex_1()
         .min_w(px(320.0))
         .rounded(px(radius::LG))
@@ -83,6 +87,9 @@ fn card(title: &Msg, body: impl IntoElement, theme: &Theme, cx: &App) -> impl In
         .bg(theme.palette.bg_subtle)
         .child(
             div()
+                .id("title")
+                .accessible(Role::Heading, title.clone())
+                .aria_level(2)
                 .px(px(12.0))
                 .py(px(8.0))
                 .border_b_1()
@@ -90,7 +97,7 @@ fn card(title: &Msg, body: impl IntoElement, theme: &Theme, cx: &App) -> impl In
                 .text_size(px(text::XS.size))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.palette.text_muted)
-                .child(t(title, cx)),
+                .child(title),
         )
         .child(div().p(px(12.0)).child(body))
 }
@@ -132,15 +139,19 @@ impl Render for Dashboard {
             .flex()
             .flex_col()
             .gap(px(4.0))
-            .children(rows.into_iter().map(|(label, value)| {
+            .children(rows.into_iter().enumerate().map(|(i, (label, value))| {
+                let label = t(&label, cx);
                 div()
+                    .id(("build", i))
+                    .accessible(Role::Label, format!("{label} {value}"))
+                    .aria_value(format!("{label} {value}"))
                     .flex()
                     .gap(px(16.0))
                     .child(
                         div()
                             .w(px(96.0))
                             .text_color(theme.palette.text_faint)
-                            .child(t(&label, cx)),
+                            .child(label),
                     )
                     .child(
                         div()
@@ -164,8 +175,14 @@ impl Render for Dashboard {
                     .items_start()
                     .gap(px(12.0))
                     .p(px(16.0))
-                    .child(card(&msg!("views-dashboard-gettingStarted"), steps, &theme, cx))
-                    .child(card(&msg!("views-dashboard-build"), build, &theme, cx)),
+                    .child(card(
+                        "getting-started",
+                        &msg!("views-dashboard-gettingStarted"),
+                        steps,
+                        &theme,
+                        cx,
+                    ))
+                    .child(card("build", &msg!("views-dashboard-build"), build, &theme, cx)),
             )
     }
 }

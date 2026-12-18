@@ -98,7 +98,9 @@ impl TextInput {
     /// A field with its accessible `name` and `placeholder`, translated each
     /// time the field is drawn so that a change of language reaches them.
     pub fn new(name: impl Into<Text>, placeholder: impl Into<Text>, cx: &mut Context<Self>) -> Self {
-        let focus = cx.focus_handle();
+        // A handle given to `track_focus` keeps its own Tab settings: the
+        // element's `tab_stop` does not reach it.
+        let focus = cx.focus_handle().tab_stop(true);
         let fields = cx.default_global::<TextFields>();
         fields.0.retain(|h| h.upgrade().is_some());
         fields.0.push(focus.downgrade());
