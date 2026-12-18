@@ -483,7 +483,7 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est écrite
 | Traductions | **Fluent** (`fluent-bundle`) + type `Msg` | Anglais et français ; un texte en dur ne compile pas |
 | Surveillance | `notify` | Mises à jour incrémentales |
 | Icônes et polices | Lucide (SVG), Inter, JetBrains Mono | Embarquées |
-| Tests | `cargo test`, `insta`, `proptest`, `cargo-fuzz` | Captures de rendu, propriétés, fuzzing |
+| Tests | `cargo test`, `insta`, `proptest`, `cargo-llvm-cov` | Captures de rendu, propriétés, fuzzing sur corpus, couverture |
 | Qualité | `rustfmt`, `clippy`, `cargo-deny`, `cargo-machete` | Bloquant en CI |
 | Build | `cargo xtask`, NSIS | Aucun Node, pnpm ni Task |
 | Plus tard | `rrule` (récurrence), `wasmi` (extensions WASM), `ed25519-dalek` (mises à jour signées) | Voir [ROADMAP.md](./ROADMAP.md) |
@@ -683,11 +683,13 @@ Moyens : parcours parallèle à concurrence bornée et **élagage** des sous-arb
 | Bout en bout | Application réelle pilotée par l'arbre d'accessibilité | Parcours utilisateurs complets |
 | Performance | Bancs `criterion` (MIT / Apache-2.0), mesures de mémoire et de latence | Scan, statut Git, recherche, rendu |
 | Qualité | `clippy` (pedantic), `rustfmt`, `cargo xtask check-layers`, `cargo xtask i18n-check` | Bloquant en CI |
+| Couverture | `cargo llvm-cov` via `cargo xtask coverage` | 80 % pour les domaines sensibles, 60 % ailleurs ; bloquant à partir des RC |
 
 ```powershell
 cargo xtask test          # Tous les tests
 cargo xtask lint          # rustfmt, clippy, couches, traductions, cargo-deny
 cargo test --release --workspace fuzz_   # Fuzzing des parsers
+cargo xtask coverage      # Couverture par crate
 ```
 
 ## 21. Roadmap

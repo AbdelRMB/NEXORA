@@ -5,6 +5,7 @@
 
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
+mod coverage;
 mod i18n;
 mod layers;
 mod licenses;
@@ -30,6 +31,7 @@ Tasks:
   dev            Run the application in development mode
   test           Run every test of the workspace
   lint           rustfmt, clippy, layers, licences and cargo-deny
+  coverage       Line coverage per crate against its threshold (--strict: fail below it)
   check-layers   Check the dependencies allowed between crates and the use of unsafe
   i18n-check     Check the Fluent catalogues (--unused: list keys no Rust code uses yet)
   i18n-extract   Add the keys used by the code and defined nowhere, empty, to every language
@@ -58,6 +60,7 @@ fn main() -> ExitCode {
         "gallery" => tools::cargo(&["run", "--package", "nexora-widgets", "--example", "gallery"]),
         "test" => tools::cargo(&["test", "--workspace", "--locked"]),
         "lint" => lint(),
+        "coverage" => coverage::run(rest),
         "check-layers" => layers::check(),
         "i18n-check" => i18n::check(rest.iter().any(|a| a == "--unused")),
         "i18n-extract" => i18n::extract(),

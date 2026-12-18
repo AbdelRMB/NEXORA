@@ -12,6 +12,7 @@ Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md
 | Compatibilité | `crates/nexora-db/tests/go_compat.rs` | `cargo xtask test` | Une base écrite par l'ancienne version Go (`tests/fixtures/go-v11.db`) s'ouvre, se lit et se modifie sans migration |
 | Interface | Tests de `nexora-app`, `nexora-ui`, `nexora-widgets` | `cargo xtask test` | `TestAppContext` de GPUI, sans fenêtre visible : frappes et clics simulés, éléments trouvés par rôle et nom d'accessibilité |
 | Fuzzing | Tests `fuzz_*` (`proptest`) | `cargo test --release --workspace fuzz_` | Chaque parseur d'entrée externe reçoit des exemples de son corpus (`crates/<crate>/fuzz/corpus/<cible>/`) mutés octet par octet, et des octets quelconques : sorties et fichiers de Git, chemins, `.env`, `package.json`, manifeste de mise à jour, `layout.json`, `dashboard.json`, sortie du terminal, Markdown, adresses GitHub, lignes de commande ; quelques centaines de cas dans `cargo xtask test`, 200 000 chaque nuit en CI (`fuzz.yml`) |
+| Couverture | `cargo xtask coverage` | Manuel, CI (non bloquant) | Lignes couvertes par crate : 80 % pour `core`, `discovery`, `git`, `github`, `process`, `secrets`, `db`, 60 % ailleurs ; bloquant avec `--strict` à partir des RC |
 
 ## 2. Règles d'écriture
 
@@ -34,6 +35,10 @@ Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md
 | `nexora-db`, `tests/fixtures/go-v11.db` | Base produite par l'ancienne version Go |
 | `nexora-widgets`, exemple `list_bench` | Défilement d'une liste de 10 000 lignes ([PERFORMANCE.md](./PERFORMANCE.md)) |
 
-## 4. Vérifications manuelles
+## 4. Couverture
+
+Relevé du 2026-12-18 (`cargo xtask coverage`, lignes) : `nexora-core` 94,4 %, `nexora-db` 89,5 %, `nexora-discovery` 84,3 %, `nexora-git` 94,5 %, `nexora-github` 83,5 %, `nexora-process` 89,2 %, `nexora-secrets` 91,8 % (seuil 80 %) ; `nexora-i18n` 87,7 %, `nexora-jobs` 86,6 %, `nexora-platform` 83,3 %, `nexora-projects` 94,8 %, `nexora-settings` 96,8 %, `nexora-terminal` 92,4 %, `nexora-ui` 88,6 %, `nexora-updates` 89,8 %, `nexora-widgets` 72,7 % (seuil 60 %). Sous le seuil : `nexora-app` 46,9 % (vues dessinées, couvertes en partie par les tests sans fenêtre), à remonter avant les RC.
+
+## 5. Vérifications manuelles
 
 Les parcours qu'un test sans fenêtre ne couvre pas (rendu réel, Narrateur, ConPTY dans l'application, installateur) sont vérifiés sur la vraie application, avec un dossier de données séparé (`NEXORA_DATA_DIR`) : parcours à Tab et lecture par UI Automation de chaque vue, test de migration depuis la version Go ([PARITY.md](./PARITY.md)), mesures de [PERFORMANCE.md](./PERFORMANCE.md).

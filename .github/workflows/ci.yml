@@ -37,6 +37,26 @@ jobs:
           path: target/release/nexora.exe
           retention-days: 14
 
+  coverage:
+    name: Test coverage (not blocking before the release candidates)
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: rustup show active-toolchain && rustup component add llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      - name: Coverage per crate
+        run: cargo xtask coverage
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-summary
+          path: target/coverage/summary.json
+          retention-days: 14
+
   secrets-scan:
     name: Secret scan
     runs-on: ubuntu-latest

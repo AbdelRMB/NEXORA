@@ -182,6 +182,16 @@ pub fn doctor() -> Result<(), String> {
             "optional locally (cargo install --locked cargo-deny), required in CI"
         }
     );
+    let cov = has_cargo_subcommand("llvm-cov");
+    println!(
+        "{} cargo-llvm-cov: {}",
+        if cov { "ok  " } else { "info" },
+        if cov {
+            "installed"
+        } else {
+            "optional, for cargo xtask coverage (rustup component add llvm-tools-preview, then cargo install --locked cargo-llvm-cov)"
+        }
+    );
     let nsis = output("makensis", &["/VERSION"]).or_else(|| {
         output(r"C:\Program Files (x86)\NSIS\makensis.exe", &["/VERSION"])
             .map(|v| format!("{v} (not in PATH)"))

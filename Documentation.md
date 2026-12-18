@@ -161,6 +161,7 @@ Installation complète et dépannage : [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.
 | `cargo xtask build` · `run` · `dev` | Build release de `nexora.exe` (avec l'identifiant GitHub de `NEXORA_GITHUB_CLIENT_ID`, pris dans l'environnement ou à défaut dans le fichier `.env` local, seule variable de ce fichier lue par ces tâches) · le lance · version de développement |
 | `cargo xtask lint` | `rustfmt --check`, `clippy` (avertissements bloquants), règles de couches, traductions (`i18n-check`), licences à jour, `cargo deny check` |
 | `cargo xtask test` | Tests de l'espace de travail |
+| `cargo xtask coverage` | Couverture des lignes par crate contre son seuil (`--strict` : échec en dessous) |
 | `cargo xtask check-layers` | Dépendances autorisées entre crates, `unsafe` réservé à `nexora-platform`, lints communs hérités par chaque crate |
 | `cargo xtask i18n-check` | Mêmes messages en anglais et en français, aucune traduction vide, mêmes variables, chaque clé écrite dans le code Rust (`msg!`, `msg_prefix!`) définie ; `--unused` liste les clés que le code Rust n'utilise pas encore |
 | `cargo xtask i18n-extract` | Ajoute à toutes les langues, avec une valeur vide, les clés utilisées par le code Rust et absentes des catalogues |
@@ -368,6 +369,7 @@ Résumé ; détail dans [docs/SECURITY.md](./docs/SECURITY.md).
 |---|---|
 | `cargo xtask test` | Tests de l'espace de travail : cœur, `pathguard`, base (migrations, requêtes, compatibilité avec une base de la version Go), processus et pseudo-terminaux, découverte, projets, Git (dépôts réels), GitHub (faux GitHub `fake` : compte, dépôts et organisations, `ETag` et `304` gratuits, pagination `Link`, quota et en-têtes `X-RateLimit-*`, pannes configurables par chemin — statut, jeton refusé, limite secondaire, organisation restreinte, validation —, Device Flow scripté), terminal, paramètres, traductions ; interface sans fenêtre (`TestAppContext` : navigation, raccourcis, Tab, rôles et noms d'accessibilité, vues) |
 | `cargo test --release --workspace fuzz_` | Fuzzing par tests de propriétés (`proptest`) : chaque cible part d'un corpus versionné (`crates/<crate>/fuzz/corpus/<cible>/`, un exemple par fichier ; statuts enregistrés de `testdata/status` pour Git), le mute octet par octet (`nexora_core::fuzz`, fonctionnalité `fuzz`) et le mélange à des octets quelconques. Cibles : statut, patch, historique, branches, stashes et remotes de Git, configuration Git, `HEAD` et fichier `.git`, URL de remotes, chemins (`pathguard`), `.env`, `package.json`, manifeste de mise à jour signé, `layout.json` et `dashboard.json`, sortie du terminal, Markdown, adresses GitHub, lignes de commande des profils. Quelques centaines de cas par cible dans `cargo xtask test`, 200 000 chaque nuit en CI (`fuzz.yml`) ; un cas qui échoue est gardé par `proptest` dans `proptest-regressions/` et se versionne |
+| `cargo xtask coverage` | Couverture des lignes par crate avec `cargo llvm-cov` (`rustup component add llvm-tools-preview`, `cargo install --locked cargo-llvm-cov`) ; seuils de 80 % pour `core`, `discovery`, `git`, `github`, `process`, `secrets` et `db`, 60 % ailleurs ; avertissement seulement, `--strict` fait échouer (à partir des RC). Tâche non bloquante de la CI, résumé en artefact `coverage-summary` |
 | `cargo xtask lint` | `rustfmt --check`, `clippy` (avertissements bloquants), couches, traductions, licences à jour, `cargo deny check` |
 | `cargo run --release -p nexora-widgets --example list_bench` | Défilement d'une liste de 10 000 lignes |
 
@@ -377,7 +379,7 @@ Méthodes et résultats : [docs/TESTING.md](./docs/TESTING.md), [docs/PERFORMANC
 
 | Workflow | Déclencheur | Contenu |
 |---|---|---|
-| `ci.yml` | Push sur `main`, Pull Request | `cargo xtask lint`, `cargo xtask test`, `cargo xtask build` sous Windows (artefact `nexora.exe`) ; analyse des secrets (`gitleaks`) |
+| `ci.yml` | Push sur `main`, Pull Request | `cargo xtask lint`, `cargo xtask test`, `cargo xtask build` sous Windows (artefact `nexora.exe`) ; couverture par crate (`cargo xtask coverage`, non bloquante, artefact `coverage-summary`) ; analyse des secrets (`gitleaks`) |
 | `audit.yml` | Chaque lundi, manuel | `cargo deny check` (failles RustSec, licences), `cargo audit` |
 | `fuzz.yml` | Chaque nuit, manuel | Cibles de fuzzing `fuzz_*` à 200 000 cas chacune |
 | `dependabot.yml` | Hebdomadaire | Mises à jour Cargo (délai de 7 jours) et actions GitHub |
@@ -466,3 +468,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-18 | 0.1.0-alpha.2 | Apparence (SET-011) : échelle de l'interface, taille du texte, densité, transparence Mica, personnalisation de la barre latérale et réinitialisation des panneaux depuis les paramètres |
 | 2026-12-18 | 0.1.0-alpha.2 | Tests (TEST-003) : faux GitHub pour les tests (compte, dépôts, `ETag`, pagination, quota, pannes configurables, Device Flow) |
 | 2026-12-18 | 0.1.0-alpha.2 | Tests (TEST-012) : fuzzing à partir de corpus versionnés pour les parseurs de Git, des chemins, de `.env`, de `package.json`, du manifeste de mise à jour et des fichiers d'état JSON |
+| 2026-12-18 | 0.1.0-alpha.2 | Tests (TEST-011) : `cargo xtask coverage` et seuils de couverture par crate (non bloquants avant les RC) |
