@@ -142,7 +142,7 @@ impl GoToProject {
 
 impl Render for GoToProject {
     #[allow(clippy::too_many_lines, reason = "one tree: search field and rows")]
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let label = t(&msg!("projects-goTo-label"), cx);
         let rows: Vec<_> = self
@@ -258,6 +258,6 @@ impl Render for GoToProject {
                     })
                     .children(rows),
             );
-        nexora_ui::layers::modal(scrim(&theme), panel)
+        nexora_ui::layers::modal(window, scrim(&theme), panel)
     }
 }

@@ -38,21 +38,25 @@ pub fn floating(
 }
 
 /// `content` centred on a scrim that covers the window and blocks the
-/// pointer: the rest of the window is inert while it is open.
-pub fn modal(scrim: impl Into<gpui::Fill>, content: impl IntoElement) -> impl IntoElement {
+/// pointer: the rest of the window is inert while it is open. The scrim is
+/// placed in window coordinates, so a dialog declared inside a scrolled or
+/// narrow view still covers the whole window.
+pub fn modal(window: &Window, scrim: impl Into<gpui::Fill>, content: impl IntoElement) -> impl IntoElement {
+    let size = window.viewport_size();
     deferred(
-        div()
-            .id("nexora-modal-scrim")
-            .occlude()
-            .absolute()
-            .inset_0()
-            .size_full()
-            .bg(scrim)
-            .flex()
-            .items_center()
-            .justify_center()
-            .p(px(EDGE_MARGIN * 4.0))
-            .child(content),
+        anchored().position(Point::default()).child(
+            div()
+                .id("nexora-modal-scrim")
+                .occlude()
+                .w(size.width)
+                .h(size.height)
+                .bg(scrim)
+                .flex()
+                .items_center()
+                .justify_center()
+                .p(px(EDGE_MARGIN * 4.0))
+                .child(content),
+        ),
     )
     .with_priority(Layer::Modal as usize)
 }

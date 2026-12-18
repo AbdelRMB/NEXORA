@@ -166,7 +166,7 @@ fn shortcut_of(id: &str, cx: &App) -> Option<String> {
 
 impl Render for Palette {
     #[allow(clippy::too_many_lines, reason = "one tree: search field, groups and rows")]
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let label = t(&msg!("commands-palette-label"), cx);
         let grouped = self.input.read(cx).text().trim().is_empty();
@@ -274,7 +274,7 @@ impl Render for Palette {
                     })
                     .children(rows),
             );
-        nexora_ui::layers::modal(scrim(&theme), panel)
+        nexora_ui::layers::modal(window, scrim(&theme), panel)
     }
 }
 

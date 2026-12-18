@@ -147,7 +147,7 @@ impl Dialog {
 }
 
 impl RenderOnce for Dialog {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = theme(cx);
         let title = tr(&self.title, cx);
         let scrim = gpui::black().opacity(if theme.mode == nexora_ui::theme::Mode::Dark {
@@ -239,7 +239,7 @@ impl RenderOnce for Dialog {
                         .child(footer),
                 )
             });
-        layers::modal(scrim, panel)
+        layers::modal(window, scrim, panel)
     }
 }
 
