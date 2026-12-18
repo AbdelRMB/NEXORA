@@ -98,6 +98,7 @@ impl CurrentRepository {
                 None,
                 cx,
             )
+            .searchable()
         });
         let subscriptions = vec![cx.subscribe_in(
             &picker,

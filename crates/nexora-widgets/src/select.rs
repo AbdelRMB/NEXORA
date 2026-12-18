@@ -1,7 +1,8 @@
 //! A select: a button showing the chosen option, opening a list above the
 //! rest of the window. Keyboard: Up and Down open and move, Enter and Space
 //! choose, Escape closes, Home and End, and typing a few letters jumps to the
-//! first option that starts with them.
+//! first option that starts with them. A searchable select filters its open
+//! list with the letters typed instead (Backspace erases).
 
 use std::time::{Duration, Instant};
 
@@ -10,7 +11,7 @@ use gpui::{
     KeyDownEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window,
     anchored, deferred, div, prelude::FluentBuilder, px,
 };
-use nexora_i18n::Text;
+use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::layers::Layer;
 use nexora_ui::theme::{radius, text};
@@ -67,6 +68,19 @@ pub fn typeahead_match(labels: &[String], prefix: &str, from: usize) -> Option<u
         .find(|&i| labels[i].to_lowercase().starts_with(&prefix))
 }
 
+/// The indices of the labels containing `query`, case ignored; all of them
+/// for an empty query.
+#[must_use]
+pub fn search_matches(labels: &[String], query: &str) -> Vec<usize> {
+    let query = query.to_lowercase();
+    labels
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| query.is_empty() || l.to_lowercase().contains(&query))
+        .map(|(i, _)| i)
+        .collect()
+}
+
 /// A select.
 pub struct Select {
     id: ElementId,
@@ -80,6 +94,8 @@ pub struct Select {
     typed_at: Option<Instant>,
     focus: FocusHandle,
     disabled: bool,
+    searchable: bool,
+    query: String,
 }
 
 impl std::fmt::Debug for Select {
@@ -114,7 +130,37 @@ impl Select {
             typed_at: None,
             focus: cx.focus_handle(),
             disabled: false,
+            searchable: false,
+            query: String::new(),
         }
+    }
+
+    /// Filters the open list with the letters typed (long lists).
+    #[must_use]
+    pub fn searchable(mut self) -> Self {
+        self.searchable = true;
+        self
+    }
+
+    /// The options shown: those matching the search, or all of them.
+    fn visible(&self, cx: &App) -> Vec<usize> {
+        if !self.searchable || self.query.is_empty() {
+            return (0..self.options.len()).collect();
+        }
+        let labels: Vec<String> = self
+            .options
+            .iter()
+            .map(|o| tr(&o.label, cx).to_string())
+            .collect();
+        search_matches(&labels, &self.query)
+    }
+
+    fn search(&mut self, change: impl FnOnce(&mut String), cx: &mut Context<Self>) {
+        change(&mut self.query);
+        if let Some(&first) = self.visible(cx).first() {
+            self.highlighted = first;
+        }
+        cx.notify();
     }
 
     /// Shown while nothing is chosen.
@@ -164,6 +210,9 @@ impl Select {
         if open && !self.open {
             self.highlighted = self.chosen_index().unwrap_or(0);
         }
+        if open != self.open {
+            self.query.clear();
+        }
         self.open = open && !self.options.is_empty();
         cx.notify();
     }
@@ -183,13 +232,22 @@ impl Select {
     }
 
     fn move_highlight(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let n = self.options.len();
-        if n == 0 {
+        let visible = self.visible(cx);
+        let Some(max) = visible.len().checked_sub(1) else {
             return;
-        }
-        let max = n - 1;
-        self.highlighted = self.highlighted.saturating_add_signed(delta).min(max);
+        };
+        let at = visible.iter().position(|&i| i == self.highlighted).unwrap_or(0);
+        self.highlighted = visible[at.saturating_add_signed(delta).min(max)];
         cx.notify();
+    }
+
+    /// The highlighted option when it is shown, otherwise the first shown.
+    fn current(&self, cx: &App) -> Option<usize> {
+        let visible = self.visible(cx);
+        visible
+            .contains(&self.highlighted)
+            .then_some(self.highlighted)
+            .or_else(|| visible.first().copied())
     }
 
     fn type_ahead(&mut self, key: &str, cx: &mut Context<Self>) {
@@ -246,17 +304,36 @@ impl Select {
                 true
             }
             "home" if self.open => {
-                self.highlighted = 0;
+                if let Some(&first) = self.visible(cx).first() {
+                    self.highlighted = first;
+                }
                 cx.notify();
                 true
             }
             "end" if self.open => {
-                self.highlighted = self.options.len().saturating_sub(1);
+                if let Some(&last) = self.visible(cx).last() {
+                    self.highlighted = last;
+                }
                 cx.notify();
                 true
             }
+            "backspace" if self.open && self.searchable => {
+                self.search(
+                    |q| {
+                        q.pop();
+                    },
+                    cx,
+                );
+                true
+            }
+            "space" if self.open && self.searchable && !self.query.is_empty() => {
+                self.search(|q| q.push(' '), cx);
+                true
+            }
             "enter" | "space" if self.open => {
-                self.choose(self.highlighted, window, cx);
+                if let Some(i) = self.current(cx) {
+                    self.choose(i, window, cx);
+                }
                 true
             }
             "enter" | "space" => {
@@ -270,6 +347,15 @@ impl Select {
             "tab" if self.open => {
                 self.set_open(false, cx);
                 false
+            }
+            _ if key.chars().count() == 1 && !m.control && !m.alt && self.open && self.searchable => {
+                let typed = event
+                    .keystroke
+                    .key_char
+                    .clone()
+                    .unwrap_or_else(|| key.to_string());
+                self.search(|q| q.push_str(&typed), cx);
+                true
             }
             _ if key.chars().count() == 1 && !m.control && !m.alt => {
                 self.type_ahead(key, cx);
@@ -367,13 +453,48 @@ impl Render for Select {
 }
 
 impl Select {
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the search row, the empty row and the options"
+    )]
     fn list(&self, name: &SharedString, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = theme(cx);
         {
-            let rows: Vec<_> = self
-                .options
-                .iter()
-                .enumerate()
+            let visible = self.visible(cx);
+            let search = self.searchable.then(|| {
+                let empty = self.query.is_empty();
+                text_size(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .h(px(28.0))
+                        .px(px(8.0))
+                        .mb(px(4.0))
+                        .border_b_1()
+                        .border_color(theme.palette.border)
+                        .text_color(if empty {
+                            theme.palette.text_faint
+                        } else {
+                            theme.palette.text
+                        }),
+                    text::SM,
+                )
+                .child(Icon::new(IconName::Search).size(IconSize::Sm))
+                .child(if empty {
+                    tr(&msg!("ui-combobox-search").into(), cx)
+                } else {
+                    SharedString::from(self.query.clone())
+                })
+            });
+            let none = (self.searchable && visible.is_empty()).then(|| {
+                text_size(div().px(px(8.0)).py(px(6.0)), text::SM)
+                    .text_color(theme.palette.text_faint)
+                    .child(tr(&msg!("ui-combobox-empty").into(), cx))
+            });
+            let rows: Vec<_> = visible
+                .into_iter()
+                .filter_map(|i| self.options.get(i).map(|o| (i, o)))
                 .map(|(i, option)| {
                     let label = tr(&option.label, cx);
                     let selected = self.value.as_ref() == Some(&option.value);
@@ -432,6 +553,8 @@ impl Select {
                             .bg(theme.palette.bg_elevated)
                             .shadow_lg()
                             .on_mouse_down_out(cx.listener(|this, _, _, cx| this.set_open(false, cx)))
+                            .children(search)
+                            .children(none)
                             .children(rows),
                     ),
             )
@@ -443,6 +566,18 @@ impl Select {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_search_keeps_the_labels_containing_the_letters() {
+        let labels: Vec<String> = ["AbdelRMB/NEXORA", "owner/monitoring", "Nexus"]
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(search_matches(&labels, "nex"), vec![0, 2]);
+        assert_eq!(search_matches(&labels, "MONI"), vec![1]);
+        assert_eq!(search_matches(&labels, ""), vec![0, 1, 2]);
+        assert_eq!(search_matches(&labels, "zzz"), Vec::<usize>::new());
+    }
 
     #[test]
     fn typeahead_finds_the_next_label_starting_with_the_letters() {
