@@ -167,10 +167,6 @@ fn the_repositories_linked_to_github_are_listed_without_an_account() {
     let attribution = gh.attribution(&id).unwrap();
     assert_eq!(attribution.identity_email, "dev@example.com");
     assert!(!attribution.connected && !attribution.matches);
-    assert_eq!(
-        gh.login_with_token("with space").unwrap_err().code(),
-        ErrorCode::GitHubTokenInvalid
-    );
     gh.logout().unwrap();
 }
 

@@ -480,18 +480,6 @@ impl GitHubService {
         self.inner.auth.connected()
     }
 
-    /// Connects with a personal access token; it goes to the vault and
-    /// never comes back. Every repository is verified afterwards.
-    ///
-    /// # Errors
-    ///
-    /// `GITHUB_TOKEN_INVALID`, `GITHUB_*`, vault and database errors.
-    pub fn login_with_token(&self, token: &str) -> Result<Account, AppError> {
-        let account = self.inner.auth.login_with_token(token)?;
-        self.after_login();
-        Ok(account)
-    }
-
     /// Starts the Device Flow: the user enters the code on GitHub.
     ///
     /// # Errors

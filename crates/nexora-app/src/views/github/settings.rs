@@ -211,7 +211,7 @@ impl GitHubSettings {
                     .on_click(cx.listener(|this, _, window, cx| this.open_connect(Vec::new(), window, cx))),
             )
             .when(!status.device_flow, |d| {
-                d.child(Self::muted(&msg!("github-settings-tokenOnly"), true, cx))
+                d.child(Self::muted(&msg!("github-settings-unavailable"), true, cx))
             })
             .into_any_element()
     }

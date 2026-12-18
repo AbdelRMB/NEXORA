@@ -1,43 +1,30 @@
-//! The dialog that connects a GitHub account: in the browser (Device Flow)
-//! or with a personal access token, which goes to the system vault.
+//! The dialog that connects a GitHub account, only in the browser (Device
+//! Flow): no token or password is ever typed in NEXORA. A build without the
+//! identifier of the OAuth App (`NEXORA_GITHUB_CLIENT_ID`) says it cannot
+//! connect.
 
 use std::time::{Duration, SystemTime};
 
 use gpui::{
-    AppContext, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, Render, Role, Styled, Subscription, Window, div,
-    prelude::FluentBuilder, px,
+    AppContext, ClipboardItem, Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, Render, Role, Styled, Window, div, px,
 };
 use nexora_core::clock::unix_millis;
 use nexora_core::{AppError, ErrorCode};
 use nexora_github::Device;
-use nexora_i18n::{Msg, Text, msg};
+use nexora_i18n::{Msg, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
-use nexora_ui::text_input::{Changed, Submitted};
 use nexora_ui::theme::{Theme, text};
-use nexora_widgets::choice::{Choice, SegmentedControl};
 use nexora_widgets::dialog::{self, Dialog, DialogSize};
-use nexora_widgets::field::Field;
-use nexora_widgets::input::TextField;
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonVariant, IconName};
 
 use crate::github::GitHubService;
 
-/// Longest token accepted.
-const MAX_TOKEN: usize = 512;
-
 /// The dialog was closed (connected or not).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ConnectClosed;
-
-/// How the account is connected.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Method {
-    Browser,
-    Token,
-}
 
 /// "m:ss" left before `until` (Unix milliseconds).
 fn countdown(until: i64, now: i64) -> String {
@@ -50,15 +37,11 @@ pub struct ConnectDialog {
     github: GitHubService,
     extra_scopes: Vec<String>,
     device_flow: bool,
-    method: Method,
-    field: Entity<TextField>,
-    token: String,
     device: Option<Device>,
     busy: bool,
     error: Option<AppError>,
     close: FocusHandle,
     closed: bool,
-    _subscriptions: Vec<Subscription>,
 }
 
 impl std::fmt::Debug for ConnectDialog {
@@ -78,40 +61,17 @@ impl ConnectDialog {
         cx: &mut Context<Self>,
     ) -> Self {
         let device_flow = github.status().is_ok_and(|s| s.device_flow);
-        let field = cx.new(|cx| TextField::masked(msg!("github-connect-token"), Text::data(""), window, cx));
-        let subscriptions = vec![
-            cx.subscribe(&field, |this: &mut Self, _, e: &Changed, cx| {
-                this.token = e.0.trim().chars().take(MAX_TOKEN).collect();
-                this.error = None;
-                cx.notify();
-            }),
-            cx.subscribe_in(&field, window, |this: &mut Self, _, _: &Submitted, window, cx| {
-                this.check_token(window, cx);
-            }),
-        ];
         let close = cx.focus_handle();
-        let first = field.focus_handle(cx);
-        dialog::open(vec![first.clone(), close.clone()], window, cx);
-        if !device_flow {
-            window.focus(&first, cx);
-        }
+        dialog::open(vec![close.clone()], window, cx);
         Self {
             github,
             extra_scopes,
             device_flow,
-            method: if device_flow {
-                Method::Browser
-            } else {
-                Method::Token
-            },
-            field,
-            token: String::new(),
             device: None,
             busy: false,
             error: None,
             close,
             closed: false,
-            _subscriptions: subscriptions,
         }
     }
 
@@ -136,31 +96,6 @@ impl ConnectDialog {
         );
         self.device = None;
         self.close(window, cx);
-    }
-
-    fn check_token(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.busy || self.token.is_empty() {
-            return;
-        }
-        self.busy = true;
-        self.error = None;
-        let token = std::mem::take(&mut self.token);
-        self.field.update(cx, |f, cx| f.set_text("", window, cx));
-        let github = self.github.clone();
-        let task = cx.background_spawn(async move { github.login_with_token(&token) });
-        cx.spawn_in(window, async move |this, cx| {
-            let result = task.await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.busy = false;
-                match result {
-                    Ok(account) => this.connected(&account.login, window, cx),
-                    Err(e) => this.error = Some(e),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
     }
 
     fn start_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -312,35 +247,6 @@ impl ConnectDialog {
             )
             .into_any_element()
     }
-
-    fn token_tab(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.global::<Theme>().clone();
-        div()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(px(12.0))
-            .child(
-                div()
-                    .text_size(px(text::SM.size))
-                    .text_color(theme.palette.text_muted)
-                    .child(t(&msg!("github-connect-tokenIntro"), cx)),
-            )
-            .child(
-                div().w_full().child(
-                    Field::new(msg!("github-connect-token"), self.field.clone())
-                        .error(self.error.as_ref().map(|e| Msg::error(e).into())),
-                ),
-            )
-            .child(
-                Button::new("github-connect-check", msg!("github-connect-check"))
-                    .variant(ButtonVariant::Primary)
-                    .icon(IconName::KeyRound)
-                    .disabled(self.token.is_empty())
-                    .loading(self.busy)
-                    .on_click(cx.listener(|this, _, window, cx| this.check_token(window, cx))),
-            )
-    }
 }
 
 impl Render for ConnectDialog {
@@ -351,43 +257,18 @@ impl Render for ConnectDialog {
             msg!("github-connect-extra", scopes = self.extra_scopes.join(", "))
         };
         let this = cx.entity().downgrade();
-        let pick = this.clone();
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(px(16.0))
-            .when(self.device_flow && self.device.is_none(), |d| {
-                d.child(
-                    SegmentedControl::new(
-                        "github-connect-method",
-                        msg!("github-connect-method"),
-                        vec![
-                            Choice::new("browser", msg!("github-connect-browser")),
-                            Choice::new("token", msg!("github-connect-tokenMethod")),
-                        ],
-                        if self.method == Method::Browser {
-                            "browser"
-                        } else {
-                            "token"
-                        },
-                    )
-                    .on_change(move |value, _, cx| {
-                        let _ = pick.update(cx, |this, cx| {
-                            this.method = if value.as_ref() == "token" {
-                                Method::Token
-                            } else {
-                                Method::Browser
-                            };
-                            this.error = None;
-                            cx.notify();
-                        });
-                    }),
-                )
-            })
-            .child(match self.method {
-                Method::Browser => self.browser_tab(cx).into_any_element(),
-                Method::Token => self.token_tab(cx).into_any_element(),
-            });
+        let body = if self.device_flow {
+            self.browser_tab(cx).into_any_element()
+        } else {
+            let theme = cx.global::<Theme>();
+            div()
+                .id("github-connect-unavailable")
+                .accessible(Role::Alert, t(&msg!("github-connect-unavailable"), cx))
+                .text_size(px(text::SM.size))
+                .text_color(theme.palette.text_muted)
+                .child(t(&msg!("github-connect-unavailable"), cx))
+                .into_any_element()
+        };
         Dialog::new(msg!("github-connect-title"))
             .size(DialogSize::Sm)
             .description(description)

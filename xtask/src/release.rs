@@ -92,6 +92,11 @@ fn build(args: &[String]) -> Result<Built, String> {
         Some("stable") | None => return Err(format!("{version} is a pre-release: use --channel beta")),
         Some(other) => return Err(format!("unknown channel {other} (stable or beta)")),
     };
+    if tools::build_var("NEXORA_GITHUB_CLIENT_ID").is_none() {
+        return Err(
+            "NEXORA_GITHUB_CLIENT_ID is not set (.env): this version could not connect to GitHub".into(),
+        );
+    }
     if tools::build_var("NEXORA_UPDATE_URL").is_none() {
         return Err("NEXORA_UPDATE_URL is not set (.env): this version would never look for updates".into());
     }

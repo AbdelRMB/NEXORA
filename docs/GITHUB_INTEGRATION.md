@@ -49,11 +49,13 @@ Le client est écrit dans le projet (`nexora-github`, [ADR-0008](./adr/0008-clie
 
 Voir [ADR-0009](./adr/0009-authentification-github.md).
 
+La connexion se fait **uniquement par le navigateur** : aucun jeton ni mot de passe n'est saisi dans NEXORA.
+
 - **Device Flow** (OAuth App, identifiant client injecté à la construction par `NEXORA_GITHUB_CLIENT_ID`) :
   - le code est affiché en grand, avec un bouton « Copier le code et ouvrir GitHub » et un compte à rebours ;
   - l'attente respecte `interval` et `slow_down`, et gère `authorization_pending`, `expired_token`, `access_denied` ainsi que l'annulation.
-  - Sans identifiant client, seul le jeton est proposé.
-- **Personal Access Token** : saisie masquée, puis validation par `GET /user` avec lecture des scopes. Un jeton refusé donne `GITHUB_TOKEN_INVALID`, sans toucher au compte déjà connecté.
+  - Une version compilée sans identifiant client indique qu'elle ne peut pas se connecter ; `cargo xtask release` refuse de construire une version publiée sans lui.
+- **Comptes connectés par jeton** (versions précédentes) : ils restent connectés, avec le lien vers les jetons de GitHub dans *Settings › GitHub* ; un nouveau compte ne peut plus être connecté ainsi.
 - **Scopes** : `repo`, `read:org` et `user:email` à la connexion ; les autres sont accordés depuis *Settings › GitHub* par un nouveau Device Flow.
 - **Stockage** :
   - le jeton est gardé uniquement dans le coffre système (`github:<id>`) ;

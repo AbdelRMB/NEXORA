@@ -148,7 +148,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Projets | Liste des projets avec recherche floue, filtres, tris, regroupements, cartes et vues sauvegardées ; tags, archivage, ouverture dans l'éditeur ou l'Explorateur, vue projet ; liste des projets (langage, branche, état Git, dépôt GitHub, clones), favoris épinglés dans la barre latérale | 🚧 |
 | Git | Onglet Git d'un projet : modifications, diff coloré, stage, commit (brouillon, amend, avertissements), fetch, pull, push, historique avec recherche, branches (Ctrl+Maj+B), stashes ; tableau de tous les dépôts avec fetch groupé ; statuts lus en arrière-plan par ordre de priorité | 🚧 |
 | Terminal | Plusieurs terminaux en onglets et en splits (PowerShell, invite de commandes, Git Bash, WSL, shell personnalisé) dans le panneau inférieur, la vue *Terminals* et la vue projet ; profils, commandes enregistrées lancées après consentement, recherche dans la sortie, restauration au démarrage ; processus nettoyés à la fermeture | 🚧 |
-| GitHub | Connexion (navigateur ou jeton), tous les dépôts GitHub de l'ordinateur avec leur synchronisation vérifiée, vue façon GitHub Desktop, cloner, créer, publier, forker | 🚧 |
+| GitHub | Connexion par le navigateur, tous les dépôts GitHub de l'ordinateur avec leur synchronisation vérifiée, vue façon GitHub Desktop, cloner, créer, publier, forker | 🚧 |
 | Recherche | Palette (Ctrl+K) : commandes, commandes enregistrées et projets, préfixes `>` et `p:`, choix récents en tête | ✅ |
 | Notifications | Toasts quand une opération Git, une commande ou la recherche de projets se termine ou échoue, conflits, connexion GitHub expirée ; rafales regroupées, bouton vers l'élément concerné | ✅ |
 | Paramètres | Recherche dans tous les paramètres, sections Git, Confidentialité (effacement de l'historique) et Avancé (niveau de log, dossiers), réinitialisation de chaque paramètre | ✅ |
@@ -251,7 +251,7 @@ Au premier lancement, un écran de **consentement** explique ce qui est analysé
   4. dépôt inaccessible ou indisponible (supprimé, privé sans accès, renommé, erreur réseau).
 - **Page GitHub globale** : tous les dépôts locaux liés à GitHub, avec leur emplacement sur le disque, branche locale et distante, derniers commits local et distant, avance/retard, modifications locales, visibilité, dernière synchronisation et statut de connexion. Filtres : synchronisés, en avance, en retard, divergents, modifications locales, privés, publics, sans remote, inaccessibles, **clones multiples d'un même dépôt**.
 - **Synchronisation honnête** : l'application distingue l'état calculé « depuis le dernier fetch » de l'état « vérifié auprès de GitHub », avec un horodatage. Un dépôt n'est jamais déclaré synchronisé du seul fait qu'il possède un remote.
-- **Connexion** : OAuth **Device Flow** (adapté aux applications desktop, sans secret client embarqué), ou Personal Access Token fine-grained en alternative. Le token est stocké dans le **coffre sécurisé du système** (Windows Credential Manager).
+- **Connexion** : OAuth **Device Flow** (adapté aux applications desktop, sans secret client embarqué), seule méthode proposée (aucun jeton ni mot de passe saisi dans l'application). Le token est stocké dans le **coffre sécurisé du système** (Windows Credential Manager).
 - **Historique des commits** distant, avec timeline, comparaison local/distant et ouverture sur GitHub. L'historique local reste disponible hors ligne.
 - **Pull Requests** (liste, détail, création après confirmation), **Issues** (liste, filtres, détail, création, commentaires, labels, assignation), **GitHub Actions** (exécutions, statuts, logs via l'API).
 - **Robustesse** : cache local avec ETag, respect des rate limits (primaires et secondaires), mode hors ligne, gestion des permissions insuffisantes, des dépôts supprimés ou renommés et des tokens expirés ou révoqués.
@@ -616,7 +616,7 @@ Le schéma détaillé (colonnes, contraintes, index, cascades) figure en **annex
 
 > Implémenté (Phase 06, MVP) : voir [docs/GITHUB_INTEGRATION.md](./docs/GITHUB_INTEGRATION.md).
 
-**Méthode principale : OAuth Device Flow**
+**Méthode unique : OAuth Device Flow**
 
 1. L'utilisateur clique sur *Se connecter à GitHub*.
 2. L'application obtient un code utilisateur et ouvre `https://github.com/login/device` dans le navigateur système.
@@ -624,8 +624,6 @@ Le schéma détaillé (colonnes, contraintes, index, cascades) figure en **annex
 4. L'application reçoit le token, le stocke dans le **coffre système** et n'en conserve en base qu'une référence.
 
 Cette méthode ne nécessite **aucun secret client** embarqué dans l'application, ce qui la rend adaptée aux applications desktop distribuées.
-
-**Méthode alternative** : Personal Access Token *fine-grained* saisi manuellement, utile en entreprise ou pour restreindre l'accès à certains dépôts.
 
 **Autorisations demandées** (OAuth App) : `repo` (lecture des dépôts privés, PR, issues), `read:org` (dépôts d'organisation), et `workflow` uniquement si l'utilisateur active des actions sur les workflows. Le choix d'une *OAuth App* plutôt qu'une *GitHub App* est expliqué dans l'[ADR-0009](./docs/adr/0009-authentification-github.md) ; `user:email` est aussi demandé (attribution des commits), et les autres scopes ne le sont qu'au besoin.
 
