@@ -172,6 +172,37 @@ pub fn subscriber(
 
 use tracing_subscriber::Layer as _;
 
+/// Applies the `advanced.logLevel` setting now and whenever it changes
+/// (`NEXORA_LOG_LEVEL`, when set, keeps the upper hand).
+pub fn follow_setting(
+    level: &LogLevel,
+    settings: &Arc<nexora_settings::Registry>,
+    bus: &nexora_core::events::Bus,
+) {
+    use nexora_settings::definitions as keys;
+    level.set(&settings.string(keys::LOG_LEVEL));
+    let events = bus.subscribe(
+        nexora_core::events::names(&[nexora_core::events::SETTINGS_CHANGED]),
+        16,
+    );
+    let (level, settings) = (level.clone(), Arc::clone(settings));
+    let started = std::thread::Builder::new()
+        .name("log-level".into())
+        .spawn(move || {
+            while let Some(event) = events.recv() {
+                let concerned = event
+                    .payload::<nexora_settings::SettingsChanged>()
+                    .is_some_and(|c| c.keys.iter().any(|k| k == keys::LOG_LEVEL));
+                if concerned {
+                    level.set(&settings.string(keys::LOG_LEVEL));
+                }
+            }
+        });
+    if let Err(e) = started {
+        tracing::warn!(error = %e, "cannot follow the log level");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,6 +246,34 @@ mod tests {
             line.starts_with('{') && line.ends_with('}'),
             "not a JSON line: {line}"
         );
+    }
+
+    #[test]
+    fn the_setting_changes_the_level_while_running() {
+        use nexora_settings::{MemoryStore, Registry, definitions};
+        let dir = tempfile::tempdir().unwrap();
+        let (_subscriber, level) = subscriber(dir.path(), false, env(&[])).unwrap();
+        let bus = nexora_core::events::Bus::new(Arc::new(nexora_core::SystemClock));
+        let settings = Arc::new(
+            Registry::new(
+                definitions::all(),
+                Box::new(MemoryStore::default()),
+                Some(bus.clone()),
+                Arc::new(nexora_core::SystemClock),
+            )
+            .unwrap(),
+        );
+        follow_setting(&level, &settings, &bus);
+        assert_eq!(level.get(), Level::INFO);
+        settings
+            .set(&[(definitions::LOG_LEVEL, serde_json::json!("debug"))])
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while level.get() != Level::DEBUG && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(level.get(), Level::DEBUG);
+        bus.close();
     }
 
     #[test]

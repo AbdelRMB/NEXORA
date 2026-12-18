@@ -26,9 +26,12 @@ fn main() {
         std::process::exit(1)
     };
     let _ = std::fs::create_dir_all(&paths.logs);
-    let _log_guard = match logging::subscriber(&paths.logs, DEV_BUILD, |key| env.get(key)) {
-        Ok((subscriber, _level)) => tracing::subscriber::set_global_default(subscriber).ok(),
-        Err(_) => None,
+    let (_log_guard, log_level) = match logging::subscriber(&paths.logs, DEV_BUILD, |key| env.get(key)) {
+        Ok((subscriber, level)) => (
+            tracing::subscriber::set_global_default(subscriber).ok(),
+            Some(level),
+        ),
+        Err(_) => (None, None),
     };
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");
     let files = shell::ShellFiles {
@@ -56,6 +59,9 @@ fn main() {
     }
     let settings = Arc::clone(&services.settings);
     let bus = services.bus.clone();
+    if let Some(level) = &log_level {
+        logging::follow_setting(level, &settings, &bus);
+    }
     let shared = Arc::new(services.clone());
     gpui_platform::application()
         .with_assets(nexora_widgets::Assets)
