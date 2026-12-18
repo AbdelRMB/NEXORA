@@ -150,6 +150,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Terminal | Plusieurs terminaux en onglets et en splits (PowerShell, invite de commandes, Git Bash, WSL, shell personnalisé) dans le panneau inférieur, la vue *Terminals* et la vue projet ; profils, commandes enregistrées lancées après consentement, recherche dans la sortie, restauration au démarrage ; processus nettoyés à la fermeture | 🚧 |
 | GitHub | Connexion (navigateur ou jeton), tous les dépôts GitHub de l'ordinateur avec leur synchronisation vérifiée, vue façon GitHub Desktop, cloner, créer, publier, forker | 🚧 |
 | Recherche | Palette (Ctrl+K) : commandes, commandes enregistrées et projets, préfixes `>` et `p:`, choix récents en tête | ✅ |
+| Notifications | Toasts quand une opération Git, une commande ou la recherche de projets se termine ou échoue, conflits, connexion GitHub expirée ; rafales regroupées, bouton vers l'élément concerné | ✅ |
 
 ### Fonctionnalités expérimentales
 
@@ -181,7 +182,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Recherche | Palette multi-sources : commandes, commandes enregistrées, projets | ✅ | MVP | Importante |
 | Recherche | Fichiers, tâches, notes, snippets, commits, branches, paramètres, page de recherche | 📋 | Beta | Importante |
 | Workspaces | Espaces de travail, sauvegarde et restauration de disposition | 📋 | Beta | Importante |
-| Notifications | Toasts, centre de notifications, préférences | 📋 | MVP → Beta | Importante |
+| Notifications | Toasts des opérations Git, des commandes, de GitHub et de la découverte, regroupés | ✅ | MVP | Importante |
+| Notifications | Centre de notifications, préférences, notifications système | 📋 | Beta | Importante |
 | Extensions | Manifest, permissions, modules internes activables | 📋 | RC | Secondaire |
 | Statistiques | Statistiques locales, monitoring des ressources | 📋 | RC | Secondaire |
 | Paramètres | Paramètres complets, raccourcis, import/export | 📋 | MVP → RC | Essentielle |

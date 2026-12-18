@@ -244,6 +244,12 @@ impl Services {
     /// the database (which publishes [`DATABASE_DAMAGED`] on failure), and
     /// discovery (a scan at startup, then its periodic work).
     pub fn start_background(&self) {
+        crate::notifications::start(
+            &self.bus,
+            self.db.clone(),
+            self.projects.repository().clone(),
+            self.terminals.clone(),
+        );
         let this = self.clone();
         let settings = self.settings.clone();
         self.scheduler.add(

@@ -341,13 +341,7 @@ impl GitView {
     }
 
     fn fetch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.network(
-            "fetch",
-            window,
-            cx,
-            |s, id| s.fetch(id, ""),
-            Some(msg!("git-header-fetched")),
-        );
+        self.network("fetch", window, cx, |s, id| s.fetch(id, ""));
     }
 
     fn pull(&mut self, autostash: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -371,7 +365,8 @@ impl GitView {
                             this.pull(true, window, cx);
                         });
                     }
-                    other => notify(other, Some(msg!("git-header-pulled")), cx),
+                    // Announced by the notifications, success or failure.
+                    _ => {}
                 }
             },
         );
@@ -384,7 +379,6 @@ impl GitView {
         let Some(details) = self.details.ready().cloned() else {
             return;
         };
-        let branch = details.status.head.branch.clone();
         let upstream = details.status.upstream.clone();
         self.busy = Some("push");
         let sent = options.clone();
@@ -405,7 +399,8 @@ impl GitView {
                             this.pull_then_push(options, window, cx);
                         });
                     }
-                    other => notify(other, Some(msg!("git-header-pushed", branch = branch)), cx),
+                    // Announced by the notifications, success or failure.
+                    _ => {}
                 }
             },
         );
@@ -419,9 +414,9 @@ impl GitView {
             |s, id| s.pull(id, true),
             move |this, result, window, cx| {
                 this.busy = None;
-                match result {
-                    Ok(()) => this.push(options, window, cx),
-                    Err(e) => notify(Err(e), None, cx),
+                // A failure is announced by the notifications.
+                if result.is_ok() {
+                    this.push(options, window, cx);
                 }
             },
         );
@@ -494,15 +489,14 @@ impl GitView {
         window: &mut Window,
         cx: &mut Context<Self>,
         work: impl FnOnce(&GitService, &str) -> Result<(), AppError> + Send + 'static,
-        done: Option<Msg>,
     ) {
         if self.busy.is_some() {
             return;
         }
         self.busy = Some(operation);
-        self.work(window, cx, work, move |this, result, _, cx| {
+        // The result is announced by the notifications.
+        self.work(window, cx, work, move |this, _, _, _| {
             this.busy = None;
-            notify(result, done, cx);
         });
         cx.notify();
     }

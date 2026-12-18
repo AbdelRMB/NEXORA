@@ -246,6 +246,16 @@ impl Shell {
         });
         observe_events(
             cx,
+            &[crate::notifications::NOTIFIED],
+            |_: &mut Self, event, cx| {
+                if let Some(n) = event.payload::<crate::notifications::Notification>() {
+                    let shell = cx.entity().downgrade();
+                    toast(n, shell, cx);
+                }
+            },
+        );
+        observe_events(
+            cx,
             &[crate::startup::DATABASE_DAMAGED],
             |_: &mut Self, event, cx| {
                 // Persistent: the user should restore a backup (Settings, General).
@@ -947,7 +957,52 @@ impl Shell {
     }
 }
 
-/// The terminals running a program (closing them stops it).
+/// Shows a notification as a toast, with a button that opens what it is
+/// about.
+fn toast(n: &crate::notifications::Notification, shell: gpui::WeakEntity<Shell>, cx: &mut App) {
+    use crate::notifications::{Severity, Target};
+    if !n.toast {
+        return;
+    }
+    let action = n.draft.target.clone().map(|target| {
+        let label = match &target {
+            Target::ProjectGit(_) => msg!("notifications-actions-git"),
+            Target::Terminal(_) => msg!("notifications-actions-terminal"),
+            Target::Projects => msg!("notifications-actions-projects"),
+            Target::GitHubSettings => msg!("notifications-actions-github"),
+        };
+        let run: nexora_widgets::toast::ToastRun = Rc::new(move |window, cx| {
+            let target = target.clone();
+            let _ = shell.update(cx, |shell, cx| match target {
+                Target::ProjectGit(id) => {
+                    if let Ok(id) = uuid::Uuid::parse_str(&id) {
+                        shell.navigate(Route::Project(id, crate::nav::ProjectTab::Git), window, cx);
+                    }
+                }
+                Target::Terminal(id) => shell.show_terminal(&id, window, cx),
+                Target::Projects => shell.navigate(Route::of(Page::Projects), window, cx),
+                Target::GitHubSettings => {
+                    shell.navigate(Route::Settings(crate::nav::SettingsSection::GitHub), window, cx);
+                }
+            });
+        });
+        nexora_widgets::toast::ToastAction {
+            label: label.into(),
+            run,
+        }
+    });
+    let options = ToastOptions {
+        description: n.draft.description.clone().map(Into::into),
+        action,
+        persistent: Some(n.draft.persistent),
+    };
+    match n.draft.severity {
+        Severity::Success => Toasts::success(n.title(), options, cx),
+        Severity::Error => Toasts::error(n.title(), options, cx),
+        Severity::Info | Severity::Warning => Toasts::info(n.title(), options, cx),
+    };
+}
+
 /// Says whether the update started before this run installed.
 fn announce_update(services: &Services, cx: &mut App) {
     match services.updates.finished_update() {
@@ -965,6 +1020,7 @@ fn announce_update(services: &Services, cx: &mut App) {
     }
 }
 
+/// The terminals running a program (closing them stops it).
 pub(crate) fn busy_terminals(services: &Services) -> usize {
     services
         .terminals

@@ -19,7 +19,7 @@ use nexora_widgets::choice::{Checkbox, Switch};
 use nexora_widgets::dialog::{self, Confirmation, Dialog, DialogSize};
 use nexora_widgets::field::Field;
 use nexora_widgets::input::TextField;
-use nexora_widgets::toast::{ToastOptions, Toasts};
+
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize};
 
 use super::model::{Draft, Drafts, TITLE_MAX, TITLE_SOFT, commit_message, drafts_file};
@@ -191,15 +191,14 @@ impl GitView {
     }
 
     fn do_commit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(details) = self.details.ready().cloned() else {
+        if self.details.ready().is_none() {
             return;
-        };
+        }
         let message = super::coauthors::with_trailers(
             commit_message(&self.commit.draft.title, &self.commit.draft.body),
             &self.trailers(),
         );
         let amend = self.commit.amend;
-        let branch = details.status.head.branch.clone();
         self.commit.committing = true;
         self.commit.output = None;
         self.work(
@@ -215,16 +214,13 @@ impl GitView {
                         this.commit.draft = Draft::default();
                         this.commit.title.update(cx, |f, cx| f.set_text("", window, cx));
                         this.commit.body.update(cx, |f, cx| f.set_text("", window, cx));
+                        // Announced by the notifications.
                         this.save_draft(cx);
-                        Toasts::success(
-                            msg!("git-commit-done", branch = branch),
-                            ToastOptions::default(),
-                            cx,
-                        );
                     }
                     Err(e) => {
+                        // Announced by the notifications; the output of the
+                        // hooks is shown under the form.
                         this.commit.output = e.params().get("output").filter(|o| !o.is_empty()).cloned();
-                        super::notify(Err(e), None, cx);
                     }
                 }
             },

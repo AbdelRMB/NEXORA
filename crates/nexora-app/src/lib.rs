@@ -11,6 +11,7 @@ pub mod jobs;
 pub mod layout;
 pub mod logging;
 pub mod nav;
+pub mod notifications;
 pub mod palette;
 mod placement;
 pub mod projects;

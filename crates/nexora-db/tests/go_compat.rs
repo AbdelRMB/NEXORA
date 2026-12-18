@@ -1,6 +1,7 @@
 //! A database written by the Go version (`fixtures/go-v11.db`: its driver,
 //! its goose migrations and its sqlc queries) is opened, read and changed by
-//! the Rust version without a new migration and without loss.
+//! the Rust version without loss; only the migrations added after the Go
+//! version (new tables) are applied.
 
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test")]
 
@@ -23,15 +24,14 @@ fn copy_of_fixture() -> (tempfile::TempDir, Db) {
 }
 
 #[test]
-fn the_go_database_needs_no_migration() {
+fn the_go_database_only_gets_the_migrations_of_the_rust_version() {
     let (dir, db) = copy_of_fixture();
     let now = SystemTime::UNIX_EPOCH + Duration::from_hours(500_000);
     let result = migrate::migrate(&db, &dir.path().join("backups"), now).unwrap();
-    assert_eq!((result.from, result.to, result.backup), (11, 11, None));
-    assert!(
-        !dir.path().join("backups").exists(),
-        "no backup for a database already up to date"
-    );
+    // 11 is the last migration of the Go version; the ones after it are
+    // new tables only, applied after a backup.
+    assert_eq!((result.from, result.to), (11, 12));
+    assert!(result.backup.is_some(), "a backup before changing the database");
 }
 
 #[test]

@@ -36,6 +36,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("00009_git_last_commit.sql"),
     migration!("00010_github.sql"),
     migration!("00011_terminal.sql"),
+    migration!("00012_notifications.sql"),
 ];
 
 /// A parsed migration.
