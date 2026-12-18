@@ -486,6 +486,8 @@ impl RenderOnce for EmptyState {
 pub struct ErrorState {
     id: ElementId,
     message: Text,
+    /// The code and its parameters, one per line: never shown translated.
+    details: SharedString,
     title: Option<Text>,
     on_retry: Option<OnClick>,
 }
@@ -502,9 +504,14 @@ impl ErrorState {
     /// The state of an application error.
     #[must_use]
     pub fn new(id: impl Into<ElementId>, error: &nexora_core::AppError) -> Self {
+        let mut details = error.code().to_string();
+        for (key, value) in error.params() {
+            details.extend(["\n", key.as_str(), ": ", value.as_str()]);
+        }
         Self {
             id: id.into(),
             message: nexora_i18n::Msg::error(error).into(),
+            details: details.into(),
             title: None,
             on_retry: None,
         }
@@ -526,8 +533,44 @@ impl ErrorState {
 }
 
 impl RenderOnce for ErrorState {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = theme(cx);
+        let open = window.use_keyed_state(
+            ElementId::Name(format!("{:?}-details-open", self.id).into()),
+            cx,
+            |_, _| false,
+        );
+        let shown = *open.read(cx);
+        let toggle = Button::new(
+            ElementId::Name(format!("{:?}-details", self.id).into()),
+            msg!("ui-errorState-details"),
+        )
+        .icon(if shown {
+            IconName::ChevronDown
+        } else {
+            IconName::ChevronRight
+        })
+        .variant(ButtonVariant::Ghost)
+        .size(crate::button::ButtonSize::Xs)
+        .on_click(move |_, _, cx| {
+            open.update(cx, |o, cx| {
+                *o = !*o;
+                cx.notify();
+            });
+        });
+        let details = shown.then(|| {
+            text_size(div(), text::XS)
+                .max_w(px(420.0))
+                .p(px(8.0))
+                .rounded(px(radius::MD))
+                .border_1()
+                .border_color(theme.palette.border)
+                .bg(theme.palette.bg_subtle)
+                .text_color(theme.palette.text_muted)
+                .font(nexora_ui::fonts::mono())
+                .whitespace_normal()
+                .child(self.details.clone())
+        });
         let title = self.title.unwrap_or_else(|| msg!("ui-errorState-title").into());
         let retry = self.on_retry.map(|handler| {
             Button::new(
@@ -567,6 +610,8 @@ impl RenderOnce for ErrorState {
                     .child(tr(&self.message, cx)),
             )
             .when_some(retry, |d, r| d.child(div().pt(px(8.0)).child(r)))
+            .child(toggle)
+            .children(details)
     }
 }
 
