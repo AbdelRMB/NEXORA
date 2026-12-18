@@ -28,6 +28,11 @@ use crate::views::projects::name_dialog::{NameDialog, NameSpec, Named};
 
 /// Longest branch name typed, in characters.
 pub(super) const MAX_NAME: usize = 200;
+
+/// Whether git accepts `name` as a branch name.
+fn valid_branch_name(name: &str) -> bool {
+    nexora_git::validate_ref(name).is_ok()
+}
 /// Branches in the "recent" group.
 const RECENT: usize = 5;
 /// Height of a branch row.
@@ -165,10 +170,10 @@ impl GitView {
         spec: NameSpec,
         window: &mut Window,
         cx: &mut Context<Self>,
-        then: impl FnOnce(&mut Self, String, &mut Window, &mut Context<Self>) + 'static,
+        then: impl FnOnce(&mut Self, String, bool, &mut Window, &mut Context<Self>) + 'static,
     ) {
-        self.ask_name_note(spec, window, cx, move |this, name, _, window, cx| {
-            then(this, name, window, cx);
+        self.ask_name_note(spec, window, cx, move |this, name, _, option, window, cx| {
+            then(this, name, option, window, cx);
         });
     }
 
@@ -178,7 +183,7 @@ impl GitView {
         spec: NameSpec,
         window: &mut Window,
         cx: &mut Context<Self>,
-        then: impl FnOnce(&mut Self, String, String, &mut Window, &mut Context<Self>) + 'static,
+        then: impl FnOnce(&mut Self, String, String, bool, &mut Window, &mut Context<Self>) + 'static,
     ) {
         let dialog = cx.new(|cx| NameDialog::new(spec, window, cx));
         let mut then = Some(then);
@@ -188,7 +193,7 @@ impl GitView {
             move |this: &mut Self, _, named: &Named, window, cx| {
                 this.branches.naming = None;
                 if let (Some(name), Some(then)) = (named.0.clone(), then.take()) {
-                    then(this, name, named.1.clone(), window, cx);
+                    then(this, name, named.1.clone(), named.2, window, cx);
                 }
                 cx.notify();
             },
@@ -227,7 +232,7 @@ impl GitView {
     }
 
     /// Asks for the name of a new branch (filled with `name`), created at
-    /// `start` (empty: `HEAD`) and checked out.
+    /// `start` (empty: `HEAD`) and checked out unless unticked.
     pub(super) fn ask_new_branch_named(
         &mut self,
         name: &str,
@@ -246,14 +251,17 @@ impl GitView {
             confirm: msg!("git-branches-create"),
             max: MAX_NAME,
             note: None,
+            option: Some((msg!("git-branches-switchToIt"), true)),
+            check: Some((valid_branch_name, msg!("git-branches-invalidName"))),
         };
         let from = start.to_string();
-        self.ask_name(spec, window, cx, move |this, name, window, cx| {
+        self.ask_name(spec, window, cx, move |this, name, checkout, window, cx| {
+            let name = name.replace(' ', "-");
             let created = name.clone();
             this.work(
                 window,
                 cx,
-                move |s, id| s.create_branch(id, &name, &from, true),
+                move |s, id| s.create_branch(id, &name, &from, checkout),
                 move |this, result, window, cx| {
                     notify(result, Some(msg!("git-branches-created", branch = created)), cx);
                     this.load_branches(window, cx);
@@ -265,7 +273,9 @@ impl GitView {
         }
     }
 
-    fn ask_rename(&mut self, branch: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// Asks for the new name of a branch; the current branch, when it is
+    /// published, can be published again under that name.
+    fn ask_rename(&mut self, branch: &str, published: bool, window: &mut Window, cx: &mut Context<Self>) {
         let spec = NameSpec {
             title: msg!("git-branches-renameTitle", branch = branch.to_string()),
             description: None,
@@ -273,20 +283,40 @@ impl GitView {
             confirm: msg!("git-branches-rename"),
             max: MAX_NAME,
             note: None,
+            option: published.then(|| (msg!("git-branches-publishRenamed"), false)),
+            check: Some((valid_branch_name, msg!("git-branches-invalidName"))),
         };
         let from = branch.to_string();
-        self.ask_name(spec, window, cx, move |this, to, window, cx| {
+        self.ask_name(spec, window, cx, move |this, to, publish, window, cx| {
+            let to = to.replace(' ', "-");
             let renamed = to.clone();
             this.work(
                 window,
                 cx,
-                move |s, id| s.rename_branch(id, &from, &to),
+                move |s, id| {
+                    s.rename_branch(id, &from, &to)?;
+                    if publish {
+                        s.push(
+                            id,
+                            nexora_git::PushOptions {
+                                set_upstream: true,
+                                remote: String::new(),
+                                force_with_lease: false,
+                                tags: false,
+                            },
+                        )?;
+                    }
+                    Ok(())
+                },
                 move |this, result, window, cx| {
                     notify(result, Some(msg!("git-branches-renamed", branch = renamed)), cx);
                     this.load_branches(window, cx);
                 },
             );
         });
+        if let Some(dialog) = self.branches.naming.clone() {
+            dialog.update(cx, |d, cx| d.set_value(branch, window, cx));
+        }
     }
 
     /// Deletes a local branch after a confirmation; a branch whose commits
@@ -379,6 +409,9 @@ impl GitView {
         });
         let (switched, renamed, deleted) = (branch.clone(), branch.name.clone(), branch.name.clone());
         let menu_branch = branch.name.clone();
+        // Publishing again under the new name is offered for the current
+        // branch when it has an upstream.
+        let published = branch.current && !branch.upstream.is_empty();
         let remote = branch.remote;
         div()
             .id(id("row"))
@@ -464,9 +497,9 @@ impl GitView {
                     IconButton::new(id("rename"), IconName::Pencil, msg!("git-branches-renameAction"))
                         .size(ButtonSize::Xs)
                         .variant(ButtonVariant::Ghost)
-                        .on_click(
-                            cx.listener(move |this, _, window, cx| this.ask_rename(&renamed, window, cx)),
-                        ),
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.ask_rename(&renamed, published, window, cx);
+                        })),
                 )
             })
             .when(!branch.current, |d| {

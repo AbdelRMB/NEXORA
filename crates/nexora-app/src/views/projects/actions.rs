@@ -332,6 +332,8 @@ pub(crate) fn ask_new_tag<V: ActionHost>(
         confirm: msg!("projects-tags-create"),
         max: MAX_TAG_NAME,
         note: None,
+        option: None,
+        check: None,
     };
     let ids = ids_of(projects);
     ask_name(view, spec, window, cx, move |this, name, cx| {

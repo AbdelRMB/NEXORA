@@ -844,6 +844,8 @@ impl TerminalWorkspace {
             confirm: msg!("terminal-commands-save"),
             max: MAX_NAME,
             note: None,
+            option: None,
+            check: None,
         };
         let dialog = cx.new(|cx| {
             let mut d = NameDialog::new(spec, window, cx);

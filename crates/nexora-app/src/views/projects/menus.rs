@@ -203,6 +203,8 @@ impl ProjectsView {
                 confirm: msg!("projects-views-saveConfirm"),
                 max: MAX_VIEW_NAME,
                 note: None,
+                option: None,
+                check: None,
             };
             actions::ask_name(self, spec, window, cx, |this, name, cx| {
                 let id = format!("view-{}", nexora_widgets::data::now_millis());

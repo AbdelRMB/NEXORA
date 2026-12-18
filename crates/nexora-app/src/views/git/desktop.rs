@@ -298,8 +298,10 @@ impl GitView {
             confirm: msg!("git-branches-create"),
             max: MAX_NAME,
             note: None,
+            option: None,
+            check: None,
         };
-        self.ask_name_note(spec, window, cx, move |this, name, _, window, cx| {
+        self.ask_name_note(spec, window, cx, move |this, name, _, _, window, cx| {
             let created = name.replace(' ', "-");
             let branch = created.clone();
             this.act(
@@ -319,8 +321,10 @@ impl GitView {
             confirm: msg!("git-history-createTag"),
             max: MAX_NAME,
             note: Some((msg!("git-history-tagMessage"), msg!("git-history-tagMessageHelp"))),
+            option: None,
+            check: None,
         };
-        self.ask_name_note(spec, window, cx, move |this, name, message, window, cx| {
+        self.ask_name_note(spec, window, cx, move |this, name, message, _, window, cx| {
             let tag = name.replace(' ', "-");
             let created = tag.clone();
             this.act(
