@@ -578,7 +578,7 @@ impl RepositoriesTable {
                 } else {
                     format!("https://github.com/{}", r.full_name)
                 };
-                cx.open_url(&url);
+                super::external::open(&url, cx);
             }
             "fetch" | "pull" | "push" | "refresh" => {
                 let (git, github, op) = (self.git.clone(), self.github.clone(), id.to_string());

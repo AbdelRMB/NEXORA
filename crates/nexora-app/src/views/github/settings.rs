@@ -160,7 +160,7 @@ impl GitHubSettings {
                 this.confirm = None;
                 if *outcome == ConfirmOutcome::Confirmed {
                     match this.services.github.logout() {
-                        Ok(()) => cx.open_url(REVOKE_URL),
+                        Ok(()) => super::external::open(REVOKE_URL, cx),
                         Err(e) => {
                             Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
                         }
@@ -369,7 +369,7 @@ impl GitHubSettings {
                         .size(ButtonSize::Xs)
                         .variant(ButtonVariant::Ghost)
                         .icon(IconName::ExternalLink)
-                        .on_click(|_, _, cx| cx.open_url(TOKENS_URL)),
+                        .on_click(|_, _, cx| super::external::open(TOKENS_URL, cx)),
                 )
             })
     }

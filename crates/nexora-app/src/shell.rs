@@ -12,7 +12,7 @@ use gpui::{
     prelude::FluentBuilder, px, size,
 };
 use nexora_core::events::SETTINGS_CHANGED;
-use nexora_i18n::msg;
+use nexora_i18n::{Text, msg};
 use nexora_settings::{Registry, definitions};
 use nexora_ui::layers::{self, Modals};
 use nexora_ui::shortcuts::{CHORD_TIMEOUT, KeyPress, Outcome, Registry as Shortcuts, Scope, Shortcut};
@@ -89,6 +89,7 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
         cx.set_global(theme_from(&services.settings, window.appearance()));
         let shell = cx.new(|cx| Shell::new(services.clone(), files.clone(), window, cx));
         shell.update(cx, Shell::watch_favorites);
+        shell.update(cx, |_, cx| Shell::watch_links(window, cx));
         let state_file = files.window.clone();
         let weak = shell.downgrade();
         window.on_window_should_close(cx, move |window, cx| {
@@ -182,6 +183,8 @@ pub struct Shell {
     pub(crate) terminal_panel: Entity<crate::views::terminal::TerminalArea>,
     overlay: Option<Overlay>,
     quit: Quit,
+    /// The confirmation before a GitHub link opens in the browser.
+    external: Option<(Entity<ConfirmDialog>, Subscription)>,
     /// The favorite projects pinned in the sidebar.
     pub(crate) favorites: Vec<Pinned>,
     pub(crate) view: AnyView,
@@ -324,6 +327,7 @@ impl Shell {
             terminal_panel,
             overlay: None,
             quit: Quit::default(),
+            external: None,
             favorites: Vec::new(),
             view,
             chord_timer: None,
@@ -495,6 +499,39 @@ impl Shell {
                 }
             }
         }
+    }
+
+    /// Shows the confirmation of the GitHub links the views ask to open.
+    fn watch_links(window: &mut Window, cx: &mut Context<Self>) {
+        use crate::views::github::external::PendingLink;
+        cx.set_global(PendingLink::default());
+        cx.observe_global_in::<PendingLink>(window, |this, window, cx| {
+            let Some(url) = PendingLink::take(cx) else {
+                return;
+            };
+            if this.external.is_some() {
+                return;
+            }
+            let mut spec = Confirmation::new(msg!("github-external-title"), msg!("github-external-open"));
+            spec.description = Some(msg!("github-external-description").into());
+            spec.consequences = vec![Text::data(url.clone())];
+            spec.danger = false;
+            let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
+            let done = cx.subscribe_in(
+                &dialog,
+                window,
+                move |this, _, outcome: &ConfirmOutcome, _, cx| {
+                    this.external = None;
+                    if *outcome == ConfirmOutcome::Confirmed {
+                        cx.open_url(&url);
+                    }
+                    cx.notify();
+                },
+            );
+            this.external = Some((dialog, done));
+            cx.notify();
+        })
+        .detach();
     }
 
     /// Reads the favorite projects, again when the catalogue changes; and
@@ -859,6 +896,7 @@ impl Render for Shell {
         let theme = cx.global::<Theme>().clone();
         let overlay = self.overlay.as_ref().map(|o| o.view.clone());
         let quit = self.quit.dialog.as_ref().map(|(d, _)| d.clone());
+        let external = self.external.as_ref().map(|(d, _)| d.clone());
         div()
             .id("shell")
             .track_focus(&self.focus)
@@ -876,6 +914,7 @@ impl Render for Shell {
             .child(self.nav_menu.clone())
             .when_some(overlay, ParentElement::child)
             .when_some(quit, ParentElement::child)
+            .when_some(external, ParentElement::child)
             .child(self.toaster.clone())
     }
 }

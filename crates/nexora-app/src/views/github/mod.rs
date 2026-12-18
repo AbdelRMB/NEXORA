@@ -6,6 +6,7 @@ pub mod connect;
 pub mod create;
 pub mod current;
 pub mod dialogs;
+pub mod external;
 pub mod page;
 pub mod project;
 pub mod repositories;

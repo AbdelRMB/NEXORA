@@ -1,0 +1,69 @@
+//! Links to GitHub open in the browser only after a confirmation that
+//! shows the address: content from GitHub never opens anything by itself.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui::{App, Global};
+
+/// The address waiting for the confirmation; the shell shows it. Read
+/// through the cell: changing the global itself notifies its observers.
+#[derive(Debug, Default)]
+pub(crate) struct PendingLink(pub(crate) Rc<RefCell<Option<String>>>);
+
+impl PendingLink {
+    /// Takes the address waiting, if any.
+    pub(crate) fn take(cx: &App) -> Option<String> {
+        cx.try_global::<Self>().and_then(|p| p.0.borrow_mut().take())
+    }
+}
+
+impl Global for PendingLink {}
+
+/// Whether `url` is an https link to GitHub (`github.com` or a subdomain),
+/// without credentials nor port.
+pub(crate) fn is_github_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.contains(['@', ':', '\\']) {
+        return false;
+    }
+    let host = authority.to_ascii_lowercase();
+    host == "github.com" || host.ends_with(".github.com")
+}
+
+/// Asks before opening `url` in the browser; anything but a GitHub link is
+/// ignored.
+pub(crate) fn open(url: &str, cx: &mut App) {
+    if is_github_url(url) {
+        let cell = cx
+            .try_global::<PendingLink>()
+            .map_or_else(Default::default, |p| p.0.clone());
+        *cell.borrow_mut() = Some(url.to_string());
+        // Setting the global again notifies the shell, once.
+        cx.set_global(PendingLink(cell));
+    } else {
+        tracing::warn!("ignored a link that does not lead to GitHub");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_github_url;
+
+    #[test]
+    fn only_https_links_to_github_are_opened() {
+        assert!(is_github_url("https://github.com/owner/repo"));
+        assert!(is_github_url("https://GitHub.com/owner/repo?tab=1"));
+        assert!(is_github_url("https://docs.github.com/en"));
+        assert!(!is_github_url("http://github.com/owner/repo"));
+        assert!(!is_github_url("https://github.com.evil.example/"));
+        assert!(!is_github_url("https://evilgithub.com/"));
+        assert!(!is_github_url("https://user:pass@github.com/"));
+        assert!(!is_github_url("https://github.com:8443/"));
+        assert!(!is_github_url("javascript:alert(1)"));
+        assert!(!is_github_url("file:///C:/"));
+    }
+}

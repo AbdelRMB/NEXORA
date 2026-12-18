@@ -266,7 +266,7 @@ impl ProjectGitHub {
                     .size(ButtonSize::Sm)
                     .variant(ButtonVariant::Ghost)
                     .icon(IconName::ExternalLink)
-                    .on_click(move |_, _, cx| cx.open_url(&url)),
+                    .on_click(move |_, _, cx| super::external::open(&url, cx)),
             )
             .child(
                 Button::new("github-refresh", msg!("github-table-refresh"))
