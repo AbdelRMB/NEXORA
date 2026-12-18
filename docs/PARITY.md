@@ -53,6 +53,7 @@ Fait le 2026-12-18 avec la version Go compilée depuis ce dépôt (`go build -ta
 3. Base de schéma 10 ouverte directement par la version Rust : sauvegarde `nexora-v10-…` puis migration 10 → 11.
 4. Retour en arrière : la version Go rouvre le dossier après la version Rust (mêmes terminaux et compte).
 5. `PRAGMA integrity_check` et `foreign_key_check` sans erreur après ces échanges.
+6. Défaut trouvé ensuite à l'installation (MIG-140) et corrigé : un terminal que la version Go a sauvegardé sans contenu (`NULL`, sortie pas encore enregistrée ou `terminal.restoreContent` désactivé) faisait échouer la lecture de toute la disposition, et aucun terminal n'était restauré. Test `a_go_session_saved_without_its_screen_reads`.
 
 Comme dans xterm.js, la console de Windows efface l'écran au démarrage du shell : la sortie restaurée passe dans l'historique quand elle est courte, et se lit en remontant.
 

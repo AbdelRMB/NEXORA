@@ -130,3 +130,22 @@ fn list_all() -> projects::ListProjectsParams {
         page_limit: 100,
     }
 }
+
+#[test]
+fn a_go_session_saved_without_its_screen_reads() {
+    let (_dir, db) = copy_of_fixture();
+    // The Go version writes NULL when `terminal.restoreContent` is off or no
+    // screen was saved yet.
+    db.write(|tx| {
+        tx.execute("UPDATE terminal_sessions SET content = NULL", [])
+            .db()?;
+        Ok(())
+    })
+    .unwrap();
+    db.read(|c| {
+        let sessions = terminal::list_terminal_sessions(c).db()?;
+        assert!(!sessions.is_empty() && sessions.iter().all(|s| s.content.is_empty()));
+        Ok(())
+    })
+    .unwrap();
+}
