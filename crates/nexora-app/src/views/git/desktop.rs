@@ -189,9 +189,15 @@ impl GitView {
                 MenuEntry::Item(MenuItem::new("theirs", msg!("git-conflicts-theirs"))),
             ]
         } else {
-            let mut entries = vec![MenuEntry::Item(
-                MenuItem::new("ignoreFile", msg!("git-changes-ignoreFile")).icon(IconName::EyeOff),
-            )];
+            let mut entries = vec![
+                MenuEntry::Item(
+                    MenuItem::new("editor", msg!("git-changes-openInEditor")).icon(IconName::FileCode2),
+                ),
+                MenuEntry::Separator,
+                MenuEntry::Item(
+                    MenuItem::new("ignoreFile", msg!("git-changes-ignoreFile")).icon(IconName::EyeOff),
+                ),
+            ];
             if let Some(pattern) = extension_pattern(path) {
                 entries.push(MenuEntry::Item(
                     MenuItem::new(
@@ -223,6 +229,22 @@ impl GitView {
             (Target::File(path), "ours") => self.resolve(path, Side::Ours, window, cx),
             (Target::File(path), "theirs") => self.resolve(path, Side::Theirs, window, cx),
             (Target::File(path), "ignoreFile") => self.ignore(path, window, cx),
+            (Target::File(path), "editor") => {
+                self.work(
+                    window,
+                    cx,
+                    move |s, id| s.open_in_editor(id, &path),
+                    |_, result, _, cx| {
+                        if let Err(e) = result {
+                            nexora_widgets::toast::Toasts::error(
+                                Msg::error(&e),
+                                nexora_widgets::toast::ToastOptions::default(),
+                                cx,
+                            );
+                        }
+                    },
+                );
+            }
             (Target::File(path), "ignoreExt") => {
                 if let Some(pattern) = extension_pattern(&path) {
                     self.ignore(pattern, window, cx);

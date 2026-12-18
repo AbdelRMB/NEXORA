@@ -252,6 +252,20 @@ impl GitService {
         self.inner.statuses.dir(project_id)
     }
 
+    /// Opens a file of a project's repository (`path`, relative to it) in
+    /// the default editor, the repository as its workspace.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, the errors of `pathguard`
+    /// (`PATH_OUTSIDE_ROOT` for `..`), `EDITOR_NOT_FOUND`.
+    pub fn open_in_editor(&self, project_id: &str, path: &str) -> Result<(), AppError> {
+        let dir = self.dir(project_id)?;
+        let guard = nexora_core::pathguard::Guard::new(&[dir.as_str()])?;
+        let file = guard.join(std::path::Path::new(&dir), path)?;
+        crate::projects::open_in_editor(&self.inner.settings, std::path::Path::new(&dir), &file, 0, 0)
+    }
+
     /// The commit a full reference points to in a project's repository;
     /// empty when it does not exist.
     ///
