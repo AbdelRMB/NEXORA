@@ -320,21 +320,4 @@ mod tests {
         }
         assert_eq!(ErrorCode::parse("UNKNOWN"), None);
     }
-
-    /// While the Go version exists, both lists must stay identical.
-    #[test]
-    fn codes_match_the_go_version() {
-        let go = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../internal/core/errors.go");
-        let Ok(source) = std::fs::read_to_string(go) else {
-            return;
-        };
-        let go_codes: std::collections::BTreeSet<&str> = source
-            .lines()
-            .filter_map(|l| l.split("ErrorCode = \"").nth(1))
-            .filter_map(|rest| rest.split('"').next())
-            .collect();
-        let rust_codes: std::collections::BTreeSet<&str> =
-            ErrorCode::ALL.iter().map(|c| c.as_str()).collect();
-        assert_eq!(rust_codes, go_codes);
-    }
 }

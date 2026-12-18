@@ -9,22 +9,6 @@ permissions:
   contents: read
 
 jobs:
-  go:
-    name: Go vulnerabilities and licences
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - name: Placeholder for go:embed
-        shell: bash
-        run: mkdir -p frontend/dist && touch frontend/dist/.placeholder
-      - name: govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-      - name: go-licenses
-        run: go run github.com/google/go-licenses/v2@v2.0.1 check ./... --ignore github.com/AbdelRMB/NEXORA --disallowed_types=forbidden,restricted,unknown
-
   rust:
     name: Rust advisories and licences
     runs-on: windows-latest
@@ -37,19 +21,3 @@ jobs:
         run: cargo deny check
       - name: cargo audit
         run: cargo audit
-
-  npm:
-    name: npm vulnerabilities
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: frontend/package.json
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-      - run: pnpm audit --prod

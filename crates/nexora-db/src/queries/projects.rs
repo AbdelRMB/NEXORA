@@ -1,4 +1,4 @@
-//! Queries of `internal/db/queries/projects.sql`, ported from the Go version.
+//! Queries of the `projects` domain.
 
 use rusqlite::Connection;
 use rusqlite::types::Value;

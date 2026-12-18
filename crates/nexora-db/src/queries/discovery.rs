@@ -1,4 +1,4 @@
-//! Queries of `internal/db/queries/discovery.sql`, ported from the Go version.
+//! Queries of the `discovery` domain.
 
 use rusqlite::Connection;
 

@@ -558,36 +558,4 @@ mod tests {
         assert_eq!(Preference::parse("???").resolve(false), Mode::Dark);
         assert_eq!(space(3), 12.0);
     }
-
-    /// While the Go version's frontend exists, the tokens stay identical.
-    #[test]
-    fn tokens_match_the_go_version() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../frontend/src/shared/styles/tokens.css");
-        let Ok(css) = std::fs::read_to_string(path) else {
-            return;
-        };
-        for (selector, palette) in [
-            ("[data-theme=\"dark\"] {", &DARK),
-            ("[data-theme=\"light\"] {", &LIGHT),
-        ] {
-            // Every block of the selector (the danger-solid one comes later).
-            let mut css_tokens = std::collections::BTreeMap::new();
-            for (start, _) in css.match_indices(selector) {
-                let block = &css[start..start + css[start..].find('}').unwrap_or(0)];
-                for line in block.lines() {
-                    let Some((name, value)) =
-                        line.trim().strip_prefix("--nx-").and_then(|l| l.split_once(':'))
-                    else {
-                        continue;
-                    };
-                    if let Some(color) = Rgb::parse(value.trim().trim_end_matches(';')) {
-                        css_tokens.insert(name.to_string(), color);
-                    }
-                }
-            }
-            let rust: std::collections::BTreeMap<String, Rgb> = palette.tokens().into_iter().collect();
-            assert_eq!(rust, css_tokens, "{selector}");
-        }
-    }
 }

@@ -12,181 +12,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  WAILS_VERSION: v3.1.0
-  TASK_VERSION: v3.55.0
-  NODE_VERSION: "24"
-
 jobs:
-  lint-go:
-    name: Lint Go
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - name: Placeholder for go:embed
-        shell: bash
-        run: mkdir -p frontend/dist && touch frontend/dist/.placeholder
-      - uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.16.0
-      - name: Layer rules
-        run: go run ./scripts/checklayers
-
-  lint-web:
-    name: Lint frontend
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: frontend/package.json
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm format:check
-      - run: pnpm typecheck
-      - run: pnpm i18n:check
-
-  pseudo-screenshots:
-    name: Pseudo-localisation screenshots
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: frontend/package.json
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
-      - name: Browser-only interface
-        run: |
-          pnpm dev:web > dev-web.log 2>&1 &
-          for i in $(seq 1 60); do curl -sf http://127.0.0.1:9245 > /dev/null && exit 0; sleep 1; done
-          cat dev-web.log
-          exit 1
-      - run: pnpm screenshots:pseudo
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: pseudo-screenshots
-          path: frontend/pseudo-screenshots/
-          retention-days: 14
-
-  test-go:
-    name: Test Go (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    # Windows is the target platform; Linux only checks portability for now.
-    continue-on-error: ${{ matrix.os == 'ubuntu-latest' }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - name: Placeholder for go:embed
-        shell: bash
-        run: mkdir -p frontend/dist && touch frontend/dist/.placeholder
-      - name: go test -race
-        env:
-          CGO_ENABLED: "1"
-        run: go test -race ./internal/... ./scripts/...
-
-  test-web:
-    name: Test frontend
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: frontend/package.json
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm test
-
-  generate-check:
-    name: Generated files up to date
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - name: Install tools
-        run: |
-          go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
-          go run ./scripts/tools
-      - name: Placeholder for go:embed
-        shell: bash
-        run: mkdir -p frontend/dist && touch frontend/dist/.placeholder
-      - name: Regenerate
-        shell: bash
-        run: |
-          wails3 generate bindings -clean=true -ts -i ./cmd/nexora
-          ./.tools/bin/sqlc generate
-          go run ./scripts/ipcsurface
-      - name: Compare
-        shell: bash
-        run: git diff --exit-code -- frontend/bindings internal/db/sqlc docs/SECURITY.md
-
-  build:
-    name: Build Windows
-    needs: [lint-go, lint-web, test-go, test-web, generate-check]
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # git describe for the version
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: frontend/package.json
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
-      - name: Install tools
-        run: |
-          go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
-          go install github.com/go-task/task/v3/cmd/task@${{ env.TASK_VERSION }}
-      - run: task build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: nexora-windows-amd64
-          path: bin/nexora.exe
-          retention-days: 14
-
   rust:
-    name: Rust (lint and tests)
+    name: Lint, tests and build
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -197,12 +25,17 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny@0.22.3
-      - name: Lint (rustfmt, clippy, layers, licences, cargo-deny)
+      - name: Lint (rustfmt, clippy, layers, translations, licences, cargo-deny)
         run: cargo xtask lint
       - name: Tests
         run: cargo xtask test
       - name: Release build
         run: cargo xtask build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nexora-windows-x64
+          path: target/release/nexora.exe
+          retention-days: 14
 
   secrets-scan:
     name: Secret scan

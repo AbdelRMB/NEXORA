@@ -1,7 +1,7 @@
 //! Development tasks of NEXORA, run with `cargo xtask <task>`.
 //!
-//! They replace the Taskfile and the Node scripts of the Go version. Only the
-//! standard library and `serde_json` are used, so that the tasks build fast.
+//! Only the standard library and `serde_json` are used, so that the tasks
+//! build fast.
 
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
@@ -24,7 +24,6 @@ Tasks:
   test           Run every test of the workspace
   lint           rustfmt, clippy, layers, licences and cargo-deny
   check-layers   Check the dependencies allowed between crates and the use of unsafe
-  i18n-convert   Convert the ICU JSON catalogues of the Go version into Fluent
   i18n-check     Check the Fluent catalogues (--unused: list keys no Rust code uses yet)
   i18n-extract   Add the keys used by the code and defined nowhere, empty, to every language
   licenses       Regenerate the Rust part of THIRD_PARTY_NOTICES.md (--check: fail if out of date)
@@ -48,7 +47,6 @@ fn main() -> ExitCode {
         "test" => tools::cargo(&["test", "--workspace", "--locked"]),
         "lint" => lint(),
         "check-layers" => layers::check(),
-        "i18n-convert" => i18n::convert(),
         "i18n-check" => i18n::check(rest.iter().any(|a| a == "--unused")),
         "i18n-extract" => i18n::extract(),
         "licenses" => licenses::run(rest.iter().any(|a| a == "--check")),

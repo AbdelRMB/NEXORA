@@ -227,31 +227,6 @@ fn every_query_prepares_on_a_migrated_database() {
     .unwrap();
 }
 
-/// While the Go version exists, both must declare the same queries.
-#[test]
-fn queries_match_the_go_version() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../internal/db/queries");
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut go: Vec<String> = Vec::new();
-    for entry in entries.flatten() {
-        let text = std::fs::read_to_string(entry.path()).unwrap();
-        go.extend(
-            text.lines()
-                .filter_map(|l| l.strip_prefix("-- name: "))
-                .map(|l| l.split(' ').next().unwrap_or("").to_string()),
-        );
-    }
-    go.sort();
-    let mut rust: Vec<String> = queries::all()
-        .iter()
-        .map(|(name, _)| (*name).to_string())
-        .collect();
-    rust.sort();
-    assert_eq!(rust, go);
-}
-
 #[test]
 fn migrations_are_parsed_like_goose() {
     let m = parse(
@@ -284,13 +259,11 @@ fn migrations_are_parsed_like_goose() {
     }
 }
 
-/// The list of embedded migrations is the folder of the Go version.
+/// Every file of `migrations/` is embedded.
 #[test]
 fn every_migration_file_is_embedded() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../internal/db/migrations");
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    let entries = std::fs::read_dir(dir).unwrap();
     let mut files: Vec<String> = entries
         .flatten()
         .map(|e| e.file_name().to_string_lossy().into_owned())

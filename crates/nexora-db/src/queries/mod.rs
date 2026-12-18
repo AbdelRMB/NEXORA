@@ -1,6 +1,5 @@
-//! One function per query of the Go version (`internal/db/queries/*.sql`),
-//! with the SQL text sqlc produced. Ported once from the sqlc output, then
-//! maintained here.
+//! One function per query, by domain. The SQL text and the names come from
+//! the Go version (sqlc), so its databases are read as they are.
 
 pub mod app_meta;
 pub mod discovery;

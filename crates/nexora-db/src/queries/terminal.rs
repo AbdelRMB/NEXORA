@@ -1,4 +1,4 @@
-//! Queries of `internal/db/queries/terminal.sql`, ported from the Go version.
+//! Queries of the `terminal` domain.
 
 use rusqlite::Connection;
 

@@ -1,4 +1,4 @@
-//! Queries of `internal/db/queries/app_meta.sql`, ported from the Go version.
+//! Queries of the `app_meta` domain.
 
 use rusqlite::Connection;
 

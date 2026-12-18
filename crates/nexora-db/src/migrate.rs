@@ -2,8 +2,8 @@
 //! same `goose_db_version` table, so a database migrated by the Go version is
 //! recognised as it is.
 //!
-//! The files stay in `internal/db/migrations` while the Go version uses them
-//! (it embeds them from there); they are never modified.
+//! The files of `migrations/` are never modified once released: a change
+//! of schema is a new numbered file.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -19,10 +19,7 @@ const VERSION_TABLE: &str = "goose_db_version";
 
 macro_rules! migration {
     ($file:literal) => {
-        (
-            $file,
-            include_str!(concat!("../../../internal/db/migrations/", $file)),
-        )
+        ($file, include_str!(concat!("../migrations/", $file)))
     };
 }
 

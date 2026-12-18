@@ -1,4 +1,4 @@
-//! Queries of `internal/db/queries/git.sql`, ported from the Go version.
+//! Queries of the `git` domain.
 
 use rusqlite::Connection;
 

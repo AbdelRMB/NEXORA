@@ -163,34 +163,6 @@ fn definitions_are_checked() {
     assert!(Registry::new(vec![twice, twice], store(), None, clock).is_err());
 }
 
-/// While the Go version exists, both registries must declare the same keys.
-#[test]
-fn keys_match_the_go_version() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../internal/settings");
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut go_keys = std::collections::BTreeSet::new();
-    for entry in entries.flatten() {
-        if !entry.file_name().to_string_lossy().ends_with("_settings.go") {
-            continue;
-        }
-        let text = std::fs::read_to_string(entry.path()).unwrap();
-        for line in text.lines() {
-            let line = line.trim().trim_start_matches("const ");
-            if line.starts_with("Key")
-                && line.contains("= \"")
-                && let Some(key) = line.split('"').nth(1)
-            {
-                go_keys.insert(key.to_string());
-            }
-        }
-    }
-    let rust_keys: std::collections::BTreeSet<String> =
-        definitions::all().iter().map(|d| d.key.to_string()).collect();
-    assert_eq!(rust_keys, go_keys);
-}
-
 #[test]
 fn values_persist_in_the_database() {
     let dir = tempfile::tempdir().unwrap();
