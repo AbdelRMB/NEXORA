@@ -9,11 +9,14 @@ use std::sync::Arc;
 use gpui::{App, AppContext, Context, Entity, Focusable, Global, Subscription, WeakEntity, Window};
 use nexora_core::AppError;
 use nexora_i18n::{Msg, msg};
+use nexora_settings::definitions as keys;
+use nexora_terminal::store::SavedSession;
 use nexora_terminal::{Options, Session};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 
 use super::consent::{Consent, ConsentDialog, ConsentSpec};
+use super::layout::{self, SavedLayout, SavedTab};
 use super::panes::{Axis, Direction, Node};
 use super::{INITIAL, TerminalArea, TerminalEvent, TerminalView};
 use crate::startup::Services;
@@ -22,6 +25,14 @@ use crate::views::projects::name_dialog::{NameDialog, NameSpec, Named};
 
 /// Wait after some output before reading the running programs.
 const PROGRAMS_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
+/// Waited after a change of the tabs before they are saved.
+const SAVE_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
+/// The screens of the terminals are saved this often.
+const CONTENT_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+/// Most bytes of output saved per terminal.
+const MAX_CONTENT: usize = 500_000;
+/// Most terminals saved.
+const MAX_SAVED: usize = 50;
 
 /// Longest name of a terminal, in characters.
 pub const MAX_NAME: usize = 80;
@@ -97,6 +108,11 @@ pub struct TerminalWorkspace {
     error: Option<AppError>,
     subscriptions: HashMap<String, Subscription>,
     dialog_subscription: Option<Subscription>,
+    /// What was saved last (without the screens).
+    saved_key: String,
+    saving: Option<gpui::Task<()>>,
+    persistence: Vec<Subscription>,
+    saving_content: Option<gpui::Task<()>>,
     programs: HashMap<String, String>,
     reading_programs: Option<gpui::Task<()>>,
 }
@@ -121,7 +137,12 @@ pub fn workspace(services: &Arc<Services>, cx: &mut App) -> Entity<TerminalWorks
         return t.0.clone();
     }
     let services = services.clone();
-    let entity = cx.new(|_| TerminalWorkspace::new(services));
+    let entity = cx.new(|cx| {
+        let mut w = TerminalWorkspace::new(services);
+        w.restore(cx);
+        w.persist(cx);
+        w
+    });
     cx.set_global(Terminals(entity.clone()));
     entity
 }
@@ -138,6 +159,10 @@ impl TerminalWorkspace {
             dialog: None,
             error: None,
             subscriptions: HashMap::new(),
+            saved_key: String::new(),
+            saving: None,
+            persistence: Vec::new(),
+            saving_content: None,
             dialog_subscription: None,
             programs: HashMap::new(),
             reading_programs: None,
@@ -233,6 +258,195 @@ impl TerminalWorkspace {
     #[must_use]
     pub fn error(&self) -> Option<&AppError> {
         self.error.as_ref()
+    }
+
+    /// Reopens the terminals saved when the application last ended: same
+    /// tabs, splits, shells, folders and names; no command runs again.
+    fn restore(&mut self, cx: &mut Context<Self>) {
+        let settings = self.services.settings.clone();
+        if !settings.bool(keys::TERMINAL_RESTORE) {
+            return;
+        }
+        let (json, saved) = match self.services.terminal.store().layout() {
+            Ok(x) => x,
+            Err(e) => {
+                tracing::warn!(error = %e, "terminal layout not read");
+                return;
+            }
+        };
+        let saved_layout: SavedLayout = serde_json::from_str(&json).unwrap_or_default();
+        let content = settings.bool(keys::TERMINAL_RESTORE_CONTENT);
+        let run_startup = settings.bool(keys::TERMINAL_RUN_STARTUP);
+        let marker = nexora_ui::i18n::t(&msg!("terminal-restored"), cx);
+        let mut map: HashMap<String, String> = HashMap::new();
+        for s in saved.iter().filter(|s| !s.exited) {
+            let (mut options, project) = self.services.terminal.restore_options(s, run_startup);
+            (options.cols, options.rows) = INITIAL;
+            if content && !s.content.is_empty() {
+                options.restored = format!("{}\r\n\x1b[2m── {marker} ──\x1b[0m\r\n", s.content).into_bytes();
+            }
+            let opened = match self.services.terminals.open(&options) {
+                // The folder no longer exists: the project's, or the home.
+                Err(_) if options.dir != project => {
+                    options.dir = project;
+                    self.services.terminals.open(&options)
+                }
+                other => other,
+            };
+            match opened {
+                Ok(session) => {
+                    map.insert(s.id.clone(), session.id.clone());
+                    self.add_view(session, cx);
+                }
+                Err(e) => tracing::warn!(error = %e, "terminal not restored"),
+            }
+        }
+        let mut placed: HashSet<String> = HashSet::new();
+        for t in &saved_layout.tabs {
+            let Some(root) = layout::to_node(&t.root, &|id| map.get(id).cloned()) else {
+                continue;
+            };
+            let leaves = root.leaves();
+            let Some(first) = leaves.first().map(ToString::to_string) else {
+                continue;
+            };
+            placed.extend(leaves.iter().map(ToString::to_string));
+            let active = layout::session_of(&t.root, &t.active_pane)
+                .and_then(|id| map.get(&id).cloned())
+                .unwrap_or_else(|| first.clone());
+            self.push_tab(root, active, &first);
+        }
+        // Terminals the layout does not place: a tab each.
+        for s in &saved {
+            if let Some(id) = map.get(&s.id).filter(|id| !placed.contains(*id)) {
+                self.push_tab(Node::Leaf(id.clone()), id.clone(), id);
+            }
+        }
+        self.active = self
+            .tabs
+            .get(saved_layout.active)
+            .or_else(|| self.tabs.first())
+            .map(|t| t.id.clone());
+    }
+
+    fn push_tab(&mut self, root: Node, active: String, first: &str) {
+        let project_id = self
+            .services
+            .terminals
+            .get(first)
+            .map_or_default(|s| s.origin.project_id.clone());
+        self.tabs.push(Tab {
+            id: uuid::Uuid::now_v7().to_string(),
+            root,
+            active,
+            zoomed: false,
+            project_id,
+        });
+    }
+
+    /// Saves the tabs a moment after they change, their screens every
+    /// minute and when the application quits.
+    fn persist(&mut self, cx: &mut Context<Self>) {
+        self.persistence.push(cx.observe_self(|this, cx| {
+            if this.saving.is_some() {
+                return;
+            }
+            this.saving = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(SAVE_DELAY).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.saving = None;
+                    this.save(false, cx);
+                });
+            }));
+        }));
+        self.persistence.push(cx.on_app_quit(|this, cx| {
+            let (json, sessions) = this.snapshot(true);
+            tracing::debug!(sessions = sessions.len(), "terminal layout saved on quit");
+            if let Err(e) = this.services.terminal.store().save_layout(&json, &sessions) {
+                tracing::warn!(error = %e, "terminal layout not saved");
+            }
+            let _ = cx;
+            async {}
+        }));
+        self.saving_content = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(CONTENT_EVERY).await;
+                if this.update(cx, |this, cx| this.save(true, cx)).is_err() {
+                    return;
+                }
+            }
+        }));
+    }
+
+    /// Saves the tabs (with their screens) unless nothing changed.
+    fn save(&mut self, with_content: bool, cx: &mut Context<Self>) {
+        let (json, sessions) = self.snapshot(with_content);
+        let key = format!(
+            "{json}{:?}",
+            sessions
+                .iter()
+                .map(|s| (&s.id, &s.title, &s.dir, s.exited))
+                .collect::<Vec<_>>()
+        );
+        if !with_content && key == self.saved_key {
+            return;
+        }
+        self.saved_key = key;
+        let store = self.services.terminal.store().clone();
+        cx.background_spawn(async move {
+            if let Err(e) = store.save_layout(&json, &sessions) {
+                tracing::warn!(error = %e, "terminal layout not saved");
+            }
+        })
+        .detach();
+    }
+
+    /// The tabs and their terminals as saved; a terminal that runs a
+    /// command is left out (it never runs again).
+    fn snapshot(&self, with_content: bool) -> (String, Vec<SavedSession>) {
+        let terminals = &self.services.terminals;
+        let keep_content = with_content && self.services.settings.bool(keys::TERMINAL_RESTORE_CONTENT);
+        let keep = |id: &str| {
+            terminals
+                .get(id)
+                .is_ok_and(|s| !s.origin.runs_command && s.origin.command_id.is_empty())
+        };
+        let mut saved = SavedLayout::default();
+        let mut sessions = Vec::new();
+        for tab in &self.tabs {
+            let Some(root) = layout::to_pane(&tab.root, &keep) else {
+                continue;
+            };
+            if self.active.as_ref() == Some(&tab.id) {
+                saved.active = saved.tabs.len();
+            }
+            for id in layout::leaf_ids(&root) {
+                let Ok(s) = terminals.get(&id) else { continue };
+                let content = if keep_content {
+                    let history = s.history();
+                    let from = history.len().saturating_sub(MAX_CONTENT);
+                    String::from_utf8_lossy(&history[from..]).into_owned()
+                } else {
+                    String::new()
+                };
+                sessions.push(SavedSession {
+                    id,
+                    title: s.name(),
+                    shell_id: s.shell.id.clone(),
+                    profile_id: s.origin.profile_id.clone(),
+                    project_id: s.origin.project_id.clone(),
+                    dir: s.dir.display().to_string(),
+                    exited: s.exit_code().is_some(),
+                    content,
+                });
+            }
+            saved.tabs.push(SavedTab {
+                root,
+                active_pane: format!("pane-{}", tab.active),
+            });
+        }
+        sessions.truncate(MAX_SAVED);
+        (serde_json::to_string(&saved).unwrap_or_default(), sessions)
     }
 
     /// Opens a terminal with `options` at `place` in `surface`, and focuses

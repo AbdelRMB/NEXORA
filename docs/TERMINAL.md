@@ -132,6 +132,8 @@ $env:NEXORA_REMOTE_DEBUGGING_PORT = "9333"; .\nexora-dev.exe
 - **Débit** : une commande se chronomètre dans le shell, par exemple `$s=[Diagnostics.Stopwatch]::StartNew(); cmd /c type gros.txt; $s.Elapsed`. Le contrôle de flux fait attendre le programme jusqu'à l'affichage : ce temps couvre toute la chaîne.
 - **Latence** : avec `sessionStorage["nexora.terminalMetrics"] = "1"` (puis rechargement de la page), le dernier terminal ouvert enregistre le temps entre chaque touche envoyée et la sortie suivante affichée (1 000 dernières valeurs), ainsi que le nombre de trames et d'octets reçus, dans `window.__nexoraTerminalMetrics`. Sans cette clé, rien n'est mesuré ni exposé.
 
+Version Rust : avec `NEXORA_TERMINAL_METRICS=1`, chaque terminal mesure le temps entre une touche envoyée au shell et l'image suivante qui montre sa sortie (une touche sans écho pendant 2 s n'est pas comptée) et journalise toutes les 100 touches la médiane, le 95e centile et le maximum (`terminal key latency`). Sans la variable, rien n'est mesuré.
+
 Résultats : [PERFORMANCE.md](./PERFORMANCE.md#1-terminal-r-01-r-14).
 
 ## Migration vers Rust

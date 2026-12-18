@@ -6,6 +6,8 @@ pub mod consent;
 pub mod forms;
 pub mod grid;
 pub mod keys;
+pub mod latency;
+pub mod layout;
 pub mod page;
 pub mod panes;
 pub mod project;

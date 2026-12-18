@@ -121,6 +121,8 @@ pub struct TerminalView {
     search: Option<SearchBar>,
     blink_on: bool,
     confirm: Option<Entity<ConfirmDialog>>,
+    /// Key latency, measured only when asked (`latency::enabled`).
+    latency: Option<super::latency::Latency>,
     _tasks: Vec<Task<()>>,
     subscriptions: Vec<Subscription>,
 }
@@ -159,9 +161,11 @@ impl TerminalView {
                 while rx.try_recv().is_ok() {}
                 if this
                     .update(cx, |this, cx| {
+                        if let Some(l) = &mut this.latency {
+                            l.output();
+                        }
                         cx.emit(TerminalEvent::Changed);
                         cx.notify();
-                        let _ = this;
                     })
                     .is_err()
                 {
@@ -207,6 +211,7 @@ impl TerminalView {
             search: None,
             blink_on: true,
             confirm: None,
+            latency: super::latency::enabled().then(super::latency::Latency::default),
             _tasks: vec![wake, blink],
             subscriptions: Vec::new(),
         }
@@ -291,6 +296,9 @@ impl TerminalView {
             term.selection = None;
         }
         self.blink_on = true;
+        if let Some(l) = &mut self.latency {
+            l.key(std::time::Instant::now());
+        }
         if let Err(e) = self.session.write(bytes) {
             Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
         }
@@ -810,11 +818,35 @@ fn open_path(services: &Services, session: &str, path: &str, line: u32, column: 
     }
 }
 
+impl TerminalView {
+    /// Records, once the frame is shown, the latency of a key whose output
+    /// it draws (measurement mode only).
+    fn measure_frame(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self
+            .latency
+            .as_ref()
+            .is_some_and(super::latency::Latency::pending)
+        {
+            return;
+        }
+        let this = cx.entity().downgrade();
+        window.on_next_frame(move |_, cx| {
+            let now = std::time::Instant::now();
+            let _ = this.update(cx, |v, _| {
+                if let Some(s) = v.latency.as_mut().and_then(|l| l.shown(now)) {
+                    super::latency::report(&v.session.id, s);
+                }
+            });
+        });
+    }
+}
+
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let m = self.metrics(window);
         self.session.drawn();
+        self.measure_frame(window, cx);
         let colours = Colours::new(theme.palette, theme.accent.color);
         let frame = self.read_frame(&colours, &m.font);
         let focused = self.focus.contains_focused(window, cx) && self.confirm.is_none();

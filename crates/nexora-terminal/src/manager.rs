@@ -78,6 +78,9 @@ pub struct Options {
     /// can (PowerShell, Git Bash): the terminal ends with its exit code;
     /// typed otherwise. Only commands the user approved.
     pub command: String,
+    /// Output of an earlier terminal, shown before the shell's own
+    /// (restoration).
+    pub restored: Vec<u8>,
 }
 
 /// A path clicked in a terminal, resolved.
@@ -249,6 +252,7 @@ impl Manager {
             size: TermSize { cols, rows },
             scrollback_lines: scrollback * LINES_PER_MB,
             history_bytes: scrollback << 20,
+            restored: options.restored.clone(),
         };
         let bus = self.bus.clone();
         let session = Session::new(start, pty, move |s, code| {

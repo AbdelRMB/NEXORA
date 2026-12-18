@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use nexora_core::{AppError, ErrorCode, pathguard};
 use nexora_projects::{ActivityKind, Repository};
-use nexora_terminal::store::{self, Command, HistoryEntry, Profile, Store};
+use nexora_terminal::store::{self, Command, HistoryEntry, Profile, SavedSession, Store};
 use nexora_terminal::suggest::{self, Suggestion};
 use nexora_terminal::{Manager, Options, Origin};
 
@@ -187,6 +187,48 @@ impl TerminalService {
             options.dir = Some(guard.join(&root, &c.dir)?);
         }
         Ok(options)
+    }
+
+    /// The terminal that replaces a saved one: same shell, profile, folder
+    /// and name, its project folder as a fallback (second value). No
+    /// command runs again, except an approved startup command when
+    /// `run_startup` allows it.
+    #[must_use]
+    pub fn restore_options(&self, saved: &SavedSession, run_startup: bool) -> (Options, Option<PathBuf>) {
+        let (project_id, project) = match self.project_dir(&saved.project_id) {
+            Ok(dir) => (saved.project_id.clone(), dir),
+            // The project was removed.
+            Err(_) => (String::new(), None),
+        };
+        let mut options = Options {
+            shell_id: saved.shell_id.clone(),
+            dir: project.clone(),
+            name: saved.title.clone(),
+            origin: Origin {
+                project_id: project_id.clone(),
+                ..Origin::default()
+            },
+            ..Options::default()
+        };
+        let profile = (!saved.profile_id.is_empty())
+            .then(|| self.store.profile(&saved.profile_id).ok())
+            .flatten();
+        match profile {
+            Some(p) if apply_profile(&p, &project_id, project.as_deref(), &mut options).is_ok() => {
+                if run_startup && p.approved {
+                    options.startup = p.startup;
+                }
+                options.name.clone_from(&saved.title);
+            }
+            _ => {
+                // No profile (or removed): the saved folder.
+                options.origin.profile_id.clear();
+                if !saved.dir.is_empty() {
+                    options.dir = Some(PathBuf::from(&saved.dir));
+                }
+            }
+        }
+        (options, project)
     }
 
     /// Records a run in the history.

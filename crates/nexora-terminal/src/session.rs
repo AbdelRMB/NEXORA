@@ -176,6 +176,8 @@ pub struct Start {
     pub scrollback_lines: usize,
     /// Bytes of output kept to restore the content.
     pub history_bytes: usize,
+    /// Output shown before the shell's own (restoration).
+    pub restored: Vec<u8>,
 }
 
 impl Session {
@@ -193,7 +195,14 @@ impl Session {
             scrolling_history: start.scrollback_lines,
             ..Config::default()
         };
-        let term = Arc::new(FairMutex::new(Term::new(config, &start.size, listener.clone())));
+        let mut grid = Term::new(config, &start.size, listener.clone());
+        let mut history = Ring::new(start.history_bytes);
+        if !start.restored.is_empty() {
+            Processor::<alacritty_terminal::vte::ansi::StdSyncHandler>::new()
+                .advance(&mut grid, &start.restored);
+            history.write(&start.restored);
+        }
+        let term = Arc::new(FairMutex::new(grid));
         let output = pty.take_output();
         let session = Arc::new(Self {
             id: start.id,
@@ -205,7 +214,7 @@ impl Session {
             term,
             listener,
             pty: Arc::new(pty),
-            history: Arc::new(Mutex::new(Ring::new(start.history_bytes))),
+            history: Arc::new(Mutex::new(history)),
             exit: Arc::new(Mutex::new(None)),
             closed: AtomicBool::new(false),
         });
@@ -455,6 +464,7 @@ mod tests {
                 size,
                 scrollback_lines: 1000,
                 history_bytes: 1 << 16,
+                restored: b"earlier-output\r\n".to_vec(),
             },
             pty,
             move |_, code| {
@@ -465,6 +475,10 @@ mod tests {
         session.set_waker(Some(Arc::new(move || {
             let _ = wake_tx.send(());
         })));
+        assert!(
+            screen(&session).contains("earlier-output"),
+            "restored output first"
+        );
         session.write(b"echo nexora-session\r\n").unwrap();
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         while !screen(&session).contains("nexora-session\n") && std::time::Instant::now() < deadline {
@@ -481,7 +495,8 @@ mod tests {
         session.write(b"exit 3\r\n").unwrap();
         assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), 3);
         assert_eq!(session.exit_code(), Some(3));
-        assert!(String::from_utf8_lossy(&session.history()).contains("nexora-session"));
+        let history = String::from_utf8_lossy(&session.history()).into_owned();
+        assert!(history.starts_with("earlier-output") && history.contains("nexora-session"));
         assert!(session.activity().is_none());
         session.close();
     }
