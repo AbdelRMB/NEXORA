@@ -75,9 +75,19 @@ NEXORA_UPDATE_URL=https://updates.example.com
 
 ## Publier une version
 
-1. Monter la version dans `Cargo.toml` (`[workspace.package] version`), compléter `CHANGELOG.md`, commiter.
-2. Écrire les notes de version en Markdown, en anglais et en français.
-3. Construire et signer :
+1. Vérifier que la section `[Non publié]` de `CHANGELOG.md` décrit tout ce qui change ; `cargo xtask changelog` affiche le brouillon des commits depuis la dernière version pour n'oublier rien.
+2. Fixer la version ([ADR-0014](./adr/0014-versions-et-changelog.md) : `X.Y.Z`, ou préversion `-alpha.N`, `-beta.N`, `-rc.N`) :
+
+```powershell
+cargo xtask version 1.2.0          # ou 1.2.0-beta.1
+git commit -am "chore(release): version 1.2.0"
+git tag -a v1.2.0 -m "NEXORA 1.2.0"
+```
+
+`cargo xtask version` met la version dans `Cargo.toml` et `Cargo.lock` et date la section du changelog ; il refuse une version qui ne suit pas la version actuelle ou un changelog vide.
+
+3. Écrire les notes de version en Markdown, en anglais et en français.
+4. Construire et signer :
 
 ```powershell
 cargo xtask release --notes-en notes-en.md --notes-fr notes-fr.md
@@ -87,7 +97,7 @@ cargo xtask release --channel beta --notes-en notes-en.md --notes-fr notes-fr.md
 
 `target/release/update/` contient alors les deux installateurs et le manifeste signé : `latest.json` et `beta.json` pour une version (les testeurs du canal bêta la reçoivent aussi), `beta.json` seul pour une préversion.
 
-4. Envoyer **d'abord les installateurs, puis le manifeste** (un manifeste ne doit jamais annoncer un fichier absent) :
+5. Envoyer **d'abord les installateurs, puis le manifeste** (un manifeste ne doit jamais annoncer un fichier absent) :
 
 ```powershell
 scp target/release/update/*.exe user@serveur:/var/www/nexora-updates/
