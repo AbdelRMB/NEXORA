@@ -26,6 +26,7 @@ terminal-commands-launchers = Launch buttons
 terminal-commands-name = Name
 terminal-commands-new = New command
 terminal-commands-newTitle = New command
+terminal-commands-profile = Profile
 terminal-commands-none = No saved command yet.
 terminal-commands-reapprove = Changing the command asks for your approval again.
 terminal-commands-run = Run { $name }
@@ -69,6 +70,7 @@ terminal-paste-title =
          [one] Paste { $count } line?
         *[other] Paste { $count } lines?
     }
+terminal-profiles-add = Add
 terminal-profiles-approve = Approve
 terminal-profiles-approveDescription = It will be typed each time this profile opens. Changing it asks for your approval again.
 terminal-profiles-approveTitle = Approve the startup command of { $name }?

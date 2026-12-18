@@ -204,6 +204,29 @@ impl TerminalService {
         }
     }
 
+    /// Records the exit codes of the sessions until the bus closes.
+    pub fn follow(&self, bus: &nexora_core::events::Bus) {
+        let events = bus.subscribe(
+            nexora_core::events::names(&[nexora_terminal::manager::SESSION_EXITED]),
+            64,
+        );
+        let this = self.clone();
+        let started = std::thread::Builder::new()
+            .name("terminal-exits".into())
+            .spawn(move || {
+                while let Some(event) = events.recv() {
+                    if let Some(e) = event.payload::<nexora_terminal::manager::SessionEvent>()
+                        && let Some(code) = e.exit_code
+                    {
+                        this.record_exit(&e.id, code);
+                    }
+                }
+            });
+        if let Err(e) = started {
+            tracing::warn!(error = %e, "cannot follow the terminal exits");
+        }
+    }
+
     /// Records the exit code of the runs of a session.
     pub fn record_exit(&self, session_id: &str, code: i32) {
         if let Err(e) = self.store.record_exit(session_id, code) {
@@ -346,6 +369,33 @@ mod tests {
                 s.prepare(&detected(command, dir)).unwrap_err().code(),
                 ErrorCode::InvalidArgument
             );
+        }
+    }
+
+    #[test]
+    fn exits_are_recorded_from_the_bus() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_string_lossy().into_owned();
+        let paths = AppPaths::resolve(|key| (key == "NEXORA_DATA_DIR").then(|| root.clone())).unwrap();
+        let services = crate::startup::start(paths).unwrap();
+        let s = &services.terminal;
+        let c = saved(s, "cargo test");
+        s.record_run(&c, "", "session-1");
+        services.bus.publish(
+            nexora_terminal::manager::SESSION_EXITED,
+            nexora_terminal::manager::SessionEvent {
+                id: "session-1".into(),
+                project_id: String::new(),
+                exit_code: Some(3),
+            },
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            if s.store().history("", 10).unwrap()[0].exit_code == Some(3) {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "exit not recorded");
+            std::thread::sleep(std::time::Duration::from_millis(20));
         }
     }
 

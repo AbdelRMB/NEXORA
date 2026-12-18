@@ -2,10 +2,13 @@
 //! splits shown by the bottom panel, the Terminals view or a project tab.
 
 pub mod area;
+pub mod consent;
+pub mod forms;
 pub mod grid;
 pub mod keys;
 pub mod page;
 pub mod panes;
+pub mod project;
 pub mod search;
 pub mod view;
 pub mod workspace;

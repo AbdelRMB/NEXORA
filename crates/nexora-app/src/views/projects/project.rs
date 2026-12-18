@@ -95,7 +95,7 @@ pub struct ProjectView {
     naming: Option<Entity<NameDialog>>,
     git: Option<Entity<crate::views::git::GitView>>,
     github: Option<Entity<crate::views::github::project::ProjectGitHub>>,
-    terminals: Option<Entity<crate::views::terminal::TerminalArea>>,
+    terminals: Option<Entity<crate::views::terminal::project::ProjectTerminals>>,
     subscriptions: Vec<Subscription>,
 }
 
@@ -206,10 +206,9 @@ impl ProjectView {
         if tab == ProjectTab::Terminals
             && let Ok(uuid) = uuid::Uuid::parse_str(&view.id)
         {
-            let workspace = crate::views::terminal::workspace::workspace(&services, cx);
-            let surface = crate::views::terminal::Surface::Project(uuid);
-            view.terminals =
-                Some(cx.new(|cx| crate::views::terminal::TerminalArea::new(workspace, surface, window, cx)));
+            view.terminals = Some(cx.new(|cx| {
+                crate::views::terminal::project::ProjectTerminals::new(&services, uuid, window, cx)
+            }));
         }
         if tab == ProjectTab::GitHub {
             let github = services.github.clone();
@@ -1195,7 +1194,7 @@ impl Render for ProjectView {
             ProjectTab::Terminals if present(&project) => match &self.terminals {
                 Some(area) => {
                     let dir = std::path::PathBuf::from(&project.path);
-                    area.update(cx, |a, _| a.set_project_dir(dir));
+                    area.update(cx, |a, cx| a.set_project_dir(dir, cx));
                     area.clone().into_any_element()
                 }
                 None => self.coming_soon(cx).into_any_element(),

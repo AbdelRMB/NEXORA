@@ -194,6 +194,14 @@ impl TerminalArea {
             .update(cx, |w, cx| w.open(surface, options, Place::Tab, window, cx));
     }
 
+    /// The project of this area; empty outside a project.
+    fn project_id(&self) -> String {
+        match self.surface {
+            Surface::Project(id) => id.to_string(),
+            _ => String::new(),
+        }
+    }
+
     fn on_tab_menu(
         &mut self,
         _: &Entity<Menu>,
@@ -238,6 +246,12 @@ impl TerminalArea {
         cx: &mut Context<Self>,
     ) {
         let id = chosen.0.to_string();
+        if let Some(profile) = id.strip_prefix("profile:") {
+            let (surface, project) = (self.surface, self.project_id());
+            self.workspace
+                .update(cx, |w, cx| w.open_profile(surface, profile, &project, window, cx));
+            return;
+        }
         self.new_terminal(Some(id).filter(|s| s != "default"), window, cx);
     }
 
@@ -276,7 +290,7 @@ impl TerminalArea {
         });
     }
 
-    fn open_new_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_new_menu(&mut self, keyboard: bool, window: &mut Window, cx: &mut Context<Self>) {
         let shells = self.workspace.read(cx).services().terminals.shells();
         let mut entries = vec![MenuEntry::Item(
             MenuItem::new("default", msg!("terminal-new-default")).icon(IconName::SquareTerminal),
@@ -291,9 +305,28 @@ impl TerminalArea {
                 shell_label(shell),
             )));
         }
+        let services = self.workspace.read(cx).services().clone();
+        let profiles = services
+            .terminal
+            .store()
+            .profiles(&self.project_id())
+            .unwrap_or_default();
+        if !profiles.is_empty() {
+            entries.push(MenuEntry::Separator);
+            entries.push(MenuEntry::Label(msg!("terminal-new-profiles").into()));
+        }
+        for p in profiles {
+            entries.push(MenuEntry::Item(
+                MenuItem::new(
+                    SharedString::from(format!("profile:{}", p.id)),
+                    Text::data(p.name),
+                )
+                .icon(IconName::SquareTerminal),
+            ));
+        }
         self.new_menu.update(cx, |m, cx| {
             m.set_entries(entries, cx);
-            m.open_below(false, window, cx);
+            m.open_below(keyboard, window, cx);
         });
     }
 
@@ -356,16 +389,21 @@ impl TerminalArea {
                 }
             })
             .into_any_element(),
-            button(
-                "terminal-new-menu",
-                IconName::ChevronDown,
-                msg!("terminal-new-profiles"),
-                None,
-            )
-            .on_click(move |_, window, cx| {
-                let _ = this.update(cx, |a, cx| a.open_new_menu(window, cx));
-            })
-            .into_any_element(),
+            div()
+                .child(
+                    button(
+                        "terminal-new-menu",
+                        IconName::ChevronDown,
+                        msg!("terminal-new-profiles"),
+                        None,
+                    )
+                    .on_click(move |e: &gpui::ClickEvent, window, cx| {
+                        let keyboard = e.is_keyboard();
+                        let _ = this.update(cx, |a, cx| a.open_new_menu(keyboard, window, cx));
+                    }),
+                )
+                .child(self.new_menu.clone())
+                .into_any_element(),
             div()
                 .w(px(1.0))
                 .h(px(16.0))
@@ -551,8 +589,14 @@ impl TerminalArea {
             .into_any_element()
     }
 
-    fn empty(title: Msg, cx: &mut Context<Self>) -> AnyElement {
+    fn empty(title: Msg, dialog: Option<Dialog>, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity().downgrade();
+        let dialog: Option<AnyElement> = match dialog {
+            Some(Dialog::Confirm(c)) => Some(c.into_any_element()),
+            Some(Dialog::Rename(r)) => Some(r.into_any_element()),
+            Some(Dialog::Consent(c)) => Some(c.into_any_element()),
+            None => None,
+        };
         div()
             .flex()
             .size_full()
@@ -568,6 +612,7 @@ impl TerminalArea {
                         }),
                 ),
             )
+            .children(dialog)
             .into_any_element()
     }
 }
@@ -604,7 +649,8 @@ impl Render for TerminalArea {
             }
             let w = self.workspace.read(cx);
             let title = w.error().map_or_else(|| msg!("terminal-empty"), Msg::error);
-            return Self::empty(title, cx);
+            let dialog = w.dialog().cloned();
+            return Self::empty(title, dialog, cx);
         }
         self.started = true;
         let w = self.workspace.read(cx);
@@ -696,10 +742,10 @@ impl Render for TerminalArea {
                 )
             })
             .child(self.tab_menu.clone())
-            .child(self.new_menu.clone())
             .map(|d| match dialog {
                 Some(Dialog::Confirm(c)) => d.child(c),
                 Some(Dialog::Rename(r)) => d.child(r),
+                Some(Dialog::Consent(c)) => d.child(c),
                 None => d,
             })
             .into_any_element()

@@ -30,6 +30,7 @@ use crate::layout::{self, Layout};
 use crate::nav::{History, Page, Route};
 use crate::placement;
 use crate::startup::Services;
+use crate::terminals::Runnable;
 
 /// The shortcut registry of the application.
 #[derive(Debug, Default)]
@@ -391,7 +392,12 @@ impl Shell {
                 if self.overlay_kind() == Some(OverlayKind::Palette) {
                     self.close_overlay(window, cx);
                 } else {
-                    let commands = self.commands.clone();
+                    let saved = self.saved_commands();
+                    let commands = if saved.is_empty() {
+                        self.commands.clone()
+                    } else {
+                        Rc::new(self.commands.iter().cloned().chain(saved).collect())
+                    };
                     let palette = cx.new(|cx| Palette::new(commands, window, cx));
                     self.show_overlay(OverlayKind::Palette, palette, window, cx);
                 }
@@ -420,6 +426,7 @@ impl Shell {
             }
             Action::Go(route) => self.navigate(route, window, cx),
             Action::Terminal(command) => self.run_terminal(command, window, cx),
+            Action::RunSaved(id) => self.run_saved(id, window, cx),
             Action::Back => {
                 if self.history.back() {
                     self.show_current(window, cx);
@@ -445,6 +452,49 @@ impl Shell {
             self.panels.bottom.update(cx, |p, cx| p.set_collapsed(false, cx));
         }
         area.update(cx, |a, cx| a.run(command, window, cx));
+    }
+
+    /// The project shown; empty: none.
+    fn shown_project(&self) -> String {
+        match self.history.current() {
+            Route::Project(id, _) => id.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    /// The saved commands of the project shown (and the global ones), for
+    /// the palette.
+    fn saved_commands(&self) -> Vec<Command> {
+        self.services
+            .terminal
+            .store()
+            .commands(&self.shown_project())
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|c| {
+                uuid::Uuid::parse_str(&c.id)
+                    .ok()
+                    .map(|id| Command::run_saved(id, &c.name))
+            })
+            .collect()
+    }
+
+    /// Runs a saved command where the terminals are shown, after asking
+    /// when it is not approved.
+    fn run_saved(&mut self, id: uuid::Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = crate::views::terminal::workspace::workspace(&self.services, cx);
+        let area = workspace
+            .read(cx)
+            .owner_area()
+            .unwrap_or_else(|| self.terminal_panel.clone());
+        if area == self.terminal_panel && self.panels.bottom.read(cx).is_collapsed() {
+            self.panels.bottom.update(cx, |p, cx| p.set_collapsed(false, cx));
+        }
+        let surface = area.read(cx).surface();
+        let project = self.shown_project();
+        workspace.update(cx, |w, cx| {
+            w.ask_run(surface, Runnable::Saved(id.to_string()), project, window, cx);
+        });
     }
 
     /// Opens a terminal in a project folder, where the terminals are shown.

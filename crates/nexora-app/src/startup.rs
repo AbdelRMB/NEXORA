@@ -161,6 +161,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         terminals.clone(),
         projects.repository().clone(),
     );
+    terminal.follow(&bus);
     Ok(Services {
         terminals,
         terminal,

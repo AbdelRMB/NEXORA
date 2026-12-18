@@ -13,9 +13,11 @@ use nexora_terminal::{Options, Session};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 
+use super::consent::{Consent, ConsentDialog, ConsentSpec};
 use super::panes::{Axis, Direction, Node};
 use super::{INITIAL, TerminalArea, TerminalEvent, TerminalView};
 use crate::startup::Services;
+use crate::terminals::{RunRequest, Runnable};
 use crate::views::projects::name_dialog::{NameDialog, NameSpec, Named};
 
 /// Wait after some output before reading the running programs.
@@ -79,6 +81,8 @@ pub enum Dialog {
     Confirm(Entity<ConfirmDialog>),
     /// Rename a terminal.
     Rename(Entity<NameDialog>),
+    /// Approve a command before it runs.
+    Consent(Entity<ConsentDialog>),
 }
 
 /// The terminals of the window.
@@ -95,7 +99,6 @@ pub struct TerminalWorkspace {
     dialog_subscription: Option<Subscription>,
     programs: HashMap<String, String>,
     reading_programs: Option<gpui::Task<()>>,
-    exits: HashSet<String>,
 }
 
 impl std::fmt::Debug for TerminalWorkspace {
@@ -138,7 +141,6 @@ impl TerminalWorkspace {
             dialog_subscription: None,
             programs: HashMap::new(),
             reading_programs: None,
-            exits: HashSet::new(),
         }
     }
 
@@ -314,15 +316,8 @@ impl TerminalWorkspace {
         let services = self.services.clone();
         let view = cx.new(|cx| TerminalView::new(session, services, cx));
         let watched = id.clone();
-        let subscription = cx.subscribe(&view, move |this: &mut Self, view, e: &TerminalEvent, cx| {
+        let subscription = cx.subscribe(&view, move |this: &mut Self, _, e: &TerminalEvent, cx| {
             if *e == TerminalEvent::Changed {
-                if let Some(code) = view.read(cx).session().exit_code()
-                    && this.exits.insert(watched.clone())
-                {
-                    let (service, session) = (this.services.terminal.clone(), watched.clone());
-                    cx.background_spawn(async move { service.record_exit(&session, code) })
-                        .detach();
-                }
                 if !this.is_shown(&watched) && this.unread.insert(watched.clone()) {
                     cx.notify();
                 }
@@ -733,6 +728,143 @@ impl TerminalWorkspace {
             ..Options::default()
         };
         self.open(surface, options, Place::Tab, window, cx);
+    }
+
+    /// Opens a terminal with a profile, in a new tab.
+    pub fn open_profile(
+        &mut self,
+        surface: Surface,
+        profile_id: &str,
+        project_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match self.services.terminal.profile_options(profile_id, project_id) {
+            Ok(options) => {
+                self.open(surface, options, Place::Tab, window, cx);
+            }
+            Err(e) => {
+                Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+            }
+        }
+    }
+
+    /// The name of the shell `id` (empty: the default one).
+    fn shell_name(&self, id: &str) -> Msg {
+        let shells = self.services.terminals.shells();
+        shells
+            .iter()
+            .find(|s| if id.is_empty() { s.default } else { s.id == id })
+            .map_or_else(|| msg!("terminal-consent-defaultShell"), super::area::shell_label)
+    }
+
+    /// Runs a saved or detected command, after asking the user unless a
+    /// saved command was approved as it is.
+    pub fn ask_run(
+        &mut self,
+        surface: Surface,
+        what: Runnable,
+        project_id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let service = self.services.terminal.clone();
+        let approved = matches!(&what, Runnable::Saved(id)
+            if service.store().command(id).is_ok_and(|c| c.approved));
+        let mut req = RunRequest {
+            what,
+            project_id,
+            approve: !approved,
+            remember: false,
+        };
+        if approved {
+            self.run(surface, &req, false, window, cx);
+            return;
+        }
+        // What would run, shown before anything does.
+        let preview = match service.prepare(&req) {
+            Ok(p) => p,
+            Err(e) => {
+                Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                return;
+            }
+        };
+        let folder = preview.options.dir.as_ref().map_or_else(
+            || std::env::var("USERPROFILE").unwrap_or_default(),
+            |d| d.display().to_string(),
+        );
+        let can_use_active = self
+            .active_tab(surface)
+            .and_then(|t| self.services.terminals.get(&t.active).ok())
+            .is_some_and(|s| s.exit_code().is_none());
+        let spec = ConsentSpec {
+            name: preview.command.name.clone(),
+            command: preview.command.command.clone(),
+            folder,
+            shell: self.shell_name(&preview.options.shell_id),
+            detected: matches!(req.what, Runnable::Detected(_)),
+            can_use_active,
+        };
+        let dialog = cx.new(|cx| ConsentDialog::new(spec, window, cx));
+        self.dialog_subscription = Some(cx.subscribe_in(
+            &dialog,
+            window,
+            move |this: &mut Self, _, consent: &Consent, window, cx| {
+                this.dialog = None;
+                if let Consent::Run { remember, active } = *consent {
+                    req.remember = remember;
+                    this.run(surface, &req, active, window, cx);
+                }
+                cx.notify();
+            },
+        ));
+        self.dialog = Some(Dialog::Consent(dialog));
+        cx.notify();
+    }
+
+    /// Runs a command the user approved: in a new terminal named after it,
+    /// or typed in the active terminal; the run is recorded.
+    fn run(
+        &mut self,
+        surface: Surface,
+        req: &RunRequest,
+        active: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let service = self.services.terminal.clone();
+        let prepared = match service.prepare(req) {
+            Ok(p) => p,
+            Err(e) => {
+                Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                return;
+            }
+        };
+        let session = if active {
+            let target = self
+                .active_tab(surface)
+                .and_then(|t| self.services.terminals.get(&t.active).ok());
+            match target.map(|s| {
+                s.write(format!("{}\r", prepared.command.command).as_bytes())
+                    .map(|()| s.id.clone())
+            }) {
+                Some(Ok(id)) => {
+                    self.focus(&id, window, cx);
+                    Some(id)
+                }
+                Some(Err(e)) => {
+                    Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                    None
+                }
+                None => None,
+            }
+        } else {
+            self.open(surface, prepared.options.clone(), Place::Tab, window, cx)
+        };
+        // Recorded before the exit of the session can be (same thread).
+        if let Some(session) = session {
+            service.record_run(&prepared.command, &req.project_id, &session);
+        }
     }
 
     /// The sessions that run a program (to confirm quitting).

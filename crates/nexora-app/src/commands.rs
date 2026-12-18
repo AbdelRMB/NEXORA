@@ -35,6 +35,8 @@ pub enum Action {
     Forward,
     /// Acts on the terminals shown.
     Terminal(TerminalCommand),
+    /// Runs a saved command (after approval) in the project shown.
+    RunSaved(uuid::Uuid),
 }
 
 /// A command of the palette.
@@ -59,6 +61,18 @@ pub struct Command {
 }
 
 impl Command {
+    /// "Run: name", for a saved command of the project shown.
+    #[must_use]
+    pub fn run_saved(id: uuid::Uuid, name: &str) -> Self {
+        Self::new(
+            &format!("terminal.run.{id}"),
+            msg!("commands-terminal-run", name = name.to_string()),
+            msg!("commands-groups-terminal"),
+            IconName::Play,
+            Action::RunSaved(id),
+        )
+    }
+
     fn new(id: &str, title: Msg, group: Msg, icon: IconName, action: Action) -> Self {
         Self {
             id: id.to_string(),

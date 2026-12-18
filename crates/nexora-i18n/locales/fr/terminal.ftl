@@ -26,6 +26,7 @@ terminal-commands-launchers = Boutons de lancement
 terminal-commands-name = Nom
 terminal-commands-new = Nouvelle commande
 terminal-commands-newTitle = Nouvelle commande
+terminal-commands-profile = Profil
 terminal-commands-none = Aucune commande enregistrée.
 terminal-commands-reapprove = Modifier la commande redemande votre accord.
 terminal-commands-run = Lancer { $name }
@@ -69,6 +70,7 @@ terminal-paste-title =
          [one] Coller { $count } ligne ?
         *[other] Coller { $count } lignes ?
     }
+terminal-profiles-add = Ajouter
 terminal-profiles-approve = Approuver
 terminal-profiles-approveDescription = Elle sera saisie à chaque ouverture de ce profil. La modifier redemande votre accord.
 terminal-profiles-approveTitle = Approuver la commande de démarrage de { $name } ?
