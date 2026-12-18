@@ -16,7 +16,7 @@ use crate::testgit::{Repo, never, real_git};
 use crate::{
     DiffOptions, DiffSide, FileStatus, Git, Identity, LogOptions, Operation, Progress, PullStrategy,
     PushOptions, StashOptions, WarningReason, backup, likely_secret, parse_branches, parse_patch,
-    parse_remotes, parse_stashes,
+    parse_remotes, parse_stashes, without_secret_files,
 };
 
 macro_rules! git_or_skip {
@@ -540,4 +540,31 @@ fn reads_never_wait_for_writes() {
         s.spawn(|| busy.stage_all(&r.dir, &never()).unwrap());
         busy.status(&r.dir, &never()).unwrap();
     });
+}
+
+#[test]
+fn the_staged_patch_leaves_out_likely_secrets() {
+    let git = git_or_skip!();
+    let r = Repo::new();
+    let n = never();
+    r.commit("init", &[("a.txt", "one\n")]);
+    r.write("a.txt", "two\n")
+        .write(".env", "TOKEN=x\n")
+        .write("b.txt", "b\n");
+    git.stage(&r.dir, &strings(&["a.txt", ".env", "b.txt"]), &n)
+        .unwrap();
+    let patch = git.staged_patch(&r.dir, &n).unwrap();
+    assert!(patch.contains("+two"));
+    assert!(patch.contains("b/b.txt"));
+    assert!(!patch.contains("TOKEN"));
+    assert!(!patch.contains(".env"));
+}
+
+#[test]
+fn secret_sections_are_cut_from_a_patch() {
+    let patch = "diff --git a/x.rs b/x.rs\n+code\ndiff --git a/conf/id_rsa b/conf/id_rsa\n+KEY\ndiff --git a/.env.example b/.env.example\n+A=\n";
+    assert_eq!(
+        without_secret_files(patch),
+        "diff --git a/x.rs b/x.rs\n+code\ndiff --git a/.env.example b/.env.example\n+A=\n"
+    );
 }

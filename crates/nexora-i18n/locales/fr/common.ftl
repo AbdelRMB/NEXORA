@@ -78,6 +78,7 @@ common-errors-TERMINAL_LIMIT_REACHED = { $limit } terminaux sont déjà ouverts.
 common-errors-UPDATE_UNAVAILABLE = Le serveur de mises à jour est injoignable. Réessayez plus tard.
 common-errors-UPDATE_INVALID = La mise à jour n'a pas passé les contrôles de sécurité et n'a pas été installée.
 common-errors-UPDATE_INSTALL_FAILED = La mise à jour vers la version { $version } ne s'est pas installée. La version précédente est toujours en place.
+common-errors-AI_UNAVAILABLE = L'assistant est injoignable. Réessayez plus tard.
 common-errors-TIMEOUT = L'opération a pris trop de temps et a été arrêtée.
 common-errors-TRASH_FAILED = Windows n'a pas pu envoyer le dossier dans la Corbeille. Un fichier est peut-être ouvert dans une autre application.
 common-errors-UNKNOWN = Une erreur inattendue s'est produite.

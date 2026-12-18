@@ -144,6 +144,9 @@ error_codes! {
     UpdateInvalid = "UPDATE_INVALID",
     /// Parameter `version`: the update to this version did not install.
     UpdateInstallFailed = "UPDATE_INSTALL_FAILED",
+    // Assistant.
+    /// The assistant server cannot be reached or gave no usable answer.
+    AiUnavailable = "AI_UNAVAILABLE",
 }
 
 impl ErrorCode {
@@ -158,6 +161,7 @@ impl ErrorCode {
                 | ErrorCode::GitHubOffline
                 | ErrorCode::GitHubUnavailable
                 | ErrorCode::UpdateUnavailable
+                | ErrorCode::AiUnavailable
         )
     }
 }

@@ -124,6 +124,7 @@ icons! {
     Settings = "settings",
     ShieldCheck = "shield-check",
     SlidersHorizontal = "sliders-horizontal",
+    Sparkles = "sparkles",
     SquareTerminal = "square-terminal",
     Star = "star",
     Sun = "sun",

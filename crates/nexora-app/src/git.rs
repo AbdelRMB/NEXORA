@@ -623,6 +623,34 @@ impl GitService {
         Ok(hash)
     }
 
+    /// Whether this build has an assistant that writes commit messages
+    /// (`NEXORA_AI_URL`).
+    #[must_use]
+    pub fn assistant_available() -> bool {
+        nexora_ai::server_url().is_some()
+    }
+
+    /// A commit message for the staged changes, written by the assistant
+    /// of the build, its description in `language` (an English language
+    /// name). The files that may hold credentials are left out of what is
+    /// sent.
+    ///
+    /// # Errors
+    ///
+    /// `AI_UNAVAILABLE` (no assistant, network, unusable answer),
+    /// `INVALID_ARGUMENT` (nothing staged), `GIT_*`.
+    pub fn suggest_commit_message(
+        &self,
+        project_id: &str,
+        language: &str,
+    ) -> Result<nexora_ai::CommitMessage, AppError> {
+        let assistant =
+            nexora_ai::Assistant::of_build().ok_or_else(|| AppError::new(ErrorCode::AiUnavailable))?;
+        let dir = self.dir(project_id)?;
+        let patch = self.git().staged_patch(&dir, &CancelToken::new())?;
+        assistant.commit_message(&patch, language)
+    }
+
     /// The staged files worth a second look before a commit.
     ///
     /// # Errors

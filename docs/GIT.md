@@ -35,7 +35,7 @@ Onglet *Git* de la vue projet :
 | Bannières | Opération en cours (merge, rebase, cherry-pick, revert, bisect), gros dépôt (50 000 fichiers suivis ou 2 Go d'objets), liste tronquée |
 | *Changes* | Sections Conflits, Indexés, Modifications, Non suivis avec compteurs ; liste ou arborescence ; renommages `ancien → nouveau` ; filtre ; sélection multiple (Ctrl, Maj) ; `Espace` (stage ou unstage), `Suppr` (annuler, confirmé) ; glisser vers « Indexés » ; menu contextuel (historique du fichier) |
 | Diff | Unifié ou côte à côte, coloration syntaxique selon l'extension, numéros de ligne, option « ignorer les espaces », renommages et changements de mode affichés, aperçu avant et après des images, diff de plus de 1 Mo chargé à la demande |
-| Commit | Titre (compteur 50/72), description, auteur effectif, case *amend*, bouton « Commit sur `<branche>` », `Ctrl+Entrée`, brouillon gardé par projet (`nexora.git.drafts`) |
+| Commit | Titre (compteur 50/72), description, auteur effectif, case *amend*, bouton « Commit sur `<branche>` », `Ctrl+Entrée`, brouillon gardé par projet (`nexora.git.drafts`), bouton ✨ qui fait rédiger le titre et la description par l'assistant si la version en a un (patch indexé sans les fichiers sensibles envoyé au serveur Ollama de `NEXORA_AI_URL` ; en cas d'échec, rien ne change) |
 | *History* | Historique paginé (500 commits par page, liste virtualisée), branche courante ou toutes, recherche (message, auteur, hash), historique d'un fichier (`--follow`), détail d'un commit (fichiers et diff) |
 | *Branches* | Récentes, locales, distantes ; checkout, création (depuis HEAD, une branche), renommage, suppression locale ou distante |
 | *Stashes* | Stash (message, non suivis, seulement l'index), liste, contenu, apply, pop, drop |

@@ -7,6 +7,7 @@ use crate::log::is_hash;
 use crate::ops::invalid;
 use crate::patch::{FileDiff, FileStatus, parse_patch};
 use crate::paths::{check_relative, repo_file};
+use crate::safety::likely_secret;
 use crate::stash::MAX_DIFF;
 
 /// Patch size above which a diff is only read on demand.
@@ -117,6 +118,20 @@ impl Git {
         Ok(d)
     }
 
+    /// Reads the patch of everything staged (`git diff --cached`), as the
+    /// next commit would record it, without the files that may hold
+    /// credentials ([`likely_secret`]).
+    ///
+    /// # Errors
+    ///
+    /// The `GIT_*` codes.
+    pub fn staged_patch(&self, dir: &str, cancel: &CancelToken) -> Result<String, AppError> {
+        let c = Command::new(OpKind::Read, Some(dir), DIFF_ARGS)
+            .max_output(MAX_DIFF)
+            .arg("--cached");
+        Ok(without_secret_files(&self.run(&c, cancel)?.stdout_text()))
+    }
+
     /// Reads the files changed by a commit, compared with its first
     /// parent. Large patches keep their file list without hunks (`true`).
     ///
@@ -203,4 +218,21 @@ impl Git {
             .max_output(MAX_FILE_VERSION);
         self.run(&c, cancel).ok().map(|o| o.stdout)
     }
+}
+
+/// `patch` without the sections of the files that may hold credentials.
+#[must_use]
+pub fn without_secret_files(patch: &str) -> String {
+    let mut out = String::with_capacity(patch.len());
+    let mut keep = true;
+    for line in patch.split_inclusive('\n') {
+        if let Some(header) = line.strip_prefix("diff --git ") {
+            let header = header.trim_end();
+            keep = !header.split(" b/").any(|p| likely_secret(p.trim_matches('"')));
+        }
+        if keep {
+            out.push_str(line);
+        }
+    }
+    out
 }

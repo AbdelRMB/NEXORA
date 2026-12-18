@@ -147,6 +147,7 @@ git-commit-lastUnpushed = Dernier commit, non poussé : { $subject }
 git-commit-noIdentity = Git ne connaît pas encore votre nom ni votre adresse e-mail.
 git-commit-protected = { $branch } est une branche protégée : les commits passent d'habitude par une pull request.
 git-commit-setIdentity = Les indiquer
+git-commit-suggest = Rédiger le message à partir des modifications indexées
 git-commit-title = Titre du commit
 git-commit-titlePlaceholder = Résumé (obligatoire)
 git-commit-undo = Annuler

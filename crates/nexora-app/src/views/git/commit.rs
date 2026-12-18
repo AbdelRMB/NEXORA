@@ -11,7 +11,7 @@ use gpui::{
     prelude::FluentBuilder,
 };
 use nexora_git::{Identity, Warning, WarningReason};
-use nexora_i18n::{Msg, Text, msg};
+use nexora_i18n::{Lang, Msg, Text, msg};
 use nexora_ui::i18n::{Format, t};
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::{Changed, Submitted};
@@ -21,7 +21,7 @@ use nexora_widgets::dialog::{self, Confirmation, Dialog, DialogSize};
 use nexora_widgets::field::Field;
 use nexora_widgets::input::TextField;
 
-use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize};
+use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
 use super::model::{Draft, Drafts, TITLE_MAX, TITLE_SOFT, commit_message, drafts_file};
 use super::{GitView, faint};
@@ -36,6 +36,8 @@ pub(super) struct State {
     amend: bool,
     warnings: Vec<Warning>,
     committing: bool,
+    /// The assistant is writing the message.
+    suggesting: bool,
     output: Option<String>,
     pub(super) identity: Option<Entity<IdentityDialog>>,
 }
@@ -92,6 +94,7 @@ impl State {
             amend: false,
             warnings: Vec::new(),
             committing: false,
+            suggesting: false,
             output: None,
             identity: None,
         }
@@ -229,6 +232,44 @@ impl GitView {
         cx.notify();
     }
 
+    /// Asks the assistant of the build for a message describing the staged
+    /// changes. A failure leaves the form as it was, without a message.
+    fn suggest_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.commit.suggesting || self.details.ready().is_none() {
+            return;
+        }
+        let language = match nexora_ui::i18n::language(cx) {
+            Lang::Fr => "French",
+            _ => "English",
+        };
+        self.commit.suggesting = true;
+        self.work(
+            window,
+            cx,
+            move |s, id| s.suggest_commit_message(id, language),
+            |this, result, window, cx| {
+                this.commit.suggesting = false;
+                let message = match result {
+                    Ok(message) => message,
+                    Err(e) => {
+                        tracing::debug!(error = %e, "no commit message suggested");
+                        return;
+                    }
+                };
+                this.commit
+                    .title
+                    .update(cx, |f, cx| f.set_text(&message.title, window, cx));
+                this.commit
+                    .body
+                    .update(cx, |f, cx| f.set_text(&message.body, window, cx));
+                this.commit.draft.title = message.title;
+                this.commit.draft.body = message.body;
+                this.save_draft(cx);
+            },
+        );
+        cx.notify();
+    }
+
     fn open_identity(&mut self, details: &Details, window: &mut Window, cx: &mut Context<Self>) {
         let (service, id, current) = (self.service.clone(), self.id.clone(), details.identity.clone());
         let dialog = cx.new(|cx| IdentityDialog::new(service, id, &current, window, cx));
@@ -271,6 +312,19 @@ impl GitView {
             .entries
             .iter()
             .any(|e| e.kind == nexora_git::EntryKind::Unmerged);
+        let staged = status.counts().staged > 0;
+        let suggest = GitService::assistant_available().then(|| {
+            IconButton::new(
+                "git-commit-suggest",
+                IconName::Sparkles,
+                msg!("git-commit-suggest"),
+            )
+            .size(ButtonSize::Sm)
+            .variant(ButtonVariant::Ghost)
+            .loading(self.commit.suggesting)
+            .disabled(!staged || self.commit.suggesting || self.commit.committing)
+            .on_click(cx.listener(|this, _, window, cx| this.suggest_message(window, cx)))
+        });
         let label = if self.commit.amend {
             msg!("git-commit-amendButton", branch = branch)
         } else {
@@ -359,7 +413,14 @@ impl GitView {
                         .child(t(&msg!("git-commit-conflicts"), cx)),
                 )
             })
-            .child(self.commit.title.clone())
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(4.0))
+                    .child(div().flex_1().min_w_0().child(self.commit.title.clone()))
+                    .children(suggest),
+            )
             .when(title_len > TITLE_SOFT, |el| {
                 let color = if title_len > TITLE_MAX {
                     theme.palette.danger

@@ -78,6 +78,7 @@ common-errors-TERMINAL_LIMIT_REACHED = { $limit } terminals are already open. Cl
 common-errors-UPDATE_UNAVAILABLE = The update server cannot be reached. Try again later.
 common-errors-UPDATE_INVALID = The update failed its security checks and was not installed.
 common-errors-UPDATE_INSTALL_FAILED = The update to version { $version } did not install. The previous version is still in place.
+common-errors-AI_UNAVAILABLE = The assistant could not be reached. Try again later.
 common-errors-TIMEOUT = The operation took too long and was stopped.
 common-errors-TRASH_FAILED = Windows could not move the folder to the Recycle Bin. A file may be open in another application.
 common-errors-UNKNOWN = An unexpected error occurred.
