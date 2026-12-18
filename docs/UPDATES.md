@@ -1,0 +1,109 @@
+# Mises à jour automatiques
+
+NEXORA se met à jour depuis un serveur de fichiers en HTTPS qui appartient au propriétaire du projet, sans passer par GitHub ([ADR-0013](./adr/0013-mises-a-jour.md)). Ce document explique comment préparer le serveur, créer la clé de signature et publier une version.
+
+## Fonctionnement
+
+1. 30 secondes après le démarrage, puis toutes les 24 heures (paramètre `updates.autoCheck`), l'application lit `latest.json` (canal stable) ou `beta.json` (canal bêta) à l'adresse fixée à la compilation (`NEXORA_UPDATE_URL`).
+2. Elle vérifie la signature ed25519 du manifeste avec la clé publique embarquée. Une signature invalide arrête tout.
+3. Si la version est plus récente, elle télécharge l'installateur correspondant à son mode d'installation (machine ou utilisateur), placé **à côté du manifeste** sur le serveur, puis vérifie sa taille et son empreinte SHA-256.
+4. *Settings › Updates* et la barre de statut annoncent la mise à jour. « Installer et redémarrer » sauvegarde la base, lance l'installateur en mode silencieux (`/S /UPDATE`) et ferme NEXORA ; l'installateur attend sa fermeture, remplace l'exécutable et relance NEXORA.
+5. Au démarrage suivant, NEXORA confirme la mise à jour, ou signale qu'elle ne s'est pas installée (la version précédente reste en place).
+
+Une version de développement, ou un exécutable qui n'est pas installé (pas de `uninstall.exe` à côté), ne vérifie jamais rien.
+
+## Préparer le serveur
+
+Un serveur web qui sert des fichiers statiques suffit. Exemple avec un sous-domaine `updates.example.com` :
+
+1. **DNS** : un enregistrement `A` (et `AAAA` si besoin) de `updates.example.com` vers l'adresse du serveur.
+2. **Dossier** : `/var/www/nexora-updates/`, lisible par le serveur web, modifiable seulement par le compte qui publie.
+3. **HTTPS** : certificat Let's Encrypt (`certbot --nginx -d updates.example.com`), renouvelé automatiquement. HTTP est refusé par l'application.
+4. **nginx** :
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name updates.example.com;
+    root /var/www/nexora-updates;
+    autoindex off;
+
+    # Toujours relu : c'est lui qui annonce la dernière version.
+    location ~ ^/(latest|beta)\.json$ {
+        add_header Cache-Control "no-cache";
+    }
+    # Un installateur publié ne change jamais.
+    location ~ \.exe$ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+}
+```
+
+Avec Caddy, le certificat est automatique :
+
+```
+updates.example.com {
+    root * /var/www/nexora-updates
+    file_server
+    @manifest path /latest.json /beta.json
+    header @manifest Cache-Control "no-cache"
+}
+```
+
+Le serveur ne doit pas rediriger : l'application ne suit aucune redirection.
+
+## Créer la clé de signature (une seule fois)
+
+```powershell
+cargo xtask keygen --backup D:\coffre\nexora-update-key.txt
+```
+
+- La clé privée est rangée dans le coffre de Windows (entrée `NEXORA-release`) et écrite dans le fichier de secours, qui doit être **hors du dépôt** et conservé en lieu sûr (clé USB chiffrée, gestionnaire de mots de passe).
+- La clé publique est écrite dans `build/update-key.pub` : la commiter. Chaque build l'embarque.
+- **Perdre la clé privée empêche de publier une mise à jour acceptée par les versions installées.** Pour la restaurer sur un autre poste, la remettre dans le coffre de Windows sous la même entrée.
+- La clé privée ne va jamais sur le serveur, dans la CI ni dans un commit.
+
+## Configurer le build
+
+Dans le fichier `.env` local (jamais commité) :
+
+```
+NEXORA_UPDATE_URL=https://updates.example.com
+```
+
+`cargo xtask build`, `package` et `release` lisent cette variable à la compilation.
+
+## Publier une version
+
+1. Monter la version dans `Cargo.toml` (`[workspace.package] version`), compléter `CHANGELOG.md`, commiter.
+2. Écrire les notes de version en Markdown, en anglais et en français.
+3. Construire et signer :
+
+```powershell
+cargo xtask release --notes-en notes-en.md --notes-fr notes-fr.md
+# préversion (1.2.0-beta.1) :
+cargo xtask release --channel beta --notes-en notes-en.md --notes-fr notes-fr.md
+```
+
+`target/release/update/` contient alors les deux installateurs et le manifeste signé : `latest.json` et `beta.json` pour une version (les testeurs du canal bêta la reçoivent aussi), `beta.json` seul pour une préversion.
+
+4. Envoyer **d'abord les installateurs, puis le manifeste** (un manifeste ne doit jamais annoncer un fichier absent) :
+
+```powershell
+scp target/release/update/*.exe user@serveur:/var/www/nexora-updates/
+scp target/release/update/*.json user@serveur:/var/www/nexora-updates/
+```
+
+5. Vérifier : `https://updates.example.com/latest.json` affiche la nouvelle version ; une copie installée la trouve avec *Settings › Updates › Vérifier maintenant*.
+
+Garder les anciens installateurs sur le serveur ne gêne pas ; seuls ceux du manifeste courant sont téléchargés.
+
+## Dépannage
+
+| Message | Cause probable |
+|---|---|
+| Le serveur de mises à jour est injoignable | Serveur arrêté, DNS, certificat expiré, redirection, pare-feu ; fichier absent (404) |
+| La mise à jour n'a pas passé les contrôles de sécurité | Manifeste modifié après la signature, mauvaise clé, installateur différent de celui du manifeste (envoi incomplet, fichier remplacé) |
+| La mise à jour vers la version X ne s'est pas installée | Installateur interrompu, élévation refusée, antivirus ; la sauvegarde `beforeUpdate` permet de restaurer les données |
+
+Les journaux (`%LOCALAPPDATA%\NEXORA\logs`) indiquent la cause exacte (`update check failed`, `update ready`, `update started`, `updated`).

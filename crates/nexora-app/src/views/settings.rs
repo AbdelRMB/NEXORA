@@ -48,6 +48,7 @@ fn kind_label(kind: BackupKind) -> Msg {
         BackupKind::Manual => msg!("settings-backups-kinds-manual"),
         BackupKind::Migration => msg!("settings-backups-kinds-migration"),
         BackupKind::BeforeRestore => msg!("settings-backups-kinds-beforeRestore"),
+        BackupKind::BeforeUpdate => msg!("settings-backups-kinds-beforeUpdate"),
     }
 }
 
@@ -85,6 +86,7 @@ pub struct SettingsView {
     github: Option<Entity<super::github::settings::GitHubSettings>>,
     terminal: Option<Entity<super::settings_terminal::TerminalSettings>>,
     editor: Option<Entity<super::settings_editor::EditorSettings>>,
+    updates: Option<Entity<super::settings_updates::UpdateSettings>>,
     confirm: Option<Entity<ConfirmDialog>>,
     subscriptions: Vec<Subscription>,
 }
@@ -186,6 +188,9 @@ impl SettingsView {
             }),
             terminal: (section == SettingsSection::Terminal).then(|| {
                 cx.new(|cx| super::settings_terminal::TerminalSettings::new(services.clone(), window, cx))
+            }),
+            updates: (section == SettingsSection::Updates).then(|| {
+                cx.new(|cx| super::settings_updates::UpdateSettings::new(services.clone(), shell.clone(), cx))
             }),
             github: (section == SettingsSection::GitHub)
                 .then(|| cx.new(|cx| super::github::settings::GitHubSettings::new(services.clone(), cx))),
@@ -709,6 +714,12 @@ impl Render for SettingsView {
                 .collect(),
             SettingsSection::GitHub => self
                 .github
+                .clone()
+                .map(IntoElement::into_any_element)
+                .into_iter()
+                .collect(),
+            SettingsSection::Updates => self
+                .updates
                 .clone()
                 .map(IntoElement::into_any_element)
                 .into_iter()

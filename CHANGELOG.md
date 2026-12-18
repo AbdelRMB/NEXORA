@@ -51,6 +51,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Commandes enregistrées et commandes détectées (`package.json`, Go, Cargo, Compose, `Taskfile.yml`, `Makefile`) : jamais exécutées sans votre accord, boutons de lancement dans la vue projet et dans la palette, historique des exécutions avec leur code de sortie.
 - Les terminaux, leur disposition et leur ancienne sortie reviennent au démarrage, sans relancer aucune commande ; la sortie récente revient aussi après un rechargement de l'interface.
 - Confirmation avant de fermer un terminal ou NEXORA quand un programme tourne encore ; shell par défaut, nombre de terminaux et taille de l'historique réglables.
+- Mises à jour automatiques : NEXORA vérifie au démarrage puis chaque jour s'il existe une nouvelle version, la télécharge en arrière-plan et l'installe quand vous choisissez « Installer et redémarrer » (Paramètres › Mises à jour), après une sauvegarde de vos données. Chaque version est signée : une mise à jour falsifiée est refusée. Canal stable ou bêta.
 
 ### Modifié
 

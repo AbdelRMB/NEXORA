@@ -141,16 +141,19 @@ pub enum SettingsSection {
     Terminal,
     /// Account, quota, refresh.
     GitHub,
+    /// Version, automatic updates.
+    Updates,
 }
 
 impl SettingsSection {
     /// Every section, in order.
-    pub const ALL: [SettingsSection; 5] = [
+    pub const ALL: [SettingsSection; 6] = [
         SettingsSection::General,
         SettingsSection::Appearance,
         SettingsSection::Projects,
         SettingsSection::Terminal,
         SettingsSection::GitHub,
+        SettingsSection::Updates,
     ];
 
     /// Stable identifier.
@@ -162,6 +165,7 @@ impl SettingsSection {
             SettingsSection::Projects => "projects",
             SettingsSection::Terminal => "terminal",
             SettingsSection::GitHub => "github",
+            SettingsSection::Updates => "updates",
         }
     }
 
@@ -174,6 +178,7 @@ impl SettingsSection {
             SettingsSection::Projects => IconName::FolderGit2,
             SettingsSection::Terminal => IconName::SquareTerminal,
             SettingsSection::GitHub => IconName::GitPullRequest,
+            SettingsSection::Updates => IconName::CloudDownload,
         }
     }
 
@@ -186,6 +191,7 @@ impl SettingsSection {
             SettingsSection::Projects => msg!("settings-sections-projects"),
             SettingsSection::Terminal => msg!("settings-sections-terminal"),
             SettingsSection::GitHub => msg!("settings-sections-github"),
+            SettingsSection::Updates => msg!("settings-sections-updates"),
         }
     }
 }

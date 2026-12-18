@@ -10,7 +10,9 @@ pub mod settings_editor;
 pub mod settings_projects;
 pub mod settings_tags;
 pub mod settings_terminal;
+pub mod settings_updates;
 pub mod terminal;
+pub mod update_status;
 
 use std::sync::Arc;
 

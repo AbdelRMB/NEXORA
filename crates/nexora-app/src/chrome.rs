@@ -592,6 +592,7 @@ impl Shell {
             ))
             .child(self.discovery_status.clone())
             .child(self.github_status.clone())
+            .child(self.update_status.clone())
             .child(self.jobs.clone())
             .child(div().flex_1())
             .when_some(pending, |d, keys| {

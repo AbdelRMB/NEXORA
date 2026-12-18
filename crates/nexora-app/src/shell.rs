@@ -186,6 +186,7 @@ pub struct Shell {
     pub(crate) jobs: Entity<crate::jobs::JobsIndicator>,
     pub(crate) discovery_status: Entity<crate::discovery_status::DiscoveryStatus>,
     pub(crate) github_status: Entity<crate::views::github::status::GitHubStatusItem>,
+    pub(crate) update_status: Entity<crate::views::update_status::UpdateStatusItem>,
     nav_menu_page: Option<Page>,
     pub(crate) workspace_menu: Entity<Menu>,
     pub(crate) terminal_panel: Entity<crate::views::terminal::TerminalArea>,
@@ -297,6 +298,11 @@ impl Shell {
         let shell = cx.entity().downgrade();
         let github_status =
             cx.new(|cx| crate::views::github::status::GitHubStatusItem::new(github, shell, cx));
+        let updates = services.updates.clone();
+        let shell = cx.entity().downgrade();
+        let update_status =
+            cx.new(|cx| crate::views::update_status::UpdateStatusItem::new(updates, shell, cx));
+        announce_update(&services, cx);
         subscriptions.push(cx.subscribe_in(&nav_menu, window, Self::on_nav_menu));
         let workspace_menu = cx.new(|cx| {
             Menu::new(
@@ -330,6 +336,7 @@ impl Shell {
             jobs,
             discovery_status,
             github_status,
+            update_status,
             nav_menu_page: None,
             workspace_menu,
             terminal_panel,
@@ -734,6 +741,14 @@ impl Shell {
 
     /// Asks before quitting while `busy` terminals run a program, as the
     /// version in Go did; once confirmed the window closes.
+    /// Closes the window without asking (the update installer waits for
+    /// NEXORA to end, then starts it again).
+    pub(crate) fn quit_for_update(&mut self, window: &mut Window, _: &mut Context<Self>) {
+        self.quit.confirmed = true;
+        placement::save_state(window, &self.files.window);
+        window.remove_window();
+    }
+
     fn ask_quit(&mut self, busy: usize, state_file: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         if self.quit.dialog.is_some() {
             return;
@@ -902,7 +917,24 @@ impl Shell {
 }
 
 /// The terminals running a program (closing them stops it).
-fn busy_terminals(services: &Services) -> usize {
+/// Says whether the update started before this run installed.
+fn announce_update(services: &Services, cx: &mut App) {
+    match services.updates.finished_update() {
+        Some(Ok(version)) => {
+            Toasts::success(
+                msg!("shell-update-done", version = version),
+                ToastOptions::default(),
+                cx,
+            );
+        }
+        Some(Err(e)) => {
+            Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+        }
+        None => {}
+    }
+}
+
+pub(crate) fn busy_terminals(services: &Services) -> usize {
     services
         .terminals
         .list()

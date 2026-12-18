@@ -71,6 +71,8 @@ pub struct Services {
     pub terminals: Arc<nexora_terminal::Manager>,
     /// Profiles, saved commands and their runs.
     pub terminal: crate::terminals::TerminalService,
+    /// Automatic updates.
+    pub updates: crate::updates::UpdateService,
 }
 
 /// Prepares the services: folders, pending restore, database (migrated,
@@ -163,7 +165,9 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         projects.repository().clone(),
     );
     terminal.follow(&bus);
+    let updates = updates_service(&paths, &db, &bus, &settings, &jobs);
     Ok(Services {
+        updates,
         terminals,
         terminal,
         git,
@@ -177,6 +181,31 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         db,
         settings,
         restored,
+    })
+}
+
+/// The updates of this build and this copy.
+fn updates_service(
+    paths: &AppPaths,
+    db: &Arc<Db>,
+    bus: &Bus,
+    settings: &Arc<Registry>,
+    jobs: &Manager,
+) -> crate::updates::UpdateService {
+    crate::updates::UpdateService::new(crate::updates::Deps {
+        bus: bus.clone(),
+        settings: settings.clone(),
+        jobs: jobs.clone(),
+        backups: Backups::new(db.clone(), paths.backups.clone(), Arc::new(SystemClock)),
+        dir: paths.cache.join("updates"),
+        url: nexora_updates::server_url().map(str::to_string),
+        key: nexora_updates::public_key(),
+        // Tests never look at the copy that runs them.
+        scope: if cfg!(test) {
+            None
+        } else {
+            crate::updates::current_scope()
+        },
     })
 }
 
@@ -252,6 +281,7 @@ impl Services {
         self.start_discovery();
         self.git.start_background(&self.scheduler);
         self.github.start_background(&self.scheduler);
+        self.updates.schedule(&self.scheduler);
         self.scheduler.start(SCHEDULER_TICK);
     }
 

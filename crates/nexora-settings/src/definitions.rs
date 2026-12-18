@@ -68,6 +68,11 @@ pub const GIT_PROTECTED_BRANCHES: &str = "git.protectedBranches";
 /// Minutes between GitHub synchronisations (`off`, `15`, `60`, `360`).
 pub const GITHUB_SYNC_INTERVAL: &str = "github.syncInterval";
 
+/// Look for updates at start and every day.
+pub const UPDATES_AUTO_CHECK: &str = "updates.autoCheck";
+/// `stable` or `beta`.
+pub const UPDATES_CHANNEL: &str = "updates.channel";
+
 /// Custom shell (absolute `.exe` or `.com`).
 pub const TERMINAL_CUSTOM_SHELL_PATH: &str = "terminal.customShellPath";
 /// Arguments of the custom shell.
@@ -166,6 +171,9 @@ pub fn all() -> Vec<Definition> {
         // Backups.
         boolean(BACKUP_DAILY, true, "backup"),
         int(BACKUP_KEEP, 7, 1, 60, "backup"),
+        // Updates.
+        boolean(UPDATES_AUTO_CHECK, true, "updates"),
+        choice(UPDATES_CHANNEL, "stable", &["stable", "beta"], "updates"),
         // Discovery.
         choice(
             DISCOVERY_MODE,

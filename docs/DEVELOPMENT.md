@@ -23,6 +23,7 @@ cargo xtask dev                     # application en mode développement
 | `cargo xtask dev` | Application en mode développement |
 | `cargo xtask build` · `run` | Build release `target/release/nexora.exe` · le lance |
 | `cargo xtask package` | Installateur NSIS (`--user` : sans droits d'administrateur), nécessite NSIS 3 |
+| `cargo xtask keygen` · `release` | Clé de signature des mises à jour · installateurs et manifeste signé à publier ([UPDATES.md](./UPDATES.md)) |
 | `cargo xtask lint` | `rustfmt`, `clippy`, couches, traductions, licences, `cargo deny` |
 | `cargo xtask test` | Tous les tests |
 | `cargo xtask check-layers` | Dépendances entre crates, `unsafe` confiné |

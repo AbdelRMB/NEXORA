@@ -139,6 +139,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 |---|---|---|
 | Fondations | Application Rust native (GPUI), base SQLite, migrations au format goose, installateur NSIS, CI | ✅ |
 | Migration vers Rust | Réécriture de la première version (Go, Wails, React) à périmètre égal ; données, paramètres, connexion GitHub et terminaux repris, mise à jour en place par l'installateur | ✅ |
+| Mises à jour | Mises à jour automatiques signées depuis le serveur du projet (pas de GitHub) : téléchargement en arrière-plan, installation et redémarrage en un clic après une sauvegarde, canal stable ou bêta | ✅ |
 | Sauvegardes | Sauvegarde quotidienne de la base de NEXORA (7 gardées), sauvegarde manuelle, restauration en un clic, vérification de la base | ✅ |
 | Cœur de l'application | Erreurs à codes stables, événements vers l'interface, logs sans secrets, exécution sécurisée de programmes, coffre de secrets du système, tâches de fond (pause, annulation), paramètres enregistrés en base, sauvegarde de la base avant mise à jour | ✅ |
 | Design System | Thèmes sombre/clair, couleur d'accent, composants, shell d'application (barre latérale personnalisable, panneaux redimensionnables, barre de statut), raccourcis clavier | ✅ |

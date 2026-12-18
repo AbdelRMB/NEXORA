@@ -16,6 +16,7 @@ pub mod projects;
 pub mod shell;
 pub mod startup;
 pub mod terminals;
+pub mod updates;
 pub mod views;
 
 #[cfg(test)]

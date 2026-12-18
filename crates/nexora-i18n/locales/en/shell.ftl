@@ -70,3 +70,10 @@ shell-statusBar-terminals =
     }
 shell-workspace-default = Default workspace
 shell-workspace-title = Workspaces
+shell-update-done = NEXORA was updated to version { $version }.
+shell-update-downloading = Update { $version }: { $percent } %
+shell-update-open = Open the update settings
+shell-update-ready = Update { $version } ready
+shell-update-readyDescription = Install it from Settings › Updates when it suits you.
+shell-update-readyToast = NEXORA { $version } is ready to install
+shell-update-see = See

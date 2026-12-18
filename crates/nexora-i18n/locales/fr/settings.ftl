@@ -27,6 +27,7 @@ settings-backups-daily = Sauvegarder chaque jour
 settings-backups-description = Copies de la base de NEXORA (projets, paramètres), gardées dans le dossier des sauvegardes. Vos projets sur le disque n'en font jamais partie.
 settings-backups-keep = Sauvegardes quotidiennes gardées
 settings-backups-kinds-beforeRestore = Avant une restauration
+settings-backups-kinds-beforeUpdate = Avant une mise à jour
 settings-backups-kinds-daily = Quotidienne
 settings-backups-kinds-manual = Manuelle
 settings-backups-kinds-migration = Avant une mise à jour
@@ -66,6 +67,7 @@ settings-github-syncDescription = Lit les dépôts sur GitHub en arrière-plan. 
 settings-sections-appearance = Apparence
 settings-sections-general = Général
 settings-sections-github = GitHub
+settings-sections-updates = Mises à jour
 settings-sections-label = Sections des paramètres
 settings-sections-projects = Projets
 settings-sections-terminal = Terminal
@@ -108,3 +110,31 @@ settings-terminal-shells = Shells
 settings-terminal-shellsDescription = NEXORA détecte PowerShell, l'invite de commandes, Git Bash et les distributions WSL. Ajoutez ici un autre shell.
 settings-terminal-warnPaste = Confirmer avant de coller plusieurs lignes
 settings-terminal-warnPasteDescription = Chaque ligne collée peut s'exécuter comme une commande.
+settings-updates-autoCheck = Rechercher les mises à jour automatiquement
+settings-updates-autoCheckDescription = Au démarrage, puis une fois par jour. Une nouvelle version se télécharge en arrière-plan et ne s'installe que quand vous le décidez.
+settings-updates-channel = Canal
+settings-updates-channels-beta = Bêta
+settings-updates-channels-betaDescription = Les préversions aussi, pour essayer les nouveautés en premier.
+settings-updates-channels-stable = Stable
+settings-updates-channels-stableDescription = Uniquement les versions testées.
+settings-updates-check = Vérifier maintenant
+settings-updates-checkedAt = Dernière vérification { $when }.
+settings-updates-confirm-busy =
+    { $count ->
+         [one] { $count } terminal exécute encore un programme. Il sera arrêté.
+        *[other] { $count } terminaux exécutent encore un programme. Ils seront arrêtés.
+    }
+settings-updates-confirm-title = Installer la mise à jour maintenant ?
+settings-updates-current = NEXORA { $version } est installé.
+settings-updates-install = Installer et redémarrer
+settings-updates-notes = Nouveautés
+settings-updates-off-notConfigured = Cette version de NEXORA ne recherche pas de mises à jour.
+settings-updates-off-notInstalled = Les mises à jour ne concernent qu'une copie installée de NEXORA.
+settings-updates-preferences = Préférences
+settings-updates-progress = Progression du téléchargement
+settings-updates-state-checking = Recherche de mises à jour…
+settings-updates-state-downloading = Téléchargement de la version { $version }…
+settings-updates-state-idle = Pas encore vérifié.
+settings-updates-state-ready = La version { $version } est prête à être installée. NEXORA se ferme et redémarre ; vos données sont conservées et sauvegardées avant.
+settings-updates-state-upToDate = NEXORA est à jour.
+settings-updates-title = Version

@@ -91,12 +91,13 @@ Markdown, données de GitHub, messages de commit et noms de fichiers sont affich
 
 - Jamais d'élévation de privilèges à l'exécution ; l'installateur demande les droits d'administrateur seulement pour une installation dans `Program Files` (`--user` : sans droits).
 - Instance unique : une seconde instance met la première au premier plan puis se ferme.
+- Mises à jour ([UPDATES.md](./UPDATES.md), [ADR-0013](./adr/0013-mises-a-jour.md)) : adresse du serveur fixée à la compilation, HTTPS obligatoire et aucune redirection suivie ; manifeste signé en ed25519 (vérification stricte, clé publique embarquée, clé privée dans le coffre de Windows du poste de publication et dans une copie de secours hors du dépôt) ; installateur plafonné à la taille annoncée, empreinte SHA-256 vérifiée après le téléchargement puis juste avant le lancement ; nom de fichier sans dossier ; installateur lancé avec des options fixes (`/S /UPDATE`), sauvegarde de la base avant ; seule une installation pour tous les utilisateurs demande l'élévation, et NEXORA redémarre sans élévation.
 - Dossiers de données créés avec des droits réservés à l'utilisateur.
 - `unsafe` confiné à `nexora-platform`, chaque bloc justifié (`undocumented_unsafe_blocks`) ; `unsafe_code = "deny"` partout ailleurs (vérifié par `cargo xtask check-layers`).
 
 ## Configuration
 
-Le fichier `.env` local (jamais versionné) n'est lu que par les builds de développement de l'application, sans écraser une variable déjà définie, et par `cargo xtask` pour une seule variable de build, `NEXORA_GITHUB_CLIENT_ID` (identifiant public de l'OAuth App). Une version release ne lit jamais `.env`.
+Le fichier `.env` local (jamais versionné) n'est lu que par les builds de développement de l'application, sans écraser une variable déjà définie, et par `cargo xtask` pour deux variables de build, `NEXORA_GITHUB_CLIENT_ID` (identifiant public de l'OAuth App) et `NEXORA_UPDATE_URL` (adresse publique du serveur de mises à jour). Une version release ne lit jamais `.env`.
 
 ## Chaîne d'approvisionnement
 
