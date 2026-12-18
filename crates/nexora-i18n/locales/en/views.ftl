@@ -1,12 +1,96 @@
 # Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
 
-views-dashboard-build = This build
-views-dashboard-buildError = Unable to load application information
 views-dashboard-commit = Commit
 views-dashboard-description = Overview of your workspace
-views-dashboard-gettingStarted = Getting started
 views-dashboard-platform = Platform
 views-dashboard-version = Version
+views-dashboard-activity-mine = My commits
+views-dashboard-add = Add a widget
+views-dashboard-attention-ahead =
+    { $count ->
+        [one] { $count } commit to push
+       *[other] { $count } commits to push
+    }
+views-dashboard-attention-behind =
+    { $count ->
+        [one] { $count } commit to pull
+       *[other] { $count } commits to pull
+    }
+views-dashboard-attention-changes =
+    { $count ->
+        [one] { $count } change
+       *[other] { $count } changes
+    }
+views-dashboard-attention-conflicts =
+    { $count ->
+        [one] { $count } conflict
+       *[other] { $count } conflicts
+    }
+views-dashboard-customize = Customize
+views-dashboard-discovery-cancelled = The last search was stopped
+views-dashboard-discovery-completed =
+    { $count ->
+        [one] Last search: { $count } repository found
+       *[other] Last search: { $count } repositories found
+    }
+views-dashboard-discovery-failed = The last search failed
+views-dashboard-discovery-never = No search for projects yet
+views-dashboard-discovery-new =
+    { $count ->
+        [one] { $count } new project
+       *[other] { $count } new projects
+    }
+views-dashboard-discovery-rescan = Search again
+views-dashboard-discovery-running =
+    { $count ->
+        [one] Searching… { $count } repository found
+       *[other] Searching… { $count } repositories found
+    }
+views-dashboard-done = Done
+views-dashboard-editHint = Drag a widget by its handle to move it, or focus the handle and use the arrow keys.
+views-dashboard-empty-favorites = No favorite projects
+views-dashboard-empty-favoritesHint = Pin a project from the Projects view to see it here.
+views-dashboard-empty-gitActivity = No commits yet
+views-dashboard-empty-gitAttention = Everything is up to date
+views-dashboard-empty-gitAttentionHint = No conflicts, changes or commits waiting.
+views-dashboard-empty-myActivity = None of your commits found
+views-dashboard-empty-recentProjects = No project opened yet
+views-dashboard-empty-recentlyModified = No recent changes detected
+views-dashboard-empty-shortcuts = No shortcuts
+views-dashboard-empty-shortcutsHint = Add a project, a saved command or a view with the + button.
+views-dashboard-empty-terminals = No terminal open
+views-dashboard-empty-terminalsHint = Open one from a project or the Terminals view.
+views-dashboard-emptyDescription = Choose Customize, then Add a widget.
+views-dashboard-emptyTitle = The dashboard is empty
+views-dashboard-loadError = Unable to load the dashboard
+views-dashboard-move = Move { $widget }
+views-dashboard-narrower = Narrower
+views-dashboard-openInEditor = Open in the editor
+views-dashboard-openTerminal = Open a terminal
+views-dashboard-remove = Remove the widget
+views-dashboard-reset = Reset
+views-dashboard-seeAll = See all
+views-dashboard-shorter = Shorter
+views-dashboard-shortcuts-add = Add a shortcut
+views-dashboard-shortcuts-commands = Saved commands
+views-dashboard-shortcuts-projects = Projects
+views-dashboard-shortcuts-remove = Remove the shortcut
+views-dashboard-shortcuts-views = Views
+views-dashboard-taller = Taller
+views-dashboard-terminal-exited = Exited ({ $code })
+views-dashboard-terminal-idle = Idle
+views-dashboard-terminal-running = { $program }
+views-dashboard-wider = Wider
+views-dashboard-widgets-build = This build
+views-dashboard-widgets-discovery = Project search
+views-dashboard-widgets-favorites = Favorites
+views-dashboard-widgets-gettingStarted = Getting started
+views-dashboard-widgets-gitActivity = Recent Git activity
+views-dashboard-widgets-gitAttention = Needs attention
+views-dashboard-widgets-recentProjects = Recent projects
+views-dashboard-widgets-recentlyModified = Recently modified
+views-dashboard-widgets-shortcuts = Shortcuts
+views-dashboard-widgets-terminals = Active terminals
 views-module-notAvailable = { $module } is not available yet
 views-module-notAvailableDescription = This module is planned for a later version of NEXORA.
 views-project-about = About

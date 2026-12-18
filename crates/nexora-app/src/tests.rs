@@ -123,6 +123,33 @@ fn the_sidebar_can_be_customised_but_settings_stay(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_dashboard_widgets_are_removed_and_restored(cx: &mut TestAppContext) {
+    let f = open(cx);
+    // Two widgets, so that both fit in the test window.
+    let file = crate::views::dashboard::layout::file(&f.services.paths.data);
+    std::fs::write(
+        &file,
+        r#"{"widgets":[{"kind":"build","span":6,"rows":1},{"kind":"favorites","span":6,"rows":1}]}"#,
+    )
+    .unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::of(Page::Projects), window, cx);
+        s.navigate(Route::of(Page::Dashboard), window, cx);
+    });
+    let widgets = |cx: &mut VisualTestContext| Tree::capture(cx).names(Role::Group);
+    assert_eq!(widgets(f.cx), ["This build", "Favorites"]);
+    assert!(testing::click(f.cx, Role::Button, "Customize"));
+    assert!(testing::click(f.cx, Role::Button, "Remove the widget"));
+    assert_eq!(widgets(f.cx), ["This build"]);
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(!saved.contains("favorites"));
+    assert!(testing::click(f.cx, Role::Button, "Reset"));
+    assert!(widgets(f.cx).contains(&"Recent projects".to_string()));
+    assert!(testing::click(f.cx, Role::Button, "Done"));
+    assert!(Tree::capture(f.cx).find(Role::Button, "Customize").is_some());
+}
+
+#[gpui::test]
 fn the_dashboard_opens_the_palette(cx: &mut TestAppContext) {
     let f = open(cx);
     assert_eq!(

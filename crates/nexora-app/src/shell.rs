@@ -739,6 +739,16 @@ impl Shell {
         workspace.update(cx, |w, cx| w.open_in(surface, dir, project_id, window, cx));
     }
 
+    /// Shows a terminal session where the terminals are shown (the bottom
+    /// panel, opened if needed) and gives it the focus.
+    pub(crate) fn show_terminal(&mut self, session: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let workspace = crate::views::terminal::workspace::workspace(&self.services, cx);
+        if workspace.read(cx).owner_area().is_none() && self.panels.bottom.read(cx).is_collapsed() {
+            self.panels.bottom.update(cx, |p, cx| p.set_collapsed(false, cx));
+        }
+        workspace.update(cx, |w, cx| w.focus(session, window, cx));
+    }
+
     /// Asks before quitting while `busy` terminals run a program, as the
     /// version in Go did; once confirmed the window closes.
     /// Closes the window without asking (the update installer waits for

@@ -171,7 +171,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | GitHub | Connexion (Device Flow), page GitHub globale, état de synchronisation | ✅ | MVP | Essentielle |
 | GitHub | Commits distants, Pull Requests, Issues, Actions | 📋 | Beta | Importante |
 | Terminaux | Terminaux multiples, onglets, splits, profils, terminaux par projet | ✅ | Prototype → MVP | Essentielle |
-| Dashboard | Widgets (récents, favoris, Git, tâches, terminaux) | 📋 | MVP → Beta | Importante |
+| Dashboard | Widgets (récents, favoris, Git, terminaux, raccourcis, découverte), personnalisation | ✅ | MVP | Importante |
+| Dashboard | Galerie de widgets, préréglages, widgets tâches, notes, notifications, statistiques | 📋 | Beta → RC | Importante |
 | Tâches | CRUD, Kanban, liste, calendrier, sous-tâches, récurrence | 📋 | Beta | Importante |
 | Notes | Markdown, aperçu, dossiers, liens, historique | 📋 | Beta | Importante |
 | Snippets | Bibliothèque, coloration, import/export | 📋 | Beta | Secondaire |

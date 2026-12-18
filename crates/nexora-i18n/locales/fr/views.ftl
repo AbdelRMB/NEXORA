@@ -1,12 +1,96 @@
 # Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
 
-views-dashboard-build = Cette version
-views-dashboard-buildError = Impossible de charger les informations de l'application
 views-dashboard-commit = Commit
 views-dashboard-description = Vue d'ensemble de votre espace de travail
-views-dashboard-gettingStarted = Pour commencer
 views-dashboard-platform = Plateforme
 views-dashboard-version = Version
+views-dashboard-activity-mine = Mes commits
+views-dashboard-add = Ajouter un widget
+views-dashboard-attention-ahead =
+    { $count ->
+        [one] { $count } commit à pousser
+       *[other] { $count } commits à pousser
+    }
+views-dashboard-attention-behind =
+    { $count ->
+        [one] { $count } commit à récupérer
+       *[other] { $count } commits à récupérer
+    }
+views-dashboard-attention-changes =
+    { $count ->
+        [one] { $count } modification
+       *[other] { $count } modifications
+    }
+views-dashboard-attention-conflicts =
+    { $count ->
+        [one] { $count } conflit
+       *[other] { $count } conflits
+    }
+views-dashboard-customize = Personnaliser
+views-dashboard-discovery-cancelled = La dernière recherche a été arrêtée
+views-dashboard-discovery-completed =
+    { $count ->
+        [one] Dernière recherche : { $count } dépôt trouvé
+       *[other] Dernière recherche : { $count } dépôts trouvés
+    }
+views-dashboard-discovery-failed = La dernière recherche a échoué
+views-dashboard-discovery-never = Aucune recherche de projets pour l'instant
+views-dashboard-discovery-new =
+    { $count ->
+        [one] { $count } nouveau projet
+       *[other] { $count } nouveaux projets
+    }
+views-dashboard-discovery-rescan = Relancer la recherche
+views-dashboard-discovery-running =
+    { $count ->
+        [one] Recherche en cours… { $count } dépôt trouvé
+       *[other] Recherche en cours… { $count } dépôts trouvés
+    }
+views-dashboard-done = Terminé
+views-dashboard-editHint = Faites glisser un widget par sa poignée pour le déplacer, ou placez le focus sur la poignée et utilisez les flèches.
+views-dashboard-empty-favorites = Aucun projet favori
+views-dashboard-empty-favoritesHint = Épinglez un projet depuis la vue Projets pour le retrouver ici.
+views-dashboard-empty-gitActivity = Aucun commit pour l'instant
+views-dashboard-empty-gitAttention = Tout est à jour
+views-dashboard-empty-gitAttentionHint = Aucun conflit, aucune modification ni aucun commit en attente.
+views-dashboard-empty-myActivity = Aucun de vos commits trouvé
+views-dashboard-empty-recentProjects = Aucun projet ouvert pour l'instant
+views-dashboard-empty-recentlyModified = Aucune modification récente détectée
+views-dashboard-empty-shortcuts = Aucun raccourci
+views-dashboard-empty-shortcutsHint = Ajoutez un projet, une commande enregistrée ou une vue avec le bouton +.
+views-dashboard-empty-terminals = Aucun terminal ouvert
+views-dashboard-empty-terminalsHint = Ouvrez-en un depuis un projet ou la vue Terminaux.
+views-dashboard-emptyDescription = Choisissez Personnaliser, puis Ajouter un widget.
+views-dashboard-emptyTitle = Le tableau de bord est vide
+views-dashboard-loadError = Impossible de charger le tableau de bord
+views-dashboard-move = Déplacer { $widget }
+views-dashboard-narrower = Plus étroit
+views-dashboard-openInEditor = Ouvrir dans l'éditeur
+views-dashboard-openTerminal = Ouvrir un terminal
+views-dashboard-remove = Retirer le widget
+views-dashboard-reset = Réinitialiser
+views-dashboard-seeAll = Tout voir
+views-dashboard-shorter = Moins haut
+views-dashboard-shortcuts-add = Ajouter un raccourci
+views-dashboard-shortcuts-commands = Commandes enregistrées
+views-dashboard-shortcuts-projects = Projets
+views-dashboard-shortcuts-remove = Retirer le raccourci
+views-dashboard-shortcuts-views = Vues
+views-dashboard-taller = Plus haut
+views-dashboard-terminal-exited = Terminé ({ $code })
+views-dashboard-terminal-idle = Inactif
+views-dashboard-terminal-running = { $program }
+views-dashboard-wider = Plus large
+views-dashboard-widgets-build = Cette version
+views-dashboard-widgets-discovery = Recherche de projets
+views-dashboard-widgets-favorites = Favoris
+views-dashboard-widgets-gettingStarted = Pour commencer
+views-dashboard-widgets-gitActivity = Activité Git récente
+views-dashboard-widgets-gitAttention = À traiter
+views-dashboard-widgets-recentProjects = Projets récents
+views-dashboard-widgets-recentlyModified = Modifiés récemment
+views-dashboard-widgets-shortcuts = Raccourcis
+views-dashboard-widgets-terminals = Terminaux actifs
 views-module-notAvailable = { $module } n'est pas encore disponible
 views-module-notAvailableDescription = Ce module est prévu dans une prochaine version de NEXORA.
 views-project-about = À propos

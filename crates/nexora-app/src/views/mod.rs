@@ -31,7 +31,11 @@ pub fn build(
     cx: &mut gpui::App,
 ) -> AnyView {
     match route {
-        Route::Page(Page::Dashboard) => cx.new(|_| dashboard::Dashboard::new(shell)).into(),
+        Route::Page(Page::Dashboard) => {
+            let services = services.clone();
+            cx.new(|cx| dashboard::Dashboard::new(shell, services, window, cx))
+                .into()
+        }
         Route::Settings(section) => {
             let services = services.clone();
             cx.new(|cx| settings::SettingsView::new(section, shell, services, window, cx))
