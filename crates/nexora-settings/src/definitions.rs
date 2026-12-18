@@ -1,10 +1,16 @@
 //! Every setting of the application: the same keys, types, bounds and
-//! defaults as the Go version, so that stored values are kept.
+//! defaults as the Go version, so that stored values are kept, and the
+//! settings added since.
 
 use crate::{Definition, Kind};
 
 /// Interface language (`system`, `en`, `fr`, `en-XA` for pseudo-localisation).
 pub const LANGUAGE: &str = "general.language";
+/// Start NEXORA when the user signs in to Windows.
+pub const START_WITH_SYSTEM: &str = "general.startWithSystem";
+/// Page shown at startup: `last` (where the user left), `dashboard` or
+/// `projects`.
+pub const START_PAGE: &str = "general.startPage";
 /// `system`, `dark` or `light`.
 pub const THEME: &str = "appearance.theme";
 /// Accent colour, `#rrggbb`.
@@ -156,6 +162,8 @@ pub fn all() -> Vec<Definition> {
     vec![
         // Core.
         choice(LANGUAGE, "system", &["system", "en", "fr", "en-XA"], "general"),
+        boolean(START_WITH_SYSTEM, false, "general"),
+        choice(START_PAGE, "last", &["last", "dashboard", "projects"], "general"),
         choice(THEME, "system", &["system", "dark", "light"], "appearance"),
         Definition::new(
             ACCENT,

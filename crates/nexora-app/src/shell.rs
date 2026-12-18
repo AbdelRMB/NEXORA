@@ -269,7 +269,7 @@ impl Shell {
             this.refresh_theme(Some(window.appearance()), cx);
         });
         let layout = Layout::load(&files.layout);
-        let history = History::new(layout.route());
+        let history = History::new(start_route(&services.settings, &layout));
         let panels = Panels {
             sidebar: panel(layout::SIDEBAR, layout.sidebar, layout::SIDEBAR_COLLAPSED, cx),
             bottom: panel(layout::BOTTOM, layout.bottom, 0.0, cx),
@@ -954,6 +954,15 @@ impl Shell {
                 cx.notify();
             });
         }));
+    }
+}
+
+/// The page shown at startup (`general.startPage`).
+fn start_route(settings: &Registry, layout: &Layout) -> Route {
+    match settings.string(definitions::START_PAGE).as_str() {
+        "dashboard" => Route::of(Page::Dashboard),
+        "projects" => Route::of(Page::Projects),
+        _ => layout.route(),
     }
 }
 

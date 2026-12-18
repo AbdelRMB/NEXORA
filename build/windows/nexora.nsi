@@ -207,6 +207,8 @@ Section "Uninstall"
     Delete "$SMPROGRAMS\${PRODUCT}.lnk"
     Delete "$DESKTOP\${PRODUCT}.lnk"
     DeleteRegKey ${ROOT} "${UNINST_KEY}"
+    ; Start with Windows (Settings > General), written by the application.
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCT}"
     SetShellVarContext current
     RMDir /r "$APPDATA\${EXE}\EBWebView"
     RMDir "$APPDATA\${EXE}"

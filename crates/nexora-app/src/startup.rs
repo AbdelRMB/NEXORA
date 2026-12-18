@@ -240,10 +240,40 @@ impl Services {
         Backups::new(self.db.clone(), self.paths.backups.clone(), Arc::new(SystemClock))
     }
 
+    /// Keeps the startup entry of Windows in step with
+    /// `general.startWithSystem`: written again at each start (an update
+    /// reinstalls the application), changed with the setting.
+    fn follow_autostart(&self) {
+        let apply = |enabled: bool| {
+            let exe = match std::env::current_exe() {
+                Ok(exe) => exe,
+                Err(e) => {
+                    tracing::warn!(error = %e, "cannot find the executable for the startup entry");
+                    return;
+                }
+            };
+            if let Err(e) = nexora_platform::autostart::set(enabled, &exe) {
+                tracing::warn!(error = %e, "cannot change the startup entry");
+            }
+        };
+        if self.settings.bool(definitions::START_WITH_SYSTEM) {
+            apply(true);
+        }
+        let settings = Arc::downgrade(&self.settings);
+        self.settings.on_change(move |keys| {
+            if keys.iter().any(|k| k == definitions::START_WITH_SYSTEM)
+                && let Some(settings) = settings.upgrade()
+            {
+                apply(settings.bool(definitions::START_WITH_SYSTEM));
+            }
+        });
+    }
+
     /// Starts the periodic work: the daily backup, the integrity check of
     /// the database (which publishes [`DATABASE_DAMAGED`] on failure), and
     /// discovery (a scan at startup, then its periodic work).
     pub fn start_background(&self) {
+        self.follow_autostart();
         crate::notifications::start(
             &self.bus,
             self.db.clone(),

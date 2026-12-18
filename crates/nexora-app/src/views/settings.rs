@@ -581,7 +581,11 @@ impl SettingsView {
             .editor
             .clone()
             .map_or_else(|| div().into_any_element(), IntoElement::into_any_element);
-        vec![language, editor, backups, about]
+        let startup = self.generic.clone().map_or_else(
+            || div().into_any_element(),
+            |rows| section(&msg!("settings-general-startup"), None, rows, cx),
+        );
+        vec![language, startup, editor, backups, about]
     }
 
     fn generic_section(&self, title: &Msg, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -999,6 +1003,7 @@ fn generic_keys(section: SettingsSection) -> Option<&'static [&'static str]> {
             definitions::GIT_PROTECTED_BRANCHES,
         ]),
         SettingsSection::Advanced => Some(&[definitions::LOG_LEVEL]),
+        SettingsSection::General => Some(&[definitions::START_WITH_SYSTEM, definitions::START_PAGE]),
         _ => None,
     }
 }

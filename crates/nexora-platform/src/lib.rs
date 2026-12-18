@@ -7,6 +7,7 @@
 #![allow(unsafe_code)]
 
 #[cfg(windows)]
+pub mod autostart;
 pub mod credentials;
 pub mod env;
 pub mod files;
