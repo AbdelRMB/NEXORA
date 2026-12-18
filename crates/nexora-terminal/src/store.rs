@@ -581,7 +581,8 @@ impl Store {
             approved_hash: fingerprint(&c.command),
             id: id.to_string(),
         };
-        self.db.write(|tx| q::set_saved_command_approval(tx, &params).db())
+        self.db
+            .write(|tx| q::set_saved_command_approval(tx, &params).db())
     }
 
     /// Adds a run to the history (and counts it on the saved command);
@@ -633,7 +634,11 @@ impl Store {
     ///
     /// Database errors.
     pub fn history(&self, project_id: &str, limit: i64) -> Result<Vec<HistoryEntry>, AppError> {
-        let limit = if limit <= 0 || limit > HISTORY_KEPT { 100 } else { limit };
+        let limit = if limit <= 0 || limit > HISTORY_KEPT {
+            100
+        } else {
+            limit
+        };
         let params = q::ListCommandHistoryParams {
             project_id: opt(project_id),
             max_rows: limit,

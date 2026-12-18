@@ -14,7 +14,9 @@ use crate::store::Profile;
 const MAX_MANIFEST: u64 = 512 << 10;
 
 /// Subfolders where a front end or a back end often lives.
-const SUBFOLDERS: [&str; 8] = ["web", "frontend", "client", "app", "ui", "backend", "server", "api"];
+const SUBFOLDERS: [&str; 8] = [
+    "web", "frontend", "client", "app", "ui", "backend", "server", "api",
+];
 
 /// A command found in a manifest.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,9 +32,8 @@ pub struct Suggestion {
     pub source: String,
 }
 
-static SCRIPT_NAME: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^[A-Za-z0-9][A-Za-z0-9:._-]{0,79}$").unwrap_or_else(|_| unreachable!())
-});
+static SCRIPT_NAME: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9:._-]{0,79}$").unwrap_or_else(|_| unreachable!()));
 static MAKE_TARGET: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:([^=]|$)").unwrap_or_else(|_| unreachable!())
 });
@@ -115,23 +116,43 @@ pub fn suggest_commands(root: &Path) -> Vec<Suggestion> {
             add("cargo run".into(), "cargo run".into(), rel, "Cargo.toml");
             add("cargo test".into(), "cargo test".into(), rel, "Cargo.toml");
         }
-        if ["compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"]
-            .iter()
-            .any(|c| exists(&dir, c))
+        if [
+            "compose.yaml",
+            "compose.yml",
+            "docker-compose.yml",
+            "docker-compose.yaml",
+        ]
+        .iter()
+        .any(|c| exists(&dir, c))
         {
-            add("docker compose up".into(), "docker compose up".into(), rel, "compose");
+            add(
+                "docker compose up".into(),
+                "docker compose up".into(),
+                rel,
+                "compose",
+            );
         }
         if let Some(text) = ["Taskfile.yml", "Taskfile.yaml"]
             .iter()
             .find_map(|n| read_manifest(&dir, n))
         {
             for task in taskfile_tasks(&text) {
-                add(format!("task {task}"), format!("task {task}"), rel, "Taskfile.yml");
+                add(
+                    format!("task {task}"),
+                    format!("task {task}"),
+                    rel,
+                    "Taskfile.yml",
+                );
             }
         }
         if let Some(text) = read_manifest(&dir, "Makefile") {
             for target in make_targets(&text) {
-                add(format!("make {target}"), format!("make {target}"), rel, "Makefile");
+                add(
+                    format!("make {target}"),
+                    format!("make {target}"),
+                    rel,
+                    "Makefile",
+                );
             }
         }
     }
@@ -169,7 +190,9 @@ fn make_targets(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
     for line in text.lines() {
-        let Some(m) = MAKE_TARGET.captures(line) else { continue };
+        let Some(m) = MAKE_TARGET.captures(line) else {
+            continue;
+        };
         let name = &m[1];
         if name.starts_with('.') || name.contains('%') || !seen.insert(name.to_string()) {
             continue;
@@ -238,7 +261,11 @@ mod tests {
             "version: '3'\ntasks:\n  build:\n    cmds: [x]\n  _hidden:\n    cmds: [y]\n  \"lint\": x\n",
         )
         .unwrap();
-        std::fs::write(root.join("Makefile"), "all: x\n.PHONY: all\n%.o: %.c\nVAR := 1\nall: y\n").unwrap();
+        std::fs::write(
+            root.join("Makefile"),
+            "all: x\n.PHONY: all\n%.o: %.c\nVAR := 1\nall: y\n",
+        )
+        .unwrap();
         let list: Vec<(String, String, String)> = suggest_commands(root)
             .into_iter()
             .map(|s| (s.command, s.dir, s.source))
@@ -251,7 +278,11 @@ mod tests {
         assert!(has("task build", "") && has("task lint", "") && !has("task _hidden", ""));
         assert!(has("make all", ""));
         assert_eq!(list.iter().filter(|(c, ..)| c == "make all").count(), 1);
-        assert!(!list.iter().any(|(c, ..)| c.contains("bad name") || c.contains("VAR")));
+        assert!(
+            !list
+                .iter()
+                .any(|(c, ..)| c.contains("bad name") || c.contains("VAR"))
+        );
     }
 
     #[test]

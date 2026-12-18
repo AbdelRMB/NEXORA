@@ -10,7 +10,9 @@ fn store() -> (Store, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let db = Arc::new(Db::open(&dir.path().join("nexora.db")).unwrap());
     nexora_db::migrate::migrate(&db, &dir.path().join("backups"), SystemTime::now()).unwrap();
-    let clock = Arc::new(FakeClock::new(SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000)));
+    let clock = Arc::new(FakeClock::new(
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000),
+    ));
     (Store::new(db, clock), dir)
 }
 
@@ -79,8 +81,20 @@ fn profiles_are_validated() {
             .unwrap_or_default()
     };
     assert_eq!(field(profile("")), "name");
-    assert_eq!(field(Profile { kind: "x".into(), ..profile("a") }), "kind");
-    assert_eq!(field(Profile { args: "\"open".into(), ..profile("a") }), "args");
+    assert_eq!(
+        field(Profile {
+            kind: "x".into(),
+            ..profile("a")
+        }),
+        "kind"
+    );
+    assert_eq!(
+        field(Profile {
+            args: "\"open".into(),
+            ..profile("a")
+        }),
+        "args"
+    );
     let mut env = profile("a");
     env.env.insert("1BAD".into(), "x".into());
     assert_eq!(field(env), "env");
@@ -113,7 +127,10 @@ fn profiles_resolve_their_folder_inside_the_project() {
     };
     let got = p.resolve_dir(Some(dir.path())).unwrap().unwrap();
     assert!(got.ends_with("web"));
-    assert_eq!(p.resolve_dir(None).unwrap_err().code(), ErrorCode::InvalidArgument);
+    assert_eq!(
+        p.resolve_dir(None).unwrap_err().code(),
+        ErrorCode::InvalidArgument
+    );
     let home = Profile {
         dir_mode: "home".into(),
         ..profile("a")
@@ -174,7 +191,8 @@ fn the_layout_round_trips() {
         content: "hello".into(),
         ..SavedSession::default()
     };
-    s.save_layout("{\"tabs\":[]}", std::slice::from_ref(&session)).unwrap();
+    s.save_layout("{\"tabs\":[]}", std::slice::from_ref(&session))
+        .unwrap();
     let (layout, sessions) = s.layout().unwrap();
     assert_eq!(layout, "{\"tabs\":[]}");
     assert_eq!(sessions.len(), 1);
