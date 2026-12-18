@@ -95,6 +95,7 @@ pub struct TerminalWorkspace {
     dialog_subscription: Option<Subscription>,
     programs: HashMap<String, String>,
     reading_programs: Option<gpui::Task<()>>,
+    exits: HashSet<String>,
 }
 
 impl std::fmt::Debug for TerminalWorkspace {
@@ -137,6 +138,7 @@ impl TerminalWorkspace {
             dialog_subscription: None,
             programs: HashMap::new(),
             reading_programs: None,
+            exits: HashSet::new(),
         }
     }
 
@@ -259,6 +261,15 @@ impl TerminalWorkspace {
         };
         self.error = None;
         let id = session.id.clone();
+        let (service, project, shell) = (
+            self.services.terminal.clone(),
+            session.origin.project_id.clone(),
+            session.shell.id.clone(),
+        );
+        if !project.is_empty() {
+            cx.background_spawn(async move { service.record_opened(&project, &shell) })
+                .detach();
+        }
         self.add_view(session, cx);
         let target = self.active_tab(surface).map(|t| (t.id.clone(), t.active.clone()));
         match (place, target) {
@@ -303,8 +314,15 @@ impl TerminalWorkspace {
         let services = self.services.clone();
         let view = cx.new(|cx| TerminalView::new(session, services, cx));
         let watched = id.clone();
-        let subscription = cx.subscribe(&view, move |this: &mut Self, _, e: &TerminalEvent, cx| {
+        let subscription = cx.subscribe(&view, move |this: &mut Self, view, e: &TerminalEvent, cx| {
             if *e == TerminalEvent::Changed {
+                if let Some(code) = view.read(cx).session().exit_code()
+                    && this.exits.insert(watched.clone())
+                {
+                    let (service, session) = (this.services.terminal.clone(), watched.clone());
+                    cx.background_spawn(async move { service.record_exit(&session, code) })
+                        .detach();
+                }
                 if !this.is_shown(&watched) && this.unread.insert(watched.clone()) {
                     cx.notify();
                 }

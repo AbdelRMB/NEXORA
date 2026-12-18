@@ -68,6 +68,8 @@ pub struct Services {
     pub github: crate::github::GitHubService,
     /// Terminals.
     pub terminals: Arc<nexora_terminal::Manager>,
+    /// Profiles, saved commands and their runs.
+    pub terminal: crate::terminals::TerminalService,
 }
 
 /// Prepares the services: folders, pending restore, database (migrated,
@@ -151,8 +153,17 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         api_url: None,
     });
     let terminals = Arc::new(terminal_manager(&settings, &bus));
+    let terminal = crate::terminals::TerminalService::new(
+        Arc::new(nexora_terminal::store::Store::new(
+            db.clone(),
+            Arc::new(SystemClock),
+        )),
+        terminals.clone(),
+        projects.repository().clone(),
+    );
     Ok(Services {
         terminals,
+        terminal,
         git,
         github,
         paths,

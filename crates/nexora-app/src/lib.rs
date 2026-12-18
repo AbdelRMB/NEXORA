@@ -15,6 +15,7 @@ mod placement;
 pub mod projects;
 pub mod shell;
 pub mod startup;
+pub mod terminals;
 pub mod views;
 
 #[cfg(test)]
