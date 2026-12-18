@@ -38,7 +38,8 @@ enum Line {
     /// The title of a group (local, remote).
     Title(Text),
     /// A branch.
-    Branch(Branch),
+    /// A branch; `true` in the "recent" group, which repeats local ones.
+    Branch(Branch, bool),
 }
 
 /// What the Branches part remembers.
@@ -356,8 +357,15 @@ impl GitView {
     }
 
     #[allow(clippy::too_many_lines, reason = "the cells and actions of a row")]
-    fn branch_row(branch: &Branch, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let key = format!("{}-{}", if branch.remote { "r" } else { "l" }, branch.name);
+    fn branch_row(branch: &Branch, recent: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let group = if recent {
+            "recent"
+        } else if branch.remote {
+            "r"
+        } else {
+            "l"
+        };
+        let key = format!("{group}-{}", branch.name);
         let id = |part: &str| SharedString::from(format!("git-branch-{part}-{key}"));
         let ahead_behind = branch.ahead_behind.map(|a| {
             t(
@@ -532,7 +540,7 @@ impl GitView {
                         recent.truncate(RECENT);
                         if recent.len() > 1 {
                             rows.push(Line::Title(msg!("git-branches-recent").into()));
-                            rows.extend(recent.into_iter().map(|b| Line::Branch(b.clone())));
+                            rows.extend(recent.into_iter().map(|b| Line::Branch(b.clone(), true)));
                         }
                     }
                     for (remote, title) in [
@@ -544,7 +552,7 @@ impl GitView {
                             continue;
                         }
                         rows.push(Line::Title(title.into()));
-                        rows.extend(group.into_iter().map(|b| Line::Branch((*b).clone())));
+                        rows.extend(group.into_iter().map(|b| Line::Branch((*b).clone(), false)));
                     }
                     let count = rows.len();
                     let rows = Rc::new(rows);
@@ -557,7 +565,9 @@ impl GitView {
                             range
                                 .map(|i| match &rows[i] {
                                     Line::Title(title) => Self::group_title(title, &theme, cx),
-                                    Line::Branch(branch) => Self::branch_row(branch, &theme, cx),
+                                    Line::Branch(branch, recent) => {
+                                        Self::branch_row(branch, *recent, &theme, cx)
+                                    }
                                 })
                                 .collect::<Vec<_>>()
                         }),
