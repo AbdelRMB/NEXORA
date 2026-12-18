@@ -6,6 +6,8 @@ pub mod manager;
 pub mod ring;
 pub mod session;
 pub mod shells;
+pub mod store;
+pub mod suggest;
 
 pub use alacritty_terminal;
 pub use manager::{

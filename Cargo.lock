@@ -3461,9 +3461,13 @@ version = "0.0.0"
 dependencies = [
  "alacritty_terminal",
  "nexora-core",
+ "nexora-db",
  "nexora-platform",
  "nexora-process",
  "regex",
+ "rusqlite",
+ "serde_json",
+ "sha2",
  "tempfile",
  "tracing",
 ]
