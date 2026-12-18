@@ -46,6 +46,7 @@ serde_json.workspace = true
 nucleo-matcher.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 nexora-ui = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

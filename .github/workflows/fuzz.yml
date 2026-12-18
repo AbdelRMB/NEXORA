@@ -1,0 +1,25 @@
+name: Fuzz
+
+on:
+  schedule:
+    - cron: "0 2 * * *" # every night, 02:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Property tests on external input
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PROPTEST_CASES: "200000"
+    steps:
+      - uses: actions/checkout@v7
+      # rustup reads the pinned version from rust-toolchain.toml.
+      - name: Toolchain
+        run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+      - name: fuzz_* tests
+        run: cargo test --release --workspace fuzz_

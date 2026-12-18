@@ -123,7 +123,7 @@ pub fn find_paths(text: &str) -> Vec<PathMatch> {
 
 #[cfg(test)]
 mod tests {
-    use super::find_paths;
+    use super::{find_paths, find_urls};
 
     fn found(line: &str) -> Vec<(String, String, u32, u32)> {
         find_paths(line)
@@ -163,7 +163,7 @@ mod tests {
     #[test]
     fn web_links_are_found_without_trailing_punctuation() {
         let line = "see https://example.com/a?b=1). or ftp://host/x and http://x.org";
-        let urls: Vec<String> = super::find_urls(line).into_iter().map(|u| u.2).collect();
+        let urls: Vec<String> = find_urls(line).into_iter().map(|u| u.2).collect();
         assert_eq!(urls, ["https://example.com/a?b=1", "http://x.org"]);
     }
 
@@ -179,5 +179,31 @@ mod tests {
             [one(r"C:\out\report.pdf", r"C:\out\report.pdf", 0, 0)]
         );
         assert_eq!(found("é/ü.rs: ok"), [one("é/ü.rs", "é/ü.rs", 0, 0)]);
+    }
+
+    /// Terminal output: any text, and text shaped like links and paths.
+    fn output() -> impl proptest::strategy::Strategy<Value = String> {
+        use proptest::prelude::*;
+        prop_oneof![
+            any::<String>(),
+            "(https?://|[A-Za-z]:\\\\|\\./|/)?[ -~é漢🙂]{0,80}(:[0-9]{1,4}){0,2}",
+        ]
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn fuzz_links_are_found_inside_any_line(line in output()) {
+            for (start, end, url) in find_urls(&line) {
+                proptest::prop_assert!(start < end && end <= line.len());
+                proptest::prop_assert!(line.is_char_boundary(start) && line.is_char_boundary(end));
+                let lower = url.to_ascii_lowercase();
+                proptest::prop_assert!(lower.starts_with("http://") || lower.starts_with("https://"));
+            }
+            for p in find_paths(&line) {
+                proptest::prop_assert!(p.start < p.end && p.end <= line.len());
+                proptest::prop_assert!(line.is_char_boundary(p.start) && line.is_char_boundary(p.end));
+                proptest::prop_assert!(!p.path.is_empty());
+            }
+        }
     }
 }

@@ -564,6 +564,48 @@ impl Render for Markdown {
 
 #[cfg(test)]
 mod tests {
+    fn inlines(blocks: &[Block], out: &mut Vec<Inline>) {
+        for b in blocks {
+            match b {
+                Block::Heading(_, i) | Block::Paragraph(i) => out.push(i.clone()),
+                Block::Quote(inner) => inlines(inner, out),
+                Block::List(_, items) => {
+                    for item in items {
+                        inlines(item, out);
+                    }
+                }
+                Block::Table(head, rows) => {
+                    out.extend(head.iter().cloned());
+                    for r in rows {
+                        out.extend(r.iter().cloned());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    proptest::proptest! {
+        /// Any README is parsed; its links are safe and inside their text.
+        #[test]
+        fn fuzz_any_markdown_is_parsed_safely(
+            text in proptest::prop_oneof![
+                proptest::prelude::any::<String>(),
+                "([#>*`|\\-]|\\[[a-z]{0,5}\\]\\((javascript|file|https?|mailto):[ -~]{0,20}\\)|<[a-z]{1,6}>|[ -~\n]){0,120}",
+            ]
+        ) {
+            let mut found = Vec::new();
+            inlines(&parse(&text), &mut found);
+            for inline in found {
+                for (range, target) in &inline.links {
+                    proptest::prop_assert!(safe_link(target));
+                    proptest::prop_assert!(range.end <= inline.text.len());
+                    proptest::prop_assert!(inline.text.is_char_boundary(range.start) && inline.text.is_char_boundary(range.end));
+                }
+            }
+        }
+    }
+
     use super::*;
 
     fn para(text: &str) -> Block {

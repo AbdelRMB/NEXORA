@@ -32,9 +32,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny@0.22.3
+          tool: cargo-deny@0.22.3,cargo-audit@0.23.0
       - name: cargo deny
         run: cargo deny check
+      - name: cargo audit
+        run: cargo audit
 
   npm:
     name: npm vulnerabilities

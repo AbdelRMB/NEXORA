@@ -450,6 +450,16 @@ proptest! {
     }
 
     #[test]
+    fn fuzz_any_remote_address_is_parsed_or_refused(raw in proptest::prop_oneof![
+        any::<String>(),
+        "(https?://|ssh://|git@|file://)?[a-z0-9@:._-]{0,20}(/[ -~]{0,20}){0,3}",
+    ]) {
+        if let Ok(r) = remote_url::parse(&raw) {
+            prop_assert!(!r.is_github() || (!r.owner.is_empty() && !r.name.is_empty()));
+        }
+    }
+
+    #[test]
     fn http_credentials_never_survive(user in "[a-z0-9_]{1,12}", pass in "[a-z0-9_]{0,12}", path in "[a-z/]{0,20}") {
         let raw = format!("https://{user}{sep}{pass}@github.com/{path}", sep = ':');
         if let Ok(r) = remote_url::parse(&raw) {

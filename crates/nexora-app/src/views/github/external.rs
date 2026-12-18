@@ -66,4 +66,23 @@ mod tests {
         assert!(!is_github_url("javascript:alert(1)"));
         assert!(!is_github_url("file:///C:/"));
     }
+
+    proptest::proptest! {
+        /// Whatever the address, an accepted one is https on github.com.
+        #[test]
+        fn fuzz_only_github_addresses_are_accepted(
+            url in proptest::prop_oneof![
+                proptest::prelude::any::<String>(),
+                "(https?|HTTPS|javascript|file)://([a-z@:.\\\\]{0,12})?(github\\.com|GitHub\\.com|evil\\.example)(\\.[a-z]{1,5})?(:[0-9]{1,4})?(/[ -~]{0,20})?",
+            ]
+        ) {
+            if is_github_url(&url) {
+                let lower = url.to_ascii_lowercase();
+                let rest = lower.strip_prefix("https://");
+                proptest::prop_assert!(rest.is_some());
+                let authority = rest.unwrap_or_default().split(['/', '?', '#']).next().unwrap_or_default();
+                proptest::prop_assert!(authority == "github.com" || authority.ends_with(".github.com"));
+            }
+        }
+    }
 }

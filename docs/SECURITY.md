@@ -290,3 +290,22 @@ Mesures qui changent avec la version Rust (les autres sont reprises à l'identiq
 - **Dépendances** : `cargo deny` (licences acceptées, failles RustSec, doublons) et `cargo audit` à la place de `govulncheck`, `gosec` et `pnpm audit`.
 - **GPUI** (Apache-2.0) n'est pas en version 1.0 : sa version est figée dans `Cargo.lock` et chaque montée de version passe par `cargo deny` et les tests de l'interface.
 - **Inchangé** : exécution sans shell, `pathguard`, secrets dans le coffre uniquement, consentement des commandes par empreinte, lecture seule de la découverte, confirmations des opérations destructrices, Git sans invite d'identifiants.
+
+### Revue de la version Rust (R12, MIG-132)
+
+Revue du 2026-12-18, faite sur le code et par les outils :
+
+| Point | Vérification | Résultat |
+|---|---|---|
+| `unsafe` | `unsafe_code = "deny"` dans tout le workspace, levé par `nexora-platform` seul ; lint `undocumented_unsafe_blocks` en refus : chaque bloc porte son commentaire `SAFETY` | 82 emplois de `unsafe`, tous dans `nexora-platform` (coffre, fichiers, instance unique, jonctions, clavier, langue, alimentation, priorité, arbre de processus, ConPTY, shell, système) |
+| Exécution de processus | `std::process::Command` utilisé par `nexora-process` seul ; ConPTY (`CreateProcessW`) par `nexora-platform` seul ; Git par un constructeur à arguments séparés | Références validées (`validate_ref`), empreintes de commit vérifiées (`is_hash`), URL de clone vérifiées, chemins utilisateur après `--` ou par `--pathspec-from-file` |
+| Chemins | Écritures de l'application : fichiers d'état sous le dossier de données, fichiers des modèles GitHub sous le dossier créé ; ouverture dans l'éditeur par `pathguard` | Aucun chemin externe écrit sans garde |
+| Secrets | Jeton GitHub dans le coffre seulement ; `Debug` des types qui le portent masqué ; jetons masqués dans les logs (test) | Conforme |
+| Consentement | Commandes enregistrées et de démarrage approuvées par empreinte SHA-256 du texte | Conforme |
+| Markdown | HTML brut ignoré, images non chargées, liens `http`, `https` et `mailto` seulement | Conforme |
+| Liens externes | Liens vers GitHub confirmés avant ouverture (`https` vers `github.com` seulement) ; liens du terminal `http` et `https` seulement, au clic | **Corrigé** : le bouton « Ouvrir sur GitHub » de la vue d'ensemble d'un projet ouvrait l'adresse sans confirmation |
+| Arguments des profils | Découpage comme le runtime C et citation inverse | **Corrigé** : le découpage coupait aussi sur les espaces Unicode (U+0085, U+00A0…) ; seuls l'espace et la tabulation séparent désormais les arguments, comme sous Windows |
+
+**Dépendances** : `cargo deny check` sans erreur (failles, licences, sources) ; `cargo audit` : aucune faille, trois crates signalées comme non maintenues, toutes indirectes : `bincode` 1 (par `syntect`), `paste` et `ttf-parser` (par GPUI). Aucune n'a de remplacement possible sans changer `syntect` ou GPUI ; elles sont suivies par l'audit hebdomadaire.
+
+**Fuzzing** : tests de propriétés (`proptest`) nommés `fuzz_*` sur toutes les entrées venues de l'extérieur : sortie du terminal (liens et chemins), Markdown, adresses des remotes Git, configuration Git, adresses GitHub à ouvrir, lignes de commande des profils (découpage, et aller-retour citation puis découpage). Ils tournent à 256 cas dans les tests, et à 200 000 cas chaque nuit (`.github/workflows/fuzz.yml`). `cargo fuzz` n'est pas utilisé : il demande une chaîne nightly et son support de Windows est partiel.
