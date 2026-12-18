@@ -218,7 +218,11 @@ fn an_update_is_found_downloaded_and_checked() {
     ]);
     let (url, _) = serve(files, None);
     let server = Server::new(&url).unwrap();
-    let opened = manifest::open(&server.manifest(Channel::Stable).unwrap(), &key().public_key()).unwrap();
+    let opened = manifest::open(
+        &server.manifest(Channel::Stable).unwrap().unwrap(),
+        &key().public_key(),
+    )
+    .unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let mut last = 0;
     let path = server
@@ -231,7 +235,8 @@ fn an_update_is_found_downloaded_and_checked() {
         .unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), data);
     assert_eq!(last, data.len() as u64);
-    assert!(server.manifest(Channel::Beta).is_err());
+    // Nothing published on this channel: no update, not an error.
+    assert_eq!(server.manifest(Channel::Beta).unwrap(), None);
 }
 
 #[test]

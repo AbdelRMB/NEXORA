@@ -119,7 +119,7 @@ Garder les anciens installateurs sur le serveur ne gêne pas ; seuls ceux du man
 
 | Message | Cause probable |
 |---|---|
-| Le serveur de mises à jour est injoignable | Serveur arrêté, DNS, certificat expiré, redirection, pare-feu ; fichier absent (404) |
+| Le serveur de mises à jour est injoignable | Serveur arrêté, DNS, certificat expiré, redirection, pare-feu, erreur du serveur (un manifeste absent, `404`, veut dire « rien de publié sur ce canal » et n'est pas une erreur) |
 | La mise à jour n'a pas passé les contrôles de sécurité | Manifeste modifié après la signature, mauvaise clé, installateur différent de celui du manifeste (envoi incomplet, fichier remplacé) |
 | La mise à jour vers la version X ne s'est pas installée | Installateur interrompu, élévation refusée, antivirus ; la sauvegarde `beforeUpdate` permet de restaurer les données |
 

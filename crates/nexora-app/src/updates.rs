@@ -270,16 +270,20 @@ impl UpdateService {
             self.set(|s| s.state = UpdateState::Checking);
         }
         let channel = Channel::from_setting(&self.inner.settings.string(definitions::UPDATES_CHANNEL));
-        let release = manifest::open(&server.manifest(channel)?, key)?;
         let checked = now_ms();
-        if !nexora_updates::is_newer(&release.version, CURRENT) {
+        // No manifest on this channel: nothing published there yet.
+        let release = match server.manifest(channel)? {
+            Some(bytes) => Some(manifest::open(&bytes, key)?),
+            None => None,
+        };
+        let Some(release) = release.filter(|r| nexora_updates::is_newer(&r.version, CURRENT)) else {
             install::clean(&self.inner.dir, None);
             self.set(|s| {
                 s.state = UpdateState::UpToDate;
                 s.checked_at = Some(checked);
             });
             return Ok(());
-        }
+        };
         let release = Arc::new(release);
         let installer = scope.installer(&release.installers).clone();
         let total = installer.size;

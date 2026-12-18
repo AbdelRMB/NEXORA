@@ -94,19 +94,24 @@ impl Server {
         format!("{}/{file}", self.base)
     }
 
-    /// The manifest of `channel`, unchecked (see [`manifest::open`]).
+    /// The manifest of `channel`, unchecked (see [`manifest::open`]);
+    /// `None` when the server has none (`404`: nothing published on this
+    /// channel yet, such as the stable one before the first release).
     ///
     /// # Errors
     ///
     /// `UPDATE_UNAVAILABLE` (network, server error), `UPDATE_INVALID`
     /// (too large).
-    pub fn manifest(&self, channel: Channel) -> Result<Vec<u8>, AppError> {
+    pub fn manifest(&self, channel: Channel) -> Result<Option<Vec<u8>>, AppError> {
         let mut response = self
             .agent
             .get(&self.url(channel.manifest_file()))
             .header("Cache-Control", "no-cache")
             .call()
             .map_err(unavailable)?;
+        if response.status() == 404 {
+            return Ok(None);
+        }
         if response.status() != 200 {
             return Err(unavailable(format!("status {}", response.status())));
         }
@@ -115,6 +120,7 @@ impl Server {
             .with_config()
             .limit(MAX_MANIFEST)
             .read_to_vec()
+            .map(Some)
             .map_err(|e| match e {
                 ureq::Error::BodyExceedsLimit(_) => invalid("size"),
                 e => unavailable(e),
