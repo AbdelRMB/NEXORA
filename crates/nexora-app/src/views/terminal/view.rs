@@ -409,7 +409,8 @@ impl TerminalView {
         self.write(&input::paste(text, bracketed), cx);
     }
 
-    fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Opens the search bar (Ctrl+F), or puts the focus back in it.
+    pub(crate) fn open_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(bar) = &self.search {
             let focus = bar.field.read(cx).input().focus_handle(cx);
             window.focus(&focus, cx);

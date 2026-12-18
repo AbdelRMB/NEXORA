@@ -362,6 +362,7 @@ impl TerminalArea {
             .mark(mark)
     }
 
+    #[allow(clippy::too_many_lines, reason = "the buttons of the toolbar, left to right")]
     fn toolbar(&self, zoomed: bool, splits: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let surface = self.surface;
         let ws = self.workspace.clone();
@@ -446,11 +447,27 @@ impl TerminalArea {
         } else {
             (IconName::Maximize2, msg!("terminal-tabs-zoom"))
         };
+        let zoom_ws = ws.clone();
         out.push(
             button("terminal-zoom", icon, label, Some("terminal.zoom"))
                 .disabled(!splits)
-                .on_click(move |_, window, cx| ws.update(cx, |w, cx| w.toggle_zoom(surface, window, cx)))
+                .on_click(move |_, window, cx| zoom_ws.update(cx, |w, cx| w.toggle_zoom(surface, window, cx)))
                 .into_any_element(),
+        );
+        out.push(
+            button(
+                "terminal-search",
+                IconName::Search,
+                msg!("terminal-search-open"),
+                None,
+            )
+            .on_click(move |_, window, cx| {
+                let view = ws.read(cx).active_view(surface).cloned();
+                if let Some(view) = view {
+                    view.update(cx, |v, cx| v.open_search(window, cx));
+                }
+            })
+            .into_any_element(),
         );
         out
     }
