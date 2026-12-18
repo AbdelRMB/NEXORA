@@ -49,6 +49,12 @@ impl ProjectView {
     pub fn git_view(&self) -> Option<Entity<crate::views::git::GitView>> {
         self.git.clone()
     }
+
+    /// The Terminals tab, once shown.
+    #[must_use]
+    pub fn terminals_view(&self) -> Option<Entity<crate::views::terminal::project::ProjectTerminals>> {
+        self.terminals.clone()
+    }
 }
 
 /// The route of a project on the tab it showed last time.
@@ -104,6 +110,9 @@ pub struct ProjectView {
     git: Option<Entity<crate::views::git::GitView>>,
     github: Option<Entity<crate::views::github::project::ProjectGitHub>>,
     terminals: Option<Entity<crate::views::terminal::project::ProjectTerminals>>,
+    terminal: crate::terminals::TerminalService,
+    /// The saved commands with a launch button: identifier and name.
+    launchers: Vec<(String, String)>,
     subscriptions: Vec<Subscription>,
 }
 
@@ -202,6 +211,8 @@ impl ProjectView {
             git: None,
             github: None,
             terminals: None,
+            terminal: services.terminal.clone(),
+            launchers: Vec::new(),
             subscriptions,
         };
         view.load(cx);
@@ -242,23 +253,32 @@ impl ProjectView {
             return;
         }
         self.loading = true;
-        let (actions, id) = (self.actions.clone(), self.id.clone());
+        let (actions, id, terminal) = (self.actions.clone(), self.id.clone(), self.terminal.clone());
         let task = cx.background_spawn(async move {
             let repo = actions.repository();
             let project = repo.get(&id)?;
             let activity = repo.list_activity(&id, ACTIVITY_SHOWN).unwrap_or_default();
             let tags = actions.tags().unwrap_or_default();
-            Ok::<_, AppError>((project, activity, tags))
+            let launchers = terminal
+                .store()
+                .commands(&id)
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|c| c.button)
+                .map(|c| (c.id, c.name))
+                .collect::<Vec<_>>();
+            Ok::<_, AppError>((project, activity, tags, launchers))
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.loading = false;
                 match result {
-                    Ok((project, activity, tags)) => {
+                    Ok((project, activity, tags, launchers)) => {
                         this.loaded = Loaded::Ready(Rc::new(project));
                         this.activity = activity;
                         this.tags = tags;
+                        this.launchers = launchers;
                     }
                     Err(e) => this.loaded = Loaded::Failed(e),
                 }
@@ -914,7 +934,45 @@ impl ProjectView {
                 theme,
                 cx,
             ))
+            .child(card(
+                &msg!("views-project-commands"),
+                self.launch_buttons(theme, cx),
+                true,
+                theme,
+                cx,
+            ))
             .child(card(&msg!("views-project-activity"), activity, true, theme, cx))
+    }
+
+    /// The saved commands with a launch button, and how to add them. A
+    /// command runs in the Terminals tab of the project.
+    fn launch_buttons(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let buttons = self.launchers.iter().enumerate().map(|(i, (command, name))| {
+            let command = command.clone();
+            Button::new(("project-launcher", i), Text::data(name.clone()))
+                .size(ButtonSize::Sm)
+                .variant(ButtonVariant::Secondary)
+                .icon(IconName::Play)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    let (shell, command) = (this.shell.clone(), command.clone());
+                    let Ok(project) = uuid::Uuid::parse_str(&this.id) else {
+                        return;
+                    };
+                    // After this update: the navigation may reuse this view.
+                    window.defer(cx, move |window, cx| {
+                        let _ = shell.update(cx, |s, cx| s.run_saved_command(project, command, window, cx));
+                    });
+                }))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .when(!self.launchers.is_empty(), |d| {
+                d.child(div().flex().flex_wrap().gap(px(6.0)).children(buttons))
+            })
+            .child(faint(&msg!("views-project-commandsHint"), theme, cx))
+            .into_any_element()
     }
 
     #[allow(clippy::too_many_lines, reason = "the sections of the Settings tab")]

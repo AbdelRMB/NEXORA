@@ -225,7 +225,8 @@ impl ProjectTerminals {
 
     /// Runs a command, asking first when needed; the terminals come in
     /// front.
-    fn run(&mut self, what: Runnable, window: &mut Window, cx: &mut Context<Self>) {
+    /// Runs a saved or detected command in this tab, after the consent.
+    pub(crate) fn run(&mut self, what: Runnable, window: &mut Window, cx: &mut Context<Self>) {
         self.section = Section::Terminals;
         self.area.update(cx, TerminalArea::claim);
         let (surface, project) = (self.surface, self.project_id.clone());

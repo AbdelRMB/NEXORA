@@ -605,6 +605,33 @@ impl Shell {
         }
     }
 
+    /// Opens the Terminals tab of a project and runs one of its saved
+    /// commands there, after the consent.
+    pub(crate) fn run_saved_command(
+        &mut self,
+        project: uuid::Uuid,
+        command: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.navigate(
+            Route::Project(project, crate::nav::ProjectTab::Terminals),
+            window,
+            cx,
+        );
+        let terminals = self
+            .view
+            .clone()
+            .downcast::<crate::views::projects::project::ProjectView>()
+            .ok()
+            .and_then(|v| v.read(cx).terminals_view());
+        if let Some(terminals) = terminals {
+            terminals.update(cx, |t, cx| {
+                t.run(Runnable::Saved(command), window, cx);
+            });
+        }
+    }
+
     /// Asks for a folder or a drive, then searches it for projects.
     fn scan_folder(cx: &mut Context<Self>) {
         let prompt = msg!("commands-projects-scanFolderDialog");
