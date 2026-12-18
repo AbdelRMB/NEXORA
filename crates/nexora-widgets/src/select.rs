@@ -9,11 +9,12 @@ use std::time::{Duration, Instant};
 use gpui::{
     Anchor, App, Context, ElementId, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window,
-    anchored, deferred, div, prelude::FluentBuilder, px,
+    anchored, deferred, div, prelude::FluentBuilder,
 };
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::layers::Layer;
+use nexora_ui::scale::px;
 use nexora_ui::theme::{radius, text};
 
 use crate::IconName;
@@ -399,7 +400,7 @@ impl Render for Select {
                 .flex()
                 .items_center()
                 .gap(px(6.0))
-                .h(px(28.0))
+                .h(px(nexora_ui::scale::row(28.0)))
                 .px(px(8.0))
                 .w_full()
                 .rounded(px(radius::MD))
@@ -468,7 +469,7 @@ impl Select {
                         .flex()
                         .items_center()
                         .gap(px(6.0))
-                        .h(px(28.0))
+                        .h(px(nexora_ui::scale::row(28.0)))
                         .px(px(8.0))
                         .mb(px(4.0))
                         .border_b_1()
@@ -507,7 +508,7 @@ impl Select {
                             .flex()
                             .items_center()
                             .gap(px(8.0))
-                            .h(px(28.0))
+                            .h(px(nexora_ui::scale::row(28.0)))
                             .px(px(8.0))
                             .rounded(px(radius::SM))
                             .cursor_pointer()

@@ -4,7 +4,7 @@
 use gpui::{
     Anchor, AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
     Render, Role, StatefulInteractiveElement, Styled, Window, anchored, deferred, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use nexora_core::events::{JOB_FINISHED, JOB_PROGRESS};
 use nexora_i18n::{Msg, Text, msg};
@@ -12,6 +12,7 @@ use nexora_jobs::{Info, Manager, State};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::layers::Layer;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::IconName;
@@ -134,12 +135,12 @@ impl JobsIndicator {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_size(px(text::SM.size))
+                            .text_size(text_px(text::SM.size))
                             .child(kind.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(text::XS2.size))
+                            .text_size(text_px(text::XS2.size))
                             .text_color(theme.palette.text_faint)
                             .child(t(&state_label(info.state), cx)),
                     )

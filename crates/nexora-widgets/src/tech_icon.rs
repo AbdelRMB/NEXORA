@@ -5,9 +5,10 @@
 
 use gpui::{
     App, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Role, SharedString, Styled,
-    Window, div, px, svg,
+    Window, div, svg,
 };
 use nexora_ui::a11y::Accessible;
+use nexora_ui::scale::px;
 
 use crate::IconName;
 use crate::icon::{Icon, IconSize};

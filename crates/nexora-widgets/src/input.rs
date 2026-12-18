@@ -4,9 +4,10 @@
 
 use gpui::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Render, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    KeyDownEvent, ParentElement, Render, Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_i18n::{Text, msg};
+use nexora_ui::scale::px;
 use nexora_ui::text_input::{Changed, Submitted, TextInput};
 use nexora_ui::theme::{Theme, radius, text};
 

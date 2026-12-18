@@ -14,7 +14,7 @@ use std::time::Duration;
 use gpui::{
     AppContext, Context, Entity, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
-    WeakEntity, Window, div, prelude::FluentBuilder, px, relative,
+    WeakEntity, Window, div, prelude::FluentBuilder, relative,
 };
 use nexora_core::{AppError, EventName};
 use nexora_db::queries::models::DiscoveryRun;
@@ -22,6 +22,7 @@ use nexora_i18n::msg;
 use nexora_projects::Project;
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::icon::{Icon, IconSize};
@@ -492,7 +493,7 @@ impl Dashboard {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .text_size(px(text::SM.size))
+                                    .text_size(text_px(text::SM.size))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(title),
                             )
@@ -536,7 +537,7 @@ fn snapshot(services: &Services, mine: bool) -> Result<Snapshot, AppError> {
 impl Render for Dashboard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The grid is the window less the sidebar, about.
-        let width = f32::from(window.viewport_size().width) - 240.0;
+        let width = nexora_ui::scale::logical(window.viewport_size().width) - 240.0;
         let kinds: Vec<Kind> = self.layout.widgets.iter().map(|p| p.kind).collect();
         let frames: Vec<_> = kinds
             .into_iter()
@@ -559,7 +560,7 @@ impl Render for Dashboard {
                     div()
                         .px(px(16.0))
                         .pt(px(8.0))
-                        .text_size(px(text::XS.size))
+                        .text_size(text_px(text::XS.size))
                         .text_color(theme.palette.text_muted)
                         .child(t(&msg!("views-dashboard-editHint"), cx)),
                 )

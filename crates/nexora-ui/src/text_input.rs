@@ -8,13 +8,14 @@
 
 use std::ops::Range;
 
+use crate::scale::px;
 use gpui::{
     App, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, InteractiveElement,
     IntoElement, KeyDownEvent, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, PaintQuad,
     ParentElement, Pixels, Point, Render, Role, ScrollEvent, ShapedLine, SharedString,
     StatefulInteractiveElement, Style, Styled, TextRun, UTF16Selection, UnderlineStyle, WeakFocusHandle,
-    Window, WrappedLine, div, fill, point, prelude::FluentBuilder, px, relative, size,
+    Window, WrappedLine, div, fill, point, prelude::FluentBuilder, relative, size,
 };
 
 use crate::a11y::Accessible;

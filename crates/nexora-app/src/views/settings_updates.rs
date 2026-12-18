@@ -6,11 +6,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, WeakEntity, Window,
-    div, prelude::FluentBuilder, px,
+    div, prelude::FluentBuilder,
 };
 use nexora_i18n::{Lang, Msg, msg};
 use nexora_settings::definitions as keys;
 use nexora_ui::i18n::{Format, t, translations};
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::{Choice, SegmentedControl, Switch};
@@ -204,7 +205,7 @@ impl UpdateSettings {
         if let Some(checked) = self.status.checked_at {
             col = col.child(
                 div()
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .text_color(theme.palette.text_faint)
                     .child(t(
                         &msg!(

@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 /// (Windows 10 1809).
 pub const MIN_CONPTY_BUILD: u32 = 17_763;
 
+/// The first Windows build with the Mica backdrop (Windows 11 22H2).
+pub const MIN_MICA_BUILD: u32 = 22_621;
+
 /// The running operating system.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OsInfo {
@@ -36,6 +39,12 @@ impl OsInfo {
     #[must_use]
     pub fn supports_conpty(&self) -> bool {
         self.os != "windows" || self.build >= MIN_CONPTY_BUILD
+    }
+
+    /// Whether windows can show the Mica backdrop.
+    #[must_use]
+    pub fn supports_mica(&self) -> bool {
+        self.os == "windows" && self.build >= MIN_MICA_BUILD
     }
 }
 

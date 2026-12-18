@@ -5,12 +5,13 @@ use std::time::Duration;
 
 use gpui::{
     AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render, Role,
-    StatefulInteractiveElement, Styled, WeakEntity, Window, div, px,
+    StatefulInteractiveElement, Styled, WeakEntity, Window, div,
 };
 use nexora_github::{ACCOUNT_CHANGED, CONNECTION_CHANGED, RATE_LIMITED};
 use nexora_i18n::{Msg, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::px;
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::Theme;
 use nexora_widgets::IconName;

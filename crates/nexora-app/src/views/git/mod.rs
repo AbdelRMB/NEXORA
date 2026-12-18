@@ -20,12 +20,13 @@ use std::time::Duration;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
     IntoElement, KeyDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, prelude::FluentBuilder, px,
+    Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_core::{AppError, ErrorCode, Event};
 use nexora_git::{PushOptions, STATUS_CHANGED, StatusChanged};
 use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::i18n::{Format, t};
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
@@ -530,7 +531,7 @@ pub(crate) fn notify(result: Result<(), AppError>, done: Option<Msg>, cx: &mut A
 /// A line of small faint text.
 pub(crate) fn faint(text: impl Into<SharedString>, theme: &Theme) -> gpui::Div {
     div()
-        .text_size(px(text::XS.size))
+        .text_size(text_px(text::XS.size))
         .text_color(theme.palette.text_faint)
         .child(text.into())
 }
@@ -551,7 +552,7 @@ fn banner(icon: IconName, message: SharedString, warning: bool, theme: &Theme) -
         .border_color(theme.palette.border)
         .bg(color.alpha(0.08))
         .text_color(color)
-        .text_size(px(text::XS.size))
+        .text_size(text_px(text::XS.size))
         .child(Icon::new(icon).size(IconSize::Sm))
         .child(message)
         .into_any_element()
@@ -580,7 +581,7 @@ impl GitView {
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .text_size(px(text::XS.size))
+                .text_size(text_px(text::XS.size))
                 .text_color(theme.palette.text_muted)
                 .child(
                     div()

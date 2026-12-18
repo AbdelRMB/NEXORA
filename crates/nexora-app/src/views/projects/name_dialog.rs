@@ -2,9 +2,10 @@
 
 use gpui::{
     AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, ParentElement, Render,
-    Styled, Subscription, Window, div, px,
+    Styled, Subscription, Window, div,
 };
 use nexora_i18n::{Msg, Text, msg};
+use nexora_ui::scale::px;
 use nexora_ui::text_input::{Changed, Submitted};
 use nexora_widgets::dialog::{self, Dialog, DialogSize};
 use nexora_widgets::input::TextField;

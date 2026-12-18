@@ -9,12 +9,13 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
-    Render, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    Render, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_i18n::{Msg, Text, msg};
 use nexora_settings::{Definition, Kind, Registry};
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::Submitted;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::Switch;
@@ -280,7 +281,7 @@ impl GenericSettings {
             .child(
                 div()
                     .font(nexora_ui::fonts::mono())
-                    .text_size(px(text::XS2.size))
+                    .text_size(text_px(text::XS2.size))
                     .text_color(theme.palette.text_faint)
                     .child(key),
             )
@@ -292,7 +293,7 @@ impl GenericSettings {
             });
         let error = self.errors.get(key).map(|e| {
             div()
-                .text_size(px(text::XS.size))
+                .text_size(text_px(text::XS.size))
                 .text_color(theme.palette.danger)
                 .child(t(&Msg::error(e), cx))
         });
@@ -346,10 +347,10 @@ impl GenericSettings {
                             .flex_1()
                             .min_w_0()
                             .gap(px(4.0))
-                            .child(div().text_size(px(text::SM.size)).child(t(&label(key), cx)))
+                            .child(div().text_size(text_px(text::SM.size)).child(t(&label(key), cx)))
                             .child(
                                 div()
-                                    .text_size(px(text::XS.size))
+                                    .text_size(text_px(text::XS.size))
                                     .text_color(theme.palette.text_muted)
                                     .child(t(&description(key), cx)),
                             )

@@ -10,12 +10,13 @@ use std::time::Duration;
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, Focusable, FontWeight, InteractiveElement,
     IntoElement, KeyDownEvent, ParentElement, Render, Role, ScrollHandle, StatefulInteractiveElement, Styled,
-    Subscription, Task, Window, div, prelude::FluentBuilder, px,
+    Subscription, Task, Window, div, prelude::FluentBuilder,
 };
 use nexora_i18n::{Msg, msg};
 use nexora_projects::Project;
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::{Changed, TextInput};
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::data::now_millis;
@@ -475,7 +476,7 @@ impl Palette {
                             .justify_end()
                             .truncate()
                             .font(nexora_ui::fonts::mono())
-                            .text_size(px(text::XS.size))
+                            .text_size(text_px(text::XS.size))
                             .text_color(theme.palette.text_faint)
                             .child(short_path(&project.path)),
                     )
@@ -503,7 +504,7 @@ impl Palette {
             .px(px(12.0))
             .border_t_1()
             .border_color(theme.palette.border)
-            .text_size(px(text::XS.size))
+            .text_size(text_px(text::XS.size))
             .text_color(theme.palette.text_muted);
         Some(match &row.item {
             Item::Command(i) => {
@@ -558,7 +559,7 @@ impl Render for Palette {
                     .px(px(8.0))
                     .pt(px(8.0))
                     .pb(px(4.0))
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.palette.text_faint)
                     .child(t(title, cx))
@@ -614,7 +615,7 @@ impl Render for Palette {
             .bg(theme.palette.bg_elevated)
             .shadow_xl()
             .text_color(theme.palette.text)
-            .text_size(px(text::SM.size))
+            .text_size(text_px(text::SM.size))
             .capture_key_down(cx.listener(Self::on_key))
             .child(
                 div()
@@ -625,7 +626,7 @@ impl Render for Palette {
                     .px(px(12.0))
                     .border_b_1()
                     .border_color(theme.palette.border)
-                    .text_size(px(text::BASE.size))
+                    .text_size(text_px(text::BASE.size))
                     .child(
                         Icon::new(IconName::Search)
                             .size(IconSize::Md)

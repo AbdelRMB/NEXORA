@@ -7,10 +7,10 @@ use std::rc::Rc;
 use gpui::{
     App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement,
     ParentElement, RenderOnce, Role, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
-    px,
 };
 use nexora_i18n::Text;
 use nexora_ui::a11y::Accessible;
+use nexora_ui::scale::px;
 use nexora_ui::theme::{Theme, WHITE, radius, text};
 
 use crate::IconName;

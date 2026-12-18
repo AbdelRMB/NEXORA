@@ -6,7 +6,7 @@ use std::time::SystemTime;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString,
-    Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_core::clock::unix_millis;
@@ -15,6 +15,7 @@ use nexora_github::{ACCOUNT_CHANGED, CONNECTION_CHANGED, EXTRA_SCOPES, RATE_LIMI
 use nexora_i18n::{Msg, msg};
 use nexora_settings::definitions as keys;
 use nexora_ui::i18n::{Format, t};
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::Checkbox;
@@ -188,7 +189,7 @@ impl GitHubSettings {
     fn muted(msg: &Msg, faint: bool, cx: &Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>();
         div()
-            .text_size(px(if faint { text::XS.size } else { text::SM.size }))
+            .text_size(text_px(if faint { text::XS.size } else { text::SM.size }))
             .text_color(if faint {
                 theme.palette.text_faint
             } else {
@@ -252,7 +253,7 @@ impl GitHubSettings {
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
                     .child(
                         div()
-                            .text_size(px(text::SM.size))
+                            .text_size(text_px(text::SM.size))
                             .text_color(theme.palette.text_muted)
                             .child(format!("@{} · {}", account.login, t(&method, cx))),
                     ),
@@ -275,7 +276,7 @@ impl GitHubSettings {
                     .on_click(cx.listener(|this, _, window, cx| this.ask_logout(window, cx))),
             );
         let checked = div()
-            .text_size(px(text::XS.size))
+            .text_size(text_px(text::XS.size))
             .text_color(theme.palette.text_faint)
             .child(format!(
                 "{} {}",
@@ -357,7 +358,7 @@ impl GitHubSettings {
             .gap(px(8.0))
             .child(
                 div()
-                    .text_size(px(text::SM.size))
+                    .text_size(text_px(text::SM.size))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(t(&msg!("github-settings-permissions"), cx)),
             )
@@ -418,7 +419,7 @@ impl GitHubSettings {
             .gap(px(8.0))
             .child(
                 div()
-                    .text_size(px(text::SM.size))
+                    .text_size(text_px(text::SM.size))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(t(&msg!("github-settings-quota"), cx)),
             )

@@ -8,11 +8,12 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, FontWeight, HighlightStyle, Hsla, IntoElement, ParentElement, SharedString, Styled,
-    StyledText, Window, div, prelude::FluentBuilder, px, uniform_list,
+    StyledText, Window, div, prelude::FluentBuilder, uniform_list,
 };
 use nexora_git::{FileDiff, FileStatus, LineKind};
 use nexora_i18n::{Msg, msg};
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, text};
 
 use super::model::{SplitRow, intra_line, line_pairs, split_rows};
@@ -320,7 +321,7 @@ fn row_element(prepared: &Prepared, row: &Row, colors: &Colors, cx: &App) -> Any
         .w_full()
         .flex()
         .items_center()
-        .text_size(px(text::XS.size));
+        .text_size(text_px(text::XS.size));
     match *row {
         Row::File(f) => base
             .px(px(8.0))

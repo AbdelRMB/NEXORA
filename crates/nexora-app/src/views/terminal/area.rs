@@ -7,12 +7,13 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AppContext, Context, ElementId, Empty, Entity, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, px, relative,
+    Subscription, Window, div, relative,
 };
 use nexora_i18n::{Msg, Text, msg};
 use nexora_terminal::{Options, Shell, ShellKind};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::px;
 use nexora_ui::theme::Theme;
 use nexora_widgets::IconName;
 use nexora_widgets::button::{Button, ButtonSize, ButtonVariant, IconButton};

@@ -11,11 +11,12 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::layers::{self, FocusTrap, Modals};
+use nexora_ui::scale::px;
 use nexora_ui::text_input::{Changed, Submitted};
 use nexora_ui::theme::{radius, text};
 

@@ -19,7 +19,7 @@ use std::sync::Arc;
 use gpui::{
     App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, Render, SharedString, Styled, Subscription, WeakEntity, Window, div,
-    prelude::FluentBuilder, px, uniform_list,
+    prelude::FluentBuilder, uniform_list,
 };
 use nexora_core::{AppError, Event};
 use nexora_discovery::events as discovery_events;
@@ -27,6 +27,7 @@ use nexora_i18n::{Msg, Text, msg};
 use nexora_projects::{Project, TagInfo};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, radius, text};
@@ -578,7 +579,7 @@ impl ProjectsView {
             .gap(px(8.0))
             .child(
                 div()
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .text_color(cx.global::<Theme>().palette.text_faint)
                     .child(t(status.as_ref().unwrap_or(&count), cx)),
             )
@@ -745,7 +746,7 @@ impl ProjectsView {
             .border_color(theme.palette.border)
             .child(
                 div()
-                    .text_size(px(text::SM.size))
+                    .text_size(text_px(text::SM.size))
                     .font_weight(FontWeight::MEDIUM)
                     .child(t(
                         &msg!("projects-bulk-selected", count = self.selection.len()),

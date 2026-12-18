@@ -10,11 +10,12 @@ use std::time::Duration;
 
 use gpui::{
     App, Context, FontWeight, Global, InteractiveElement, IntoElement, ParentElement, Render, Role,
-    StatefulInteractiveElement, Styled, Window, deferred, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, Window, deferred, div, prelude::FluentBuilder,
 };
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::layers::Layer;
+use nexora_ui::scale::px;
 use nexora_ui::theme::{radius, text};
 
 use crate::IconName;

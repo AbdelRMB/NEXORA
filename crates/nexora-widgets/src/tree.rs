@@ -9,11 +9,12 @@ use std::rc::Rc;
 use gpui::{
     App, AppContext as _, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Render, Role, ScrollStrategy, SharedString, StatefulInteractiveElement,
-    Styled, Task, UniformListScrollHandle, Window, div, prelude::FluentBuilder, px, uniform_list,
+    Styled, Task, UniformListScrollHandle, Window, div, prelude::FluentBuilder, uniform_list,
 };
 use nexora_core::AppError;
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
+use nexora_ui::scale::px;
 use nexora_ui::theme::text;
 
 use crate::IconName;
@@ -415,7 +416,7 @@ impl Render for TreeView {
                                         .flex()
                                         .items_center()
                                         .gap(px(4.0))
-                                        .h(px(24.0))
+                                        .h(px(nexora_ui::scale::row(24.0)))
                                         .pr(px(8.0))
                                         .border_b_1()
                                         .border_color(theme.palette.border)

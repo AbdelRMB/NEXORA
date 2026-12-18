@@ -4,12 +4,13 @@ use std::collections::BTreeMap;
 
 use gpui::{
     AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, ParentElement, Render,
-    SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_i18n::{Msg, Text, msg};
 use nexora_terminal::Shell;
 use nexora_terminal::store::{Command, DIR_MODES, PROFILE_KINDS, Profile};
+use nexora_ui::scale::px;
 use nexora_ui::text_input::Changed;
 use nexora_widgets::choice::Checkbox;
 use nexora_widgets::dialog::{self, Dialog, DialogSize};

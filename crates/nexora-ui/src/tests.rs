@@ -5,9 +5,10 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use crate::scale::px;
 use gpui::{
     Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, Role,
-    StatefulInteractiveElement, Styled, TestAppContext, Window, div, px, uniform_list,
+    StatefulInteractiveElement, Styled, TestAppContext, Window, div, uniform_list,
 };
 
 use crate::a11y::{Accessible, announcer};

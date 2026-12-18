@@ -6,10 +6,11 @@
 use gpui::{
     AnyElement, App, AppContext, Axis, Context, ElementId, Empty, Entity, EventEmitter, InteractiveElement,
     IntoElement, KeyDownEvent, ParentElement, Pixels, Render, RenderOnce, Role, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    Styled, Window, div, prelude::FluentBuilder,
 };
 use nexora_i18n::Text;
 use nexora_ui::a11y::Accessible;
+use nexora_ui::scale::px;
 
 use crate::style::{theme, tr};
 
@@ -305,6 +306,7 @@ impl RenderOnce for Splitter {
                     PanelSide::Start => pointer - start,
                     PanelSide::End => start + length - pointer,
                 };
+                let wanted = nexora_ui::scale::current().logical(wanted);
                 drag.update(cx, |state, cx| state.resize(wanted, cx));
             })
             .on_drop(move |_: &SeparatorDrag, _, cx| drop.update(cx, |_, cx| cx.notify()));

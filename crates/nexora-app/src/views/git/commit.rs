@@ -8,11 +8,12 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
     IntoElement, KeyDownEvent, ParentElement, Render, Styled, Subscription, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use nexora_git::{Identity, Warning, WarningReason};
 use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::i18n::{Format, t};
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::{Changed, Submitted};
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::{Checkbox, Switch};
@@ -293,7 +294,7 @@ impl GitView {
         } else {
             div()
                 .flex_1()
-                .text_size(px(text::XS.size))
+                .text_size(text_px(text::XS.size))
                 .text_color(theme.palette.warning)
                 .child(t(&msg!("git-commit-noIdentity"), cx))
                 .into_any_element()
@@ -308,7 +309,7 @@ impl GitView {
                     .flex()
                     .items_center()
                     .gap(px(6.0))
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .text_color(theme.palette.warning)
                     .child(Icon::new(IconName::AlertTriangle).size(IconSize::Xs))
                     .child(t(&Self::warning_text(w, cx), cx))
@@ -342,7 +343,7 @@ impl GitView {
             .when(details.protected, |el| {
                 el.child(
                     div()
-                        .text_size(px(text::XS.size))
+                        .text_size(text_px(text::XS.size))
                         .text_color(theme.palette.warning)
                         .child(t(
                             &msg!("git-commit-protected", branch = status.head.branch.clone()),
@@ -353,7 +354,7 @@ impl GitView {
             .when(conflicts, |el| {
                 el.child(
                     div()
-                        .text_size(px(text::XS.size))
+                        .text_size(text_px(text::XS.size))
                         .text_color(theme.palette.danger)
                         .child(t(&msg!("git-commit-conflicts"), cx)),
                 )
@@ -365,7 +366,7 @@ impl GitView {
                 } else {
                     theme.palette.warning
                 };
-                el.child(div().text_size(px(text::XS.size)).text_color(color).child(t(
+                el.child(div().text_size(text_px(text::XS.size)).text_color(color).child(t(
                     &msg!("git-commit-counter", soft = TITLE_SOFT, max = TITLE_MAX),
                     cx,
                 )))
@@ -404,7 +405,7 @@ impl GitView {
                             .rounded(px(4.0))
                             .bg(theme.palette.bg_subtle)
                             .font(nexora_ui::fonts::mono())
-                            .text_size(px(text::XS2.size))
+                            .text_size(text_px(text::XS2.size))
                             .text_color(theme.palette.text_muted)
                             .overflow_hidden()
                             .child(output),

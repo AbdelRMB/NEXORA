@@ -10,9 +10,10 @@ use std::time::Duration;
 
 use gpui::{
     AppContext as _, ClipboardItem, Context, FontStyle, FontWeight, HighlightStyle, Hsla, IntoElement,
-    ParentElement, Render, SharedString, Styled, StyledText, Task, Window, div, prelude::FluentBuilder, px,
+    ParentElement, Render, SharedString, Styled, StyledText, Task, Window, div, prelude::FluentBuilder,
 };
 use nexora_i18n::msg;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, radius, text};
 use syntect::parsing::{ParseState, Scope, ScopeStack, SyntaxReference, SyntaxSet};
 
@@ -370,7 +371,7 @@ impl Render for CodeBlock {
                     .overflow_x_scroll()
                     .py(px(8.0))
                     .font(nexora_ui::fonts::mono())
-                    .line_height(px(20.0))
+                    .line_height(text_px(20.0))
                     .text_color(theme.palette.text)
                     .children(rows),
             )

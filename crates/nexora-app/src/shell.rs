@@ -8,13 +8,14 @@ use std::sync::Arc;
 
 use gpui::{
     AnyView, App, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Render, Styled, Subscription, Task, Window, WindowAppearance, WindowOptions, div,
-    prelude::FluentBuilder, px, size,
+    ParentElement, Render, Styled, Subscription, Task, Window, WindowAppearance, WindowBackgroundAppearance,
+    WindowOptions, div, prelude::FluentBuilder, size,
 };
 use nexora_core::events::SETTINGS_CHANGED;
 use nexora_i18n::{Text, msg};
 use nexora_settings::{Registry, definitions};
 use nexora_ui::layers::{self, Modals};
+use nexora_ui::scale::{Density, Scale, text_px};
 use nexora_ui::shortcuts::{CHORD_TIMEOUT, KeyPress, Outcome, Registry as Shortcuts, Scope, Shortcut};
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Accent, Preference, Rgb, Theme};
@@ -61,6 +62,29 @@ pub fn theme_from(settings: &Registry, appearance: WindowAppearance) -> Theme {
     Theme::new(mode, accent, settings.bool(definitions::REDUCE_MOTION))
 }
 
+/// The size of the interface the settings ask for.
+#[must_use]
+pub fn scale_from(settings: &Registry) -> Scale {
+    Scale::from_settings(
+        settings.int(definitions::SCALE),
+        settings.int(definitions::FONT_SIZE),
+        Density::parse(&settings.string(definitions::DENSITY)),
+    )
+}
+
+/// The window backdrop the settings ask for: Mica when transparency is on
+/// and Windows supports it, opaque otherwise.
+#[must_use]
+pub fn backdrop_from(settings: &Registry) -> WindowBackgroundAppearance {
+    static MICA: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let supported = *MICA.get_or_init(|| nexora_platform::system::OsInfo::current().supports_mica());
+    if supported && settings.bool(definitions::TRANSPARENCY) {
+        WindowBackgroundAppearance::MicaBackdrop
+    } else {
+        WindowBackgroundAppearance::Opaque
+    }
+}
+
 /// The files of the main window.
 #[derive(Clone, Debug)]
 pub struct ShellFiles {
@@ -78,7 +102,7 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
     #[allow(clippy::cast_precision_loss)]
     let options = WindowOptions {
         window_bounds: Some(placement::initial_bounds(saved, cx)),
-        window_min_size: Some(size(px(min_w as f32), px(min_h as f32))),
+        window_min_size: Some(size(gpui::px(min_w as f32), gpui::px(min_h as f32))),
         titlebar: Some(gpui::TitlebarOptions {
             title: Some("NEXORA".into()),
             ..Default::default()
@@ -86,6 +110,7 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
         app_id: Some(crate::startup::APP_ID.into()),
         ..Default::default()
     };
+    nexora_ui::scale::set(scale_from(&services.settings));
     let opening = cx.open_window(options, move |window, cx| {
         cx.set_global(theme_from(&services.settings, window.appearance()));
         let shell = cx.new(|cx| Shell::new(services.clone(), files.clone(), window, cx));
@@ -199,6 +224,8 @@ pub struct Shell {
     pub(crate) favorites: Vec<Pinned>,
     pub(crate) view: AnyView,
     chord_timer: Option<Task<()>>,
+    /// The backdrop the window was last given.
+    backdrop: WindowBackgroundAppearance,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -334,6 +361,7 @@ impl Shell {
         let view = crate::views::build(history.current(), cx.entity().downgrade(), &services, window, cx);
         let terminal_panel = crate::views::terminal::bottom_panel(&services, window, cx);
         Self {
+            backdrop: WindowBackgroundAppearance::Opaque,
             settings: services.settings.clone(),
             services,
             files,
@@ -409,6 +437,22 @@ impl Shell {
         self.overlay.as_ref().map(|o| o.kind)
     }
 
+    /// Puts the sidebar and the panels back to their first-start size and
+    /// state (the changes are saved like any resize).
+    pub fn reset_panels(&mut self, cx: &mut Context<Self>) {
+        let first = Layout::default();
+        for (state, saved) in [
+            (&self.panels.sidebar, first.sidebar),
+            (&self.panels.bottom, first.bottom),
+            (&self.panels.right, first.right),
+        ] {
+            state.update(cx, |panel, cx| {
+                panel.resize(saved.size, cx);
+                panel.set_collapsed(saved.collapsed, cx);
+            });
+        }
+    }
+
     /// Changes the layout and saves it.
     pub fn edit_layout(&mut self, change: impl FnOnce(&mut Layout), cx: &mut Context<Self>) {
         let before = self.layout.clone();
@@ -435,8 +479,12 @@ impl Shell {
             }
         });
         let theme = theme_from(&self.settings, appearance);
+        let rescaled = nexora_ui::scale::set(scale_from(&self.settings));
+        let backdrop = backdrop_from(&self.settings) != self.backdrop;
         if *cx.global::<Theme>() != theme {
             cx.set_global(theme);
+            cx.refresh_windows();
+        } else if rescaled || backdrop {
             cx.refresh_windows();
         }
     }
@@ -1057,6 +1105,18 @@ fn register_shortcuts(commands: &[Command], cx: &mut App) {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
+        window.set_rem_size(nexora_ui::scale::rem_size());
+        let backdrop = backdrop_from(&self.settings);
+        if backdrop != self.backdrop {
+            window.set_background_appearance(backdrop);
+            self.backdrop = backdrop;
+        }
+        // Under Mica the window background lets the backdrop show through.
+        let background: gpui::Hsla = if backdrop == WindowBackgroundAppearance::Opaque {
+            theme.palette.bg.into()
+        } else {
+            theme.palette.bg.alpha(0.78).into()
+        };
         let overlay = self.overlay.as_ref().map(|o| o.view.clone());
         let quit = self.quit.dialog.as_ref().map(|(d, _)| d.clone());
         let external = self.external.as_ref().map(|(d, _)| d.clone());
@@ -1067,10 +1127,10 @@ impl Render for Shell {
             .size_full()
             .flex()
             .flex_col()
-            .bg(theme.palette.bg)
+            .bg(background)
             .text_color(theme.palette.text)
             .font(nexora_ui::fonts::sans())
-            .text_size(px(nexora_ui::theme::text::SM.size))
+            .text_size(text_px(nexora_ui::theme::text::SM.size))
             .child(self.topbar(window, cx))
             .child(div().flex_1().min_h_0().child(self.workspace(window, cx)))
             .child(self.status_bar(cx))

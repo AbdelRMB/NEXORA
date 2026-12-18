@@ -3,9 +3,10 @@
 
 use gpui::{
     Context, EventEmitter, FocusHandle, IntoElement, ParentElement, Render, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use nexora_i18n::{Msg, Text, msg};
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::choice::{Choice, RadioGroup};
 use nexora_widgets::dialog::{self, Dialog, DialogSize};
@@ -100,7 +101,7 @@ impl Render for ConsentDialog {
             div()
                 .flex()
                 .gap(px(12.0))
-                .text_size(px(text::SM.size))
+                .text_size(text_px(text::SM.size))
                 .child(
                     div()
                         .w(px(96.0))
@@ -178,7 +179,7 @@ impl Render for ConsentDialog {
                     .border_1()
                     .border_color(theme.palette.border)
                     .font(nexora_ui::fonts::mono())
-                    .text_size(px(text::SM.size))
+                    .text_size(text_px(text::SM.size))
                     .child(self.spec.command.clone()),
             )
             .child(row(

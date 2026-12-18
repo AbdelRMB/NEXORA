@@ -3,12 +3,13 @@
 
 use gpui::{
     AnyElement, App, AppContext, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 use nexora_i18n::{Msg, msg};
 use nexora_projects::Project;
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::data::{RelativeTime, now_millis};
 use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Skeleton, Spinner, Tone};
@@ -309,7 +310,7 @@ fn line(id: impl Into<SharedString>, label: String, first: bool, theme: &Theme) 
         .flex()
         .items_center()
         .gap(px(8.0))
-        .h(px(ROW_HEIGHT))
+        .h(px(nexora_ui::scale::row(ROW_HEIGHT)))
         .flex_none()
         .px(px(12.0))
         .cursor_pointer()
@@ -324,12 +325,12 @@ fn names(primary: String, secondary: Option<String>, theme: &Theme) -> impl Into
         .flex_col()
         .flex_1()
         .min_w_0()
-        .child(div().truncate().text_size(px(text::SM.size)).child(primary))
+        .child(div().truncate().text_size(text_px(text::SM.size)).child(primary))
         .when_some(secondary.filter(|s| !s.is_empty()), |d, s| {
             d.child(
                 div()
                     .truncate()
-                    .text_size(px(text::XS2.size))
+                    .text_size(text_px(text::XS2.size))
                     .text_color(theme.palette.text_faint)
                     .child(s),
             )
@@ -352,7 +353,7 @@ fn language(p: &Project, theme: &Theme) -> AnyElement {
 fn when(id: String, at: i64, theme: &Theme) -> impl IntoElement {
     div()
         .flex_none()
-        .text_size(px(text::XS.size))
+        .text_size(text_px(text::XS.size))
         .text_color(theme.palette.text_faint)
         .child(RelativeTime::new(SharedString::from(id), at).now(now_millis()))
 }
@@ -707,12 +708,12 @@ fn discovery(view: &Dashboard, snapshot: &Snapshot, cx: &mut Context<Dashboard>)
             .flex()
             .flex_col()
             .gap(px(2.0))
-            .child(div().text_size(px(text::SM.size)).child(t(&label, cx)))
+            .child(div().text_size(text_px(text::SM.size)).child(t(&label, cx)))
             .child(when(format!("discovery-at-{}", run.id), at, &theme))
             .into_any_element()
     } else {
         div()
-            .text_size(px(text::SM.size))
+            .text_size(text_px(text::SM.size))
             .text_color(theme.palette.text_muted)
             .child(t(&msg!("views-dashboard-discovery-never"), cx))
             .into_any_element()
@@ -730,7 +731,7 @@ fn discovery(view: &Dashboard, snapshot: &Snapshot, cx: &mut Context<Dashboard>)
                 div()
                     .px(px(12.0))
                     .pb(px(4.0))
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .text_color(theme.palette.text_muted)
                     .child(t(
                         &msg!(
@@ -826,7 +827,7 @@ fn build(cx: &mut Context<Dashboard>) -> AnyElement {
                 .child(
                     div()
                         .font(nexora_ui::fonts::mono())
-                        .text_size(px(text::XS.size))
+                        .text_size(text_px(text::XS.size))
                         .rounded(px(radius::SM))
                         .child(value),
                 )

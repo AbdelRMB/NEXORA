@@ -4,11 +4,12 @@
 use gpui::{
     AnyElement, Axis, Context, Entity, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
     MouseButton, MouseDownEvent, ParentElement, Role, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Speed, Theme, radius, text};
 use nexora_widgets::feedback::EmptyState;
 use nexora_widgets::icon::{Icon, IconSize};
@@ -372,7 +373,7 @@ impl Shell {
                 .h(px(28.0))
                 .rounded(px(radius::MD))
                 .cursor_pointer()
-                .text_size(px(text::SM.size))
+                .text_size(text_px(text::SM.size))
                 .map(|d| {
                     if collapsed {
                         d.justify_center()
@@ -420,7 +421,7 @@ impl Shell {
                             div()
                                 .px(px(8.0))
                                 .mb(px(4.0))
-                                .text_size(px(text::XS.size))
+                                .text_size(text_px(text::XS.size))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.palette.text_faint)
                                 .child(title),
@@ -448,7 +449,7 @@ impl Shell {
             .h(px(28.0))
             .rounded(px(radius::MD))
             .cursor_pointer()
-            .text_size(px(text::SM.size))
+            .text_size(text_px(text::SM.size))
             .map(|d| {
                 if collapsed {
                     d.justify_center()
@@ -532,7 +533,7 @@ impl Shell {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(text::XS.size))
+                            .text_size(text_px(text::XS.size))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.palette.text_muted)
                             .child(t(title, cx)),
@@ -575,7 +576,7 @@ impl Shell {
             .border_t_1()
             .border_color(theme.palette.border)
             .bg(theme.palette.bg_subtle)
-            .text_size(px(text::XS2.size))
+            .text_size(text_px(text::XS2.size))
             .child(status_item(
                 IconName::GitBranch,
                 &msg!("shell-statusBar-noProject").into(),

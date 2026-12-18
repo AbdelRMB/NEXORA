@@ -9,12 +9,13 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, InteractiveElement, IntoElement,
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_git::{BranchComparison, Operation, Side};
 use nexora_i18n::{Msg, msg};
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::data::RelativeTime;
 use nexora_widgets::dialog::{self, Confirmation, Dialog, DialogSize};
@@ -486,7 +487,7 @@ impl GitView {
                 .border_color(theme.palette.border)
                 .bg(color.alpha(0.08))
                 .text_color(color)
-                .text_size(px(text::XS.size))
+                .text_size(text_px(text::XS.size))
                 .child(Icon::new(IconName::AlertTriangle).size(IconSize::Sm))
                 .child(div().flex_1().child(text))
                 .when(!bisect, |d| {
@@ -598,11 +599,11 @@ impl CompareDialog {
                         .flex()
                         .items_center()
                         .gap(px(8.0))
-                        .text_size(px(text::SM.size))
+                        .text_size(text_px(text::SM.size))
                         .child(
                             div()
                                 .font(nexora_ui::fonts::mono())
-                                .text_size(px(text::XS.size))
+                                .text_size(text_px(text::XS.size))
                                 .text_color(theme.palette.text_faint)
                                 .child(short(&c.hash)),
                         )
@@ -621,7 +622,7 @@ impl CompareDialog {
             .gap(px(12.0))
             .child(
                 div()
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(theme.palette.text_muted)
                     .child(t(&msg!("git-compare-commits"), cx)),

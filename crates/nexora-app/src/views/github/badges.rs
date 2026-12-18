@@ -2,10 +2,11 @@
 
 use std::time::SystemTime;
 
-use gpui::{App, IntoElement, ParentElement, Styled, div, px};
+use gpui::{App, IntoElement, ParentElement, Styled, div};
 use nexora_core::clock::unix_millis;
 use nexora_i18n::{Msg, msg};
 use nexora_ui::i18n::{Format, t};
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::feedback::{Badge, Tone};
 
@@ -93,7 +94,7 @@ pub(crate) fn sync(repo: &Repo, with_source: bool, cx: &App) -> impl IntoElement
         .when(with_source, |d| {
             d.child(
                 div()
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .text_color(theme.palette.text_faint)
                     .child(sync_source(repo, cx)),
             )

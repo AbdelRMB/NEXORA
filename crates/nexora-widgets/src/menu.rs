@@ -6,11 +6,12 @@
 use gpui::{
     Anchor, App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement,
-    Styled, Window, anchored, deferred, div, prelude::FluentBuilder, px,
+    Styled, Window, anchored, deferred, div, prelude::FluentBuilder,
 };
 use nexora_i18n::Text;
 use nexora_ui::a11y::Accessible;
 use nexora_ui::layers::Layer;
+use nexora_ui::scale::px;
 use nexora_ui::theme::{radius, text};
 
 use crate::IconName;
@@ -327,7 +328,7 @@ impl Render for Menu {
                             .flex()
                             .items_center()
                             .gap(px(8.0))
-                            .h(px(28.0))
+                            .h(px(nexora_ui::scale::row(28.0)))
                             .px(px(8.0))
                             .rounded(px(radius::SM))
                             .text_color(color)

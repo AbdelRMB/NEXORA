@@ -17,6 +17,14 @@ pub const THEME: &str = "appearance.theme";
 pub const ACCENT: &str = "appearance.accent";
 /// Fewer animations.
 pub const REDUCE_MOTION: &str = "appearance.reduceMotion";
+/// Body text size of the interface, in points (13 by default).
+pub const FONT_SIZE: &str = "appearance.fontSize";
+/// Row spacing: `compact`, `comfortable` or `spacious`.
+pub const DENSITY: &str = "appearance.density";
+/// Interface scale, in percent.
+pub const SCALE: &str = "appearance.scale";
+/// Mica backdrop behind the window (Windows 11 22H2 and later).
+pub const TRANSPARENCY: &str = "appearance.transparency";
 /// `debug`, `info`, `warn` or `error`.
 pub const LOG_LEVEL: &str = "advanced.logLevel";
 /// The default accent colour (indigo).
@@ -175,6 +183,15 @@ pub fn all() -> Vec<Definition> {
             "appearance",
         ),
         boolean(REDUCE_MOTION, false, "appearance"),
+        int(FONT_SIZE, 13, 11, 20, "appearance"),
+        choice(
+            DENSITY,
+            "comfortable",
+            &["compact", "comfortable", "spacious"],
+            "appearance",
+        ),
+        int(SCALE, 100, 80, 150, "appearance"),
+        boolean(TRANSPARENCY, false, "appearance"),
         choice(LOG_LEVEL, "info", &["debug", "info", "warn", "error"], "advanced"),
         // Backups.
         boolean(BACKUP_DAILY, true, "backup"),

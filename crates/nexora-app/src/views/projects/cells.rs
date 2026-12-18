@@ -4,11 +4,12 @@ use std::ops::Range;
 
 use gpui::{
     AnyElement, App, FontWeight, HighlightStyle, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, StyledText, WeakEntity, Window, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, StyledText, WeakEntity, Window, div, prelude::FluentBuilder,
 };
 use nexora_i18n::{Text, msg};
 use nexora_projects::{Project, Source, Status};
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::data::{Column, RelativeTime, now_millis};
 use nexora_widgets::feedback::{Badge, Tone};
@@ -100,7 +101,7 @@ pub(crate) fn git_cell(project: &Project, cx: &App) -> AnyElement {
             .flex()
             .items_center()
             .gap(px(4.0))
-            .text_size(px(text::XS.size))
+            .text_size(text_px(text::XS.size))
             .text_color(palette.warning)
             .child(Icon::new(IconName::AlertTriangle).size(IconSize::Xs))
             .child(t(&msg!("projects-git-unavailable"), cx))
@@ -108,7 +109,7 @@ pub(crate) fn git_cell(project: &Project, cx: &App) -> AnyElement {
     }
     if git.checked_at == 0 {
         return div()
-            .text_size(px(text::XS.size))
+            .text_size(text_px(text::XS.size))
             .text_color(palette.text_faint)
             .child(t(&msg!("projects-git-unknown"), cx))
             .into_any_element();
@@ -143,7 +144,7 @@ pub(crate) fn git_cell(project: &Project, cx: &App) -> AnyElement {
         .flex()
         .items_center()
         .gap(px(8.0))
-        .text_size(px(text::XS.size))
+        .text_size(text_px(text::XS.size))
         .tooltip(nexora_widgets::tooltip::tooltip(Text::data(label), None))
         .map(|d| {
             if changes == 0 {
@@ -205,7 +206,7 @@ fn github_cell(project: &Project, cx: &App) -> AnyElement {
             .into_any_element(),
         None => div()
             .truncate()
-            .text_size(px(text::XS.size))
+            .text_size(text_px(text::XS.size))
             .text_color(palette.text_faint)
             .child(t(&msg!("projects-notOnGitHub"), cx))
             .into_any_element(),
@@ -235,7 +236,7 @@ pub(crate) fn branch_cell(project: &Project, cx: &App) -> AnyElement {
         return div()
             .truncate()
             .italic()
-            .text_size(px(text::XS.size))
+            .text_size(text_px(text::XS.size))
             .text_color(cx.global::<Theme>().palette.text_muted)
             .child(t(&msg!("projects-git-detached"), cx))
             .into_any_element();
@@ -243,7 +244,7 @@ pub(crate) fn branch_cell(project: &Project, cx: &App) -> AnyElement {
     div()
         .truncate()
         .font(nexora_ui::fonts::mono())
-        .text_size(px(text::XS.size))
+        .text_size(text_px(text::XS.size))
         .child(git.branch.clone())
         .into_any_element()
 }
@@ -332,7 +333,7 @@ pub(crate) fn columns(view: &WeakEntity<ProjectsView>) -> Vec<Column<Item>> {
                 div()
                     .truncate()
                     .font(nexora_ui::fonts::mono())
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .text_color(cx.global::<Theme>().palette.text_faint)
                     .child(short_path(&item.project.path))
                     .into_any_element()
@@ -467,7 +468,7 @@ pub(crate) fn card(
             div()
                 .truncate()
                 .font(nexora_ui::fonts::mono())
-                .text_size(px(text::XS.size))
+                .text_size(text_px(text::XS.size))
                 .text_color(theme.palette.text_faint)
                 .child(short_path(&item.project.path)),
         )
@@ -477,7 +478,7 @@ pub(crate) fn card(
                 .items_center()
                 .justify_between()
                 .gap(px(8.0))
-                .text_size(px(text::SM.size))
+                .text_size(text_px(text::SM.size))
                 .child(language_cell(&item.project.language, cx))
                 .child(git_cell(&item.project, cx)),
         )

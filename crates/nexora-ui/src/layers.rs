@@ -3,9 +3,10 @@
 //! order of the Go version's z-index tokens, and placed next to their anchor,
 //! switching side when they would leave the window (`anchored`).
 
+use crate::scale::px;
 use gpui::{
     Anchor, AnyElement, App, FocusHandle, Global, InteractiveElement, IntoElement, ParentElement, Pixels,
-    Point, Styled, Window, anchored, deferred, div, px,
+    Point, Styled, Window, anchored, deferred, div,
 };
 
 /// Layers, from the lowest to the highest.

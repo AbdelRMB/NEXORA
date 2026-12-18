@@ -4,13 +4,14 @@
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use nexora_core::{AppError, ErrorCode};
 use nexora_github::{ACCOUNT_CHANGED, CONNECTION_CHANGED};
 use nexora_i18n::{Msg, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
@@ -58,7 +59,7 @@ fn row(label: &Msg, value: impl IntoElement, theme: &Theme, cx: &gpui::App) -> i
         .flex()
         .items_center()
         .gap(px(12.0))
-        .text_size(px(text::SM.size))
+        .text_size(text_px(text::SM.size))
         .child(
             div()
                 .w(px(144.0))
@@ -254,7 +255,7 @@ impl ProjectGitHub {
             .gap(px(8.0))
             .child(
                 div()
-                    .text_size(px(text::BASE.size))
+                    .text_size(text_px(text::BASE.size))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(r.full_name.clone()),
             )
@@ -308,7 +309,7 @@ impl ProjectGitHub {
         };
         let remote = div()
             .font(nexora_ui::fonts::mono())
-            .text_size(px(text::XS.size))
+            .text_size(text_px(text::XS.size))
             .child(format!("{} · {}", r.remote, r.remote_url));
         let branches = div()
             .flex()
@@ -318,7 +319,7 @@ impl ProjectGitHub {
             .when(!r.default_branch.is_empty(), |d| {
                 d.child(
                     div()
-                        .text_size(px(text::XS.size))
+                        .text_size(text_px(text::XS.size))
                         .text_color(theme.palette.text_faint)
                         .child(t(
                             &msg!("github-project-defaultBranch", branch = r.default_branch.clone()),
@@ -383,7 +384,7 @@ impl ProjectGitHub {
                 .rounded(px(radius::MD))
                 .bg(theme.palette.warning.alpha(0.1))
                 .text_color(theme.palette.warning)
-                .text_size(px(text::SM.size))
+                .text_size(text_px(text::SM.size))
                 .child(div().flex_1().child(message))
                 .child(
                     Button::new("github-update-remote", msg!("github-project-updateRemote"))
@@ -409,7 +410,7 @@ impl ProjectGitHub {
                         .flex()
                         .items_center()
                         .gap(px(8.0))
-                        .text_size(px(text::SM.size))
+                        .text_size(text_px(text::SM.size))
                         .text_color(theme.palette.info)
                         .child(t(&msg!("github-project-connectHint"), cx))
                         .child(

@@ -8,9 +8,10 @@ use std::sync::Arc;
 
 use gpui::{
     App, AppContext, Context, Entity, Global, IntoElement, ParentElement, Render, Styled, Subscription,
-    WeakEntity, Window, div, px,
+    WeakEntity, Window, div,
 };
 use nexora_i18n::msg;
+use nexora_ui::scale::px;
 use nexora_widgets::navigation::{TabItem, Tabs, ViewHeader};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 

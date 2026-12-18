@@ -6,10 +6,11 @@ use std::time::Duration;
 use gpui::{
     Animation, AnimationExt, App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement,
     ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, relative,
+    prelude::FluentBuilder, relative,
 };
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
+use nexora_ui::scale::px;
 use nexora_ui::theme::{Rgb, Theme, radius, text};
 
 use crate::IconName;

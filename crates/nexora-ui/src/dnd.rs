@@ -3,9 +3,10 @@
 
 use std::path::PathBuf;
 
+use crate::scale::px;
 use gpui::{
     App, Context, ExternalPaths, IntoElement, ParentElement, Pixels, Point, Render, SharedString, Styled,
-    Window, div, px,
+    Window, div,
 };
 
 use crate::theme::Theme;

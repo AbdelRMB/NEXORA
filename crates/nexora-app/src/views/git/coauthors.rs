@@ -5,11 +5,12 @@
 use std::collections::BTreeSet;
 
 use gpui::{
-    AnyElement, AppContext, Context, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder, px,
+    AnyElement, AppContext, Context, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder,
 };
 use nexora_git::Identity;
 use nexora_i18n::msg;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::Checkbox;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize};
@@ -172,7 +173,7 @@ impl GitView {
                             .flex()
                             .items_center()
                             .gap(px(6.0))
-                            .text_size(px(text::XS.size))
+                            .text_size(text_px(text::XS.size))
                             .text_color(theme.palette.warning)
                             .child(Icon::new(IconName::AlertTriangle).size(IconSize::Xs))
                             .child(div().flex_1().min_w_0().child(t(

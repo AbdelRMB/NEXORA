@@ -6,13 +6,14 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    IntoElement, ParentElement, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder,
     uniform_list,
 };
 use nexora_core::ErrorCode;
 use nexora_git::Branch;
 use nexora_i18n::{Text, msg};
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::data::RelativeTime;
@@ -436,7 +437,7 @@ impl GitView {
                             .flex()
                             .items_center()
                             .gap(px(6.0))
-                            .text_size(px(text::XS.size))
+                            .text_size(text_px(text::XS.size))
                             .child(
                                 div()
                                     .truncate()
@@ -460,7 +461,7 @@ impl GitView {
                             .flex()
                             .items_center()
                             .gap(px(6.0))
-                            .text_size(px(text::XS2.size))
+                            .text_size(text_px(text::XS2.size))
                             .text_color(theme.palette.text_faint)
                             .child(div().min_w_0().truncate().child(branch.subject.clone()))
                             .when(branch.date > 0, |d| {
@@ -534,7 +535,7 @@ impl GitView {
             .items_end()
             .px(px(12.0))
             .pb(px(6.0))
-            .text_size(px(text::XS.size))
+            .text_size(text_px(text::XS.size))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(theme.palette.text_muted)
             .child(nexora_ui::i18n::text(title, cx))

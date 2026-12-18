@@ -4,9 +4,10 @@
 
 use gpui::{
     AnyView, App, AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use nexora_i18n::Text;
+use nexora_ui::scale::px;
 use nexora_ui::theme::{radius, text};
 
 use crate::kbd::KbdSequence;

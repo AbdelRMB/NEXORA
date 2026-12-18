@@ -6,13 +6,14 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
-    Subscription, WeakEntity, Window, div, px,
+    Subscription, WeakEntity, Window, div,
 };
 use nexora_core::Event;
 use nexora_git::STATUS_CHANGED;
 use nexora_i18n::msg;
 use nexora_projects::{Project, Status};
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, text};
@@ -161,7 +162,7 @@ fn columns() -> Vec<Column<Rc<Project>>> {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(text::XS2.size))
+                            .text_size(text_px(text::XS2.size))
                             .text_color(cx.global::<Theme>().palette.text_faint)
                             .child(p.path.clone()),
                     )
@@ -203,7 +204,7 @@ fn columns() -> Vec<Column<Rc<Project>>> {
                     .min_w_0()
                     .items_center()
                     .gap(px(8.0))
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .child(div().min_w_0().truncate().child(g.last_commit_subject.clone()))
                     .child(
                         div()
@@ -231,7 +232,7 @@ fn sync_cell(p: &Project, cx: &mut gpui::App) -> AnyElement {
     };
     if !g.has_ahead_behind {
         return div()
-            .text_size(px(text::XS.size))
+            .text_size(text_px(text::XS.size))
             .text_color(palette.text_faint)
             .child(t(&msg!("git-all-noUpstream"), cx))
             .into_any_element();
@@ -240,7 +241,7 @@ fn sync_cell(p: &Project, cx: &mut gpui::App) -> AnyElement {
         .flex()
         .items_center()
         .gap(px(8.0))
-        .text_size(px(text::XS.size))
+        .text_size(text_px(text::XS.size))
         .text_color(palette.text_muted)
         .child(
             div()
@@ -495,7 +496,7 @@ impl Render for RepositoriesView {
                     .child(div().w(px(260.0)).child(self.search.clone()))
                     .child(
                         div()
-                            .text_size(px(text::XS.size))
+                            .text_size(text_px(text::XS.size))
                             .text_color(cx.global::<Theme>().palette.text_muted)
                             .child(t(&msg!("git-all-filters"), cx)),
                     )

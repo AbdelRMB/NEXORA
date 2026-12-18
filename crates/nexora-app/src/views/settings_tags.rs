@@ -6,13 +6,14 @@ use std::sync::Arc;
 use gpui::{
     AnyElement, AnyView, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement,
-    Styled, Subscription, Toggled, Window, div, prelude::FluentBuilder, px,
+    Styled, Subscription, Toggled, Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_i18n::{Msg, Text, msg};
 use nexora_projects::TagInfo;
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::{Changed, Submitted};
 use nexora_ui::theme::{ACCENT_PRESETS, Rgb, Theme, radius, text};
@@ -163,7 +164,7 @@ impl TagsManager {
             .child(div().flex_1().min_w_0().truncate().child(name.clone()))
             .child(
                 div()
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .text_color(theme.palette.text_faint)
                     .child(t(&msg!("discovery-tags-projects", count = info.projects), cx)),
             )
@@ -204,7 +205,7 @@ impl Render for TagsManager {
         let theme = cx.global::<Theme>().clone();
         let body = if self.tags.is_empty() {
             div()
-                .text_size(px(text::XS.size))
+                .text_size(text_px(text::XS.size))
                 .text_color(theme.palette.text_faint)
                 .child(t(&msg!("discovery-tags-none"), cx))
                 .into_any_element()

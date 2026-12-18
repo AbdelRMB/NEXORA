@@ -6,12 +6,13 @@ use std::path::PathBuf;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
-    Subscription, Window, div, prelude::FluentBuilder, px,
+    Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_core::{AppError, Event};
 use nexora_git::{PushOptions, STATUS_CHANGED, StatusChanged};
 use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::data::RelativeTime;
@@ -304,7 +305,7 @@ impl CurrentRepository {
                 div()
                     .flex()
                     .flex_col()
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .text_color(theme.palette.text_muted)
                     .when(status.ahead_behind.is_some(), |d| {
                         d.child(

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
-    Subscription, Window, div, prelude::FluentBuilder, px,
+    Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_core::events::SETTINGS_CHANGED;
@@ -16,6 +16,7 @@ use nexora_i18n::{Msg, Text, msg};
 use nexora_platform::system::VolumeKind;
 use nexora_settings::{Kind, definitions as keys};
 use nexora_ui::i18n::{Format, t};
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, radius, text};
@@ -435,7 +436,7 @@ impl ProjectsSettings {
             .when_some(description, |d, desc| {
                 d.child(
                     div()
-                        .text_size(px(text::XS.size))
+                        .text_size(text_px(text::XS.size))
                         .text_color(theme.palette.text_faint)
                         .child(t(
                             &Msg::dynamic(
@@ -489,7 +490,7 @@ impl ProjectsSettings {
                             .flex_1()
                             .truncate()
                             .font(nexora_ui::fonts::mono())
-                            .text_size(px(text::XS.size))
+                            .text_size(text_px(text::XS.size))
                             .child(root.path.clone()),
                     )
                     .child(
@@ -523,7 +524,7 @@ impl ProjectsSettings {
                     if self.data.roots.is_empty() {
                         d.child(
                             div()
-                                .text_size(px(text::XS.size))
+                                .text_size(text_px(text::XS.size))
                                 .text_color(theme.palette.text_faint)
                                 .child(t(&msg!("discovery-settings-noRoots"), cx)),
                         )
@@ -635,7 +636,7 @@ impl ProjectsSettings {
         let theme = cx.global::<Theme>().clone();
         let faint = |m: Msg, cx: &App| {
             div()
-                .text_size(px(text::XS.size))
+                .text_size(text_px(text::XS.size))
                 .text_color(theme.palette.text_faint)
                 .child(t(&m, cx))
         };
@@ -796,7 +797,7 @@ impl ProjectsSettings {
                             div()
                                 .flex_1()
                                 .truncate()
-                                .text_size(px(text::XS.size))
+                                .text_size(text_px(text::XS.size))
                                 .child(rule_text(&e.rule, cx)),
                         )
                         .child(
@@ -897,7 +898,7 @@ impl ProjectsSettings {
         let now = nexora_widgets::data::now_millis();
         let body = if self.data.ignored.is_empty() {
             div()
-                .text_size(px(text::XS.size))
+                .text_size(text_px(text::XS.size))
                 .text_color(theme.palette.text_faint)
                 .child(t(&msg!("discovery-hidden-none"), cx))
                 .into_any_element()
@@ -924,12 +925,12 @@ impl ProjectsSettings {
                                     div()
                                         .truncate()
                                         .font(nexora_ui::fonts::mono())
-                                        .text_size(px(text::XS.size))
+                                        .text_size(text_px(text::XS.size))
                                         .child(item.path.clone()),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(text::XS.size))
+                                        .text_size(text_px(text::XS.size))
                                         .text_color(theme.palette.text_faint)
                                         .child(format.relative(item.created_at, now)),
                                 ),

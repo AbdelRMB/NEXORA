@@ -1,7 +1,8 @@
 //! Keys of a shortcut: `Ctrl` `Shift` `P`, named keys translated.
 
-use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px};
+use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div};
 use nexora_i18n::msg;
+use nexora_ui::scale::px;
 use nexora_ui::theme::{radius, text};
 
 use crate::style::{text_size, theme};

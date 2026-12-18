@@ -7,11 +7,12 @@ use std::sync::Arc;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, AppContext, Context, ElementId, Entity, InteractiveElement, IntoElement, ParentElement,
-    Render, Role, StatefulInteractiveElement, Styled, Subscription, Window, div, px,
+    Render, Role, StatefulInteractiveElement, Styled, Subscription, Window, div,
 };
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::IconName;
@@ -144,7 +145,7 @@ impl TerminalsPage {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(text::XS.size))
+                            .text_size(text_px(text::XS.size))
                             .text_color(theme.palette.text_faint)
                             .child(row.dir.clone()),
                     ),
@@ -152,7 +153,7 @@ impl TerminalsPage {
             .child(
                 div()
                     .flex_shrink_0()
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .text_color(state_colour)
                     .child(state),
             )
@@ -253,7 +254,7 @@ impl Render for TerminalsPage {
                     .px(px(10.0))
                     .pt(px(10.0))
                     .pb(px(4.0))
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .text_color(theme.palette.text_muted)
                     .child(name),
             );

@@ -5,11 +5,12 @@ use std::rc::Rc;
 
 use gpui::{
     App, Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Render, Role, StatefulInteractiveElement, Styled, WeakEntity, Window, div, px,
+    ParentElement, Render, Role, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
 };
 use nexora_i18n::msg;
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::shortcuts::Scope;
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::choice::Switch;
@@ -94,7 +95,7 @@ impl Render for ShortcutsHelp {
                     .child(
                         div()
                             .mb(px(4.0))
-                            .text_size(px(text::XS.size))
+                            .text_size(text_px(text::XS.size))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.palette.text_faint)
                             .child(t(&title, cx)),

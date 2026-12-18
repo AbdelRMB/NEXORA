@@ -8,12 +8,13 @@ use std::sync::Arc;
 use gpui::{
     AnyElement, AppContext, Context, Entity, FontWeight, Image, ImageFormat, InteractiveElement, IntoElement,
     ObjectFit, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, StyledImage,
-    Subscription, Window, div, img, prelude::FluentBuilder, px, uniform_list,
+    Subscription, Window, div, img, prelude::FluentBuilder, uniform_list,
 };
 use nexora_git::{DiffOptions, DiffSide};
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{Format, t};
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::{Checkbox, Choice, SegmentedControl};
@@ -334,7 +335,7 @@ impl GitView {
                     8.0 + 14.0 * f32::from(u16::try_from(depth).unwrap_or(u16::MAX))
                 ))
                 .pr(px(6.0))
-                .text_size(px(text::XS.size))
+                .text_size(text_px(text::XS.size))
                 .border_b_1()
                 .border_color(theme.palette.border)
                 .cursor_pointer()
@@ -643,7 +644,7 @@ impl GitView {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(shown.path.clone()),
             )

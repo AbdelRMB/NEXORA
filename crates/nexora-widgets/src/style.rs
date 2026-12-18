@@ -1,8 +1,9 @@
 //! Shared look of the components: theme access, focus ring, text sizes and
 //! the translation of texts.
 
-use gpui::{App, Hsla, Pixels, SharedString, Styled, px};
+use gpui::{App, Hsla, Pixels, SharedString, Styled};
 use nexora_i18n::Text;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{TextSize, Theme};
 
 /// The theme in use (the default dark theme when none is installed).
@@ -25,7 +26,9 @@ pub fn pt(value: f32) -> Pixels {
 
 /// Applies a text size (size and line height).
 pub fn text_size<S: Styled>(element: S, size: TextSize) -> S {
-    element.text_size(px(size.size)).line_height(px(size.line))
+    element
+        .text_size(text_px(size.size))
+        .line_height(text_px(size.line))
 }
 
 /// The colour of the keyboard focus ring.

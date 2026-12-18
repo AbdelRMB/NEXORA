@@ -4,13 +4,14 @@
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
     IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    Window, div, prelude::FluentBuilder, px,
+    Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_github::Repository;
 use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::choice::{Checkbox, Choice, SegmentedControl};
@@ -77,7 +78,7 @@ fn error_line(id: &'static str, error: Option<&AppError>, cx: &gpui::App) -> Opt
         div()
             .id(id)
             .accessible(Role::Alert, message.clone())
-            .text_size(px(text::SM.size))
+            .text_size(text_px(text::SM.size))
             .text_color(theme.palette.danger)
             .child(message)
     })
@@ -113,7 +114,7 @@ fn folder_field<V: 'static>(
                     .border_1()
                     .border_color(theme.palette.border)
                     .font(nexora_ui::fonts::mono())
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .child(shown),
             )
             .child(
@@ -317,7 +318,7 @@ impl CloneDialog {
         let theme = cx.global::<Theme>().clone();
         if !self.connected {
             return div()
-                .text_size(px(text::SM.size))
+                .text_size(text_px(text::SM.size))
                 .text_color(theme.palette.text_muted)
                 .child(t(&msg!("github-dialogs-connectToList"), cx))
                 .into_any_element();
@@ -335,7 +336,7 @@ impl CloneDialog {
                     vec![
                         div()
                             .p(px(12.0))
-                            .text_size(px(text::SM.size))
+                            .text_size(text_px(text::SM.size))
                             .text_color(theme.palette.text_faint)
                             .child(t(&msg!("github-dialogs-noRepo"), cx))
                             .into_any_element(),
@@ -356,7 +357,7 @@ impl CloneDialog {
                                 .px(px(8.0))
                                 .py(px(6.0))
                                 .cursor_pointer()
-                                .text_size(px(text::SM.size))
+                                .text_size(text_px(text::SM.size))
                                 .when(selected, |d| d.bg(theme.accent.color.alpha(0.15)))
                                 .hover(|s| s.bg(theme.palette.surface_hover))
                                 .child(div().flex_1().min_w_0().truncate().child(r.full_name.clone()))
@@ -670,7 +671,7 @@ impl Render for CreateDialog {
             .when(!self.connected, |d| {
                 d.child(
                     div()
-                        .text_size(px(text::XS.size))
+                        .text_size(text_px(text::XS.size))
                         .text_color(theme.palette.text_faint)
                         .child(t(&msg!("github-dialogs-templatesNeedAccount"), cx)),
                 )

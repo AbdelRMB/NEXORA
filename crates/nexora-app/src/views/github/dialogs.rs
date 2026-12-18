@@ -2,12 +2,13 @@
 
 use gpui::{
     AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Render, Role, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    ParentElement, Render, Role, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::Checkbox;
@@ -309,7 +310,7 @@ impl Render for PublishDialog {
             div()
                 .id("publish-error")
                 .accessible(Role::Alert, message.clone())
-                .text_size(px(text::SM.size))
+                .text_size(text_px(text::SM.size))
                 .text_color(theme.palette.danger)
                 .child(message)
         });

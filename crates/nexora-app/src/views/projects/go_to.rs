@@ -6,12 +6,13 @@ use std::sync::Arc;
 use gpui::{
     AppContext, Context, Entity, EventEmitter, Focusable, FontWeight, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Render, Role, ScrollHandle, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, prelude::FluentBuilder, px,
+    Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_i18n::msg;
 use nexora_projects::Project;
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::{Changed, TextInput};
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::IconName;
@@ -194,7 +195,7 @@ impl Render for GoToProject {
                                 .justify_end()
                                 .truncate()
                                 .font(nexora_ui::fonts::mono())
-                                .text_size(px(text::XS.size))
+                                .text_size(text_px(text::XS.size))
                                 .text_color(theme.palette.text_faint)
                                 .child(short_path(&project.path)),
                         )
@@ -219,7 +220,7 @@ impl Render for GoToProject {
             .bg(theme.palette.bg_elevated)
             .shadow_xl()
             .text_color(theme.palette.text)
-            .text_size(px(text::SM.size))
+            .text_size(text_px(text::SM.size))
             .capture_key_down(cx.listener(Self::on_key))
             .child(
                 div()
@@ -230,7 +231,7 @@ impl Render for GoToProject {
                     .px(px(12.0))
                     .border_b_1()
                     .border_color(theme.palette.border)
-                    .text_size(px(text::BASE.size))
+                    .text_size(text_px(text::BASE.size))
                     .child(
                         Icon::new(IconName::Search)
                             .size(IconSize::Md)

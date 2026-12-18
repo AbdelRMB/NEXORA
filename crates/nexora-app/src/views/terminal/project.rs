@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use gpui::{
     AnyElement, AppContext, Context, ElementId, Entity, InteractiveElement, IntoElement, ParentElement,
     Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_i18n::{Msg, Text, msg};
@@ -14,6 +14,7 @@ use nexora_terminal::store::{Command, HistoryEntry, Profile};
 use nexora_terminal::suggest::Suggestion;
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{Format, t};
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::IconName;
 use nexora_widgets::button::{Button, ButtonSize, ButtonVariant, IconButton};
@@ -280,7 +281,7 @@ impl ProjectTerminals {
                         div()
                             .id(SharedString::from(format!("heading-{}", title.key())))
                             .accessible(Role::Heading, t(title, cx))
-                            .text_size(px(text::SM.size))
+                            .text_size(text_px(text::SM.size))
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .text_color(theme.palette.text)
                             .child(t(title, cx)),
@@ -288,7 +289,7 @@ impl ProjectTerminals {
                     .when_some(help, |d, help| {
                         d.child(
                             div()
-                                .text_size(px(text::XS.size))
+                                .text_size(text_px(text::XS.size))
                                 .text_color(theme.palette.text_muted)
                                 .child(t(&help, cx)),
                         )
@@ -315,7 +316,7 @@ impl ProjectTerminals {
         div()
             .truncate()
             .font(nexora_ui::fonts::mono())
-            .text_size(px(text::XS.size))
+            .text_size(text_px(text::XS.size))
             .text_color(theme.palette.text_muted)
             .child(value.to_string())
     }
@@ -324,7 +325,7 @@ impl ProjectTerminals {
         div()
             .px(px(12.0))
             .py(px(10.0))
-            .text_size(px(text::SM.size))
+            .text_size(text_px(text::SM.size))
             .text_color(theme.palette.text_faint)
             .child(t(message, cx))
             .into_any_element()
@@ -772,7 +773,7 @@ impl ProjectTerminals {
                         )
                         .child(
                             div()
-                                .text_size(px(text::XS.size))
+                                .text_size(text_px(text::XS.size))
                                 .text_color(theme.palette.text_faint)
                                 .child(format.relative(h.ran_at, now)),
                         )
@@ -781,7 +782,7 @@ impl ProjectTerminals {
                                 .w(px(64.0))
                                 .flex()
                                 .justify_end()
-                                .text_size(px(text::XS.size))
+                                .text_size(text_px(text::XS.size))
                                 .text_color(colour)
                                 .child(t(&label, cx)),
                         )

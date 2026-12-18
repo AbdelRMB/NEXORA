@@ -5,11 +5,12 @@ use std::sync::Arc;
 
 use gpui::{
     AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Render, SharedString, Styled,
-    Subscription, Window, div, px,
+    Subscription, Window, div,
 };
 use nexora_i18n::{Msg, Text, msg};
 use nexora_projects::editors::Editor;
 use nexora_settings::definitions as keys;
+use nexora_ui::scale::px;
 use nexora_ui::text_input::Submitted;
 use nexora_widgets::field::Field;
 use nexora_widgets::input::TextField;

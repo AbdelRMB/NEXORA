@@ -7,10 +7,11 @@ use gpui::{
     AnyElement, App, Axis, Bounds, ElementId, Empty, FontWeight, InteractiveElement, IntoElement,
     KeyDownEvent, ListState, MouseButton, ParentElement, Pixels, Point, Render, RenderOnce, Role,
     ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, point,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
+use nexora_ui::scale::px;
 use nexora_ui::theme::{radius, text};
 
 use crate::IconName;

@@ -3,11 +3,12 @@
 
 use gpui::{
     Context, InteractiveElement, IntoElement, ParentElement, Render, Role, StatefulInteractiveElement,
-    Styled, WeakEntity, Window, div, px,
+    Styled, WeakEntity, Window, div,
 };
 use nexora_i18n::{Msg, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::px;
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::Theme;
 use nexora_widgets::IconName;

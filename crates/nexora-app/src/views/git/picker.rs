@@ -4,12 +4,13 @@
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, Focusable, FontWeight, InteractiveElement,
     IntoElement, KeyDownEvent, ParentElement, Render, Role, ScrollHandle, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, prelude::FluentBuilder, px,
+    Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_git::Branch;
 use nexora_i18n::msg;
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::{Changed, TextInput};
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::IconName;
@@ -192,7 +193,7 @@ impl BranchPicker {
             .when(branch.is_some_and(|b| b.current), |d| {
                 d.child(
                     div()
-                        .text_size(px(text::XS.size))
+                        .text_size(text_px(text::XS.size))
                         .text_color(theme.accent.color)
                         .child(t(&msg!("git-branches-current"), cx)),
                 )
@@ -201,7 +202,7 @@ impl BranchPicker {
             .when_some(branch.filter(|b| b.date > 0), |d, b| {
                 d.child(
                     div()
-                        .text_size(px(text::XS.size))
+                        .text_size(text_px(text::XS.size))
                         .text_color(theme.palette.text_faint)
                         .child(RelativeTime::new(
                             ("branch-date", position),
@@ -244,7 +245,7 @@ impl Render for BranchPicker {
             .bg(theme.palette.bg_elevated)
             .shadow_xl()
             .text_color(theme.palette.text)
-            .text_size(px(text::SM.size))
+            .text_size(text_px(text::SM.size))
             .capture_key_down(cx.listener(Self::on_key))
             .child(
                 div()
@@ -255,7 +256,7 @@ impl Render for BranchPicker {
                     .px(px(12.0))
                     .border_b_1()
                     .border_color(theme.palette.border)
-                    .text_size(px(text::BASE.size))
+                    .text_size(text_px(text::BASE.size))
                     .child(
                         Icon::new(IconName::Search)
                             .size(IconSize::Md)

@@ -6,11 +6,12 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement,
     ParentElement, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
-    prelude::FluentBuilder, px, uniform_list,
+    prelude::FluentBuilder, uniform_list,
 };
 use nexora_git::{Commit, LogOptions};
 use nexora_i18n::{Text, msg};
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::{Choice, SegmentedControl};
@@ -190,7 +191,7 @@ impl GitView {
                     .flex()
                     .items_center()
                     .gap(px(6.0))
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .child(div().flex_1().min_w_0().truncate().child(commit.subject.clone()))
                     .when(commit.parents.len() > 1, |d| {
                         d.child(Badge::new(msg!("git-history-merge")))
@@ -208,7 +209,7 @@ impl GitView {
                     .flex()
                     .items_center()
                     .gap(px(8.0))
-                    .text_size(px(text::XS2.size))
+                    .text_size(text_px(text::XS2.size))
                     .text_color(theme.palette.text_faint)
                     .child(div().min_w_0().truncate().child(commit.author_name.clone()))
                     .child(RelativeTime::new(
@@ -269,7 +270,7 @@ impl GitView {
                     .border_color(theme.palette.border)
                     .child(
                         div()
-                            .text_size(px(text::SM.size))
+                            .text_size(text_px(text::SM.size))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(commit.subject.clone()),
                     )
@@ -278,7 +279,7 @@ impl GitView {
                             .flex()
                             .items_center()
                             .gap(px(8.0))
-                            .text_size(px(text::XS.size))
+                            .text_size(text_px(text::XS.size))
                             .text_color(theme.palette.text_muted)
                             .child(format!("{} <{}>", commit.author_name, commit.author_email))
                             .child(RelativeTime::new(

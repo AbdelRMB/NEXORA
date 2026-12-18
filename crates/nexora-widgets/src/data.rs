@@ -10,11 +10,12 @@ use gpui::{
     AnyElement, App, AppContext as _, Context, Empty, EventEmitter, FocusHandle, Focusable, FontWeight,
     Global, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render,
     RenderOnce, Role, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
-    UniformListScrollHandle, Window, div, prelude::FluentBuilder, px, uniform_list,
+    UniformListScrollHandle, Window, div, prelude::FluentBuilder, uniform_list,
 };
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::Format;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::text;
 
 use crate::IconName;
@@ -553,13 +554,13 @@ impl<T: 'static> DataList<T> {
             return;
         }
         let m = event.keystroke.modifiers;
-        let viewport = f32::from(self.scroll.0.borrow().base_handle.bounds().size.height);
+        let viewport = nexora_ui::scale::logical(self.scroll.0.borrow().base_handle.bounds().size.height);
         #[allow(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
             reason = "a small positive count"
         )]
-        let page = ((viewport / self.row_height).floor() as usize)
+        let page = ((viewport / nexora_ui::scale::row(self.row_height)).floor() as usize)
             .saturating_sub(1)
             .max(1);
         let a = self.active;
@@ -676,7 +677,7 @@ impl<T: 'static> DataList<T> {
             .accessible(Role::Row, tr(&self.label, cx))
             .flex()
             .flex_shrink_0()
-            .h(px(ROW_HEIGHT))
+            .h(px(nexora_ui::scale::row(ROW_HEIGHT)))
             .border_b_1()
             .border_color(theme.palette.border)
             .bg(theme.palette.bg_subtle)
@@ -688,9 +689,9 @@ impl<T: 'static> DataList<T> {
                     }
                     let column = drag.column;
                     let left: f32 = this.columns[..column].iter().map(|c| this.width_of(c)).sum();
-                    let start = f32::from(event.bounds.origin.x) + left;
-                    let width =
-                        (f32::from(event.event.position.x) - start).max(this.columns[column].min_width);
+                    let width = (nexora_ui::scale::logical(event.event.position.x - event.bounds.origin.x)
+                        - left)
+                        .max(this.columns[column].min_width);
                     this.widths.insert(this.columns[column].id.clone(), width);
                     cx.notify();
                 },
@@ -707,7 +708,7 @@ impl<T: 'static> DataList<T> {
                 .flex()
                 .items_center()
                 .gap(px(6.0))
-                .h(px(self.row_height))
+                .h(px(nexora_ui::scale::row(self.row_height)))
                 .px(px(8.0))
                 .border_b_1()
                 .border_color(theme.palette.border)
@@ -741,7 +742,7 @@ impl<T: 'static> DataList<T> {
                         div()
                             .flex()
                             .map(|d| match top {
-                                Some(top) => d.items_start().pt(px(top)).line_height(px(LINE)),
+                                Some(top) => d.items_start().pt(px(top)).line_height(text_px(LINE)),
                                 None => d.items_center(),
                             })
                             .h_full()
@@ -776,7 +777,7 @@ impl<T: 'static> DataList<T> {
                         .when(active, StatefulInteractiveElement::aria_active_descendant)
                         .flex()
                         .w_full()
-                        .h(px(self.row_height))
+                        .h(px(nexora_ui::scale::row(self.row_height)))
                         .border_b_1()
                         .border_color(theme.palette.border)
                         .text_color(theme.palette.text)

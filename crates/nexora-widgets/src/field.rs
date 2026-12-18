@@ -2,9 +2,10 @@
 
 use gpui::{
     AnyElement, App, InteractiveElement, IntoElement, ParentElement, RenderOnce, Role,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 use nexora_i18n::Text;
+use nexora_ui::scale::px;
 use nexora_ui::theme::text;
 
 use crate::style::{text_size, theme, tr};

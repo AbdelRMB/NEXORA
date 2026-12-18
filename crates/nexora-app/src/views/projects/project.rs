@@ -8,13 +8,14 @@ use std::sync::Arc;
 use gpui::{
     AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement,
     ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, WeakEntity,
-    Window, div, prelude::FluentBuilder, px,
+    Window, div, prelude::FluentBuilder,
 };
 use nexora_core::{AppError, ErrorCode, Event};
 use nexora_i18n::{Msg, Text, msg};
 use nexora_projects::{Activity, Metadata, Project, Status, TagInfo};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{Format, t};
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, radius, text};
@@ -515,7 +516,7 @@ fn card(title: &Msg, body: impl IntoElement, wide: bool, theme: &Theme, cx: &App
                 .id("title")
                 .accessible(gpui::Role::Heading, name.clone())
                 .aria_level(2)
-                .text_size(px(text::XS.size))
+                .text_size(text_px(text::XS.size))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.palette.text_muted)
                 .child(name),
@@ -530,7 +531,7 @@ fn faint(message: &Msg, theme: &Theme, cx: &App) -> AnyElement {
         .id(gpui::ElementId::Name(format!("faint-{text}").into()))
         .accessible(gpui::Role::Label, text.clone())
         .aria_value(text.clone())
-        .text_size(px(text::XS.size))
+        .text_size(text_px(text::XS.size))
         .text_color(theme.palette.text_faint)
         .child(text)
         .into_any_element()
@@ -573,7 +574,7 @@ impl ProjectView {
                             .accessible(gpui::Role::Heading, p.title().to_string())
                             .aria_level(1)
                             .truncate()
-                            .text_size(px(text::LG.size))
+                            .text_size(text_px(text::LG.size))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(p.title().to_string()),
                     )
@@ -647,7 +648,7 @@ impl ProjectView {
                     .min_w_0()
                     .items_center()
                     .gap(px(12.0))
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .text_color(theme.palette.text_muted)
                     .child(
                         div()
@@ -744,7 +745,7 @@ impl ProjectView {
             .flex()
             .flex_col()
             .gap(px(6.0))
-            .text_size(px(text::SM.size))
+            .text_size(text_px(text::SM.size))
             .map(|d| {
                 if p.description.is_empty() {
                     d.child(faint(&msg!("views-project-noDescription"), theme, cx))
@@ -772,7 +773,7 @@ impl ProjectView {
                         .flex()
                         .items_center()
                         .gap(px(6.0))
-                        .text_size(px(text::SM.size))
+                        .text_size(text_px(text::SM.size))
                         .child(TechIcon::new(p.language.clone()).size(IconSize::Sm))
                         .child(t(
                             &msg!("views-project-language", language = tech_name(&p.language)),
@@ -797,7 +798,7 @@ impl ProjectView {
             .when(!p.workspace.modules.is_empty(), |d| {
                 d.child(
                     div()
-                        .text_size(px(text::XS.size))
+                        .text_size(text_px(text::XS.size))
                         .text_color(theme.palette.text_muted)
                         .child(format!(
                             "{} · {}",
@@ -823,7 +824,7 @@ impl ProjectView {
                         .flex()
                         .items_center()
                         .gap(px(8.0))
-                        .text_size(px(text::SM.size))
+                        .text_size(text_px(text::SM.size))
                         .child(
                             div()
                                 .font(nexora_ui::fonts::mono())
@@ -840,7 +841,7 @@ impl ProjectView {
                         div()
                             .flex()
                             .gap(px(8.0))
-                            .text_size(px(text::XS.size))
+                            .text_size(text_px(text::XS.size))
                             .text_color(theme.palette.text_muted)
                             .child(t(&msg!("views-project-ahead", count = g.ahead), cx))
                             .child(t(&msg!("views-project-behind", count = g.behind), cx)),
@@ -859,7 +860,7 @@ impl ProjectView {
                     .gap(px(6.0))
                     .child(
                         div()
-                            .text_size(px(text::SM.size))
+                            .text_size(text_px(text::SM.size))
                             .child(format!("{}/{}", r.owner, r.repo)),
                     )
                     .when(r.clones > 1, |d| {
@@ -884,7 +885,7 @@ impl ProjectView {
                 .flex()
                 .flex_col()
                 .gap(px(4.0))
-                .text_size(px(text::SM.size))
+                .text_size(text_px(text::SM.size))
                 .children(self.activity.iter().map(|a| {
                     let param = |k: &str| a.params.get(k).cloned().unwrap_or_default();
                     let label = match a.kind.as_str() {
@@ -903,7 +904,7 @@ impl ProjectView {
                         .child(div().flex_1().child(t(&label, cx)))
                         .child(
                             div()
-                                .text_size(px(text::XS.size))
+                                .text_size(text_px(text::XS.size))
                                 .text_color(theme.palette.text_faint)
                                 .child(format.relative(a.occurred_at, now)),
                         )
@@ -999,7 +1000,7 @@ impl ProjectView {
         let dirty = self.draft(cx) != self.saved();
         let section = |title: Msg, cx: &App| {
             div()
-                .text_size(px(text::SM.size))
+                .text_size(text_px(text::SM.size))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(t(&title, cx))
         };

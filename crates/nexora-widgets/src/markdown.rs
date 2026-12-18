@@ -9,8 +9,9 @@ use std::rc::Rc;
 use gpui::{
     App, AppContext as _, Context, Entity, FontStyle, FontWeight, HighlightStyle, Hsla,
     InteractiveElement as _, InteractiveText, IntoElement, ParentElement, Render, SharedString,
-    StrikethroughStyle, Styled, StyledText, UnderlineStyle, Window, div, prelude::FluentBuilder, px,
+    StrikethroughStyle, Styled, StyledText, UnderlineStyle, Window, div, prelude::FluentBuilder,
 };
+use nexora_ui::scale::px;
 use nexora_ui::theme::{Theme, text};
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 

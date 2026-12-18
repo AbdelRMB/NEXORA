@@ -2,9 +2,10 @@
 //! the terminal grid, diff gutters) is painted directly, from points
 //! computed by pure, tested functions.
 
+use crate::scale::px;
 use gpui::{
     Bounds, InteractiveElement, IntoElement, ParentElement, PathBuilder, Pixels, Point, Role, SharedString,
-    Styled, canvas, div, point, px,
+    Styled, canvas, div, point,
 };
 
 use crate::a11y::Accessible;

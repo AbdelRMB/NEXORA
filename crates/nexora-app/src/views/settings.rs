@@ -1,5 +1,6 @@
 //! The settings: *General* (language, backups, folders) and *Appearance*
-//! (theme, accent, animations). Every control writes the registry at once;
+//! (theme, accent, size, density, transparency, animations, sidebar and
+//! panels). Every control writes the registry at once;
 //! the numbers take their bounds from the registry definitions.
 
 use std::sync::Arc;
@@ -7,7 +8,7 @@ use std::sync::Arc;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Toggled, WeakEntity,
-    Window, div, prelude::FluentBuilder, px,
+    Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_core::events::SETTINGS_CHANGED;
@@ -16,6 +17,7 @@ use nexora_i18n::{Lang, Msg, Text, msg};
 use nexora_settings::{Kind, definitions};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{Format, t};
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{ACCENT_PRESETS, Rgb, Theme, radius, text};
@@ -31,6 +33,7 @@ use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use super::settings_generic::GenericSettings;
+use crate::commands::Action;
 use crate::nav::{Page, Route, SettingsSection};
 use crate::shell::Shell;
 use crate::startup::Services;
@@ -89,6 +92,8 @@ pub struct SettingsView {
     editor: Option<Entity<super::settings_editor::EditorSettings>>,
     updates: Option<Entity<super::settings_updates::UpdateSettings>>,
     generic: Option<Entity<GenericSettings>>,
+    /// Size, density and transparency (Appearance).
+    size: Option<Entity<GenericSettings>>,
     search: Entity<TextField>,
     results: Vec<(SettingsSection, Entity<GenericSettings>)>,
     confirm: Option<Entity<ConfirmDialog>>,
@@ -220,6 +225,8 @@ impl SettingsView {
                 .then(|| cx.new(|cx| super::github::settings::GitHubSettings::new(services.clone(), cx))),
             generic: generic_keys(section)
                 .map(|keys| cx.new(|cx| GenericSettings::new(&services, keys, window, cx))),
+            size: (section == SettingsSection::Appearance)
+                .then(|| cx.new(|cx| GenericSettings::new(&services, APPEARANCE_SIZE, window, cx))),
             search,
             results: Vec::new(),
             shell,
@@ -294,7 +301,7 @@ impl SettingsView {
                             .flex()
                             .items_center()
                             .gap(px(8.0))
-                            .text_size(px(text::SM.size))
+                            .text_size(text_px(text::SM.size))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(Icon::new(section.icon()).size(IconSize::Sm))
                             .child(t(&section.label(), cx)),
@@ -570,7 +577,7 @@ impl SettingsView {
                                 .min_w_0()
                                 .truncate()
                                 .when(mono, |d| {
-                                    d.font(nexora_ui::fonts::mono()).text_size(px(text::XS.size))
+                                    d.font(nexora_ui::fonts::mono()).text_size(text_px(text::XS.size))
                                 })
                                 .child(value),
                         )
@@ -671,7 +678,7 @@ impl SettingsView {
                         .flex()
                         .items_start()
                         .gap(px(8.0))
-                        .text_size(px(text::SM.size))
+                        .text_size(text_px(text::SM.size))
                         .child(
                             div()
                                 .flex_none()
@@ -697,10 +704,10 @@ impl SettingsView {
                         .flex_1()
                         .min_w_0()
                         .gap(px(4.0))
-                        .child(div().text_size(px(text::SM.size)).child(t(&title, cx)))
+                        .child(div().text_size(text_px(text::SM.size)).child(t(&title, cx)))
                         .child(
                             div()
-                                .text_size(px(text::XS.size))
+                                .text_size(text_px(text::XS.size))
                                 .text_color(theme.palette.text_muted)
                                 .child(t(&description, cx)),
                         ),
@@ -771,12 +778,12 @@ impl SettingsView {
                         .flex_1()
                         .min_w_0()
                         .gap(px(2.0))
-                        .child(div().text_size(px(text::SM.size)).child(t(&label, cx)))
+                        .child(div().text_size(text_px(text::SM.size)).child(t(&label, cx)))
                         .child(
                             div()
                                 .truncate()
                                 .font(nexora_ui::fonts::mono())
-                                .text_size(px(text::XS.size))
+                                .text_size(text_px(text::XS.size))
                                 .text_color(theme.palette.text_muted)
                                 .child(shown),
                         ),
@@ -817,7 +824,7 @@ impl SettingsView {
                     .into_any_element()
             }
             BackupList::Loaded(list) if list.is_empty() => div()
-                .text_size(px(text::XS.size))
+                .text_size(text_px(text::XS.size))
                 .text_color(theme.palette.text_faint)
                 .child(t(&msg!("settings-backups-none"), cx))
                 .into_any_element(),
@@ -853,7 +860,7 @@ impl SettingsView {
                                     .child(format.date_time(file.created_at))
                                     .child(
                                         div()
-                                            .text_size(px(text::XS2.size))
+                                            .text_size(text_px(text::XS2.size))
                                             .text_color(theme.palette.text_faint)
                                             .child(format.bytes(file.size)),
                                     ),
@@ -988,9 +995,53 @@ impl SettingsView {
             ),
             cx,
         );
-        vec![theme_section, accent, motion, terminal]
+        let size = self.size.clone().map(|rows| {
+            section(
+                &msg!("settings-appearance-size"),
+                Some(&msg!("settings-appearance-sizeDescription")),
+                rows,
+                cx,
+            )
+        });
+        let customize = self.shell.clone();
+        let reset = self.shell.clone();
+        let layout = section(
+            &msg!("settings-appearance-layout"),
+            Some(&msg!("settings-appearance-layoutDescription")),
+            div()
+                .flex()
+                .gap(px(8.0))
+                .child(
+                    Button::new("customize-sidebar", msg!("settings-appearance-customizeSidebar"))
+                        .icon(IconName::PanelLeft)
+                        .on_click(move |_, window, cx| {
+                            let _ = customize.update(cx, |s, cx| s.run(Action::CustomizeSidebar, window, cx));
+                        }),
+                )
+                .child(
+                    Button::new("reset-panels", msg!("settings-appearance-resetPanels"))
+                        .variant(ButtonVariant::Ghost)
+                        .icon(IconName::RotateCcw)
+                        .on_click(move |_, _, cx| {
+                            let _ = reset.update(cx, Shell::reset_panels);
+                        }),
+                ),
+            cx,
+        );
+        let mut sections = vec![theme_section, accent];
+        sections.extend(size);
+        sections.extend([motion, layout, terminal]);
+        sections
     }
 }
+
+/// The size settings of the Appearance section.
+const APPEARANCE_SIZE: &[&str] = &[
+    definitions::SCALE,
+    definitions::FONT_SIZE,
+    definitions::DENSITY,
+    definitions::TRANSPARENCY,
+];
 
 /// The settings of a section drawn by [`GenericSettings`].
 fn generic_keys(section: SettingsSection) -> Option<&'static [&'static str]> {
@@ -1036,7 +1087,7 @@ pub(crate) fn section(
         .border_color(theme.palette.border)
         .child(
             div()
-                .text_size(px(text::SM.size))
+                .text_size(text_px(text::SM.size))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(t(title, cx)),
         )
@@ -1044,7 +1095,7 @@ pub(crate) fn section(
             d.child(
                 div()
                     .mt(px(2.0))
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .text_color(theme.palette.text_faint)
                     .child(t(desc, cx)),
             )

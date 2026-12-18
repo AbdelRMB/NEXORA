@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use gpui::{
     AppContext, ClipboardItem, Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, Role, Styled, Window, div, px,
+    IntoElement, ParentElement, Render, Role, Styled, Window, div,
 };
 use nexora_core::clock::unix_millis;
 use nexora_core::{AppError, ErrorCode};
@@ -15,6 +15,7 @@ use nexora_github::Device;
 use nexora_i18n::{Msg, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::dialog::{self, Dialog, DialogSize};
 use nexora_widgets::toast::{ToastOptions, Toasts};
@@ -168,7 +169,7 @@ impl ConnectDialog {
             div()
                 .id("github-connect-error")
                 .accessible(Role::Alert, t(&Msg::error(e), cx))
-                .text_size(px(text::SM.size))
+                .text_size(text_px(text::SM.size))
                 .text_color(theme.palette.danger)
                 .child(t(&Msg::error(e), cx))
         })
@@ -184,7 +185,7 @@ impl ConnectDialog {
                 .gap(px(12.0))
                 .child(
                     div()
-                        .text_size(px(text::SM.size))
+                        .text_size(text_px(text::SM.size))
                         .text_color(theme.palette.text_muted)
                         .child(t(&msg!("github-connect-deviceIntro"), cx)),
                 )
@@ -208,7 +209,7 @@ impl ConnectDialog {
             .py(px(8.0))
             .child(
                 div()
-                    .text_size(px(text::SM.size))
+                    .text_size(text_px(text::SM.size))
                     .text_color(theme.palette.text_muted)
                     .child(t(&msg!("github-connect-enterCode"), cx)),
             )
@@ -217,7 +218,7 @@ impl ConnectDialog {
                     .id("github-connect-code")
                     .accessible(Role::Status, t(&msg!("github-connect-code"), cx))
                     .font(nexora_ui::fonts::mono())
-                    .text_size(px(28.0))
+                    .text_size(text_px(28.0))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(code.clone()),
             )
@@ -235,13 +236,13 @@ impl ConnectDialog {
             )
             .child(
                 div()
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .text_color(theme.palette.text_faint)
                     .child(t(&msg!("github-connect-waiting"), cx)),
             )
             .child(
                 div()
-                    .text_size(px(text::XS.size))
+                    .text_size(text_px(text::XS.size))
                     .text_color(theme.palette.text_muted)
                     .child(t(&msg!("github-connect-expiresIn", time = left), cx)),
             )
@@ -264,7 +265,7 @@ impl Render for ConnectDialog {
             div()
                 .id("github-connect-unavailable")
                 .accessible(Role::Alert, t(&msg!("github-connect-unavailable"), cx))
-                .text_size(px(text::SM.size))
+                .text_size(text_px(text::SM.size))
                 .text_color(theme.palette.text_muted)
                 .child(t(&msg!("github-connect-unavailable"), cx))
                 .into_any_element()
