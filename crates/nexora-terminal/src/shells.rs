@@ -94,6 +94,12 @@ pub struct CustomShell {
     pub args: String,
 }
 
+/// Whether `c` separates arguments: a space or a tab only, as for the C
+/// runtime (other whitespace belongs to the argument).
+const fn is_separator(c: char) -> bool {
+    matches!(c, ' ' | '\t')
+}
+
 /// Splits a command line the way the C runtime of Windows does
 /// (`CommandLineToArgvW` for arguments after the first).
 ///
@@ -104,14 +110,14 @@ pub fn split_args(line: &str) -> Result<Vec<String>, AppError> {
     let mut out = Vec::new();
     let mut chars = line.chars().peekable();
     loop {
-        while chars.next_if(|c| c.is_whitespace()).is_some() {}
+        while chars.next_if(|&c| is_separator(c)).is_some() {}
         if chars.peek().is_none() {
             return Ok(out);
         }
         let mut arg = String::new();
         let mut quoted = false;
         while let Some(&c) = chars.peek() {
-            if c.is_whitespace() && !quoted {
+            if is_separator(c) && !quoted {
                 break;
             }
             chars.next();
@@ -347,6 +353,24 @@ impl Detector {
 
 #[cfg(test)]
 mod tests {
+    proptest::proptest! {
+        /// An argument quoted for the C runtime is split back unchanged.
+        #[test]
+        fn fuzz_quoted_arguments_split_back(args in proptest::collection::vec("[^\\x00]{0,24}", 1..5)) {
+            let line = args
+                .iter()
+                .map(|a| nexora_platform::pty::quote_arg(a))
+                .collect::<Vec<_>>()
+                .join(" ");
+            proptest::prop_assert_eq!(split_args(&line).ok(), Some(args));
+        }
+
+        #[test]
+        fn fuzz_any_command_line_is_split_or_refused(line in proptest::prelude::any::<String>()) {
+            let _ = split_args(&line);
+        }
+    }
+
     use std::path::PathBuf;
 
     use super::*;
