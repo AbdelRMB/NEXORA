@@ -28,7 +28,6 @@ use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::i18n::{Format, t};
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Theme, text};
-use nexora_widgets::data::RelativeTime;
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::feedback::{EmptyState, ErrorState, Skeleton};
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
@@ -625,17 +624,25 @@ impl GitView {
         } else {
             faint(t(&msg!("git-header-notPublished"), cx), theme).into_any_element()
         };
-        let fetched = match details.fetched_at {
-            Some(at) => div()
-                .flex()
-                .items_center()
-                .gap(px(4.0))
-                .text_size(px(text::XS.size))
-                .text_color(theme.palette.text_faint)
-                .child(RelativeTime::new("git-fetched-at", at))
-                .into_any_element(),
-            None => faint(t(&msg!("git-header-neverFetched"), cx), theme).into_any_element(),
-        };
+        let format = Format::of(cx);
+        let now = nexora_widgets::data::now_millis();
+        let mut when = match details.fetched_at {
+            Some(at) => t(&msg!("git-header-fetchedAt", when = format.relative(at, now)), cx),
+            None => t(&msg!("git-header-neverFetched"), cx),
+        }
+        .to_string();
+        if let Some(last) = &details.last_commit {
+            let at = last.author_time.saturating_mul(1000);
+            when = format!(
+                "{when} \u{b7} {} {}",
+                t(
+                    &msg!("git-header-lastCommit", author = last.author_name.clone()),
+                    cx
+                ),
+                format.relative(at, now)
+            );
+        }
+        let fetched = faint(SharedString::from(when), theme).into_any_element();
         let can_push = !head.detached && !head.unborn && !no_remote;
         div()
             .flex()
@@ -647,14 +654,19 @@ impl GitView {
             .border_b_1()
             .border_color(theme.palette.border)
             .child(
-                Button::new("git-branch", branch)
-                    .icon(IconName::GitBranch)
-                    .variant(ButtonVariant::Secondary)
-                    .size(ButtonSize::Sm)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.show(Tab::Branches, window, cx);
-                        this.branches_focus(window, cx);
-                    })),
+                div()
+                    .id("git-branch-switch")
+                    .tooltip(nexora_widgets::tooltip::tooltip(
+                        msg!("commands-git-switchBranch"),
+                        crate::chrome::keys_of("git.switchBranch", cx).as_deref(),
+                    ))
+                    .child(
+                        Button::new("git-branch", branch)
+                            .icon(IconName::GitBranch)
+                            .variant(ButtonVariant::Secondary)
+                            .size(ButtonSize::Sm)
+                            .on_click(cx.listener(|this, _, window, cx| this.open_branch_picker(window, cx))),
+                    ),
             )
             .child(sync)
             .child(div().flex_1())
