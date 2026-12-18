@@ -87,6 +87,7 @@ mod tests {
 
     #[test]
     fn reads_the_workspace_version() {
-        assert!(super::version().is_ok_and(|v| v.split('.').count() == 3));
+        let version = super::version().unwrap();
+        assert!(crate::version::Version::parse(&version).is_ok(), "{version}");
     }
 }
