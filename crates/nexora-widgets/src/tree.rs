@@ -417,6 +417,8 @@ impl Render for TreeView {
                                         .gap(px(4.0))
                                         .h(px(24.0))
                                         .pr(px(8.0))
+                                        .border_b_1()
+                                        .border_color(theme.palette.border)
                                         .pl(px(f32::from(u16::try_from(row.depth - 1).unwrap_or(u16::MAX))
                                             * INDENT
                                             + 4.0))

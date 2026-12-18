@@ -24,6 +24,9 @@ use crate::tooltip::tooltip;
 
 /// Height of a row and of a group header.
 pub const ROW_HEIGHT: f32 = 28.0;
+/// The height of one line of text in rows of several lines: the same for
+/// every cell, whatever its text size, so their lines are level.
+const LINE: f32 = 18.0;
 
 /// A value to sort by.
 #[derive(Clone, Debug, PartialEq)]
@@ -694,6 +697,8 @@ impl<T: 'static> DataList<T> {
                 .gap(px(6.0))
                 .h(px(self.row_height))
                 .px(px(8.0))
+                .border_b_1()
+                .border_color(theme.palette.border)
                 .bg(theme.palette.bg_subtle)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.palette.text_muted)
@@ -711,6 +716,11 @@ impl<T: 'static> DataList<T> {
                 let selected = self.selection.contains(&id);
                 let active = r == self.active;
                 let focused = self.focus.is_focused(window);
+                // Rows of several lines align every cell on its first line,
+                // so a one-line cell is level with the first line of the
+                // others; one-line rows centre their cells.
+                let top =
+                    (self.row_height > ROW_HEIGHT).then(|| ((self.row_height - 2.0 * LINE) / 2.0).max(4.0));
                 let cells: Vec<_> = self
                     .columns
                     .iter()
@@ -718,7 +728,10 @@ impl<T: 'static> DataList<T> {
                     .map(|(i, column)| {
                         div()
                             .flex()
-                            .items_center()
+                            .map(|d| match top {
+                                Some(top) => d.items_start().pt(px(top)).line_height(px(LINE)),
+                                None => d.items_center(),
+                            })
                             .h_full()
                             .px(px(8.0))
                             .flex_shrink_0()
@@ -747,6 +760,8 @@ impl<T: 'static> DataList<T> {
                         .flex()
                         .w_full()
                         .h(px(self.row_height))
+                        .border_b_1()
+                        .border_color(theme.palette.border)
                         .text_color(theme.palette.text)
                         .map(|d| {
                             if selected {

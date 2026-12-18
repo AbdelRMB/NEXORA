@@ -334,6 +334,8 @@ impl GitView {
                 ))
                 .pr(px(6.0))
                 .text_size(px(text::XS.size))
+                .border_b_1()
+                .border_color(theme.palette.border)
                 .cursor_pointer()
                 .hover(|s| s.bg(theme.palette.surface_hover))
         };
