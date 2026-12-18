@@ -1,0 +1,359 @@
+//! The search engine of the palette: prefixes, ranking and "frecency"
+//! (what is chosen often and lately comes first).
+//!
+//! Ranking, highest first:
+//! - the title equals the query: 1.0; starts with it: 0.9; contains it as
+//!   a word start: 0.8;
+//! - otherwise the order of the matcher of the source (the same as its own
+//!   list: Projects view, commands), spread from 0.7 down to 0.3;
+//! - plus up to 0.25 for frecency and 0.1 for the project shown.
+//!
+//! Results are grouped by source; a group comes before another when its
+//! best result scores more.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// A source of results.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Source {
+    /// Commands of the application (navigation, layout, terminals…).
+    Command,
+    /// Saved commands, run after the usual consent.
+    Saved,
+    /// Projects of the catalogue.
+    Project,
+}
+
+/// What the query is limited to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    /// Every source.
+    All,
+    /// `>`: commands and saved commands.
+    Commands,
+    /// `p:`: projects.
+    Projects,
+    /// A prefix of a source not available yet (`f:`, `t:`, `n:`, `s:`,
+    /// `c:`, `b:`, `@`).
+    Unavailable(&'static str),
+}
+
+impl Scope {
+    /// Whether `source` is searched.
+    #[must_use]
+    pub fn includes(self, source: Source) -> bool {
+        match self {
+            Scope::All => true,
+            Scope::Commands => matches!(source, Source::Command | Source::Saved),
+            Scope::Projects => source == Source::Project,
+            Scope::Unavailable(_) => false,
+        }
+    }
+
+    /// The prefix that selects it, empty for every source.
+    #[must_use]
+    pub const fn prefix(self) -> &'static str {
+        match self {
+            Scope::All => "",
+            Scope::Commands => ">",
+            Scope::Projects => "p:",
+            Scope::Unavailable(prefix) => prefix,
+        }
+    }
+}
+
+/// Prefixes of sources planned but not searchable yet.
+const UNAVAILABLE: [&str; 7] = ["f:", "t:", "n:", "s:", "c:", "b:", "@"];
+
+/// A query: its scope and the text searched.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Query {
+    /// The sources.
+    pub scope: Scope,
+    /// The text, prefix and surrounding spaces removed.
+    pub text: String,
+}
+
+/// Reads the prefix of `input` (case ignored).
+#[must_use]
+pub fn parse(input: &str) -> Query {
+    let trimmed = input.trim_start();
+    let lower = trimmed.to_lowercase();
+    let (scope, rest) = if let Some(rest) = trimmed.strip_prefix('>') {
+        (Scope::Commands, rest)
+    } else if lower.starts_with("p:") {
+        (Scope::Projects, &trimmed[2..])
+    } else if let Some(prefix) = UNAVAILABLE.into_iter().find(|p| lower.starts_with(p)) {
+        (Scope::Unavailable(prefix), &trimmed[prefix.len()..])
+    } else {
+        (Scope::All, trimmed)
+    };
+    Query {
+        scope,
+        text: rest.trim().to_string(),
+    }
+}
+
+/// The score of a match: how the title compares with the query, or else
+/// its `position` among the `count` matches of its source.
+#[must_use]
+#[allow(clippy::cast_precision_loss, reason = "short lists")]
+pub fn base_score(title: &str, query: &str, position: usize, count: usize) -> f64 {
+    let (title, query) = (title.to_lowercase(), query.trim().to_lowercase());
+    if query.is_empty() {
+        return 0.5;
+    }
+    if title == query {
+        1.0
+    } else if title.starts_with(&query) {
+        0.9
+    } else if title
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|word| word.starts_with(&query))
+    {
+        0.8
+    } else {
+        let rank = position as f64 / count.max(1) as f64;
+        0.7 - 0.4 * rank
+    }
+}
+
+/// The final score: `base` plus the frecency bonus, plus a bonus for the
+/// project shown.
+#[must_use]
+pub fn final_score(base: f64, frecency: f64, shown: bool) -> f64 {
+    base + (0.1 * (1.0 + frecency).ln()).min(0.25) + if shown { 0.1 } else { 0.0 }
+}
+
+/// A result being ranked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hit<T> {
+    /// Its source.
+    pub source: Source,
+    /// Its score.
+    pub score: f64,
+    /// What it is.
+    pub item: T,
+}
+
+/// Groups the hits by source, each group sorted by score (stable), the
+/// group of the best hit first.
+#[must_use]
+pub fn group<T>(hits: Vec<Hit<T>>) -> Vec<(Source, Vec<Hit<T>>)> {
+    let mut groups: Vec<(Source, Vec<Hit<T>>)> = Vec::new();
+    for hit in hits {
+        match groups.iter_mut().find(|(s, _)| *s == hit.source) {
+            Some((_, list)) => list.push(hit),
+            None => groups.push((hit.source, vec![hit])),
+        }
+    }
+    for (_, list) in &mut groups {
+        list.sort_by(|a, b| b.score.total_cmp(&a.score));
+    }
+    let best = |list: &[Hit<T>]| list.first().map_or(f64::MIN, |h| h.score);
+    groups.sort_by(|(sa, a), (sb, b)| best(b).total_cmp(&best(a)).then(sa.cmp(sb)));
+    groups
+}
+
+/// Most entries kept by [`Frecency`].
+pub const MAX_ENTRIES: usize = 300;
+
+const DAY: i64 = 24 * 60 * 60 * 1000;
+
+/// What was chosen in the palette: how often and when last (Unix
+/// milliseconds), by key (`command:<id>`, `project:<id>`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Frecency {
+    entries: BTreeMap<String, (u32, i64)>,
+}
+
+/// The file of the frecency, next to the layout of the window.
+#[must_use]
+pub fn file(data: &Path) -> PathBuf {
+    data.join("palette.json")
+}
+
+impl Frecency {
+    /// The frecency saved in `path`, empty when missing or unreadable.
+    #[must_use]
+    pub fn load(path: &Path) -> Self {
+        std::fs::read(path)
+            .ok()
+            .and_then(|data| serde_json::from_slice(&data).ok())
+            .unwrap_or_default()
+    }
+
+    /// Writes it to `path`, replacing it at once.
+    ///
+    /// # Errors
+    ///
+    /// The file cannot be written.
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec(self)?)?;
+        std::fs::rename(&tmp, path)
+    }
+
+    /// Notes that `key` was chosen at `now`; the oldest entries go past
+    /// [`MAX_ENTRIES`].
+    pub fn record(&mut self, key: &str, now: i64) {
+        let entry = self.entries.entry(key.to_string()).or_insert((0, now));
+        entry.0 = entry.0.saturating_add(1);
+        entry.1 = now;
+        while self.entries.len() > MAX_ENTRIES {
+            let Some(oldest) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, (_, at))| *at)
+                .map(|(k, _)| k.clone())
+            else {
+                break;
+            };
+            self.entries.remove(&oldest);
+        }
+    }
+
+    /// How often `key` was chosen, the recent choices counting more.
+    #[must_use]
+    pub fn score(&self, key: &str, now: i64) -> f64 {
+        self.entries.get(key).map_or(0.0, |(count, at)| {
+            let age = (now - at).max(0);
+            let weight = if age < 4 * DAY {
+                1.0
+            } else if age < 14 * DAY {
+                0.7
+            } else if age < 31 * DAY {
+                0.5
+            } else if age < 90 * DAY {
+                0.3
+            } else {
+                0.1
+            };
+            f64::from(*count) * weight
+        })
+    }
+
+    /// The keys chosen, most frecent first.
+    #[must_use]
+    pub fn recent(&self, now: i64) -> Vec<&str> {
+        let mut keys: Vec<(&str, f64, i64)> = self
+            .entries
+            .iter()
+            .map(|(k, (_, at))| (k.as_str(), self.score(k, now), *at))
+            .collect();
+        keys.sort_by(|a, b| b.1.total_cmp(&a.1).then(b.2.cmp(&a.2)));
+        keys.into_iter().map(|(k, _, _)| k).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prefixes_select_the_sources() {
+        assert_eq!(
+            parse("  notes "),
+            Query {
+                scope: Scope::All,
+                text: "notes".into()
+            }
+        );
+        assert_eq!(
+            parse(">theme"),
+            Query {
+                scope: Scope::Commands,
+                text: "theme".into()
+            }
+        );
+        assert_eq!(
+            parse("P: nexora"),
+            Query {
+                scope: Scope::Projects,
+                text: "nexora".into()
+            }
+        );
+        assert_eq!(parse("f:main.rs").scope, Scope::Unavailable("f:"));
+        assert_eq!(parse("@font").scope, Scope::Unavailable("@"));
+        assert_eq!(parse("pnpm").scope, Scope::All);
+        assert!(Scope::Commands.includes(Source::Saved));
+        assert!(!Scope::Projects.includes(Source::Command));
+        assert!(!Scope::Unavailable("t:").includes(Source::Project));
+    }
+
+    #[test]
+    fn exact_and_prefix_matches_come_first() {
+        let exact = base_score("Notes", "notes", 3, 4);
+        let prefix = base_score("Notes app", "notes", 3, 4);
+        let word = base_score("Open notes", "notes", 0, 4);
+        let fuzzy_first = base_score("No tests", "notes", 0, 4);
+        let fuzzy_last = base_score("Nothing else", "notes", 3, 4);
+        assert!(exact > prefix && prefix > word && word > fuzzy_first && fuzzy_first > fuzzy_last);
+        assert!(fuzzy_last >= 0.3);
+    }
+
+    #[test]
+    fn frecency_and_the_shown_project_add_a_bounded_bonus() {
+        let plain = final_score(0.5, 0.0, false);
+        assert!((plain - 0.5).abs() < f64::EPSILON);
+        assert!(final_score(0.5, 3.0, false) > plain);
+        assert!(final_score(0.5, 1e9, false) <= 0.75 + f64::EPSILON);
+        assert!(final_score(0.5, 0.0, true) > plain);
+        // A frequent fuzzy match never passes an exact one.
+        assert!(final_score(0.7, 1e9, false) < final_score(1.0, 0.0, false));
+    }
+
+    #[test]
+    fn hits_are_grouped_best_group_first() {
+        let hit = |source, score, item| Hit { source, score, item };
+        let groups = group(vec![
+            hit(Source::Command, 0.5, "a"),
+            hit(Source::Project, 0.9, "p"),
+            hit(Source::Command, 0.8, "b"),
+            hit(Source::Project, 0.4, "q"),
+        ]);
+        let order: Vec<(Source, Vec<&str>)> = groups
+            .iter()
+            .map(|(s, l)| (*s, l.iter().map(|h| h.item).collect()))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                (Source::Project, vec!["p", "q"]),
+                (Source::Command, vec!["b", "a"])
+            ]
+        );
+    }
+
+    #[test]
+    fn frecency_prefers_frequent_and_recent_choices() {
+        let now = 1_000 * DAY;
+        let mut f = Frecency::default();
+        f.record("command:old", now - 100 * DAY);
+        f.record("command:old", now - 100 * DAY);
+        f.record("command:old", now - 100 * DAY);
+        f.record("project:a", now - DAY);
+        f.record("project:a", now);
+        f.record("command:once", now);
+        assert_eq!(f.recent(now), ["project:a", "command:once", "command:old"]);
+        assert!(f.score("missing", now).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn frecency_survives_a_restart_and_stays_bounded() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = file(dir.path());
+        assert_eq!(Frecency::load(&path), Frecency::default());
+        let mut f = Frecency::default();
+        for i in 0..(MAX_ENTRIES + 20) {
+            f.record(&format!("project:{i}"), i64::try_from(i).unwrap());
+        }
+        assert_eq!(f.entries.len(), MAX_ENTRIES);
+        assert!(f.score("project:0", 0).abs() < f64::EPSILON);
+        f.save(&path).unwrap();
+        assert_eq!(Frecency::load(&path), f);
+        std::fs::write(&path, b"[broken").unwrap();
+        assert_eq!(Frecency::load(&path), Frecency::default());
+    }
+}

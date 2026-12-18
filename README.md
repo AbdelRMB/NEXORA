@@ -149,7 +149,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Git | Onglet Git d'un projet : modifications, diff coloré, stage, commit (brouillon, amend, avertissements), fetch, pull, push, historique avec recherche, branches (Ctrl+Maj+B), stashes ; tableau de tous les dépôts avec fetch groupé ; statuts lus en arrière-plan par ordre de priorité | 🚧 |
 | Terminal | Plusieurs terminaux en onglets et en splits (PowerShell, invite de commandes, Git Bash, WSL, shell personnalisé) dans le panneau inférieur, la vue *Terminals* et la vue projet ; profils, commandes enregistrées lancées après consentement, recherche dans la sortie, restauration au démarrage ; processus nettoyés à la fermeture | 🚧 |
 | GitHub | Connexion (navigateur ou jeton), tous les dépôts GitHub de l'ordinateur avec leur synchronisation vérifiée, vue façon GitHub Desktop, cloner, créer, publier, forker | 🚧 |
-| Recherche | Palette de commandes (Ctrl+K) : commandes de navigation, de disposition, d'apparence et de découverte | 🚧 |
+| Recherche | Palette (Ctrl+K) : commandes, commandes enregistrées et projets, préfixes `>` et `p:`, choix récents en tête | ✅ |
 
 ### Fonctionnalités expérimentales
 
@@ -178,7 +178,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Snippets | Bibliothèque, coloration, import/export | 📋 | Beta | Secondaire |
 | Environnements | Détection d'outils, versions, variables par projet | 📋 | Beta | Secondaire |
 | Fichiers | Arborescence, aperçu, état Git, favoris | 📋 | Beta | Importante |
-| Recherche | Recherche multi-sources dans la palette (projets, fichiers, notes…) | 📋 | MVP → Beta | Importante |
+| Recherche | Palette multi-sources : commandes, commandes enregistrées, projets | ✅ | MVP | Importante |
+| Recherche | Fichiers, tâches, notes, snippets, commits, branches, paramètres, page de recherche | 📋 | Beta | Importante |
 | Workspaces | Espaces de travail, sauvegarde et restauration de disposition | 📋 | Beta | Importante |
 | Notifications | Toasts, centre de notifications, préférences | 📋 | MVP → Beta | Importante |
 | Extensions | Manifest, permissions, modules internes activables | 📋 | RC | Secondaire |

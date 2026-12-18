@@ -1,0 +1,684 @@
+//! The command palette (Ctrl+K): commands, saved commands and projects,
+//! grouped by source, with prefixes (`>` commands, `p:` projects), the
+//! recent choices first when nothing is typed, and the details of the
+//! selected result at the bottom.
+
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui::{
+    AnyElement, AppContext, Context, Entity, EventEmitter, Focusable, FontWeight, InteractiveElement,
+    IntoElement, KeyDownEvent, ParentElement, Render, Role, ScrollHandle, StatefulInteractiveElement, Styled,
+    Subscription, Task, Window, div, prelude::FluentBuilder, px,
+};
+use nexora_i18n::{Msg, msg};
+use nexora_projects::Project;
+use nexora_ui::a11y::Accessible;
+use nexora_ui::i18n::t;
+use nexora_ui::text_input::{Changed, TextInput};
+use nexora_ui::theme::{Theme, radius, text};
+use nexora_widgets::data::now_millis;
+use nexora_widgets::icon::{Icon, IconSize};
+use nexora_widgets::kbd::KbdSequence;
+use nexora_widgets::tech_icon::TechIcon;
+use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
+
+use crate::commands::{Action, Command, rank};
+use crate::dialogs::{DialogDone, scrim};
+use crate::search::{self, Frecency, Hit, Query, Scope, Source};
+use crate::startup::Services;
+use crate::views::projects::catalog::{Criteria, Sort, SortKey, filter_projects, short_path, sort_rows};
+use crate::views::projects::cells::highlighted;
+
+/// Wait after a key before searching.
+const DEBOUNCE: Duration = Duration::from_millis(60);
+/// Projects listed, at most.
+const MAX_PROJECTS: usize = 50;
+/// Recent choices shown when nothing is typed.
+const MAX_RECENT: usize = 6;
+
+/// A result.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Item {
+    /// Index into the commands.
+    Command(usize),
+    /// Index into the projects.
+    Project(usize),
+}
+
+/// A line of the list.
+#[derive(Clone, Debug)]
+struct Row {
+    item: Item,
+    /// Matched characters of the title.
+    matched: Vec<usize>,
+}
+
+/// The palette.
+pub struct Palette {
+    services: Arc<Services>,
+    shown_project: String,
+    input: Entity<TextInput>,
+    commands: Rc<Vec<Command>>,
+    projects: Vec<Project>,
+    frecency: Frecency,
+    groups: Vec<(Msg, Vec<Row>)>,
+    query: Query,
+    active: usize,
+    scroll: ScrollHandle,
+    pending: Option<Task<()>>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl std::fmt::Debug for Palette {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Palette")
+            .field("query", &self.query)
+            .finish_non_exhaustive()
+    }
+}
+
+impl EventEmitter<DialogDone> for Palette {}
+
+fn command_key(c: &Command) -> String {
+    format!("command:{}", c.id)
+}
+
+fn project_key(p: &Project) -> String {
+    format!("project:{}", p.id)
+}
+
+fn source_of(c: &Command) -> Source {
+    if c.id.starts_with("terminal.run.") {
+        Source::Saved
+    } else {
+        Source::Command
+    }
+}
+
+fn source_title(source: Source) -> Msg {
+    match source {
+        Source::Command => msg!("commands-palette-groups-commands"),
+        Source::Saved => msg!("commands-palette-groups-saved"),
+        Source::Project => msg!("commands-palette-groups-projects"),
+    }
+}
+
+impl Palette {
+    /// Opens the palette over `commands` and the catalogue (read in the
+    /// background), the focus in its search field. `shown_project` ranks
+    /// that project higher.
+    pub fn new(
+        services: Arc<Services>,
+        commands: Rc<Vec<Command>>,
+        shown_project: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let input = cx.new(|cx| {
+            TextInput::new(
+                msg!("commands-palette-label"),
+                msg!("commands-palette-placeholder"),
+                cx,
+            )
+        });
+        let changed = cx.subscribe(&input, |this: &mut Self, _, _: &Changed, cx| this.search_soon(cx));
+        nexora_widgets::dialog::open(vec![input.focus_handle(cx)], window, cx);
+        let projects = services.projects.clone();
+        let task = cx.background_spawn(async move { projects.catalogue() });
+        cx.spawn(async move |this, cx| {
+            let catalogue = task.await;
+            let _ = this.update(cx, |this, cx| {
+                match catalogue {
+                    Ok(list) => this.projects = list,
+                    Err(e) => tracing::warn!(error = %e, "cannot read the projects"),
+                }
+                this.search(cx);
+            });
+        })
+        .detach();
+        let frecency = Frecency::load(&search::file(&services.paths.data));
+        let mut palette = Self {
+            services,
+            shown_project,
+            input,
+            commands,
+            projects: Vec::new(),
+            frecency,
+            groups: Vec::new(),
+            query: search::parse(""),
+            active: 0,
+            scroll: ScrollHandle::new(),
+            pending: None,
+            _subscriptions: vec![changed],
+        };
+        palette.search(cx);
+        palette
+    }
+
+    /// The titles of the results, in order (tests).
+    #[must_use]
+    pub fn result_count(&self) -> usize {
+        self.groups.iter().map(|(_, rows)| rows.len()).sum()
+    }
+
+    fn rows(&self) -> impl Iterator<Item = &Row> {
+        self.groups.iter().flat_map(|(_, rows)| rows.iter())
+    }
+
+    fn search_soon(&mut self, cx: &mut Context<Self>) {
+        self.pending = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(DEBOUNCE).await;
+            let _ = this.update(cx, |this, cx| {
+                this.pending = None;
+                this.search(cx);
+            });
+        }));
+    }
+
+    /// Searches now with the text typed.
+    fn search(&mut self, cx: &mut Context<Self>) {
+        self.pending = None;
+        let query = search::parse(self.input.read(cx).text());
+        self.groups = if query.text.is_empty() {
+            self.browse(query.scope, cx)
+        } else {
+            self.find(&query, cx)
+        };
+        self.query = query;
+        self.active = 0;
+        self.scroll.scroll_to_item(0);
+        cx.notify();
+    }
+
+    /// Nothing typed: the recent choices, then the commands by group (or
+    /// the projects last opened first).
+    fn browse(&self, scope: Scope, cx: &Context<Self>) -> Vec<(Msg, Vec<Row>)> {
+        let mut groups: Vec<(Msg, Vec<Row>)> = Vec::new();
+        let row = |item| Row {
+            item,
+            matched: Vec::new(),
+        };
+        if scope == Scope::All {
+            let now = now_millis();
+            let recent: Vec<Row> = self
+                .frecency
+                .recent(now)
+                .into_iter()
+                .filter_map(|key| {
+                    if let Some(id) = key.strip_prefix("command:") {
+                        self.commands.iter().position(|c| c.id == id).map(Item::Command)
+                    } else {
+                        let id = key.strip_prefix("project:")?;
+                        self.projects.iter().position(|p| p.id == id).map(Item::Project)
+                    }
+                })
+                .take(MAX_RECENT)
+                .map(row)
+                .collect();
+            if !recent.is_empty() {
+                groups.push((msg!("commands-palette-groups-recent"), recent));
+            }
+        }
+        if scope == Scope::Projects {
+            let mut order: Vec<usize> = (0..self.projects.len()).collect();
+            order.sort_by_key(|i| std::cmp::Reverse(self.projects[*i].last_opened_at));
+            order.truncate(MAX_PROJECTS);
+            groups.push((
+                source_title(Source::Project),
+                order.into_iter().map(|i| row(Item::Project(i))).collect(),
+            ));
+        } else if scope.includes(Source::Command) {
+            for (i, command) in self.commands.iter().enumerate() {
+                let title = command.group.clone();
+                match groups.last_mut() {
+                    Some((last, rows)) if last.key() == title.key() && !rows.is_empty() && i > 0 => {
+                        rows.push(row(Item::Command(i)));
+                    }
+                    _ => groups.push((title, vec![row(Item::Command(i))])),
+                }
+            }
+        }
+        let _ = cx;
+        groups
+    }
+
+    /// Something typed: every source in scope, ranked and grouped.
+    fn find(&self, query: &Query, cx: &Context<Self>) -> Vec<(Msg, Vec<Row>)> {
+        let now = now_millis();
+        let mut hits: Vec<Hit<Row>> = Vec::new();
+        if query.scope.includes(Source::Command) {
+            let texts: Vec<String> = self
+                .commands
+                .iter()
+                .map(|c| {
+                    let mut text = t(&c.title, cx).to_string();
+                    for word in c.keywords {
+                        text.push(' ');
+                        text.push_str(word);
+                    }
+                    text
+                })
+                .collect();
+            let found = rank(&texts, &query.text);
+            let count = found.len();
+            for (position, i) in found.into_iter().enumerate() {
+                let command = &self.commands[i];
+                let source = source_of(command);
+                if !query.scope.includes(source) {
+                    continue;
+                }
+                let title = t(&command.title, cx);
+                let base = search::base_score(&title, &query.text, position, count);
+                hits.push(Hit {
+                    source,
+                    score: search::final_score(base, self.frecency.score(&command_key(command), now), false),
+                    item: Row {
+                        item: Item::Command(i),
+                        matched: Vec::new(),
+                    },
+                });
+            }
+        }
+        if query.scope.includes(Source::Project) {
+            let criteria = Criteria {
+                text: query.text.clone(),
+                ..Criteria::default()
+            };
+            let mut rows = filter_projects(&self.projects, &criteria, 0);
+            sort_rows(
+                &mut rows,
+                &self.projects,
+                Sort {
+                    key: SortKey::Opened,
+                    descending: true,
+                },
+                true,
+            );
+            rows.truncate(MAX_PROJECTS);
+            let count = rows.len();
+            for (position, row) in rows.into_iter().enumerate() {
+                let project = &self.projects[row.index];
+                let base = search::base_score(project.title(), &query.text, position, count);
+                hits.push(Hit {
+                    source: Source::Project,
+                    score: search::final_score(
+                        base,
+                        self.frecency.score(&project_key(project), now),
+                        project.id == self.shown_project,
+                    ),
+                    item: Row {
+                        item: Item::Project(row.index),
+                        matched: row.matched.title,
+                    },
+                });
+            }
+        }
+        search::group(hits)
+            .into_iter()
+            .map(|(source, list)| (source_title(source), list.into_iter().map(|h| h.item).collect()))
+            .collect()
+    }
+
+    /// Notes the choice of `row`, then closes with its action.
+    fn choose(&mut self, position: usize, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pending.is_some() {
+            self.search(cx);
+        }
+        let Some(row) = self.rows().nth(position).cloned() else {
+            return;
+        };
+        let (key, action) = match row.item {
+            Item::Command(i) => {
+                let Some(command) = self.commands.get(i) else {
+                    return;
+                };
+                (command_key(command), Some(command.action))
+            }
+            Item::Project(i) => {
+                let Some(project) = self.projects.get(i) else {
+                    return;
+                };
+                let Ok(id) = uuid::Uuid::parse_str(&project.id) else {
+                    return;
+                };
+                let action = match mode {
+                    Mode::Open => {
+                        crate::views::projects::project::route_of(&self.services, &project.id).map(Action::Go)
+                    }
+                    Mode::Editor => Some(Action::ProjectEditor(id)),
+                    Mode::Terminal => Some(Action::ProjectTerminal(id)),
+                };
+                (project_key(project), action)
+            }
+        };
+        let Some(action) = action else {
+            return;
+        };
+        self.frecency.record(&key, now_millis());
+        let (frecency, file) = (self.frecency.clone(), search::file(&self.services.paths.data));
+        cx.background_spawn(async move {
+            if let Err(e) = frecency.save(&file) {
+                tracing::warn!(error = %e, "cannot save the palette history");
+            }
+        })
+        .detach();
+        nexora_widgets::dialog::close(window, cx);
+        cx.emit(DialogDone(Some(action)));
+    }
+
+    fn set_scope(&mut self, scope: Scope, window: &mut Window, cx: &mut Context<Self>) {
+        let text = format!("{}{}", scope.prefix(), self.query.text);
+        self.input
+            .update(cx, |input, cx| input.set_text(&text, window, cx));
+        self.search(cx);
+    }
+
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let count = self.result_count();
+        let modifiers = event.keystroke.modifiers;
+        match event.keystroke.key.as_str() {
+            "down" if count > 0 => self.active = (self.active + 1) % count,
+            "up" if count > 0 => self.active = (self.active + count - 1) % count,
+            "pagedown" => self.active = (self.active + 8).min(count.saturating_sub(1)),
+            "pageup" => self.active = self.active.saturating_sub(8),
+            "enter" => {
+                cx.stop_propagation();
+                let mode = if modifiers.control {
+                    Mode::Editor
+                } else if modifiers.alt {
+                    Mode::Terminal
+                } else {
+                    Mode::Open
+                };
+                self.choose(self.active, mode, window, cx);
+                return;
+            }
+            "escape" => {
+                cx.stop_propagation();
+                nexora_widgets::dialog::close(window, cx);
+                cx.emit(DialogDone(None));
+                return;
+            }
+            _ => return,
+        }
+        cx.stop_propagation();
+        self.scroll.scroll_to_item(self.active);
+        cx.notify();
+    }
+
+    fn row_element(
+        &self,
+        position: usize,
+        row: &Row,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let active = position == self.active;
+        let base = div()
+            .id(("result", position))
+            .aria_selected(active)
+            .when(active, StatefulInteractiveElement::aria_active_descendant)
+            .flex()
+            .items_center()
+            .gap(px(10.0))
+            .h(px(32.0))
+            .px(px(8.0))
+            .rounded(px(radius::MD))
+            .when(active, |d| d.bg(theme.palette.surface_hover))
+            .hover(|s| s.bg(theme.palette.surface_hover))
+            .on_click(cx.listener(move |this, _, window, cx| this.choose(position, Mode::Open, window, cx)));
+        Some(match &row.item {
+            Item::Command(i) => {
+                let command = self.commands.get(*i)?;
+                let title = t(&command.title, cx);
+                let keys = crate::chrome::keys_of(&command.id, cx);
+                base.accessible(Role::ListBoxOption, title.clone())
+                    .child(
+                        Icon::new(command.icon)
+                            .size(IconSize::Sm)
+                            .color(theme.palette.text_muted),
+                    )
+                    .child(div().flex_1().truncate().child(title))
+                    .when_some(keys, |d, keys| d.child(KbdSequence::new(keys)))
+                    .into_any_element()
+            }
+            Item::Project(i) => {
+                let project = self.projects.get(*i)?;
+                let title = project.title().to_string();
+                let icon = if project.language.is_empty() {
+                    Icon::new(IconName::FolderGit2)
+                        .size(IconSize::Sm)
+                        .color(theme.palette.text_muted)
+                        .into_any_element()
+                } else {
+                    TechIcon::new(project.language.clone())
+                        .size(IconSize::Sm)
+                        .into_any_element()
+                };
+                base.accessible(Role::ListBoxOption, title.clone())
+                    .child(icon)
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .max_w(px(280.0))
+                            .truncate()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(highlighted(&title, &row.matched, cx)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .justify_end()
+                            .truncate()
+                            .font(nexora_ui::fonts::mono())
+                            .text_size(px(text::XS.size))
+                            .text_color(theme.palette.text_faint)
+                            .child(short_path(&project.path)),
+                    )
+                    .into_any_element()
+            }
+        })
+    }
+
+    /// What the selected result does, and its keys.
+    fn details(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let row = self.rows().nth(self.active)?;
+        let hint = |keys: &str, label: Msg, cx: &mut Context<Self>| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .child(KbdSequence::new(keys.to_string()))
+                .child(t(&label, cx))
+        };
+        let line = div()
+            .flex()
+            .items_center()
+            .gap(px(12.0))
+            .min_h(px(32.0))
+            .px(px(12.0))
+            .border_t_1()
+            .border_color(theme.palette.border)
+            .text_size(px(text::XS.size))
+            .text_color(theme.palette.text_muted);
+        Some(match &row.item {
+            Item::Command(i) => {
+                let command = self.commands.get(*i)?;
+                line.child(div().flex_1().truncate().child(t(&command.group, cx)))
+                    .child(hint("Enter", msg!("commands-palette-run"), cx))
+                    .into_any_element()
+            }
+            Item::Project(i) => {
+                let project = self.projects.get(*i)?;
+                let branch = project
+                    .git
+                    .as_ref()
+                    .map_or_else(String::new, |g| g.branch.clone());
+                let place = if branch.is_empty() {
+                    project.path.clone()
+                } else {
+                    format!("{} · {branch}", project.path)
+                };
+                line.child(div().flex_1().min_w_0().truncate().child(place))
+                    .child(hint("Enter", msg!("commands-palette-openProject"), cx))
+                    .child(hint("Ctrl+Enter", msg!("commands-palette-editor"), cx))
+                    .child(hint("Alt+Enter", msg!("commands-palette-terminal"), cx))
+                    .into_any_element()
+            }
+        })
+    }
+}
+
+/// How a project is opened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mode {
+    /// Its view.
+    Open,
+    /// In the editor (Ctrl+Enter).
+    Editor,
+    /// A terminal in its folder (Alt+Enter).
+    Terminal,
+}
+
+impl Render for Palette {
+    #[allow(clippy::too_many_lines, reason = "one tree: field, filters, groups, details")]
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.global::<Theme>().clone();
+        let label = t(&msg!("commands-palette-label"), cx);
+        let mut rows: Vec<AnyElement> = Vec::new();
+        let mut position = 0;
+        let groups = self.groups.clone();
+        for (title, list) in &groups {
+            rows.push(
+                div()
+                    .px(px(8.0))
+                    .pt(px(8.0))
+                    .pb(px(4.0))
+                    .text_size(px(text::XS.size))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme.palette.text_faint)
+                    .child(t(title, cx))
+                    .into_any_element(),
+            );
+            for row in list {
+                if let Some(element) = self.row_element(position, row, &theme, cx) {
+                    rows.push(element);
+                }
+                position += 1;
+            }
+        }
+        let empty = position == 0;
+        let empty_text = match self.query.scope {
+            Scope::Unavailable(prefix) => msg!("commands-palette-unavailable", prefix = prefix),
+            _ => msg!("commands-palette-empty"),
+        };
+        let this = cx.entity().downgrade();
+        let chips = [
+            (Scope::All, msg!("commands-palette-scopes-all")),
+            (Scope::Commands, msg!("commands-palette-scopes-commands")),
+            (Scope::Projects, msg!("commands-palette-scopes-projects")),
+        ]
+        .into_iter()
+        .map(|(scope, label)| {
+            let this = this.clone();
+            let selected = self.query.scope == scope;
+            Button::new(SharedId::scope(scope), label)
+                .size(ButtonSize::Xs)
+                .variant(if selected {
+                    ButtonVariant::Secondary
+                } else {
+                    ButtonVariant::Ghost
+                })
+                .on_click(move |_, window, cx| {
+                    let _ = this.update(cx, |this, cx| this.set_scope(scope, window, cx));
+                })
+        });
+        let details = self.details(&theme, cx);
+        let panel = div()
+            .id("palette")
+            .accessible(Role::Dialog, label.clone())
+            .occlude()
+            .self_start()
+            .mt(px(72.0))
+            .w(px(680.0))
+            .max_w_full()
+            .flex()
+            .flex_col()
+            .rounded(px(radius::LG))
+            .border_1()
+            .border_color(theme.palette.border)
+            .bg(theme.palette.bg_elevated)
+            .shadow_xl()
+            .text_color(theme.palette.text)
+            .text_size(px(text::SM.size))
+            .capture_key_down(cx.listener(Self::on_key))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .h(px(44.0))
+                    .px(px(12.0))
+                    .border_b_1()
+                    .border_color(theme.palette.border)
+                    .text_size(px(text::BASE.size))
+                    .child(
+                        Icon::new(IconName::Search)
+                            .size(IconSize::Md)
+                            .color(theme.palette.text_faint),
+                    )
+                    .child(div().flex_1().child(self.input.clone())),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .px(px(8.0))
+                    .py(px(6.0))
+                    .border_b_1()
+                    .border_color(theme.palette.border)
+                    .children(chips),
+            )
+            .child(
+                div()
+                    .id("palette-list")
+                    .accessible(Role::ListBox, label)
+                    .track_scroll(&self.scroll)
+                    .overflow_y_scroll()
+                    .max_h(px(400.0))
+                    .p(px(4.0))
+                    .when(empty, |d| {
+                        d.child(
+                            div()
+                                .py(px(24.0))
+                                .flex()
+                                .justify_center()
+                                .text_color(theme.palette.text_faint)
+                                .child(t(&empty_text, cx)),
+                        )
+                    })
+                    .children(rows),
+            )
+            .children(details);
+        nexora_ui::layers::modal(window, scrim(&theme), panel)
+    }
+}
+
+/// Element identifiers.
+struct SharedId;
+
+impl SharedId {
+    fn scope(scope: Scope) -> &'static str {
+        match scope {
+            Scope::All => "palette-scope-all",
+            Scope::Commands => "palette-scope-commands",
+            Scope::Projects => "palette-scope-projects",
+            Scope::Unavailable(_) => "palette-scope-other",
+        }
+    }
+}

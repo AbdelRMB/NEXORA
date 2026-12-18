@@ -45,6 +45,10 @@ pub enum Action {
     ScanFolder,
     /// Opens the branch picker of the project shown.
     SwitchBranch,
+    /// Opens a project in its editor.
+    ProjectEditor(uuid::Uuid),
+    /// Opens a terminal in the folder of a project.
+    ProjectTerminal(uuid::Uuid),
 }
 
 /// A command of the palette.

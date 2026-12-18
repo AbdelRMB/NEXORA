@@ -26,9 +26,10 @@ use nexora_widgets::toast::{ToastOptions, Toaster, Toasts};
 use nexora_widgets::{IconName, Msg};
 
 use crate::commands::{self, Action, Command, TerminalCommand};
-use crate::dialogs::{CustomizeSidebar, DialogDone, Palette, ShortcutsHelp};
+use crate::dialogs::{CustomizeSidebar, DialogDone, ShortcutsHelp};
 use crate::layout::{self, Layout};
 use crate::nav::{History, Page, Route};
+use crate::palette::Palette;
 use crate::placement;
 use crate::startup::Services;
 use crate::terminals::Runnable;
@@ -457,7 +458,8 @@ impl Shell {
                     } else {
                         Rc::new(self.commands.iter().cloned().chain(saved).collect())
                     };
-                    let palette = cx.new(|cx| Palette::new(commands, window, cx));
+                    let (services, shown) = (self.services.clone(), self.shown_project());
+                    let palette = cx.new(|cx| Palette::new(services, commands, shown, window, cx));
                     self.show_overlay(OverlayKind::Palette, palette, window, cx);
                 }
             }
@@ -503,6 +505,25 @@ impl Shell {
             }
             Action::ScanFolder => Self::scan_folder(cx),
             Action::SwitchBranch => self.switch_branch(window, cx),
+            Action::ProjectEditor(id) => {
+                let projects = self.services.projects.clone();
+                let task = cx.background_spawn(async move {
+                    projects.open(&id.to_string(), crate::projects::OpenTarget::Editor)
+                });
+                cx.spawn(async move |_, cx| {
+                    if let Err(e) = task.await {
+                        cx.update(|cx| Toasts::error(Msg::error(&e), ToastOptions::default(), cx));
+                    }
+                })
+                .detach();
+            }
+            Action::ProjectTerminal(id) => match self.services.terminal.project_dir(&id.to_string()) {
+                Ok(Some(dir)) => self.open_terminal_in(dir, id.to_string(), window, cx),
+                Ok(None) => {}
+                Err(e) => {
+                    Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                }
+            },
             Action::Back => {
                 if self.history.back() {
                     self.show_current(window, cx);

@@ -68,6 +68,8 @@ fn the_palette_finds_and_runs_a_command(cx: &mut TestAppContext) {
             .is_some()
     );
     f.cx.simulate_input("notes");
+    f.cx.executor()
+        .advance_clock(std::time::Duration::from_millis(100));
     let options = Tree::capture(f.cx).names(Role::ListBoxOption);
     assert_eq!(options.first().map(String::as_str), Some("Notes"));
     testing::keys(f.cx, "enter");
@@ -78,6 +80,32 @@ fn the_palette_finds_and_runs_a_command(cx: &mut TestAppContext) {
             .find(Role::Dialog, "Command palette")
             .is_none()
     );
+}
+
+#[gpui::test]
+fn the_palette_filters_by_prefix_and_remembers_choices(cx: &mut TestAppContext) {
+    let f = open(cx);
+    testing::keys(f.cx, "ctrl-k");
+    f.cx.simulate_input("f:main");
+    f.cx.executor()
+        .advance_clock(std::time::Duration::from_millis(100));
+    assert_eq!(Tree::capture(f.cx).names(Role::ListBoxOption).len(), 0);
+    assert!(testing::click(f.cx, Role::Button, "Commands"));
+    let options = Tree::capture(f.cx).names(Role::ListBoxOption);
+    assert_ne!(options.len(), 0);
+    testing::keys(f.cx, "escape");
+    testing::keys(f.cx, "ctrl-k");
+    f.cx.simulate_input(">terminals");
+    testing::keys(f.cx, "enter");
+    assert_eq!(
+        f.shell.read_with(f.cx, |s, _| s.route()),
+        Route::of(Page::Terminals)
+    );
+    // The choice comes first among the recent ones at the next opening.
+    testing::keys(f.cx, "ctrl-k");
+    f.cx.run_until_parked();
+    let options = Tree::capture(f.cx).names(Role::ListBoxOption);
+    assert_eq!(options.first().map(String::as_str), Some("Terminals"));
 }
 
 #[gpui::test]
