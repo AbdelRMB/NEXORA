@@ -88,6 +88,7 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
     let opening = cx.open_window(options, move |window, cx| {
         cx.set_global(theme_from(&services.settings, window.appearance()));
         let shell = cx.new(|cx| Shell::new(services.clone(), files.clone(), window, cx));
+        shell.update(cx, Shell::watch_favorites);
         let state_file = files.window.clone();
         let weak = shell.downgrade();
         window.on_window_should_close(cx, move |window, cx| {
@@ -134,6 +135,17 @@ pub(crate) struct Overlay {
     _done: Subscription,
 }
 
+/// Favorites pinned in the sidebar, at most.
+const MAX_PINNED: usize = 15;
+
+/// A favorite project pinned in the sidebar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Pinned {
+    pub(crate) id: uuid::Uuid,
+    pub(crate) title: String,
+    pub(crate) language: String,
+}
+
 /// Quitting while terminals run a program.
 #[derive(Default)]
 struct Quit {
@@ -170,6 +182,8 @@ pub struct Shell {
     pub(crate) terminal_panel: Entity<crate::views::terminal::TerminalArea>,
     overlay: Option<Overlay>,
     quit: Quit,
+    /// The favorite projects pinned in the sidebar.
+    pub(crate) favorites: Vec<Pinned>,
     pub(crate) view: AnyView,
     chord_timer: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
@@ -203,6 +217,10 @@ fn panel(
 
 impl Shell {
     /// The root view, its layout read from `files.layout`.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the panels, menus and subscriptions of the window"
+    )]
     pub fn new(
         services: Arc<Services>,
         files: ShellFiles,
@@ -306,6 +324,7 @@ impl Shell {
             terminal_panel,
             overlay: None,
             quit: Quit::default(),
+            favorites: Vec::new(),
             view,
             chord_timer: None,
             _subscriptions: subscriptions,
@@ -476,6 +495,46 @@ impl Shell {
                 }
             }
         }
+    }
+
+    /// Reads the favorite projects, again when the catalogue changes.
+    fn watch_favorites(&mut self, cx: &mut Context<Self>) {
+        observe_events(
+            cx,
+            &[crate::projects::CATALOGUE_CHANGED],
+            |this: &mut Self, _, cx| {
+                this.load_favorites(cx);
+            },
+        );
+        self.load_favorites(cx);
+    }
+
+    fn load_favorites(&mut self, cx: &mut Context<Self>) {
+        let projects = self.services.projects.clone();
+        let task = cx.background_spawn(async move { projects.catalogue() });
+        cx.spawn(async move |this, cx| {
+            let Ok(catalogue) = task.await else { return };
+            let mut pinned: Vec<Pinned> = catalogue
+                .iter()
+                .filter(|p| p.favorite)
+                .filter_map(|p| {
+                    Some(Pinned {
+                        id: uuid::Uuid::parse_str(&p.id).ok()?,
+                        title: p.title().to_string(),
+                        language: p.language.clone(),
+                    })
+                })
+                .collect();
+            pinned.sort_by(|a, b| nexora_widgets::data::natural_cmp(&a.title, &b.title));
+            pinned.truncate(MAX_PINNED);
+            let _ = this.update(cx, |this, cx| {
+                if this.favorites != pinned {
+                    this.favorites = pinned;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// Opens the branch picker of the project shown, on its Git tab.

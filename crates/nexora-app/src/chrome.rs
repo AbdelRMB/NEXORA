@@ -14,6 +14,7 @@ use nexora_widgets::feedback::EmptyState;
 use nexora_widgets::icon::{Icon, IconSize};
 use nexora_widgets::kbd::KbdSequence;
 use nexora_widgets::splitter::{PanelSide, PanelState, Splitter};
+use nexora_widgets::tech_icon::TechIcon;
 use nexora_widgets::tooltip::tooltip;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
@@ -309,6 +310,7 @@ impl Shell {
         };
         let main = links(main, cx);
         let settings = links(settings, cx);
+        let favorites = self.sidebar_favorites(collapsed, cx);
         div()
             .id("sidebar")
             .accessible(Role::Navigation, t(&msg!("shell-sidebar-label"), cx))
@@ -328,10 +330,106 @@ impl Shell {
                     .flex()
                     .flex_col()
                     .gap(px(2.0))
-                    .children(main),
+                    .children(main)
+                    .children(favorites),
             )
             .child(div().px(pad).flex().flex_col().gap(px(2.0)).children(settings))
             .into_any_element()
+    }
+
+    /// The favorite projects, under the entries; nothing without favorites.
+    fn sidebar_favorites(&self, collapsed: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.favorites.is_empty() {
+            return None;
+        }
+        let theme = cx.global::<Theme>().clone();
+        let title = t(&msg!("projects-favorites-title"), cx);
+        let current = match self.route() {
+            Route::Project(id, _) => Some(id),
+            _ => None,
+        };
+        let links = self.favorites.clone().into_iter().enumerate().map(|(i, p)| {
+            let active = current == Some(p.id);
+            let glyph = if p.language.is_empty() {
+                Icon::new(IconName::FolderGit2)
+                    .size(IconSize::Md)
+                    .into_any_element()
+            } else {
+                TechIcon::new(p.language.clone())
+                    .size(IconSize::Md)
+                    .into_any_element()
+            };
+            let id = p.id.to_string();
+            let services = self.services().clone();
+            div()
+                .id(("favorite", i))
+                .accessible(Role::Link, p.title.clone())
+                .aria_selected(active)
+                .tab_index(0)
+                .flex()
+                .items_center()
+                .gap(px(10.0))
+                .h(px(28.0))
+                .rounded(px(radius::MD))
+                .cursor_pointer()
+                .text_size(px(text::SM.size))
+                .map(|d| {
+                    if collapsed {
+                        d.justify_center()
+                    } else {
+                        d.px(px(8.0))
+                    }
+                })
+                .map(|d| {
+                    if active {
+                        d.bg(theme.palette.surface)
+                            .text_color(theme.palette.text)
+                            .font_weight(FontWeight::MEDIUM)
+                    } else {
+                        d.text_color(theme.palette.text_muted)
+                    }
+                })
+                .hover(|s| s.bg(theme.palette.surface_hover).text_color(theme.palette.text))
+                .focus_visible(|s| s.border_1().border_color(theme.accent.color))
+                .child(glyph)
+                .when(!collapsed, |d| {
+                    d.child(div().flex_1().truncate().child(p.title.clone()))
+                })
+                .when(collapsed, |d| {
+                    d.tooltip(tooltip(Text::data(p.title.clone()), None))
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if let Some(route) = crate::views::projects::project::route_of(&services, &id) {
+                        this.navigate(route, window, cx);
+                    }
+                }))
+        });
+        Some(
+            div()
+                .id("sidebar-favorites")
+                .accessible(Role::Group, title.clone())
+                .mt(px(12.0))
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .map(|d| {
+                    if collapsed {
+                        d.child(div().mx(px(4.0)).mb(px(4.0)).h(px(1.0)).bg(theme.palette.border))
+                    } else {
+                        d.child(
+                            div()
+                                .px(px(8.0))
+                                .mb(px(4.0))
+                                .text_size(px(text::XS.size))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme.palette.text_faint)
+                                .child(title),
+                        )
+                    }
+                })
+                .children(links)
+                .into_any_element(),
+        )
     }
 
     fn sidebar_link(&self, page: Page, collapsed: bool, cx: &mut Context<Self>) -> AnyElement {
