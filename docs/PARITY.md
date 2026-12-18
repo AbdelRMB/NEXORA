@@ -44,6 +44,18 @@ Ces écarts ne manquent à aucun usage : la version Rust fait la même chose aut
 | Liste des raccourcis propre au terminal | Liste générale des raccourcis (`Ctrl+/`), qui contient ceux du terminal | Une seule liste |
 | Erreur de lecture des informations de build sur le tableau de bord | Aucune erreur possible | La version Rust lit ces informations dans le binaire, sans appel à un service |
 
-## 4. Suite
+## 4. Test de migration d'une vraie installation (MIG-134)
 
-Les mesures de performance (MIG-131), la revue de sécurité (MIG-132), le parcours au clavier et au Narrateur de chaque vue (MIG-133) et le test de migration d'une vraie installation (MIG-134) complètent la vérification avant la bascule (R13).
+Fait le 2026-12-18 avec la version Go compilée depuis ce dépôt (`go build -tags production ./cmd/nexora`) et la version Rust, sur une copie d'une vraie base (dossier choisi par `NEXORA_DATA_DIR`, coffre système partagé) :
+
+1. Base du 2026-12-16 (schéma 10 : 16 projets, compte GitHub) ouverte par la version Go, qui la migre au schéma 11 ; deux terminaux ouverts, une commande tapée, thème clair et accent vert choisis, attente de la sauvegarde de la sortie (chaque minute), fermeture normale.
+2. Même dossier ouvert par la version Rust : aucune migration à appliquer, aucun avertissement ni erreur dans le journal ; 19 projets, thème clair et accent vert, compte GitHub connecté (jeton lu dans le coffre), recherche des dépôts GitHub terminée ; les deux terminaux rouverts dans leur dossier, la sortie de la version Go au-dessus de « sortie restaurée ».
+3. Base de schéma 10 ouverte directement par la version Rust : sauvegarde `nexora-v10-…` puis migration 10 → 11.
+4. Retour en arrière : la version Go rouvre le dossier après la version Rust (mêmes terminaux et compte).
+5. `PRAGMA integrity_check` et `foreign_key_check` sans erreur après ces échanges.
+
+Comme dans xterm.js, la console de Windows efface l'écran au démarrage du shell : la sortie restaurée passe dans l'historique quand elle est courte, et se lit en remontant.
+
+## 5. Suite
+
+Les mesures de performance (MIG-131), la revue de sécurité (MIG-132), le parcours au clavier et au Narrateur de chaque vue (MIG-133) et le test de migration d'une vraie installation (MIG-134, section 4) complètent la vérification avant la bascule (R13).
