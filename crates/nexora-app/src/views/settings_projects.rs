@@ -127,6 +127,7 @@ pub struct ProjectsSettings {
     tested: Option<Option<Rule>>,
     built_in: bool,
     confirm: Option<Entity<ConfirmDialog>>,
+    tags: Entity<super::settings_tags::TagsManager>,
     subscriptions: Vec<Subscription>,
 }
 
@@ -181,7 +182,9 @@ impl ProjectsSettings {
             }),
         ];
         observe_events(cx, &[SETTINGS_CHANGED], |_: &mut Self, _, cx| cx.notify());
+        let tags = cx.new(|cx| super::settings_tags::TagsManager::new(services.clone(), cx));
         let mut this = Self {
+            tags,
             services,
             data: Data::default(),
             numbers: Vec::new(),
@@ -1053,6 +1056,7 @@ impl Render for ProjectsSettings {
             .flex_col()
             .child(self.where_to_look(cx))
             .child(self.exclusions(cx))
+            .child(self.tags.clone())
             .child(self.hidden(cx))
             .child(self.background(cx))
             .child(self.options(cx))

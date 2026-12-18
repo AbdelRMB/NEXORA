@@ -51,7 +51,7 @@ fn kind_label(kind: BackupKind) -> Msg {
     }
 }
 
-fn accent_label(id: &str) -> Msg {
+pub(crate) fn accent_label(id: &str) -> Msg {
     match id {
         "blue" => msg!("settings-appearance-accents-blue"),
         "teal" => msg!("settings-appearance-accents-teal"),

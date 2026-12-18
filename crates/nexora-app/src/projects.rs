@@ -200,6 +200,40 @@ impl Projects {
         Ok(tag)
     }
 
+    /// Renames or recolours a tag, for every project.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `TAG_NAME_TAKEN`, `NOT_FOUND`.
+    pub fn update_tag(&self, id: &str, name: &str, color: &str) -> Result<(), AppError> {
+        let result = self.repo.update_tag(id, name, color);
+        self.changed();
+        result
+    }
+
+    /// Deletes a tag and takes it away from its projects.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`.
+    pub fn delete_tag(&self, id: &str) -> Result<(), AppError> {
+        let result = self.repo.delete_tag(id);
+        self.changed();
+        result
+    }
+
+    /// Gives the projects of `source` the tag `target`, then deletes
+    /// `source`.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (same tag), `NOT_FOUND`.
+    pub fn merge_tags(&self, source: &str, target: &str) -> Result<(), AppError> {
+        let result = self.repo.merge_tags(source, target);
+        self.changed();
+        result
+    }
+
     /// Saves the metadata of a project.
     ///
     /// # Errors

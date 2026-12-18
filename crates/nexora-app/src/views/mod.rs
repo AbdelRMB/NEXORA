@@ -8,6 +8,7 @@ pub mod projects;
 pub mod settings;
 pub mod settings_editor;
 pub mod settings_projects;
+pub mod settings_tags;
 pub mod settings_terminal;
 pub mod terminal;
 
