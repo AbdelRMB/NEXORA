@@ -6,9 +6,15 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.2] - 2026-12-18
+
 ### Modifié
 
 - La connexion à GitHub se fait uniquement par le navigateur : NEXORA ne demande plus de jeton personnel. Les comptes déjà connectés par jeton le restent.
+
+### Corrigé
+
+- Un canal de mises à jour sur lequel rien n'est encore publié n'affiche plus « serveur injoignable » : NEXORA est à jour.
 
 ## [0.1.0-alpha.1] - 2026-12-18
 

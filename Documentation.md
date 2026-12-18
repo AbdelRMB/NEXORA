@@ -1,6 +1,6 @@
 # Documentation — NEXORA
 
-> **Version documentée** : `0.1.0-alpha.1` (version Rust : découverte et catalogue des projets, Git, GitHub, terminaux, mises à jour automatiques, notifications ; migration depuis la version Go terminée)
+> **Version documentée** : `0.1.0-alpha.2` (version Rust : découverte et catalogue des projets, Git, GitHub, terminaux, mises à jour automatiques, notifications ; migration depuis la version Go terminée)
 > **Dernière mise à jour** : 2026-12-18
 
 Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à jour à chaque changement de comportement, d'architecture, de commande, de configuration, de schéma de base, d'événement, de code d'erreur ou de procédure.
@@ -458,3 +458,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-18 | 0.1.0-alpha.1 | Première préversion publiée sur le canal bêta du serveur des mises à jour |
 | 2026-12-18 | 0.1.0-alpha.1 | Mises à jour : un manifeste absent du serveur (`404`) signifie qu'aucune version n'est publiée sur ce canal, plus une erreur |
 | 2026-12-18 | 0.1.0-alpha.1 | GitHub : connexion uniquement par le navigateur (Device Flow), saisie d'un jeton retirée ; `cargo xtask release` exige `NEXORA_GITHUB_CLIENT_ID` |
+| 2026-12-18 | 0.1.0-alpha.2 | Préversion publiée sur le canal bêta : connexion GitHub par le navigateur, canal sans manifeste considéré à jour |
