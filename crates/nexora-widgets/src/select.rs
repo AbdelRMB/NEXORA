@@ -329,7 +329,12 @@ impl Render for Select {
                 .when(!self.disabled, |d| {
                     d.cursor_pointer()
                         .hover(|s| s.border_color(theme.palette.border_strong))
-                        .on_click(cx.listener(|this, _, window, cx| {
+                        .on_click(cx.listener(|this, e: &gpui::ClickEvent, window, cx| {
+                            // Enter and Space are handled by `on_key`: their
+                            // click would open the list again after a choice.
+                            if e.is_keyboard() {
+                                return;
+                            }
                             window.focus(&this.focus, cx);
                             this.set_open(!this.open, cx);
                         }))
