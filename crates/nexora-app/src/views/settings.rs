@@ -84,6 +84,7 @@ pub struct SettingsView {
     projects: Option<Entity<super::settings_projects::ProjectsSettings>>,
     github: Option<Entity<super::github::settings::GitHubSettings>>,
     terminal: Option<Entity<super::settings_terminal::TerminalSettings>>,
+    editor: Option<Entity<super::settings_editor::EditorSettings>>,
     confirm: Option<Entity<ConfirmDialog>>,
     subscriptions: Vec<Subscription>,
 }
@@ -179,6 +180,9 @@ impl SettingsView {
             section,
             projects: (section == SettingsSection::Projects).then(|| {
                 cx.new(|cx| super::settings_projects::ProjectsSettings::new(services.clone(), window, cx))
+            }),
+            editor: (section == SettingsSection::General).then(|| {
+                cx.new(|cx| super::settings_editor::EditorSettings::new(services.clone(), window, cx))
             }),
             terminal: (section == SettingsSection::Terminal).then(|| {
                 cx.new(|cx| super::settings_terminal::TerminalSettings::new(services.clone(), window, cx))
@@ -455,7 +459,11 @@ impl SettingsView {
                 })),
             cx,
         );
-        vec![language, backups, about]
+        let editor = self
+            .editor
+            .clone()
+            .map_or_else(|| div().into_any_element(), IntoElement::into_any_element);
+        vec![language, editor, backups, about]
     }
 
     fn backup_list(&self, cx: &mut Context<Self>) -> AnyElement {

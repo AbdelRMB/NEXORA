@@ -6,6 +6,7 @@ pub mod github;
 pub mod module;
 pub mod projects;
 pub mod settings;
+pub mod settings_editor;
 pub mod settings_projects;
 pub mod settings_terminal;
 pub mod terminal;
