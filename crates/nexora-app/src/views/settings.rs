@@ -83,6 +83,7 @@ pub struct SettingsView {
     creating: bool,
     projects: Option<Entity<super::settings_projects::ProjectsSettings>>,
     github: Option<Entity<super::github::settings::GitHubSettings>>,
+    terminal: Option<Entity<super::settings_terminal::TerminalSettings>>,
     confirm: Option<Entity<ConfirmDialog>>,
     subscriptions: Vec<Subscription>,
 }
@@ -178,6 +179,9 @@ impl SettingsView {
             section,
             projects: (section == SettingsSection::Projects).then(|| {
                 cx.new(|cx| super::settings_projects::ProjectsSettings::new(services.clone(), window, cx))
+            }),
+            terminal: (section == SettingsSection::Terminal).then(|| {
+                cx.new(|cx| super::settings_terminal::TerminalSettings::new(services.clone(), window, cx))
             }),
             github: (section == SettingsSection::GitHub)
                 .then(|| cx.new(|cx| super::github::settings::GitHubSettings::new(services.clone(), cx))),
@@ -685,6 +689,12 @@ impl Render for SettingsView {
             SettingsSection::Appearance => self.appearance(cx),
             SettingsSection::Projects => self
                 .projects
+                .clone()
+                .map(IntoElement::into_any_element)
+                .into_iter()
+                .collect(),
+            SettingsSection::Terminal => self
+                .terminal
                 .clone()
                 .map(IntoElement::into_any_element)
                 .into_iter()

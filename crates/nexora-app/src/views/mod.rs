@@ -7,6 +7,7 @@ pub mod module;
 pub mod projects;
 pub mod settings;
 pub mod settings_projects;
+pub mod settings_terminal;
 pub mod terminal;
 
 use std::sync::Arc;

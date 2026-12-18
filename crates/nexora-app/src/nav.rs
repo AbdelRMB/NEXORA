@@ -137,16 +137,19 @@ pub enum SettingsSection {
     Appearance,
     /// Discovery of the projects.
     Projects,
+    /// Shells, appearance, sessions of the terminals.
+    Terminal,
     /// Account, quota, refresh.
     GitHub,
 }
 
 impl SettingsSection {
     /// Every section, in order.
-    pub const ALL: [SettingsSection; 4] = [
+    pub const ALL: [SettingsSection; 5] = [
         SettingsSection::General,
         SettingsSection::Appearance,
         SettingsSection::Projects,
+        SettingsSection::Terminal,
         SettingsSection::GitHub,
     ];
 
@@ -157,6 +160,7 @@ impl SettingsSection {
             SettingsSection::General => "general",
             SettingsSection::Appearance => "appearance",
             SettingsSection::Projects => "projects",
+            SettingsSection::Terminal => "terminal",
             SettingsSection::GitHub => "github",
         }
     }
@@ -168,6 +172,7 @@ impl SettingsSection {
             SettingsSection::General => IconName::SlidersHorizontal,
             SettingsSection::Appearance => IconName::Paintbrush,
             SettingsSection::Projects => IconName::FolderGit2,
+            SettingsSection::Terminal => IconName::SquareTerminal,
             SettingsSection::GitHub => IconName::GitPullRequest,
         }
     }
@@ -179,6 +184,7 @@ impl SettingsSection {
             SettingsSection::General => msg!("settings-sections-general"),
             SettingsSection::Appearance => msg!("settings-sections-appearance"),
             SettingsSection::Projects => msg!("settings-sections-projects"),
+            SettingsSection::Terminal => msg!("settings-sections-terminal"),
             SettingsSection::GitHub => msg!("settings-sections-github"),
         }
     }
