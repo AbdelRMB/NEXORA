@@ -554,4 +554,26 @@ mod tests {
             assert_eq!(json, format!("\"{}\"", kind.id()));
         }
     }
+
+    proptest::proptest! {
+        /// Any `dashboard.json` that reads gives each widget once, within its
+        /// sizes; normalising twice changes nothing.
+        #[test]
+        fn fuzz_any_dashboard_file_is_normalised(data in nexora_core::fuzz::inputs(
+            nexora_core::fuzz::crate_corpus(env!("CARGO_MANIFEST_DIR"), "dashboard"),
+            4096,
+        )) {
+            if let Ok(layout) = serde_json::from_slice::<Layout>(&data) {
+                let layout = layout.normalized();
+                for (i, p) in layout.widgets.iter().enumerate() {
+                    let spec = p.kind.spec();
+                    proptest::prop_assert!(!layout.widgets[..i].iter().any(|o| o.kind == p.kind));
+                    proptest::prop_assert!(SPANS.contains(&p.span) && (spec.min_span..=spec.max_span).contains(&p.span));
+                    proptest::prop_assert!((1..=MAX_ROWS).contains(&p.rows));
+                    proptest::prop_assert!(p.shortcuts.len() <= MAX_SHORTCUTS);
+                }
+                proptest::prop_assert_eq!(layout.clone().normalized(), layout);
+            }
+        }
+    }
 }

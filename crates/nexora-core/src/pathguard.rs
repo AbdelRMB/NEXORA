@@ -482,4 +482,35 @@ mod tests {
             }
         }
     }
+
+    /// Arbitrary paths from the corpus (`fuzz/corpus/path`): a cleaned
+    /// path is absolute without `.` nor `..`, and a path joined to the root
+    /// never leaves it (absolute paths are not resolved: they would reach
+    /// the real disks and network shares).
+    /// One folder serves every case (the guard only reads it), hence a
+    /// runner of its own rather than `proptest!`; it reads `PROPTEST_CASES`.
+    #[test]
+    fn fuzz_any_path_is_cleaned_or_refused() {
+        let f = fixture();
+        let root = f.guard.roots()[0].clone();
+        let inputs =
+            crate::fuzz::text_inputs(crate::fuzz::crate_corpus(env!("CARGO_MANIFEST_DIR"), "path"), 512);
+        let mut runner = proptest::test_runner::TestRunner::new(ProptestConfig::default());
+        let result = runner.run(&inputs, |path| {
+            if let Ok(p) = clean(&path) {
+                prop_assert!(p.is_absolute(), "{path:?} -> {p:?}");
+                let dots = p
+                    .components()
+                    .any(|c| matches!(c, Component::ParentDir | Component::CurDir));
+                prop_assert!(!dots, "{path:?} -> {p:?}");
+            }
+            if let Ok(got) = f.guard.join(&f.root, &path) {
+                prop_assert!(within(&root, &got), "join({path:?}) escaped: {got:?}");
+            }
+            Ok(())
+        });
+        if let Err(e) = result {
+            panic!("{e}");
+        }
+    }
 }

@@ -1,0 +1,20 @@
+diff --git "a/old name.txt" "b/new \303\251t\303\251.txt"
+similarity index 90%
+rename from old name.txt
+rename to "new \303\251t\303\251.txt"
+diff --git a/img.png b/img.png
+index 1111111..2222222 100644
+Binary files a/img.png and b/img.png differ
+diff --git a/run.sh b/run.sh
+old mode 100644
+new mode 100755
+diff --git a/gone.txt b/gone.txt
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/new.txt b/new.txt
+new file mode 100644
+index 0000000..ce01362
+--- /dev/null
++++ b/new.txt
+@@ -0,0 +1 @@
++hello

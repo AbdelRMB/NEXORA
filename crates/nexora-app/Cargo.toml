@@ -50,6 +50,7 @@ nucleo-matcher.workspace = true
 embed-resource.workspace = true
 
 [dev-dependencies]
+nexora-core = { workspace = true, features = ["fuzz"] }
 proptest.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 nexora-ui = { workspace = true, features = ["test-support"] }

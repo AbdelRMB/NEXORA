@@ -1,0 +1,13 @@
+{
+  "widgets": [
+    { "kind": "gettingStarted", "span": 4, "rows": 2 },
+    { "kind": "recentProjects", "span": 8, "rows": 3 },
+    { "kind": "gitActivity", "span": 12, "rows": 2, "mine": true },
+    { "kind": "shortcuts", "span": 5, "rows": 99, "shortcuts": [
+      { "kind": "page", "target": "terminals" },
+      { "kind": "project", "target": "00000000-0000-0000-0000-000000000001" },
+      { "kind": "command", "target": "00000000-0000-0000-0000-000000000002" }
+    ] },
+    { "kind": "recentProjects", "span": 2, "rows": 0 }
+  ]
+}

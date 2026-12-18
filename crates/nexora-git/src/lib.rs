@@ -57,6 +57,8 @@ mod tests_desktop;
 #[cfg(test)]
 mod tests_exec;
 #[cfg(test)]
+mod tests_fuzz;
+#[cfg(test)]
 mod tests_ops;
 #[cfg(test)]
 mod tests_real;

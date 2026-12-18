@@ -675,7 +675,7 @@ Moyens : parcours parallèle à concurrence bornée et **élagage** des sous-arb
 
 | Niveau | Outils | Portée |
 |---|---|---|
-| Unitaires | `cargo test`, tests en table, `proptest`, fuzzing (`cargo-fuzz`), fichiers de référence | Parsers Git, URL de remotes, chemins, exclusions, technologies, récurrence |
+| Unitaires | `cargo test`, tests en table, `proptest`, fuzzing (`proptest` sur des corpus versionnés), fichiers de référence | Parsers Git, URL de remotes, chemins, exclusions, technologies, récurrence |
 | Intégration | Dossier `tests/` de chaque crate, dépôts Git temporaires, SQLite temporaire, serveur HTTP local pour GitHub, arborescences synthétiques | Git réel, migrations, client GitHub, PTY, scan |
 | Concurrence | Tests de stress des canaux et du pool, Miri sur les parties concernées | Bus, tâches de fond, scan, terminaux |
 | Sécurité | Tests dédiés, `cargo deny`, `cargo audit` | Traversées, injection d'arguments, masquage des secrets |
@@ -687,7 +687,7 @@ Moyens : parcours parallèle à concurrence bornée et **élagage** des sous-arb
 ```powershell
 cargo xtask test          # Tous les tests
 cargo xtask lint          # rustfmt, clippy, couches, traductions, cargo-deny
-cargo xtask fuzz          # Fuzzing des parsers
+cargo test --release --workspace fuzz_   # Fuzzing des parsers
 ```
 
 ## 21. Roadmap

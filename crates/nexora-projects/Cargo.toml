@@ -19,4 +19,6 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+nexora-core = { workspace = true, features = ["fuzz"] }
+proptest.workspace = true
 tempfile.workspace = true

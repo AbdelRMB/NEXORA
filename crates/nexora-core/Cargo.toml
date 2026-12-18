@@ -10,8 +10,13 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Inputs of the `fuzz_*` property tests, for the tests of the other crates.
+fuzz = ["dep:proptest"]
+
 [dependencies]
 crossbeam-channel.workspace = true
+proptest = { workspace = true, optional = true }
 serde.workspace = true
 uuid.workspace = true
 

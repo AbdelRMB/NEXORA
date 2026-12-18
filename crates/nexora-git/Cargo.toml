@@ -18,6 +18,7 @@ nexora-process.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+nexora-core = { workspace = true, features = ["fuzz"] }
 serde_json.workspace = true
 proptest.workspace = true
 tempfile.workspace = true

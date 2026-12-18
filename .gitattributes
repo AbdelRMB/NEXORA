@@ -19,3 +19,6 @@
 
 # Recorded git output (NUL-separated).
 *.z    binary
+
+# Fuzzing corpora: kept byte for byte (NUL, CRLF, invalid UTF-8).
+crates/*/fuzz/corpus/** binary

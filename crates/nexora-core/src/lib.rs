@@ -6,6 +6,8 @@ pub mod cancel;
 pub mod clock;
 pub mod error;
 pub mod events;
+#[cfg(any(test, feature = "fuzz"))]
+pub mod fuzz;
 pub mod id;
 pub mod pathguard;
 

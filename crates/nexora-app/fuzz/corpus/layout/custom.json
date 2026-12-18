@@ -1,0 +1,8 @@
+{
+  "order": ["projects", "dashboard", "github", "terminals", "tasks", "notes", "snippets", "environments", "search", "extensions", "settings"],
+  "hidden": ["tasks", "notes", "settings", "unknown"],
+  "sidebar": { "size": 240.0, "collapsed": false },
+  "bottom": { "size": 9999.0, "collapsed": true },
+  "right": { "size": 320.0, "collapsed": true },
+  "route": "/settings/appearance"
+}

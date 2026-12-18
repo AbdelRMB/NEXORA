@@ -119,4 +119,23 @@ mod tests {
         let missing = Environment::load_for(&dir.path().join("none"), true).unwrap();
         assert_eq!(missing.get("NEXORA_TEST_ONLY_IN_FILE"), None);
     }
+
+    proptest::proptest! {
+        /// Any text gives pairs or the number of the bad line; keys are never
+        /// empty and never start with `export `.
+        #[test]
+        fn fuzz_any_dotenv_is_parsed_or_refused(text in nexora_core::fuzz::text_inputs(
+            nexora_core::fuzz::crate_corpus(env!("CARGO_MANIFEST_DIR"), "dotenv"),
+            2048,
+        )) {
+            match parse_dotenv(&text) {
+                Ok(values) => {
+                    for key in values.keys() {
+                        proptest::prop_assert!(!key.is_empty() && !key.starts_with("export "), "{key:?}");
+                    }
+                }
+                Err(e) => proptest::prop_assert_eq!(e.code(), ErrorCode::InvalidArgument),
+            }
+        }
+    }
 }

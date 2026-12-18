@@ -1,0 +1,4 @@
+origin	https://github.com/a/b (fetch)
+origin	https://github.com/a/b (push)
+up	git@x:y (fetch)
+up	git@x:z (push)

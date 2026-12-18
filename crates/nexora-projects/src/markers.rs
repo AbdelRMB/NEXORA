@@ -262,4 +262,19 @@ mod tests {
             Vec::<String>::new()
         );
     }
+
+    proptest::proptest! {
+        /// Any `package.json`, valid or not, gives known frameworks, sorted.
+        #[test]
+        fn fuzz_any_package_json_is_read_safely(data in nexora_core::fuzz::inputs(
+            nexora_core::fuzz::crate_corpus(env!("CARGO_MANIFEST_DIR"), "package_json"),
+            4096,
+        )) {
+            let found = frameworks_from_package_json(&data);
+            proptest::prop_assert!(found.windows(2).all(|w| w[0] < w[1]), "{found:?}");
+            for f in &found {
+                proptest::prop_assert!(FRAMEWORK_PACKAGES.iter().any(|(_, name)| name == f));
+            }
+        }
+    }
 }

@@ -11,7 +11,7 @@ Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md
 | Avec un programme réel | Tests qui lancent `git`, `cmd.exe`… dans un dossier temporaire | `cargo xtask test` | Ignorés si le programme n'est pas installé ; jamais la configuration de l'utilisateur (`nexora-git`, module `testgit`) |
 | Compatibilité | `crates/nexora-db/tests/go_compat.rs` | `cargo xtask test` | Une base écrite par l'ancienne version Go (`tests/fixtures/go-v11.db`) s'ouvre, se lit et se modifie sans migration |
 | Interface | Tests de `nexora-app`, `nexora-ui`, `nexora-widgets` | `cargo xtask test` | `TestAppContext` de GPUI, sans fenêtre visible : frappes et clics simulés, éléments trouvés par rôle et nom d'accessibilité |
-| Propriétés | Tests `fuzz_*` (`proptest`) | `cargo test --release --workspace fuzz_` | Entrées arbitraires : sortie du terminal, Markdown, remotes Git, adresses GitHub, lignes de commande des profils ; 200 000 cas chaque nuit en CI (`fuzz.yml`) |
+| Fuzzing | Tests `fuzz_*` (`proptest`) | `cargo test --release --workspace fuzz_` | Chaque parseur d'entrée externe reçoit des exemples de son corpus (`crates/<crate>/fuzz/corpus/<cible>/`) mutés octet par octet, et des octets quelconques : sorties et fichiers de Git, chemins, `.env`, `package.json`, manifeste de mise à jour, `layout.json`, `dashboard.json`, sortie du terminal, Markdown, adresses GitHub, lignes de commande ; quelques centaines de cas dans `cargo xtask test`, 200 000 chaque nuit en CI (`fuzz.yml`) |
 
 ## 2. Règles d'écriture
 
@@ -20,7 +20,7 @@ Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md
 - **Processus** : un test ne lance un programme que par `nexora-process`, jamais par `std::process::Command`, sauf les tests de `nexora-process` lui-même.
 - **Données personnelles** : aucun chemin réel, nom d'utilisateur ou identifiant dans les tests et les fixtures ; un faux jeton se construit à l'exécution.
 - **Interface** : chercher un élément par son rôle et son nom accessible, comme un lecteur d'écran ; textes attendus en anglais.
-- **Une correction de bogue** s'accompagne d'un test qui échoue sans elle.
+- **Une correction de bogue** s'accompagne d'un test qui échoue sans elle. Une entrée qui a cassé un parseur rejoint son corpus de fuzzing ; les cas gardés par `proptest` dans `proptest-regressions/` se versionnent.
 
 ## 3. Outils
 
@@ -28,6 +28,7 @@ Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md
 |---|---|
 | `nexora_ui::testing` (fonctionnalité `test-support`) | Arbre d'accessibilité capturé (`Tree::capture`, `find`, `names`), `click` par rôle et nom, `keys`, `press`, `bounds` |
 | `nexora-github`, module `fake` | Faux GitHub local : compte, dépôts, organisations, `ETag` et `304`, pagination `Link`, quota, pannes par chemin (`fail`), réponses du Device Flow |
+| `nexora_core::fuzz` (fonctionnalité `fuzz`) | Corpus d'une cible (`crate_corpus`) et entrées mutées (`inputs`, `text_inputs`) |
 | `nexora-git`, module `testgit` | Dépôts réels dans des dossiers temporaires, avec une configuration isolée (`env()`) |
 | `nexora-platform`, jonctions | Création de jonctions sans privilège, pour les tests de liens et de boucles de la découverte |
 | `nexora-db`, `tests/fixtures/go-v11.db` | Base produite par l'ancienne version Go |

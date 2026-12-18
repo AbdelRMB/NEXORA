@@ -367,7 +367,7 @@ Résumé ; détail dans [docs/SECURITY.md](./docs/SECURITY.md).
 | Commande | Portée |
 |---|---|
 | `cargo xtask test` | Tests de l'espace de travail : cœur, `pathguard`, base (migrations, requêtes, compatibilité avec une base de la version Go), processus et pseudo-terminaux, découverte, projets, Git (dépôts réels), GitHub (faux GitHub `fake` : compte, dépôts et organisations, `ETag` et `304` gratuits, pagination `Link`, quota et en-têtes `X-RateLimit-*`, pannes configurables par chemin — statut, jeton refusé, limite secondaire, organisation restreinte, validation —, Device Flow scripté), terminal, paramètres, traductions ; interface sans fenêtre (`TestAppContext` : navigation, raccourcis, Tab, rôles et noms d'accessibilité, vues) |
-| `cargo test --release --workspace fuzz_` | Tests de propriétés (`proptest`) : sortie du terminal, Markdown, remotes Git, adresses GitHub, lignes de commande des profils ; 200 000 cas chaque nuit en CI |
+| `cargo test --release --workspace fuzz_` | Fuzzing par tests de propriétés (`proptest`) : chaque cible part d'un corpus versionné (`crates/<crate>/fuzz/corpus/<cible>/`, un exemple par fichier ; statuts enregistrés de `testdata/status` pour Git), le mute octet par octet (`nexora_core::fuzz`, fonctionnalité `fuzz`) et le mélange à des octets quelconques. Cibles : statut, patch, historique, branches, stashes et remotes de Git, configuration Git, `HEAD` et fichier `.git`, URL de remotes, chemins (`pathguard`), `.env`, `package.json`, manifeste de mise à jour signé, `layout.json` et `dashboard.json`, sortie du terminal, Markdown, adresses GitHub, lignes de commande des profils. Quelques centaines de cas par cible dans `cargo xtask test`, 200 000 chaque nuit en CI (`fuzz.yml`) ; un cas qui échoue est gardé par `proptest` dans `proptest-regressions/` et se versionne |
 | `cargo xtask lint` | `rustfmt --check`, `clippy` (avertissements bloquants), couches, traductions, licences à jour, `cargo deny check` |
 | `cargo run --release -p nexora-widgets --example list_bench` | Défilement d'une liste de 10 000 lignes |
 
@@ -379,7 +379,7 @@ Méthodes et résultats : [docs/TESTING.md](./docs/TESTING.md), [docs/PERFORMANC
 |---|---|---|
 | `ci.yml` | Push sur `main`, Pull Request | `cargo xtask lint`, `cargo xtask test`, `cargo xtask build` sous Windows (artefact `nexora.exe`) ; analyse des secrets (`gitleaks`) |
 | `audit.yml` | Chaque lundi, manuel | `cargo deny check` (failles RustSec, licences), `cargo audit` |
-| `fuzz.yml` | Chaque nuit, manuel | Tests de propriétés `fuzz_*` à 200 000 cas |
+| `fuzz.yml` | Chaque nuit, manuel | Cibles de fuzzing `fuzz_*` à 200 000 cas chacune |
 | `dependabot.yml` | Hebdomadaire | Mises à jour Cargo (délai de 7 jours) et actions GitHub |
 
 - Commits : [Conventional Commits 1.0.0](https://www.conventionalcommits.org/fr/v1.0.0/), en français, à l'impératif, avec `Refs: <ID>` quand une tâche de la roadmap est concernée. Branches : `feat/…`, `fix/…`, `docs/…`, `refactor/…`, `chore/…`, `security/…`.
@@ -465,3 +465,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-18 | 0.1.0-alpha.2 | Préversion publiée sur le canal bêta : connexion GitHub par le navigateur, canal sans manifeste considéré à jour |
 | 2026-12-18 | 0.1.0-alpha.2 | Apparence (SET-011) : échelle de l'interface, taille du texte, densité, transparence Mica, personnalisation de la barre latérale et réinitialisation des panneaux depuis les paramètres |
 | 2026-12-18 | 0.1.0-alpha.2 | Tests (TEST-003) : faux GitHub pour les tests (compte, dépôts, `ETag`, pagination, quota, pannes configurables, Device Flow) |
+| 2026-12-18 | 0.1.0-alpha.2 | Tests (TEST-012) : fuzzing à partir de corpus versionnés pour les parseurs de Git, des chemins, de `.env`, de `package.json`, du manifeste de mise à jour et des fichiers d'état JSON |

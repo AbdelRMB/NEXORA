@@ -287,4 +287,24 @@ mod tests {
         layout.save(&path).unwrap();
         assert_eq!(Layout::load(&path), layout);
     }
+
+    proptest::proptest! {
+        /// Any `layout.json` that reads gives a usable layout: every entry once,
+        /// sizes within bounds, a valid route; normalising twice changes nothing.
+        #[test]
+        fn fuzz_any_layout_file_is_normalised(data in nexora_core::fuzz::inputs(
+            nexora_core::fuzz::crate_corpus(env!("CARGO_MANIFEST_DIR"), "layout"),
+            2048,
+        )) {
+            if let Ok(layout) = serde_json::from_slice::<Layout>(&data) {
+                let layout = layout.normalized();
+                proptest::prop_assert_eq!(layout.order.len(), Page::ALL.len());
+                proptest::prop_assert!(Route::parse(&layout.route).is_some());
+                for (panel, bounds) in [(layout.sidebar, SIDEBAR), (layout.bottom, BOTTOM), (layout.right, RIGHT)] {
+                    proptest::prop_assert!((bounds.min..=bounds.max).contains(&panel.size), "{panel:?}");
+                }
+                proptest::prop_assert_eq!(layout.clone().normalized(), layout);
+            }
+        }
+    }
 }

@@ -3466,6 +3466,7 @@ name = "nexora-platform"
 version = "0.1.0-alpha.2"
 dependencies = [
  "nexora-core",
+ "proptest",
  "tempfile",
  "windows 0.101.0",
 ]
@@ -3485,6 +3486,7 @@ version = "0.1.0-alpha.2"
 dependencies = [
  "nexora-core",
  "nexora-db",
+ "proptest",
  "regex",
  "rusqlite",
  "serde",
@@ -3555,6 +3557,7 @@ dependencies = [
  "ed25519-dalek",
  "hex",
  "nexora-core",
+ "proptest",
  "semver",
  "serde",
  "serde_json",

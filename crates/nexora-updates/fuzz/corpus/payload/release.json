@@ -1,0 +1,21 @@
+{
+  "version": "1.2.0-beta.3",
+  "channel": "beta",
+  "date": "2026-12-18",
+  "notes": {
+    "en": "Fixes and improvements.",
+    "fr": "Corrections et améliorations."
+  },
+  "installers": {
+    "machine": {
+      "file": "NEXORA-1.2.0-beta.3-setup.exe",
+      "size": 12345678,
+      "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+    },
+    "user": {
+      "file": "NEXORA-1.2.0-beta.3-user-setup.exe",
+      "size": 12345000,
+      "sha256": "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752"
+    }
+  }
+}

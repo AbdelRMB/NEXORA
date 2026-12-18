@@ -1,0 +1,19 @@
+[core]
+	repositoryformatversion = 0
+	bare = false
+	ignorecase
+[remote "origin"]
+	url = git@github.com:octo/repo.git
+	fetch = +refs/heads/*:refs/remotes/origin/*
+	pushurl = https://github.com/octo/repo.git
+[branch "main"]
+	remote = origin
+	merge = refs/heads/main
+[url "https://github.com/"]
+	insteadOf = gh:
+[remote.legacy]
+	url = "quoted \"value\" ; not a comment" # comment
+	fetch = a \
+continued
+[include]
+	path = ../shared.gitconfig

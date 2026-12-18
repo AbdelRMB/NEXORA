@@ -248,3 +248,60 @@ fn validate(release: &Release) -> Result<(), AppError> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod fuzz_tests {
+    #![allow(clippy::unwrap_used, reason = "tests")]
+
+    use nexora_core::fuzz::{crate_corpus, inputs, text_inputs};
+    use proptest::prelude::*;
+
+    use super::*;
+
+    fn key() -> SecretKey {
+        SecretKey::from_bytes(&[9; 32])
+    }
+
+    /// A manifest whose signature covers `payload`, whatever it contains.
+    fn signed(payload: &str) -> Vec<u8> {
+        let envelope = Envelope {
+            payload: payload.to_string(),
+            signature: hex::encode(key().0.sign(payload.as_bytes()).to_bytes()),
+        };
+        serde_json::to_vec(&envelope).unwrap()
+    }
+
+    fn payloads() -> Vec<Vec<u8>> {
+        crate_corpus(env!("CARGO_MANIFEST_DIR"), "payload")
+    }
+
+    #[test]
+    fn the_corpus_release_opens() {
+        let payload = String::from_utf8(payloads()[0].clone()).unwrap();
+        let release = open(&signed(&payload), &key().public_key()).unwrap();
+        assert_eq!(release.channel, Channel::Beta);
+    }
+
+    proptest! {
+        /// Damaged manifests are refused: only the bytes that were signed open.
+        #[test]
+        fn fuzz_any_manifest_is_refused_unless_signed(data in inputs(
+            payloads().iter().map(|p| signed(&String::from_utf8_lossy(p))).collect(),
+            8192,
+        )) {
+            if let Ok(release) = open(&data, &key().public_key()) {
+                prop_assert!(validate(&release).is_ok());
+            }
+        }
+
+        /// Even signed, a payload opens only when its release is valid.
+        #[test]
+        fn fuzz_any_signed_payload_is_validated(payload in text_inputs(payloads(), 4096)) {
+            if let Ok(release) = open(&signed(&payload), &key().public_key()) {
+                prop_assert!(valid_file_name(&release.installers.machine.file));
+                prop_assert!(valid_file_name(&release.installers.user.file));
+                prop_assert!(release.installers.user.size <= MAX_INSTALLER);
+            }
+        }
+    }
+}
