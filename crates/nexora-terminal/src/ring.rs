@@ -1,19 +1,23 @@
 //! The last bytes of a session's output, kept to restore its content.
 
-/// A circular buffer of bytes; the oldest are dropped when it is full.
+/// A circular buffer of bytes; the oldest are dropped when it is full. The
+/// memory grows with the output, up to the capacity: a quiet terminal does
+/// not hold its whole buffer.
 #[derive(Debug, Default)]
 pub struct Ring {
     buf: Vec<u8>,
+    capacity: usize,
     start: usize,
     size: usize,
 }
 
 impl Ring {
-    /// A buffer of `capacity` bytes.
+    /// A buffer of at most `capacity` bytes.
     #[must_use]
-    pub fn new(capacity: usize) -> Self {
+    pub const fn new(capacity: usize) -> Self {
         Self {
-            buf: vec![0; capacity],
+            buf: Vec::new(),
+            capacity,
             start: 0,
             size: 0,
         }
@@ -21,15 +25,27 @@ impl Ring {
 
     /// Appends `p`, dropping the oldest bytes when full.
     pub fn write(&mut self, p: &[u8]) {
-        let c = self.buf.len();
+        let c = self.capacity;
         if c == 0 {
             return;
         }
         if p.len() >= c {
-            self.buf.copy_from_slice(&p[p.len() - c..]);
+            self.buf.clear();
+            self.buf.extend_from_slice(&p[p.len() - c..]);
             self.start = 0;
             self.size = c;
             return;
+        }
+        // Still growing: the content starts at 0 and fills the vector.
+        let mut p = p;
+        if self.buf.len() < c {
+            let n = (c - self.buf.len()).min(p.len());
+            self.buf.extend_from_slice(&p[..n]);
+            self.size = self.buf.len();
+            p = &p[n..];
+            if p.is_empty() {
+                return;
+            }
         }
         let end = (self.start + self.size) % c;
         let first = (c - end).min(p.len());
@@ -75,5 +91,17 @@ mod tests {
         r.write(b"x");
         assert_eq!(r.bytes(), b"6789x");
         Ring::new(0).write(b"nothing");
+    }
+
+    #[test]
+    fn the_buffer_grows_with_the_output_only() {
+        let mut r = Ring::new(1 << 20);
+        r.write(b"prompt> ");
+        assert_eq!(r.buf.len(), 8);
+        let mut small = Ring::new(4);
+        small.write(b"abc");
+        small.write(b"def");
+        assert_eq!(small.bytes(), b"cdef");
+        assert_eq!(small.buf.len(), 4);
     }
 }
