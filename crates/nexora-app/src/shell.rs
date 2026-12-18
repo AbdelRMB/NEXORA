@@ -19,6 +19,7 @@ use nexora_ui::shortcuts::{CHORD_TIMEOUT, KeyPress, Outcome, Registry as Shortcu
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Accent, Preference, Rgb, Theme};
 use nexora_ui::window::{self as win, CloseGuard};
+use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::splitter::{PanelResized, PanelState};
 use nexora_widgets::toast::{ToastOptions, Toaster, Toasts};
@@ -88,13 +89,21 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
         cx.set_global(theme_from(&services.settings, window.appearance()));
         let shell = cx.new(|cx| Shell::new(services.clone(), files.clone(), window, cx));
         let state_file = files.window.clone();
+        let weak = shell.downgrade();
         window.on_window_should_close(cx, move |window, cx| {
             let may_close = cx.try_global::<CloseGuard>().is_none_or(|g| g.may_close(cx));
-            if may_close {
-                placement::save_state(window, &state_file);
+            if !may_close {
+                return false;
             }
-            // A blocked close is confirmed in the interface (R07).
-            may_close
+            let quitting = weak.upgrade().is_some_and(|s| s.read(cx).quit.confirmed);
+            let busy = if quitting { 0 } else { busy_terminals(&services) };
+            if busy > 0 {
+                let file = state_file.clone();
+                let _ = weak.update(cx, |s, cx| s.ask_quit(busy, file, window, cx));
+                return false;
+            }
+            placement::save_state(window, &state_file);
+            true
         });
         shell
     });
@@ -124,6 +133,15 @@ pub(crate) struct Overlay {
     _done: Subscription,
 }
 
+/// Quitting while terminals run a program.
+#[derive(Default)]
+struct Quit {
+    /// The confirmation shown.
+    dialog: Option<(Entity<ConfirmDialog>, Subscription)>,
+    /// Confirmed: the window closes without asking again.
+    confirmed: bool,
+}
+
 /// The panels of the window.
 pub(crate) struct Panels {
     pub(crate) sidebar: Entity<PanelState>,
@@ -150,6 +168,7 @@ pub struct Shell {
     pub(crate) workspace_menu: Entity<Menu>,
     pub(crate) terminal_panel: Entity<crate::views::terminal::TerminalArea>,
     overlay: Option<Overlay>,
+    quit: Quit,
     pub(crate) view: AnyView,
     chord_timer: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
@@ -285,6 +304,7 @@ impl Shell {
             workspace_menu,
             terminal_panel,
             overlay: None,
+            quit: Quit::default(),
             view,
             chord_timer: None,
             _subscriptions: subscriptions,
@@ -517,6 +537,32 @@ impl Shell {
         workspace.update(cx, |w, cx| w.open_in(surface, dir, project_id, window, cx));
     }
 
+    /// Asks before quitting while `busy` terminals run a program, as the
+    /// version in Go did; once confirmed the window closes.
+    fn ask_quit(&mut self, busy: usize, state_file: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if self.quit.dialog.is_some() {
+            return;
+        }
+        let mut spec = Confirmation::new(msg!("terminal-close-appTitle"), msg!("terminal-close-quit"));
+        spec.consequences = vec![msg!("terminal-close-appBusy", count = busy).into()];
+        let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
+        let done = cx.subscribe_in(
+            &dialog,
+            window,
+            move |this, _, outcome: &ConfirmOutcome, window, cx| {
+                this.quit.dialog = None;
+                if *outcome == ConfirmOutcome::Confirmed {
+                    this.quit.confirmed = true;
+                    placement::save_state(window, &state_file);
+                    window.remove_window();
+                }
+                cx.notify();
+            },
+        );
+        self.quit.dialog = Some((dialog, done));
+        cx.notify();
+    }
+
     fn show_overlay<V>(
         &mut self,
         kind: OverlayKind,
@@ -660,6 +706,16 @@ impl Shell {
     }
 }
 
+/// The terminals running a program (closing them stops it).
+fn busy_terminals(services: &Services) -> usize {
+    services
+        .terminals
+        .list()
+        .iter()
+        .filter(|s| s.exit_code().is_none() && s.activity().is_some())
+        .count()
+}
+
 /// Registers the shortcuts of the commands.
 fn register_shortcuts(commands: &[Command], cx: &mut App) {
     let mac = cfg!(target_os = "macos");
@@ -679,6 +735,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let overlay = self.overlay.as_ref().map(|o| o.view.clone());
+        let quit = self.quit.dialog.as_ref().map(|(d, _)| d.clone());
         div()
             .id("shell")
             .track_focus(&self.focus)
@@ -695,6 +752,7 @@ impl Render for Shell {
             .child(self.status_bar(cx))
             .child(self.nav_menu.clone())
             .when_some(overlay, ParentElement::child)
+            .when_some(quit, ParentElement::child)
             .child(self.toaster.clone())
     }
 }
