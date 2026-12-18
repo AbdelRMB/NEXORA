@@ -66,6 +66,24 @@ pub fn keygen(args: &[String]) -> Result<(), String> {
 /// Builds both installers of the workspace version and writes them with
 /// the signed manifest(s) into `target/release/update/`.
 pub fn release(args: &[String]) -> Result<(), String> {
+    let built = build(args)?;
+    println!("{}", built.dir.display());
+    println!(
+        "Upload the installers first, then {}.",
+        built.manifests.join(" and ")
+    );
+    Ok(())
+}
+
+/// What [`build`] wrote in `target/release/update/`.
+struct Built {
+    version: String,
+    dir: PathBuf,
+    installers: Vec<Installer>,
+    manifests: Vec<&'static str>,
+}
+
+fn build(args: &[String]) -> Result<Built, String> {
     let version = package::version()?;
     let pre = version.contains('-');
     let channel = match flag(args, "--channel").as_deref() {
@@ -92,6 +110,7 @@ pub fn release(args: &[String]) -> Result<(), String> {
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     let machine = publish_installer(&package::installer(&version, false)?, &out)?;
     let user = publish_installer(&package::installer(&version, true)?, &out)?;
+    let installers = vec![machine.clone(), user.clone()];
     let release = Release {
         version: version.clone(),
         channel,
@@ -102,15 +121,113 @@ pub fn release(args: &[String]) -> Result<(), String> {
     let signed = manifest::sign(&release, &key).map_err(|e| e.to_string())?;
     manifest::open(signed.as_bytes(), &key.public_key()).map_err(|e| e.to_string())?;
     // A release reaches both channels; a pre-release only the beta one.
-    let files: &[&str] = match channel {
-        Channel::Stable => &["latest.json", "beta.json"],
-        Channel::Beta => &["beta.json"],
+    let manifests: Vec<&'static str> = match channel {
+        Channel::Stable => vec!["latest.json", "beta.json"],
+        Channel::Beta => vec!["beta.json"],
     };
-    for file in files {
+    for file in &manifests {
         std::fs::write(out.join(file), &signed).map_err(|e| e.to_string())?;
     }
-    println!("{}", out.display());
-    println!("Upload the installers first, then {}.", files.join(" and "));
+    Ok(Built {
+        version,
+        dir: out,
+        installers,
+        manifests,
+    })
+}
+
+/// `host:/absolute/folder`, as `scp` takes it, without characters a
+/// remote shell would read.
+fn parse_target(target: &str) -> Result<(&str, &str), String> {
+    let bad = || format!("NEXORA_PUBLISH_TARGET `{target}` is not host:/absolute/folder");
+    let (host, dir) = target.split_once(':').ok_or_else(bad)?;
+    let safe = |s: &str| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '/' | '@'))
+    };
+    if !safe(host)
+        || host.starts_with('-')
+        || host.contains('/')
+        || !dir.starts_with('/')
+        || !safe(dir)
+        || dir.contains("..")
+    {
+        return Err(bad());
+    }
+    Ok((host, dir.trim_end_matches('/')))
+}
+
+/// `cargo xtask publish`: lint, tests, `release`, then the installers and
+/// last the manifests sent to the update server (`NEXORA_PUBLISH_TARGET`
+/// of `.env`) with `scp`, so that no manifest ever names a missing file.
+pub fn publish(args: &[String]) -> Result<(), String> {
+    let target = tools::publish_var("NEXORA_PUBLISH_TARGET")
+        .ok_or("NEXORA_PUBLISH_TARGET is not set (.env): host:/folder of the update server")?;
+    let (host, dir) = parse_target(&target)?;
+    let url = tools::build_var("NEXORA_UPDATE_URL").ok_or("NEXORA_UPDATE_URL is not set (.env)")?;
+    let version = package::version()?;
+    let tag = format!("v{version}");
+    let tagged = tools::output("git", &["tag", "--points-at", "HEAD"]).unwrap_or_default();
+    if !tagged.lines().any(|t| t == tag) {
+        return Err(format!(
+            "HEAD is not tagged {tag}: run cargo xtask version, commit, then git tag -a {tag}"
+        ));
+    }
+    if !args.iter().any(|a| a == "--skip-checks") {
+        crate::lint()?;
+        tools::cargo(&["test", "--workspace", "--locked"])?;
+    }
+    let built = build(args)?;
+    let remote = |name: &str| format!("{dir}/{name}");
+    for installer in &built.installers {
+        // A published installer never changes (it is cached forever).
+        let exists = tools::output(
+            "ssh",
+            &[host, "test", "-e", &remote(&installer.file), "&&", "echo", "yes"],
+        );
+        if exists.as_deref() == Some("yes") {
+            return Err(format!(
+                "{} is already on the server: publish a new version",
+                installer.file
+            ));
+        }
+    }
+    for installer in &built.installers {
+        let local = built.dir.join(&installer.file);
+        let local = local.to_str().ok_or("installer path is not UTF-8")?;
+        tools::run(
+            "scp",
+            &["-q", local, &format!("{host}:{}", remote(&installer.file))],
+        )?;
+        let size = tools::output("ssh", &[host, "stat", "-c", "%s", &remote(&installer.file)]);
+        if size.as_deref() != Some(installer.size.to_string().as_str()) {
+            return Err(format!(
+                "{} arrived incomplete: nothing announced",
+                installer.file
+            ));
+        }
+        println!("sent {} ({} bytes)", installer.file, installer.size);
+    }
+    for manifest in &built.manifests {
+        let local = built.dir.join(manifest);
+        let local = local.to_str().ok_or("manifest path is not UTF-8")?;
+        // Written under a temporary name then renamed: never half a file.
+        let partial = remote(&format!(".{manifest}.part"));
+        tools::run("scp", &["-q", local, &format!("{host}:{partial}")])?;
+        tools::run("ssh", &[host, "mv", "-f", &partial, &remote(manifest)])?;
+        println!("sent {manifest}");
+    }
+    let manifest = built.manifests.last().copied().unwrap_or("beta.json");
+    let online = tools::output(
+        "curl",
+        &["-sSf", &format!("{}/{manifest}", url.trim_end_matches('/'))],
+    )
+    .ok_or("the manifest cannot be read from NEXORA_UPDATE_URL")?;
+    if !online.contains(&built.version) {
+        return Err("the manifest served does not announce this version".into());
+    }
+    println!("NEXORA {} published: {url}/{manifest}", built.version);
     Ok(())
 }
 
@@ -181,6 +298,26 @@ mod tests {
         assert_eq!(super::civil(0), "1970-01-01");
         assert_eq!(super::civil(20_805), "2026-12-18");
         assert_eq!(super::civil(11_016), "2000-02-29");
+    }
+
+    #[test]
+    fn the_target_is_a_host_and_an_absolute_folder() {
+        assert_eq!(
+            super::parse_target("server:/srv/sites/updates.example.com/").unwrap(),
+            ("server", "/srv/sites/updates.example.com")
+        );
+        for bad in [
+            "server",
+            "server:relative",
+            "a b:/x",
+            "server:/x;rm",
+            "server:/x/../y",
+            ":/x",
+            "-oProxyCommand=x:/y",
+            "-oX:/y",
+        ] {
+            assert!(super::parse_target(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

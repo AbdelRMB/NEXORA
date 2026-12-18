@@ -87,24 +87,31 @@ git tag -a v1.2.0 -m "NEXORA 1.2.0"
 `cargo xtask version` met la version dans `Cargo.toml` et `Cargo.lock` et date la section du changelog ; il refuse une version qui ne suit pas la version actuelle ou un changelog vide.
 
 3. Écrire les notes de version en Markdown, en anglais et en français.
-4. Construire et signer :
+4. Publier :
 
 ```powershell
-cargo xtask release --notes-en notes-en.md --notes-fr notes-fr.md
+cargo xtask publish --notes-en notes-en.md --notes-fr notes-fr.md
 # préversion (1.2.0-beta.1) :
-cargo xtask release --channel beta --notes-en notes-en.md --notes-fr notes-fr.md
+cargo xtask publish --channel beta --notes-en notes-en.md --notes-fr notes-fr.md
 ```
 
-`target/release/update/` contient alors les deux installateurs et le manifeste signé : `latest.json` et `beta.json` pour une version (les testeurs du canal bêta la reçoivent aussi), `beta.json` seul pour une préversion.
+`cargo xtask publish` refuse de continuer si le commit courant n'a pas le tag `vX.Y.Z` de la version, puis :
 
-5. Envoyer **d'abord les installateurs, puis le manifeste** (un manifeste ne doit jamais annoncer un fichier absent) :
+- lance `cargo xtask lint` et les tests (`--skip-checks` pour les sauter quand ils viennent de passer) ;
+- construit et signe avec `cargo xtask release` : `target/release/update/` contient les deux installateurs et le manifeste, `latest.json` et `beta.json` pour une version (les testeurs du canal bêta la reçoivent aussi), `beta.json` seul pour une préversion ;
+- refuse d'écraser un installateur déjà présent sur le serveur (il est mis en cache pour toujours) ;
+- envoie **d'abord les installateurs** par `scp`, vérifie leur taille sur le serveur, **puis le manifeste** (écrit sous un nom temporaire puis renommé), pour qu'un manifeste n'annonce jamais un fichier absent ou incomplet ;
+- relit le manifeste à `NEXORA_UPDATE_URL` pour confirmer que la version est annoncée.
 
-```powershell
-scp target/release/update/*.exe user@serveur:/var/www/nexora-updates/
-scp target/release/update/*.json user@serveur:/var/www/nexora-updates/
+La destination vient de `.env`, jamais commité et jamais embarqué dans le build :
+
+```
+NEXORA_PUBLISH_TARGET=serveur:/srv/sites/updates.example.com
 ```
 
-5. Vérifier : `https://updates.example.com/latest.json` affiche la nouvelle version ; une copie installée la trouve avec *Settings › Updates › Vérifier maintenant*.
+`serveur` est un hôte de `~/.ssh/config` (connexion par clé, sans mot de passe) ; le dossier doit appartenir au compte SSH et être celui que sert le serveur web. Sans `cargo xtask publish`, `cargo xtask release` seul prépare les fichiers à envoyer à la main, dans le même ordre.
+
+5. Vérifier : une copie installée trouve la version avec *Settings › Updates › Vérifier maintenant*.
 
 Garder les anciens installateurs sur le serveur ne gêne pas ; seuls ceux du manifeste courant sont téléchargés.
 

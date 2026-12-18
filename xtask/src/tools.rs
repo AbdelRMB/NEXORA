@@ -52,6 +52,38 @@ fn build_env() -> Vec<(String, String)> {
         .collect()
 }
 
+/// A publishing variable (`NEXORA_PUBLISH_TARGET`): the environment, else
+/// `.env`. Never given to the builds.
+pub fn publish_var(name: &str) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| {
+            let text = std::fs::read_to_string(root().join(".env")).ok()?;
+            text.lines()
+                .map(str::trim)
+                .filter(|l| !l.starts_with('#'))
+                .filter_map(|l| l.split_once('='))
+                .find(|(k, _)| k.trim() == name)
+                .map(|(_, v)| v.trim().trim_matches('"').to_string())
+                .filter(|v| !v.is_empty())
+        })
+}
+
+/// Runs `program` with `args` in the repository and fails if it does.
+pub fn run(program: &str, args: &[&str]) -> Result<(), String> {
+    let status = Command::new(program)
+        .args(args)
+        .current_dir(root())
+        .status()
+        .map_err(|e| format!("cannot run {program}: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("`{program}` failed"))
+    }
+}
+
 /// Runs a program and returns its standard output, or `None` if it cannot run.
 pub fn output(program: &str, args: &[&str]) -> Option<String> {
     let out = Command::new(program)
