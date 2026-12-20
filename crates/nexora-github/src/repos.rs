@@ -259,13 +259,13 @@ pub fn no_reply_email(id: i64, login: &str) -> String {
     format!("{id}+{login}@users.noreply.github.com")
 }
 
-fn repo_path(owner: &str, name: &str) -> Result<String, AppError> {
+pub(crate) fn repo_path(owner: &str, name: &str) -> Result<String, AppError> {
     valid_name(owner)?;
     valid_name(name)?;
     Ok(format!("/repos/{owner}/{name}"))
 }
 
-fn is_sha(s: &str) -> bool {
+pub(crate) fn is_sha(s: &str) -> bool {
     (s.len() == 40 || s.len() == 64)
         && s.bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -273,7 +273,7 @@ fn is_sha(s: &str) -> bool {
 
 /// Parses an RFC 3339 time (`2024-05-01T10:00:00Z`) into Unix milliseconds.
 #[allow(clippy::many_single_char_names, reason = "date arithmetic")]
-fn rfc3339_millis(s: &str) -> Option<i64> {
+pub(crate) fn rfc3339_millis(s: &str) -> Option<i64> {
     let b = s.as_bytes();
     if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || !s.ends_with('Z') {
         return None;

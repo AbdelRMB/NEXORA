@@ -188,3 +188,111 @@ fn the_device_flow_follows_the_scripted_answers() {
     );
     assert!(!f.auth.connected());
 }
+
+fn pull_json(number: u64, state: &str, author: &str) -> serde_json::Value {
+    serde_json::json!({
+        "number": number,
+        "title": format!("Change {number}"),
+        "state": state,
+        "draft": false,
+        "merged_at": null,
+        "user": {"login": author, "avatar_url": ""},
+        "head": {"ref": format!("feat/{number}"), "label": format!("{author}:feat/{number}"), "sha": "a".repeat(40), "repo": {"full_name": "octo/repo-1"}},
+        "base": {"ref": "main", "label": "octo:main", "sha": "b".repeat(40), "repo": {"full_name": "octo/repo-1"}},
+        "body": "**Why**",
+        "created_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-02T10:00:00Z",
+        "html_url": format!("https://github.com/octo/repo-1/pull/{number}"),
+        "labels": [{"name": "bug", "color": "d73a4a"}],
+        "requested_reviewers": [{"login": "hubot"}],
+        "assignees": []
+    })
+}
+
+#[test]
+fn pull_requests_are_listed_by_state_and_read_with_their_details() {
+    let gh = github(1);
+    let base = "/repos/octo/repo-1";
+    let mut detail = pull_json(2, "open", "octo");
+    detail["commits"] = 3.into();
+    detail["mergeable"] = true.into();
+    detail["mergeable_state"] = "clean".into();
+    gh.with(|s| {
+        s.max_page = 2;
+        s.routes.insert(
+            format!("{base}/pulls"),
+            serde_json::json!([
+                pull_json(1, "closed", "hubot"),
+                pull_json(2, "open", "octo"),
+                pull_json(3, "open", "hubot"),
+                pull_json(4, "open", "octo"),
+            ]),
+        );
+        s.routes.insert(format!("{base}/pulls/2"), detail);
+        s.routes.insert(
+            format!("{base}/pulls/2/files"),
+            serde_json::json!([{"filename": "a.rs", "status": "modified", "additions": 2, "deletions": 1, "patch": "@@ -1 +1,2 @@\n-a\n+b\n+c"}]),
+        );
+        s.routes.insert(
+            format!("{base}/pulls/2/commits"),
+            serde_json::json!([{"sha": "c".repeat(40), "commit": {"message": "feat: zoom\n\nbody", "author": {"name": "Octo", "date": "2026-12-01T10:00:00Z"}}, "author": {"login": "octo"}}]),
+        );
+        s.routes.insert(
+            format!("{base}/issues/2/comments"),
+            serde_json::json!([{"id": 9, "user": {"login": "hubot"}, "body": "LGTM", "created_at": "2026-12-01T11:00:00Z"}]),
+        );
+        s.routes.insert(
+            format!("{base}/pulls/2/reviews"),
+            serde_json::json!([{"id": 5, "user": {"login": "hubot"}, "state": "APPROVED", "body": "", "submitted_at": "2026-12-01T12:00:00Z"}]),
+        );
+        s.routes.insert(
+            format!("{base}/commits/{}/check-runs", "a".repeat(40)),
+            serde_json::json!({"total_count": 1, "check_runs": [{"name": "build", "status": "completed", "conclusion": "success", "html_url": ""}]}),
+        );
+        s.routes.insert(
+            format!("{base}/commits/{}/status", "a".repeat(40)),
+            serde_json::json!({"state": "success", "statuses": []}),
+        );
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let p = Priority::View;
+    // Open ones only, read over two pages.
+    let open = f
+        .client
+        .pulls(p, "octo", "repo-1", PullState::Open, true)
+        .unwrap();
+    assert_eq!(open.iter().map(|x| x.number).collect::<Vec<_>>(), [2, 3, 4]);
+    let all = f.client.pulls(p, "octo", "repo-1", PullState::All, true).unwrap();
+    assert_eq!(all.len(), 4);
+    assert_eq!(all[0].status(), PullStatus::Closed);
+    let mine = PullFilter {
+        author: "octo".into(),
+        ..PullFilter::default()
+    };
+    assert_eq!(open.iter().filter(|x| mine.matches(x)).count(), 2);
+
+    let pull = f.client.pull(p, "octo", "repo-1", 2, true).unwrap();
+    assert_eq!(pull.commits, 3);
+    assert_eq!(pull.mergeable, Some(true));
+    assert_eq!(pull.head.branch, "feat/2");
+    assert_eq!(pull.labels[0].name, "bug");
+    let files = f.client.pull_files(p, "octo", "repo-1", 2, true).unwrap();
+    assert_eq!(files[0].additions, 2);
+    assert!(files[0].patch.as_deref().unwrap().starts_with("@@"));
+    let commits = f.client.pull_commits(p, "octo", "repo-1", 2, true).unwrap();
+    assert_eq!(commits[0].title(), "feat: zoom");
+    let comments = f.client.issue_comments(p, "octo", "repo-1", 2, true).unwrap();
+    assert_eq!(comments[0].body, "LGTM");
+    let reviews = f.client.pull_reviews(p, "octo", "repo-1", 2, true).unwrap();
+    assert_eq!(reviews[0].state, "APPROVED");
+    let checks = f
+        .client
+        .checks(p, "octo", "repo-1", &pull.head.sha, true)
+        .unwrap();
+    assert_eq!(checks.state, CheckState::Success);
+    assert_eq!(checks.items.len(), 1);
+    // Unknown pull request: GitHub's 404.
+    let err = f.client.pull(p, "octo", "repo-1", 99, true).unwrap_err();
+    assert_eq!(err.code(), ErrorCode::GitHubNotFound);
+}

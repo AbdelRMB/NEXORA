@@ -81,6 +81,9 @@ pub struct State {
     pub remaining: u32,
     /// Answers of the Device Flow, in order; the last one repeats.
     pub device: VecDeque<DeviceAnswer>,
+    /// Other GET answers, by path (without query): an array is paged, and
+    /// filtered by `state` for a `/pulls` list.
+    pub routes: HashMap<String, Value>,
     failures: Vec<Scripted>,
 }
 
@@ -98,6 +101,7 @@ impl Default for State {
             limit: 5000,
             remaining: 5000,
             device: VecDeque::from([DeviceAnswer::Approve]),
+            routes: HashMap::new(),
             failures: Vec::new(),
         }
     }
@@ -328,6 +332,21 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
             s.repos.push(repo.clone());
             Reply::json(201, &repo.to_string())
         }
+        ("GET", _) => match s.routes.get(path).cloned() {
+            Some(Value::Array(items)) => {
+                let state = params.iter().find(|(k, _)| k == "state").map(|(_, v)| v.as_str());
+                let items: Vec<Value> = match state {
+                    Some(wanted) if path.ends_with("/pulls") && wanted != "all" => items
+                        .into_iter()
+                        .filter(|i| i["state"].as_str() == Some(wanted))
+                        .collect(),
+                    _ => items,
+                };
+                page(s, req, path, params, &items)
+            }
+            Some(value) => cached(req, &value.to_string()),
+            None => error(404, "Not Found"),
+        },
         _ => error(404, "Not Found"),
     }
 }

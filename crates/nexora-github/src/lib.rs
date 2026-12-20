@@ -11,6 +11,7 @@
 mod alias;
 mod auth;
 mod client;
+mod pulls;
 mod repos;
 mod slots;
 mod wire;
@@ -32,6 +33,10 @@ pub use auth::{
 pub use client::{
     CONNECTION_CHANGED, Client, Config, ConnectionChanged, DEFAULT_API_URL, MAX_PAGES, Meta, Priority,
     RATE_LIMITED, RateLimit, TTL_BRANCH, TTL_LIST, TTL_REPOSITORY, TTL_USER, Tokens,
+};
+pub use pulls::{
+    Actor, Check, CheckState, Checks, Comment, GitAuthor, GitCommit, Label, PullCommit, PullFile, PullFilter,
+    PullRef, PullRequest, PullState, PullStatus, RefRepo, Review, time_millis,
 };
 pub use repos::{
     Access, Collaborator, Comparison, Email, NewRepository, Organization, Repository, key, no_reply_email,
