@@ -1,5 +1,5 @@
 //! The actions of a GitHub Desktop-like client: clone, init, remotes, undo
-//! the last commit, cherry-pick, revert, tags, merge, rebase, conflicts,
+//! the last commit, cherry-pick, revert, tags, rebase, conflicts,
 //! branch comparison, `.gitignore`.
 
 use nexora_core::{AppError, CancelToken, ErrorCode, pathguard};
@@ -490,22 +490,6 @@ impl Git {
             Command::new(OpKind::Write, Some(dir), &["tag", "-a", "-m"]).arg(message)
         };
         self.write(&c.arg(name).arg(hash), cancel).map(drop)
-    }
-
-    /// Merges a branch into the current one. With `squash`, the changes are
-    /// staged and the commit is left to the user.
-    ///
-    /// # Errors
-    ///
-    /// `GIT_REF_INVALID`, `GIT_CONFLICT`, `GIT_*`.
-    pub fn merge(&self, dir: &str, branch: &str, squash: bool, cancel: &CancelToken) -> Result<(), AppError> {
-        validate_ref(branch)?;
-        let c = if squash {
-            Command::new(OpKind::Write, Some(dir), &["merge", "--squash"])
-        } else {
-            Command::new(OpKind::Write, Some(dir), &["merge", "--no-edit"])
-        };
-        self.write(&c.arg(branch).editor(), cancel).map(drop)
     }
 
     /// Replays the current branch on another one.

@@ -3,7 +3,7 @@
 //! ignore. Each one announces its end like the other changes.
 
 use nexora_core::AppError;
-use nexora_git::{BranchComparison, Conflict, Git, Side};
+use nexora_git::{BranchComparison, Conflict, Git, MergeMode, MergePreview, Side};
 
 use super::GitService;
 
@@ -115,8 +115,19 @@ impl GitService {
     /// # Errors
     ///
     /// `GIT_REF_INVALID`, `GIT_CONFLICT`, `GIT_*`.
-    pub fn merge(&self, project_id: &str, branch: &str, squash: bool) -> Result<(), AppError> {
-        self.change(project_id, "merge", |g, dir, c| g.merge(dir, branch, squash, c))
+    pub fn merge(&self, project_id: &str, branch: &str, mode: MergeMode) -> Result<(), AppError> {
+        self.change(project_id, "merge", |g, dir, c| g.merge(dir, branch, mode, c))
+    }
+
+    /// What merging `branch` into the current branch would do.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_REF_INVALID`, `GIT_*`.
+    pub fn merge_preview(&self, project_id: &str, branch: &str) -> Result<MergePreview, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git()
+            .merge_preview(&dir, branch, &nexora_core::CancelToken::new())
     }
 
     /// Replays the current branch on `onto`.

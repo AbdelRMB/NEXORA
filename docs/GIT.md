@@ -67,7 +67,11 @@ Les opérations écrivent dans le dépôt, puis publient `git.operationCompleted
 
 ## Limites actuelles
 
-Aperçu d'un merge et d'un rebase avant de les lancer, graphe des branches et blame arriveront en Bêta.
+Aperçu d'un rebase avant de le lancer, graphe des branches et blame arriveront en Bêta.
+
+## Merge
+
+Le menu d'une branche (*Merger … dans …*, *Squash and merge…*) ou *Branche › Merger dans la branche courante…* ouvre le dialogue de merge. La branche se choisit dans le dialogue ; avant tout changement, il montre les commits qui arrivent, les fichiers modifiés et, avec Git 2.38 ou plus récent, ceux qui seront en conflit (`git merge-tree`, qui ne touche ni l'index ni l'arbre de travail). On choisit un commit de merge (avec `--no-ff` pour en créer un même quand une avance rapide suffirait) ou un squash, qui indexe les changements et laisse écrire le commit. En cas de conflit, l'assistant de conflits prend le relais ; *Abandonner*, dans la bannière, annule le merge.
 
 ## Conflits
 

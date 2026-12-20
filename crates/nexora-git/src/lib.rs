@@ -15,6 +15,7 @@ mod diff;
 mod exec;
 mod lock;
 mod log;
+mod merge;
 mod ops;
 mod partial;
 mod patch;
@@ -38,6 +39,7 @@ pub use desktop::{BranchComparison, MAX_GITIGNORE, ResetMode, ResetPlan, Side, v
 pub use diff::{Diff, DiffOptions, DiffSide, LARGE_DIFF, MAX_FILE_VERSION, Versions, without_secret_files};
 pub use exec::{Git, Info, PROCESS_CATEGORY, Progress, redact};
 pub use log::{Commit, LogOptions, MAX_LOG_PAGE, is_hash, parse_log};
+pub use merge::{MAX_PREVIEW_FILES, MergeMode, MergePreview};
 pub use ops::{MAX_MESSAGE, PullStrategy, PushOptions};
 pub use partial::{LineAction, LineAt};
 pub use patch::{DiffLine, FileDiff, FileStatus, Hunk, LineKind, parse_patch, unquote};

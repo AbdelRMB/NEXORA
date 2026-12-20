@@ -1,6 +1,5 @@
 //! The actions of GitHub Desktop in the Git view: the menu of a commit
-//! (cherry-pick, revert, branch, tag), of a branch (merge, squash, rebase,
-//! compare) and of a changed file (ignore it, keep one side of a conflict),
+//! (cherry-pick, revert, branch, tag), of a branch (merge, rebase, compare) and of a changed file (ignore it, keep one side of a conflict),
 //! the banner of an operation in progress (continue, abort), undoing the
 //! last commit and comparing two branches.
 
@@ -12,7 +11,7 @@ use gpui::{
     prelude::FluentBuilder,
 };
 use nexora_core::AppError;
-use nexora_git::{BranchComparison, Operation, PushOptions, Side, StashOptions};
+use nexora_git::{BranchComparison, MergeMode, Operation, PushOptions, Side, StashOptions};
 use nexora_i18n::{Msg, msg};
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
@@ -28,6 +27,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize
 use super::branches::MAX_NAME;
 use super::commit_actions::{DELETE_TAG, PUSH_TAG, tag_entries};
 use super::diff::{self, Layout, Prepared};
+use super::merge::{MergeDialog, MergeOutcome};
 use super::{GitView, Loaded, Tab, faint};
 use crate::git::{Details, GitService};
 use crate::views::projects::name_dialog::NameSpec;
@@ -58,6 +58,8 @@ pub enum BranchCommand {
     DiscardAll,
     /// Merge this branch, as last fetched, into the current one.
     UpdateFrom(String),
+    /// Choose a branch to merge into the current one, this one first.
+    MergeInto(String),
     /// Every branch, with what can be done with each.
     ShowAll,
     /// Shows the tags.
@@ -73,6 +75,7 @@ pub(super) struct State {
     pub(super) menu: Entity<Menu>,
     target: Option<Target>,
     pub(super) compare: Option<Entity<CompareDialog>>,
+    pub(super) merge: Option<Entity<MergeDialog>>,
 }
 
 impl State {
@@ -93,6 +96,7 @@ impl State {
             menu,
             target: None,
             compare: None,
+            merge: None,
         }
     }
 }
@@ -160,7 +164,11 @@ impl GitView {
                     .find(|r| r.name == "origin")
                     .or_else(|| details.remotes.first());
                 let from = remote.map_or_else(|| branch.clone(), |r| format!("{}/{branch}", r.name));
-                self.ask_merge(from, false, window, cx);
+                self.open_merge(Some(from), false, window, cx);
+            }
+            BranchCommand::MergeInto(branch) => {
+                let first = (!branch.is_empty()).then_some(branch);
+                self.open_merge(first, false, window, cx);
             }
             BranchCommand::ShowAll => self.show(Tab::Branches, window, cx),
             BranchCommand::ShowTags => self.show(Tab::Tags, window, cx),
@@ -408,8 +416,8 @@ impl GitView {
             (Target::Commit { hash, .. }, "branch") => self.ask_branch_here(hash, window, cx),
             (Target::Commit { hash, .. }, "tag") => self.ask_tag(hash, window, cx),
             (Target::Branch(branch), "new") => self.ask_new_branch_named("", &branch, window, cx),
-            (Target::Branch(branch), "merge") => self.ask_merge(branch, false, window, cx),
-            (Target::Branch(branch), "squash") => self.ask_merge(branch, true, window, cx),
+            (Target::Branch(branch), "merge") => self.open_merge(Some(branch), false, window, cx),
+            (Target::Branch(branch), "squash") => self.open_merge(Some(branch), true, window, cx),
             (Target::Branch(branch), "rebase") => self.ask_rebase(branch, window, cx),
             (Target::Branch(branch), "compare") => self.compare(branch, window, cx),
             (Target::File(path), "ours") => self.resolve(path, Side::Ours, window, cx),
@@ -553,40 +561,35 @@ impl GitView {
         });
     }
 
-    fn ask_merge(&mut self, branch: String, squash: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// Opens the merge dialog, `branch` chosen first.
+    pub(super) fn open_merge(
+        &mut self,
+        branch: Option<String>,
+        squash: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let current = self.current_branch();
-        let (title, what, confirm) = if squash {
-            (
-                msg!(
-                    "git-branches-squashTitle",
-                    branch = branch.clone(),
-                    current = current
-                ),
-                msg!("git-branches-squashWhat"),
-                msg!("git-branches-squash"),
-            )
-        } else {
-            (
-                msg!(
-                    "git-branches-mergeTitle",
-                    branch = branch.clone(),
-                    current = current
-                ),
-                msg!("git-branches-mergeWhat"),
-                msg!("git-branches-merge"),
-            )
-        };
-        let mut spec = Confirmation::new(title, confirm);
-        spec.danger = false;
-        spec.consequences = vec![what.into()];
-        self.confirm(spec, window, cx, move |this, _, window, cx| {
-            let done = if squash {
-                msg!("git-branches-squashed", branch = branch.clone())
-            } else {
-                msg!("git-branches-merged", branch = branch.clone())
-            };
-            this.act(window, cx, move |s, id| s.merge(id, &branch, squash), Some(done));
-        });
+        let (service, id) = (self.service.clone(), self.id.clone());
+        let dialog = cx.new(|cx| MergeDialog::new(service, id, current, branch, squash, window, cx));
+        self.subscriptions.push(cx.subscribe_in(
+            &dialog,
+            window,
+            |this: &mut Self, _, outcome: &MergeOutcome, window, cx| {
+                this.desktop.merge = None;
+                if let MergeOutcome::Merge { branch, mode } = outcome.clone() {
+                    let done = if mode == MergeMode::Squash {
+                        msg!("git-branches-squashed", branch = branch.clone())
+                    } else {
+                        msg!("git-branches-merged", branch = branch.clone())
+                    };
+                    this.act(window, cx, move |s, id| s.merge(id, &branch, mode), Some(done));
+                }
+                cx.notify();
+            },
+        ));
+        self.desktop.merge = Some(dialog);
+        cx.notify();
     }
 
     fn ask_rebase(&mut self, branch: String, window: &mut Window, cx: &mut Context<Self>) {

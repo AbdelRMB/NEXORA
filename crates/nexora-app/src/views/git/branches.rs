@@ -53,7 +53,7 @@ enum Line {
 pub(super) struct State {
     search: Entity<SearchInput>,
     text: String,
-    list: Loaded<Vec<Branch>>,
+    pub(super) list: Loaded<Vec<Branch>>,
     pub(super) naming: Option<Entity<NameDialog>>,
 }
 

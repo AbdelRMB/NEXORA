@@ -296,7 +296,7 @@ fn conflicts_are_detected_once_and_resolved() {
     commit("ours\n");
     let service = &f.services.git;
     let events = f.services.bus.subscribe(events::names(&[CONFLICT_DETECTED]), 16);
-    assert!(service.merge(&id, "topic", false).is_err());
+    assert!(service.merge(&id, "topic", nexora_git::MergeMode::Merge).is_err());
     let event = events.recv_timeout(Duration::from_secs(5)).unwrap();
     let detected = event.payload::<ConflictDetected>().unwrap();
     assert_eq!((&detected.project_id, detected.files), (&id, 2));

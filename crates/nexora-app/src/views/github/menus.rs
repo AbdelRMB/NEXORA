@@ -154,6 +154,12 @@ impl CurrentRepository {
                 other,
             ),
             item(
+                "mergeInto",
+                msg!("github-menu-merge"),
+                Some(IconName::Merge),
+                named,
+            ),
+            item(
                 "branches",
                 msg!("github-menu-branches"),
                 Some(IconName::GitBranch),
@@ -241,6 +247,7 @@ impl CurrentRepository {
             "stashAll" => Some(BranchCommand::StashAll),
             "discardAll" => Some(BranchCommand::DiscardAll),
             "update" => Some(BranchCommand::UpdateFrom(self.default_branch())),
+            "mergeInto" => Some(BranchCommand::MergeInto(self.default_branch())),
             "branches" => Some(BranchCommand::ShowAll),
             "tags" => Some(BranchCommand::ShowTags),
             _ => None,

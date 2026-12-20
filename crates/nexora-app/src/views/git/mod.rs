@@ -14,6 +14,7 @@ pub mod diff;
 mod history;
 mod init;
 mod lines;
+mod merge;
 pub mod model;
 pub mod picker;
 pub mod repositories;
@@ -348,6 +349,10 @@ impl GitView {
             // So may the tags: created, deleted or sent.
             if this.tags.loaded_once {
                 this.load_tags(cx);
+            }
+            // And the last commit of the branches (merge, rebase).
+            if this.branches.list.ready().is_some() {
+                this.load_branches(window, cx);
             }
         });
     }
@@ -932,6 +937,7 @@ impl Render for GitView {
             .when_some(self.branches.naming.clone(), ParentElement::child)
             .when_some(self.picker.as_ref().map(|(p, _)| p.clone()), ParentElement::child)
             .when_some(self.desktop.compare.clone(), ParentElement::child)
+            .when_some(self.desktop.merge.clone(), ParentElement::child)
             .child(self.desktop.menu.clone())
             .into_any_element()
     }

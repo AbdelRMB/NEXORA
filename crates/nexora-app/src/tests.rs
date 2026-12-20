@@ -705,8 +705,17 @@ fn a_branch_is_merged_from_its_menu_and_the_commit_can_be_undone(cx: &mut TestAp
         "{:?}",
         Tree::capture(f.cx).names(Role::MenuItem)
     );
-    f.cx.run_until_parked();
-    assert!(testing::click(f.cx, Role::Button, "Merge"));
+    // The dialog shows the preview first: the commit coming in.
+    settle(f.cx);
+    let tree = Tree::capture(f.cx);
+    assert!(
+        tree.names(Role::Button)
+            .iter()
+            .any(|n| n == "Merge feature into main"),
+        "{:?}",
+        tree.names(Role::Button)
+    );
+    assert!(testing::click(f.cx, Role::Button, "Merge feature into main"));
     settle(f.cx);
     assert!(dir.join("b.txt").exists(), "feature merged");
     // The merged commit is not pushed: it can be undone.

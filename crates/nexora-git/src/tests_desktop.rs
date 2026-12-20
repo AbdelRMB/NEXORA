@@ -9,7 +9,7 @@ use std::path::Path;
 use nexora_core::ErrorCode;
 
 use crate::testgit::{Repo, never, real_git};
-use crate::{Operation, Side, validate_clone_url};
+use crate::{MergeMode, Operation, Side, validate_clone_url};
 
 macro_rules! git_or_skip {
     () => {
@@ -206,7 +206,9 @@ fn merge_conflicts_rebase_and_compare() {
     );
 
     assert_eq!(
-        git.merge(&r.dir, "topic", false, &n).unwrap_err().code(),
+        git.merge(&r.dir, "topic", MergeMode::Merge, &n)
+            .unwrap_err()
+            .code(),
         ErrorCode::GitConflict
     );
     assert_eq!(git.read_state(&r.dir, &n).unwrap().operation, Operation::Merge);
@@ -233,7 +235,7 @@ fn merge_conflicts_rebase_and_compare() {
     r.git(&["checkout", "-q", "-b", "feature"]);
     r.commit("f1", &[("f.txt", "1\n")]);
     r.git(&["checkout", "-q", "main"]);
-    git.merge(&r.dir, "feature", true, &n).unwrap();
+    git.merge(&r.dir, "feature", MergeMode::Squash, &n).unwrap();
     assert_eq!(git.status(&r.dir, &n).unwrap().counts().staged, 1);
 }
 
@@ -612,7 +614,7 @@ fn the_blocks_of_a_conflict_are_read_with_their_base_and_resolved() {
             r.write("a.txt", "1\n2 theirs\n3\n4\n5\n6\n7\n8 theirs\n9\n");
         },
     );
-    assert!(git.merge(&r.dir, "topic", false, &n).is_err());
+    assert!(git.merge(&r.dir, "topic", MergeMode::Merge, &n).is_err());
     let c = git.conflict(&r.dir, "a.txt", &n).unwrap();
     assert_eq!(c.kind, ConflictKind::BothModified);
     let ConflictContent::Text { text, parts } = c.content else {
@@ -666,7 +668,7 @@ fn a_side_that_deleted_the_file_can_be_kept() {
                 r.write("a.txt", "a theirs\n");
             },
         );
-        assert!(git.merge(&r.dir, "topic", false, &n).is_err());
+        assert!(git.merge(&r.dir, "topic", MergeMode::Merge, &n).is_err());
         let c = git.conflict(&r.dir, "a.txt", &n).unwrap();
         assert_eq!(
             (c.kind, c.content),
@@ -682,4 +684,57 @@ fn a_side_that_deleted_the_file_can_be_kept() {
         assert_eq!(Path::new(&r.dir).join("b.txt").exists(), !exists);
         assert_eq!(git.status(&r.dir, &n).unwrap().counts().conflicts, 0);
     }
+}
+
+#[test]
+fn a_merge_is_previewed_without_changing_anything() {
+    let git = git_or_skip!();
+    let n = never();
+    let r = Repo::new();
+    r.commit("init", &[("a.txt", "base\n"), ("b.txt", "b\n")]);
+    r.git(&["checkout", "-q", "-b", "ahead"]);
+    r.commit("ahead", &[("n.txt", "n\n")]);
+    r.git(&["checkout", "-q", "-b", "clash", "main"]);
+    r.commit("clash 1", &[("a.txt", "clash\n")]);
+    r.commit("clash 2", &[("c.txt", "c\n")]);
+    r.git(&["checkout", "-q", "main"]);
+    r.commit("main", &[("a.txt", "main\n"), ("b.txt", "b2\n")]);
+    let head = r.git(&["rev-parse", "HEAD"]);
+
+    let p = git.merge_preview(&r.dir, "clash", &n).unwrap();
+    assert_eq!(
+        (p.incoming, p.commits.len(), p.fast_forward),
+        (2, 2, false),
+        "{p:?}"
+    );
+    assert_eq!(p.files, vec!["a.txt", "c.txt"]);
+    if git.detect(&n).unwrap().version.at_least(crate::version::Version {
+        major: 2,
+        minor: 38,
+        patch: 0,
+    }) {
+        assert_eq!(p.conflicts, Some(vec!["a.txt".to_string()]));
+    }
+    let clean = git.merge_preview(&r.dir, "ahead", &n).unwrap();
+    assert_eq!((clean.incoming, clean.fast_forward), (1, false));
+    assert!(clean.conflicts.as_ref().is_none_or(Vec::is_empty), "{clean:?}");
+    // Nothing moved, nothing written in the work tree.
+    assert_eq!(r.git(&["rev-parse", "HEAD"]), head);
+    assert_eq!(git.status(&r.dir, &n).unwrap().entries.len(), 0);
+    assert_eq!(
+        git.merge_preview(&r.dir, "-x", &n).unwrap_err().code(),
+        ErrorCode::GitRefInvalid
+    );
+
+    // Up to date, then a fast-forward kept as a merge commit.
+    r.git(&["branch", "old", "main~1"]);
+    let old = git.merge_preview(&r.dir, "old", &n).unwrap();
+    assert_eq!((old.incoming, old.files.len()), (0, 0), "{old:?}");
+    r.git(&["checkout", "-q", "-b", "next"]);
+    r.commit("next", &[("x.txt", "x\n")]);
+    r.git(&["checkout", "-q", "main"]);
+    assert!(git.merge_preview(&r.dir, "next", &n).unwrap().fast_forward);
+    git.merge(&r.dir, "next", MergeMode::NoFastForward, &n).unwrap();
+    let parents = r.git(&["log", "-1", "--format=%P"]);
+    assert_eq!(parents.split_whitespace().count(), 2, "{parents}");
 }

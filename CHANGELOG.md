@@ -13,11 +13,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - « Voir sur GitHub » dans le menu d’un fichier modifié (le fichier sur la branche courante).
 - Choisir les relecteurs, les assignés, les labels et le jalon d’une pull request depuis son détail.
 - Assistant de conflits : choisir un fichier en conflit montre, conflit par conflit, ma version, la version d’origine et la leur ; on prend l’une, l’autre ou les deux, ou on écrit le résultat, puis le fichier est marqué comme résolu et le suivant s’ouvre.
+- Merge avec aperçu (menu d’une branche, ou Branche › Merger dans la branche courante…) : la branche se choisit dans le dialogue, qui montre avant le merge les commits entrants, les fichiers modifiés et ceux qui seront en conflit (Git 2.38 ou plus récent), avec le choix entre commit de merge et squash, et l’option `--no-ff`.
 - Créer un dépôt Git pour un projet qui n’en a pas, depuis son onglet Git : première branche au choix et `.gitignore` proposé selon les technologies détectées (modifiable, jamais écrit par-dessus un `.gitignore` existant).
 
 ### Corrigé
 
 - Les listes déroulantes placées dans un dialogue s’ouvrent au-dessus de lui au lieu de rester cachées derrière.
+- La liste des branches est relue après un merge, un rebase ou un cherry-pick : le dernier commit de chaque branche est à jour.
 - Conflits : garder le côté qui a supprimé le fichier fonctionne (le fichier est supprimé) au lieu d’échouer.
 - Mises à jour : la phrase d’état passe à la ligne au lieu de sortir du cadre, et le titre « Nouveautés » n’apparaît plus deux fois.
 

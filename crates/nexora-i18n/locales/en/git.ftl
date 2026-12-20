@@ -60,8 +60,6 @@ git-branches-leave = Leave them on { $branch }
 git-branches-local = Local
 git-branches-merge = Merge
 git-branches-mergeInto = Merge { $branch } into { $current }
-git-branches-mergeTitle = Merge { $branch } into { $current }?
-git-branches-mergeWhat = The commits of the branch are joined to the current one with a merge commit (or a fast-forward).
 git-branches-merged = { $branch } merged
 git-branches-name = Name
 git-branches-new = New branch
@@ -87,7 +85,6 @@ git-branches-renamed = Branch renamed to { $branch }
 git-branches-search = Search branches
 git-branches-squash = Squash and merge
 git-branches-squashInto = Squash and merge { $branch } into { $current }
-git-branches-squashTitle = Squash { $branch } into { $current }?
 git-branches-squashWhat = All the changes of the branch are staged on the current one; you then write a single commit.
 git-branches-squashed = Changes of { $branch } staged: write the commit
 git-branches-startPoint = Starting from
@@ -526,3 +523,29 @@ git-init-gitignoreCommon = No technology detected: only the usual local files ar
 git-init-gitignoreKept = The project already has a .gitignore: it is kept.
 git-init-confirm = Create the repository
 git-init-done = Git repository created
+
+git-merge-title = Merge into { $current }
+git-merge-branch = Branch to merge
+git-merge-method = Method
+git-merge-commit = Merge commit
+git-merge-confirm = Merge { $branch } into { $current }
+git-merge-upToDate = { $current } already has every commit of { $branch }: there is nothing to merge.
+git-merge-clean =
+    { $count ->
+        [one] No conflict: the commit of { $branch } joins { $current }.
+       *[other] No conflict: the { $count } commits of { $branch } join { $current }.
+    }
+git-merge-fastForward = No conflict: { $current } moves forward to { $branch } (fast-forward), without a merge commit.
+git-merge-conflicts =
+    { $count ->
+        [one] 1 file will be in conflict. You will resolve it before the merge is finished, or abort it.
+       *[other] { $count } files will be in conflict. You will resolve them before the merge is finished, or abort it.
+    }
+git-merge-unknown = { $count } commits of { $branch } join { $current }. Conflicts cannot be foreseen with this version of Git (2.38 or later is needed).
+git-merge-commits = Incoming commits ({ $count })
+git-merge-files = Files changed ({ $count })
+git-merge-filesMore = Files changed (more than { $count })
+git-merge-moreFiles = And other files…
+git-merge-conflict = conflict
+git-merge-noFf = Create a merge commit anyway (--no-ff)
+git-merge-noBranch = There is no other branch to merge.
