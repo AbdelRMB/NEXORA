@@ -420,7 +420,14 @@ impl Render for ConfirmDialog {
                     .children(
                         self.consequences
                             .iter()
-                            .map(|c| div().flex().gap(px(6.0)).child("•").child(tr(c, cx)))
+                            .map(|c| {
+                                // A long consequence wraps inside the dialog.
+                                div()
+                                    .flex()
+                                    .gap(px(6.0))
+                                    .child(div().flex_none().child("•"))
+                                    .child(div().flex_1().min_w_0().child(tr(c, cx)))
+                            })
                             .collect::<Vec<_>>(),
                     ),
             )

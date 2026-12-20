@@ -122,7 +122,8 @@ impl RenderOnce for Checkbox {
                     )
                 }),
         )
-        .child(label)
+        // A long label wraps instead of leaving its container.
+        .child(div().flex_1().min_w_0().child(label))
         .focus_visible(move |s| s.text_color(ring))
         .when_some(self.on_change.filter(|_| !self.disabled), |d, handler| {
             d.on_click(move |_, window, cx| handler(!checked, window, cx))
