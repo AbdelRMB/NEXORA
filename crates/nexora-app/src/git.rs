@@ -665,14 +665,46 @@ impl GitService {
     pub fn push_tag(&self, project_id: &str, name: &str, delete: bool) -> Result<(), AppError> {
         let name = name.to_string();
         self.network(project_id, "push", move |g, dir, p, c| {
-            let remotes = g.remotes(dir, c)?;
-            let remote = remotes
-                .iter()
-                .find(|r| r.name == "origin")
-                .or_else(|| remotes.first())
-                .ok_or_else(|| AppError::new(ErrorCode::GitNoUpstream))?;
-            g.push_tag(dir, &remote.name, &name, delete, Some(p), c)
+            let remote = tag_remote(g, dir, c)?.ok_or_else(|| AppError::new(ErrorCode::GitNoUpstream))?;
+            g.push_tag(dir, &remote, &name, delete, Some(p), c)
         })
+    }
+
+    /// Sends every local tag to the remote (`origin`, otherwise the first).
+    ///
+    /// # Errors
+    ///
+    /// `GIT_NO_UPSTREAM` (no remote), `GIT_*`.
+    pub fn push_all_tags(&self, project_id: &str) -> Result<(), AppError> {
+        self.network(project_id, "push", move |g, dir, p, c| {
+            let remote = tag_remote(g, dir, c)?.ok_or_else(|| AppError::new(ErrorCode::GitNoUpstream))?;
+            g.push_tags(dir, &remote, Some(p), c)
+        })
+    }
+
+    /// The local tags, most recent first.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_*`.
+    pub fn tags(&self, project_id: &str) -> Result<Vec<nexora_git::TagRef>, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git().tags(&dir, &CancelToken::new())
+    }
+
+    /// The names of the tags the remote has, asked over the network;
+    /// `None` when the repository has no remote.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_*` (`GIT_NETWORK`, `GIT_AUTH`…).
+    pub fn remote_tags(&self, project_id: &str) -> Result<Option<Vec<String>>, AppError> {
+        let dir = self.dir(project_id)?;
+        let (git, cancel) = (self.git(), CancelToken::new());
+        match tag_remote(git, &dir, &cancel)? {
+            Some(remote) => git.remote_tags(&dir, &remote, &cancel).map(Some),
+            None => Ok(None),
+        }
     }
 
     /// Fetches the branch of a pull request and checks it out in a local
@@ -1311,6 +1343,16 @@ impl GitService {
 mod desktop;
 
 pub use desktop::{RepositorySettings, SettingsChange};
+
+/// The remote tags go to: `origin`, otherwise the first one.
+fn tag_remote(g: &Git, dir: &str, cancel: &CancelToken) -> Result<Option<String>, AppError> {
+    let remotes = g.remotes(dir, cancel)?;
+    Ok(remotes
+        .iter()
+        .find(|r| r.name == "origin")
+        .or_else(|| remotes.first())
+        .map(|r| r.name.clone()))
+}
 
 #[cfg(test)]
 #[path = "git_tests.rs"]

@@ -28,6 +28,7 @@ mod rewrite;
 mod safety;
 mod stash;
 mod status;
+mod tags;
 mod version;
 
 pub use branch::{Branch, parse_branches};
@@ -52,6 +53,7 @@ pub use stash::{MAX_STASHES, Stash, StashOptions, parse_stashes};
 pub use status::{
     AheadBehind, Counts, Entry, EntryKind, Head, MalformedOutput, Status, Submodule, UNCHANGED, parse_status,
 };
+pub use tags::{TagRef, parse_remote_tags, parse_tags};
 pub use version::{MIN_VERSION, Version, parse_version};
 
 #[cfg(test)]

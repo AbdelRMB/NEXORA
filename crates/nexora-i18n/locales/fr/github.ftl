@@ -394,3 +394,4 @@ github-pulls-reviewersOf = Relecteurs :
 github-pulls-assigneesOf = Assignés :
 github-pulls-milestoneOf = Jalon :
 github-pulls-none = aucun
+github-menu-tags = Tags…

@@ -102,8 +102,8 @@ impl GitView {
         theme: &Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let selected =
-            self.tab == tab || (tab == Tab::Changes && matches!(self.tab, Tab::Stashes | Tab::Branches));
+        let selected = self.tab == tab
+            || (tab == Tab::Changes && matches!(self.tab, Tab::Stashes | Tab::Branches | Tab::Tags));
         div()
             .id(("git-desktop-tab", tab as usize))
             .flex_auto()
@@ -251,6 +251,7 @@ impl GitView {
             match self.tab {
                 Tab::Stashes => self.render_stashes(theme, window, cx),
                 Tab::Branches => self.render_branches(details, theme, window, cx),
+                Tab::Tags => self.render_tags(theme, window, cx),
                 _ => self.changes_main(details, theme, cx),
             }
         };

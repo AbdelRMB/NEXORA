@@ -59,6 +59,8 @@ pub enum BranchCommand {
     UpdateFrom(String),
     /// Every branch, with what can be done with each.
     ShowAll,
+    /// Shows the tags.
+    ShowTags,
     /// Push with the tags.
     PushTags,
     /// Replace the remote branch.
@@ -160,6 +162,7 @@ impl GitView {
                 self.ask_merge(from, false, window, cx);
             }
             BranchCommand::ShowAll => self.show(Tab::Branches, window, cx),
+            BranchCommand::ShowTags => self.show(Tab::Tags, window, cx),
             BranchCommand::PushTags => self.push(
                 PushOptions {
                     tags: true,
@@ -505,7 +508,7 @@ impl GitView {
         });
     }
 
-    fn ask_tag(&mut self, hash: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn ask_tag(&mut self, hash: String, window: &mut Window, cx: &mut Context<Self>) {
         let spec = NameSpec {
             title: msg!("git-history-tagTitle", hash = short(&hash)),
             description: None,

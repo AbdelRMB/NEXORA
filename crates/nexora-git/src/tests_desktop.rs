@@ -137,6 +137,14 @@ fn undo_cherry_pick_revert_and_tags() {
 
     git.create_tag(&r.dir, "v1.0", &first, "First", &n).unwrap();
     git.create_tag(&r.dir, "light", &first, "", &n).unwrap();
+    let listed = git.tags(&r.dir, &n).unwrap();
+    let v1 = listed.iter().find(|t| t.name == "v1.0").unwrap();
+    assert!(
+        v1.annotated && v1.commit == first && v1.subject == "First",
+        "{listed:?}"
+    );
+    let light = listed.iter().find(|t| t.name == "light").unwrap();
+    assert!(!light.annotated && light.commit == first, "{listed:?}");
     let tags = r.git(&["tag", "-n1"]);
     assert!(
         tags.contains("v1.0") && tags.contains("First") && tags.contains("light"),

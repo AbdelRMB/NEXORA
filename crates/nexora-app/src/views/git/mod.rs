@@ -20,6 +20,7 @@ mod rewrite;
 pub use desktop::BranchCommand;
 pub use desktop_layout::{SyncStep, next_step};
 mod stash;
+mod tags;
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -56,12 +57,14 @@ pub enum Tab {
     Branches,
     /// Stashes.
     Stashes,
+    /// Tags.
+    Tags,
     /// Pull requests (GitHub Desktop layout, when given).
     PullRequests,
 }
 
 impl Tab {
-    const ALL: [Tab; 4] = [Tab::Changes, Tab::History, Tab::Branches, Tab::Stashes];
+    const ALL: [Tab; 5] = [Tab::Changes, Tab::History, Tab::Branches, Tab::Stashes, Tab::Tags];
 
     const fn id(self) -> &'static str {
         match self {
@@ -69,6 +72,7 @@ impl Tab {
             Tab::History => "history",
             Tab::Branches => "branches",
             Tab::Stashes => "stashes",
+            Tab::Tags => "tags",
             Tab::PullRequests => "pulls",
         }
     }
@@ -107,6 +111,7 @@ pub struct GitView {
     history: history::State,
     branches: branches::State,
     stashes: stash::State,
+    tags: tags::State,
     desktop: desktop::State,
     /// Drawn as in GitHub Desktop (current repository of the GitHub section).
     desktop_layout: bool,
@@ -171,6 +176,7 @@ impl GitView {
         let history = history::State::new(window, cx, &mut subscriptions);
         let branches = branches::State::new(window, cx, &mut subscriptions);
         let stashes = stash::State::new(window, cx, &mut subscriptions);
+        let tags = tags::State::new(window, cx, &mut subscriptions);
         let desktop = desktop::State::new(window, cx, &mut subscriptions);
         let mine = id.clone();
         observe_events(
@@ -203,6 +209,7 @@ impl GitView {
             history,
             branches,
             stashes,
+            tags,
             desktop,
             desktop_layout: false,
             web_page: None,
@@ -226,6 +233,7 @@ impl GitView {
             Tab::History => self.load_history(false, window, cx),
             Tab::Branches => self.load_branches(window, cx),
             Tab::Stashes => self.load_stashes(cx),
+            Tab::Tags => self.load_tags(cx),
             Tab::Changes | Tab::PullRequests => {}
         }
         cx.notify();
@@ -331,6 +339,10 @@ impl GitView {
             // The commits may have changed: the history read again shows them.
             if this.history.loaded_once {
                 this.load_history(false, window, cx);
+            }
+            // So may the tags: created, deleted or sent.
+            if this.tags.loaded_once {
+                this.load_tags(cx);
             }
         });
     }
@@ -791,6 +803,7 @@ impl GitView {
                     Tab::History => msg!("git-view-history"),
                     Tab::Branches => msg!("git-view-branches"),
                     Tab::Stashes | Tab::PullRequests => msg!("git-view-stashes"),
+                    Tab::Tags => msg!("git-view-tags"),
                 };
                 TabItem::new(tab.id(), label)
             })
@@ -870,6 +883,7 @@ impl Render for GitView {
                 Tab::History => self.render_history(&details, &theme, window, cx),
                 Tab::Branches => self.render_branches(&details, &theme, window, cx),
                 Tab::Stashes | Tab::PullRequests => self.render_stashes(&theme, window, cx),
+                Tab::Tags => self.render_tags(&theme, window, cx),
             };
             root.child(self.header(&details, &theme, cx))
                 .children(Self::operation_banner(&details, &theme, cx))

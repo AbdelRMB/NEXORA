@@ -159,6 +159,7 @@ impl CurrentRepository {
                 Some(IconName::GitBranch),
                 true,
             ),
+            item("tags", msg!("github-menu-tags"), Some(IconName::Tag), true),
             MenuEntry::Separator,
             item(
                 "compareOnGitHub",
@@ -241,6 +242,7 @@ impl CurrentRepository {
             "discardAll" => Some(BranchCommand::DiscardAll),
             "update" => Some(BranchCommand::UpdateFrom(self.default_branch())),
             "branches" => Some(BranchCommand::ShowAll),
+            "tags" => Some(BranchCommand::ShowTags),
             _ => None,
         };
         if let Some(command) = command {

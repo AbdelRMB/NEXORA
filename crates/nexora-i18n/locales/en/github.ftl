@@ -394,3 +394,4 @@ github-pulls-reviewersOf = Reviewers:
 github-pulls-assigneesOf = Assignees:
 github-pulls-milestoneOf = Milestone:
 github-pulls-none = none
+github-menu-tags = Tags…
