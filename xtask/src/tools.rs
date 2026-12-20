@@ -214,6 +214,31 @@ pub fn doctor() -> Result<(), String> {
     }
 }
 
+/// Builds the development application and starts it as `nexora-dev.exe`:
+/// another process name, window title, single-instance lock, secret store
+/// and data folder than the installed application.
+pub fn dev() -> Result<(), String> {
+    cargo(&["build", "--package", "nexora-app"])?;
+    let dir = root().join("target").join("debug");
+    let exe = if cfg!(windows) { ".exe" } else { "" };
+    let dev = dir.join(format!("nexora-dev{exe}"));
+    std::fs::copy(dir.join(format!("nexora{exe}")), &dev).map_err(|e| {
+        format!(
+            "cannot copy to {}: {e} (is nexora-dev already running?)",
+            dev.display()
+        )
+    })?;
+    Command::new(&dev)
+        .current_dir(root())
+        // Detached: cargo xtask dev ends while the application runs.
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(drop)
+        .map_err(|e| format!("cannot start {}: {e}", dev.display()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::git_version;

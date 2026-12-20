@@ -104,7 +104,7 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
         window_bounds: Some(placement::initial_bounds(saved, cx)),
         window_min_size: Some(size(gpui::px(min_w as f32), gpui::px(min_h as f32))),
         titlebar: Some(gpui::TitlebarOptions {
-            title: Some("NEXORA".into()),
+            title: Some(crate::startup::APP_TITLE.into()),
             ..Default::default()
         }),
         app_id: Some(crate::startup::APP_ID.into()),

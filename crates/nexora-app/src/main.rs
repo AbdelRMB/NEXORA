@@ -23,7 +23,23 @@ fn main() {
         Err(_) => None,
     };
     let env = Environment::load(&std::env::current_dir().unwrap_or_default()).unwrap_or_default();
-    let Ok(paths) = AppPaths::resolve(|key| env.get(key)) else {
+    // A development build never uses the folders of the installed one.
+    let dev_dir = std::env::var("LOCALAPPDATA")
+        .map(|d| {
+            std::path::Path::new(&d)
+                .join(startup::DEV_DIR_NAME)
+                .display()
+                .to_string()
+        })
+        .ok()
+        .filter(|_| DEV_BUILD);
+    let Ok(paths) = AppPaths::resolve(|key| {
+        env.get(key).or_else(|| {
+            (key == nexora_platform::paths::ENV_DATA_DIR)
+                .then(|| dev_dir.clone())
+                .flatten()
+        })
+    }) else {
         std::process::exit(1)
     };
     let _ = std::fs::create_dir_all(&paths.logs);

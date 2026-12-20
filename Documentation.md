@@ -194,7 +194,7 @@ Les dossiers sont créés au démarrage avec des droits réservés à l'utilisat
 
 | Variable | Lue par | Effet |
 |---|---|---|
-| `NEXORA_DATA_DIR` | Application | Place `data`, `backups`, `logs` et `cache` dans ce dossier |
+| `NEXORA_DATA_DIR` | Application | Place `data`, `backups`, `logs` et `cache` dans ce dossier ; un build de développement sans ce réglage utilise `%LOCALAPPDATA%\NEXORA-dev`, jamais les dossiers de NEXORA installé |
 | `NEXORA_LOG_LEVEL` | Application | Niveau de log (`debug`, `info`, `warn`, `error`) ; prioritaire sur le paramètre `advanced.logLevel` |
 | `NEXORA_GITHUB_CLIENT_ID` | Build (`cargo xtask build`, `run`, `dev`, `package`) | Identifiant de l'OAuth App GitHub, lu à la compilation (`option_env!`), depuis l'environnement ou le fichier `.env` local ; absent : la connexion à GitHub est impossible, et `cargo xtask release` refuse de construire |
 | `NEXORA_UPDATE_URL` | Build (`cargo xtask build`, `run`, `dev`, `package`, `release`) | Adresse du serveur de mises à jour, lue à la compilation depuis l'environnement ou le fichier `.env` local ; absente : la version ne recherche jamais de mise à jour |
@@ -493,3 +493,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-20 | 0.1.0-alpha.3 | GitHub : onglet retiré des projets, section ouverte sur le dernier dépôt, clic sur un dépôt qui l'ouvre dans la section, menus Dépôt et Branche, détails et publication depuis le dépôt courant, dépôts sans GitHub listés |
 | 2026-12-20 | 0.1.0-alpha.4 | Site public (`site/`) et son déploiement continu par Jenkins |
 | 2026-12-20 | 0.1.0-alpha.4 | Git : stage, unstage et annulation de lignes ou de blocs d'un fichier ; « Annuler toutes les modifications » inclut les fichiers indexés |
+| 2026-12-20 | 0.1.0-alpha.4 | Build de développement séparé de l'application installée : `nexora-dev.exe`, fenêtre « NEXORA Dev », verrou d'instance, service du coffre et dossier de données propres |

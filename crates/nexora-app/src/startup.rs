@@ -16,9 +16,25 @@ use nexora_settings::{DbStore, Registry, definitions};
 
 use crate::discovery::{Discovery, app_dirs, home_dir};
 
-/// Identifies the application (single-instance lock). Never changes: the
-/// Go version uses the same identifier.
-pub const APP_ID: &str = "com.nexora.app";
+/// Identifies the application (single-instance lock, taskbar). Never
+/// changes: the Go version uses the same identifier. A development build is
+/// another application, which never wakes or blocks the installed one.
+pub const APP_ID: &str = if cfg!(debug_assertions) {
+    "com.nexora.app.dev"
+} else {
+    "com.nexora.app"
+};
+
+/// The title of the window: a development build says it is one.
+pub const APP_TITLE: &str = if cfg!(debug_assertions) {
+    "NEXORA Dev"
+} else {
+    "NEXORA"
+};
+
+/// Where a development build keeps its files when `NEXORA_DATA_DIR` is not
+/// set: never in the folders of the installed application.
+pub const DEV_DIR_NAME: &str = "NEXORA-dev";
 
 /// The integrity check of the database failed (payload: [`DatabaseDamaged`]).
 pub const DATABASE_DAMAGED: EventName = EventName::new("app.databaseDamaged");

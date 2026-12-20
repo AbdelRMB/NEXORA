@@ -12,7 +12,7 @@ git clone https://github.com/AbdelRMB/NEXORA.git
 cd NEXORA
 cargo xtask doctor                  # vérifie Rust, MSVC, Git, cargo-deny, NSIS
 copy .env.example .env              # facultatif : variables de développement
-cargo xtask dev                     # application en mode développement
+cargo xtask dev                     # nexora-dev.exe, séparé de NEXORA installé
 ```
 
 ## 2. Commandes
@@ -20,7 +20,7 @@ cargo xtask dev                     # application en mode développement
 | Commande | Effet |
 |---|---|
 | `cargo xtask doctor` | Vérifie Rust (version figée), Git, les Build Tools C++ ; signale `cargo-deny` et NSIS |
-| `cargo xtask dev` | Application en mode développement |
+| `cargo xtask dev` | Compile et lance `nexora-dev.exe`, une application séparée de NEXORA installé (voir ci-dessous) |
 | `cargo xtask build` · `run` | Build release `target/release/nexora.exe` · le lance |
 | `cargo xtask package` | Installateur NSIS (`--user` : sans droits d'administrateur), nécessite NSIS 3 |
 | `cargo xtask keygen` · `release` · `publish` | Clé de signature des mises à jour · installateurs et manifeste signé à publier · publication sur le serveur des mises à jour ([UPDATES.md](./UPDATES.md)) |
@@ -31,6 +31,8 @@ cargo xtask dev                     # application en mode développement
 | `cargo xtask i18n-check` · `i18n-extract` | Catalogues complets · ajoute les clés utilisées et absentes, à traduire |
 | `cargo xtask licenses` | Régénère la liste des crates de `THIRD_PARTY_NOTICES.md` |
 | `cargo xtask gallery` | Galerie des composants |
+
+Un build de développement est une autre application que NEXORA installé : fenêtre « NEXORA Dev », processus `nexora-dev.exe` (lancé par `cargo xtask dev`), verrou d'instance `com.nexora.app.dev`, secrets rangés sous le service `NEXORA-dev` du coffre de Windows, et données dans `NEXORA_DATA_DIR` ou, à défaut, `%LOCALAPPDATA%\NEXORA-dev`. Les deux peuvent tourner en même temps sans se voir.
 
 Variables de développement : `NEXORA_DATA_DIR` (dossier de données séparé, pour ne pas toucher aux vraies données), `NEXORA_LOG_LEVEL`, `NEXORA_GITHUB_CLIENT_ID` (connexion par navigateur), `NEXORA_TERMINAL_METRICS` ; voir la section 5 de [Documentation.md](../Documentation.md).
 

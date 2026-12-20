@@ -28,7 +28,7 @@ Tasks:
   publish        lint, tests, release, then send the installers and the manifest to NEXORA_PUBLISH_TARGET (--skip-checks)
   version        Set the version (X.Y.Z, X.Y.Z-alpha.N, -beta.N, -rc.N) and date the changelog
   changelog      Draft of the changelog from the commits since the last tag (--since <ref>)
-  dev            Run the application in development mode
+  dev            Build and start nexora-dev.exe, apart from the installed application
   test           Run every test of the workspace
   lint           rustfmt, clippy, layers, licences and cargo-deny
   coverage       Line coverage per crate against its threshold (--strict: fail below it)
@@ -56,7 +56,7 @@ fn main() -> ExitCode {
         "publish" => release::publish(rest),
         "version" => version::bump(rest),
         "changelog" => version::changelog(rest),
-        "dev" => tools::cargo(&["run", "--package", "nexora-app"]),
+        "dev" => tools::dev(),
         "gallery" => tools::cargo(&["run", "--package", "nexora-widgets", "--example", "gallery"]),
         "test" => tools::cargo(&["test", "--workspace", "--locked"]),
         "lint" => lint(),

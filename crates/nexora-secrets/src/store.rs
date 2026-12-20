@@ -8,7 +8,13 @@ use nexora_core::{AppError, ErrorCode};
 use crate::Secret;
 
 /// Service name of every entry (the targets are `NEXORA:<ref>`).
-pub const SERVICE_NAME: &str = "NEXORA";
+pub const SERVICE_NAME: &str = if cfg!(debug_assertions) {
+    // A development build never reads nor replaces the secrets of the
+    // installed application.
+    "NEXORA-dev"
+} else {
+    "NEXORA"
+};
 /// The largest accepted value (Windows refuses larger credentials).
 pub const MAX_SIZE: usize = 2560;
 /// The entry listing the references stored by the application, since the
