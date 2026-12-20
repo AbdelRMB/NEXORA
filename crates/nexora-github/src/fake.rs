@@ -391,7 +391,14 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
                     error(422, "Validation Failed")
                 }
                 Some(pull) => {
-                    pull["state"] = body["state"].clone();
+                    for field in ["state", "title", "body"] {
+                        if !body[field].is_null() {
+                            pull[field] = body[field].clone();
+                        }
+                    }
+                    if !body["base"].is_null() {
+                        pull["base"]["ref"] = body["base"].clone();
+                    }
                     Reply::json(200, &pull.to_string())
                 }
                 None => error(404, "Not Found"),
@@ -419,6 +426,30 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
                         &json!({"merged": true, "message": "Pull Request successfully merged"}).to_string(),
                     )
                 }
+            }
+        }
+        ("POST", ["graphql"]) => {
+            let Ok(body) = serde_json::from_str::<Value>(&req.body) else {
+                return error(400, "Problems parsing JSON");
+            };
+            let query = body["query"].as_str().unwrap_or_default();
+            let id = body["variables"]["id"].clone();
+            let draft = query.contains("convertPullRequestToDraft");
+            let pull = s
+                .routes
+                .values_mut()
+                .filter_map(Value::as_array_mut)
+                .flatten()
+                .find(|p| p["node_id"] == id);
+            match pull {
+                Some(pull) => {
+                    pull["draft"] = json!(draft);
+                    Reply::json(200, &json!({"data": {}}).to_string())
+                }
+                None => Reply::json(
+                    200,
+                    &json!({"errors": [{"message": "Could not resolve to a node"}]}).to_string(),
+                ),
             }
         }
         ("GET", _) => match s.routes.get(path).cloned() {

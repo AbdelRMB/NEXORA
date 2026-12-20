@@ -8,7 +8,7 @@ use std::path::Path;
 use nexora_core::pathguard::Guard;
 use nexora_core::{AppError, ErrorCode};
 use nexora_git::{PushOptions, Status};
-use nexora_github::{Comment, MergeMethod, NewPull, Priority, PullRequest};
+use nexora_github::{Comment, MergeMethod, NewPull, Priority, PullEdit, PullRequest};
 
 use super::GitHubService;
 
@@ -130,20 +130,7 @@ impl GitHubService {
         } else {
             item.default_branch
         };
-        let prefix = format!("{}/", item.remote);
-        let mut bases: Vec<String> = self
-            .inner
-            .git
-            .branches(project_id)?
-            .into_iter()
-            .filter(|b| b.remote)
-            .filter_map(|b| b.name.strip_prefix(&prefix).map(String::from))
-            .filter(|b| b != "HEAD" && *b != base)
-            .collect();
-        bases.sort();
-        if !base.is_empty() {
-            bases.insert(0, base.clone());
-        }
+        let bases = self.bases(project_id, &item.remote, &base)?;
         Ok(PullDraft {
             repository: format!("{}/{}", item.owner, item.name),
             remote: item.remote,
@@ -194,6 +181,58 @@ impl GitHubService {
             PushFirst::Commits(_) => self.inner.git.push(project_id, PushOptions::default())?,
         }
         self.inner.client.create_pull(&item.owner, &item.name, new)
+    }
+
+    /// The branches of `remote` a pull request can go into, `first` first.
+    fn bases(&self, project_id: &str, remote: &str, first: &str) -> Result<Vec<String>, AppError> {
+        let prefix = format!("{remote}/");
+        let mut bases: Vec<String> = self
+            .inner
+            .git
+            .branches(project_id)?
+            .into_iter()
+            .filter(|b| b.remote)
+            .filter_map(|b| b.name.strip_prefix(&prefix).map(String::from))
+            .filter(|b| b != "HEAD" && b != first)
+            .collect();
+        bases.sort();
+        if !first.is_empty() {
+            bases.insert(0, first.to_string());
+        }
+        Ok(bases)
+    }
+
+    /// The branches a pull request of a project can go into, `current`
+    /// (its base) first.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GIT_*`.
+    pub fn pull_bases(&self, project_id: &str, current: &str) -> Result<Vec<String>, AppError> {
+        let item = self.project(project_id)?;
+        self.bases(project_id, &item.remote, current)
+    }
+
+    /// Changes the title, the description or the base of a pull request.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn edit_pull(&self, project_id: &str, number: u64, edit: &PullEdit) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .edit_pull(&item.owner, &item.name, number, edit)
+            .map(drop)
+    }
+
+    /// Turns a pull request into a draft, or marks it ready for review.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn set_pull_draft(&self, node_id: &str, draft: bool) -> Result<(), AppError> {
+        self.inner.client.set_pull_draft(node_id, draft)
     }
 
     /// Adds a comment to a pull request of a project.

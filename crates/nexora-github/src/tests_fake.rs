@@ -402,3 +402,57 @@ fn a_pull_request_is_commented_closed_reopened_and_merged() {
     // A merged one cannot be reopened.
     assert!(c.set_pull_open("octo", "repo-1", 1, true).is_err());
 }
+
+#[test]
+fn a_pull_request_is_edited_and_turned_into_a_draft_and_back() {
+    use crate::PullEdit;
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    gh.with(|s| {
+        s.routes.insert(
+            "/repos/octo/repo-1/pulls".into(),
+            serde_json::json!([{"number": 1, "node_id": "PR_kw1", "state": "open", "title": "old", "draft": false,
+                "head": {"ref": "zoom"}, "base": {"ref": "main"}}]),
+        );
+    });
+    let c = &f.client;
+    let edit = PullEdit {
+        title: Some("  feat: zoom ".into()),
+        base: Some("dev".into()),
+        ..PullEdit::default()
+    };
+    let pull = c.edit_pull("octo", "repo-1", 1, &edit).unwrap();
+    assert_eq!(
+        (pull.title.as_str(), pull.base.branch.as_str()),
+        ("feat: zoom", "dev")
+    );
+    for (field, wrong) in [
+        (
+            "title",
+            PullEdit {
+                title: Some(" ".into()),
+                ..PullEdit::default()
+            },
+        ),
+        (
+            "base",
+            PullEdit {
+                base: Some("a..b".into()),
+                ..PullEdit::default()
+            },
+        ),
+    ] {
+        let err = c.edit_pull("octo", "repo-1", 1, &wrong).unwrap_err();
+        assert_eq!(err.params().get("field").map(String::as_str), Some(field));
+    }
+    let draft = || gh.with(|s| s.routes["/repos/octo/repo-1/pulls"][0]["draft"].clone());
+    c.set_pull_draft("PR_kw1", true).unwrap();
+    assert_eq!(draft(), true);
+    c.set_pull_draft("PR_kw1", false).unwrap();
+    assert_eq!(draft(), false);
+    // GitHub's refusal, sent with a 200, is an error.
+    let err = c.set_pull_draft("PR_unknown", true).unwrap_err();
+    assert_eq!(err.code(), ErrorCode::GitHubValidation);
+    assert!(c.set_pull_draft("a b", true).is_err());
+}

@@ -112,6 +112,9 @@ pub struct PullRequest {
     /// A draft.
     #[serde(default)]
     pub draft: bool,
+    /// Identifier of the GraphQL API (draft or ready).
+    #[serde(default)]
+    pub node_id: String,
     /// When it was merged (RFC 3339).
     #[serde(default)]
     pub merged_at: Option<String>,
@@ -489,33 +492,17 @@ impl NewPull {
     ///
     /// `INVALID_ARGUMENT` (parameter `field`).
     pub fn validate(&self) -> Result<(), AppError> {
-        let bad = |field: &str| Err(AppError::new(ErrorCode::InvalidArgument).param("field", field));
-        let branch = |b: &str| {
-            !b.is_empty()
-                && b.len() <= 255
-                && !b.starts_with('-')
-                && !b.chars().any(|c| {
-                    c.is_control()
-                        || c.is_whitespace()
-                        || matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\')
-                })
-                && !b.contains("..")
-        };
-        if !branch(&self.base) {
-            return bad("base");
+        if !valid_branch(&self.base) {
+            return Err(bad("base"));
         }
-        if !branch(&self.head) {
-            return bad("head");
+        if !valid_branch(&self.head) || self.base == self.head {
+            return Err(bad("head"));
         }
-        if self.base == self.head {
-            return bad("head");
-        }
-        let title = self.title.trim();
-        if title.is_empty() || title.chars().count() > MAX_TITLE || title.chars().any(char::is_control) {
-            return bad("title");
+        if !valid_title(&self.title) {
+            return Err(bad("title"));
         }
         if self.body.chars().count() > MAX_BODY {
-            return bad("body");
+            return Err(bad("body"));
         }
         Ok(())
     }
@@ -542,6 +529,64 @@ impl MergeMethod {
             Self::Rebase => "rebase",
         }
     }
+}
+
+/// The changes of a pull request: `None` keeps a field as it is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PullEdit {
+    /// New title.
+    pub title: Option<String>,
+    /// New description (Markdown).
+    pub body: Option<String>,
+    /// New branch it goes into.
+    pub base: Option<String>,
+}
+
+impl PullEdit {
+    /// Whether nothing changes.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.title.is_none() && self.body.is_none() && self.base.is_none()
+    }
+
+    /// Checks the fields before anything is sent.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (parameter `field`).
+    pub fn validate(&self) -> Result<(), AppError> {
+        if self.title.as_deref().is_some_and(|t| !valid_title(t)) {
+            return Err(bad("title"));
+        }
+        if self.body.as_deref().is_some_and(|b| b.chars().count() > MAX_BODY) {
+            return Err(bad("body"));
+        }
+        if self.base.as_deref().is_some_and(|b| !valid_branch(b)) {
+            return Err(bad("base"));
+        }
+        Ok(())
+    }
+}
+
+fn bad(field: &str) -> AppError {
+    AppError::new(ErrorCode::InvalidArgument).param("field", field)
+}
+
+/// A branch name GitHub can receive.
+fn valid_branch(b: &str) -> bool {
+    !b.is_empty()
+        && b.len() <= 255
+        && !b.starts_with('-')
+        && !b.chars().any(|c| {
+            c.is_control() || c.is_whitespace() || matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+        })
+        && !b.contains("..")
+}
+
+/// A title: not empty once trimmed, on one line, not too long.
+fn valid_title(title: &str) -> bool {
+    let title = title.trim();
+    !title.is_empty() && title.chars().count() <= MAX_TITLE && !title.chars().any(char::is_control)
 }
 
 /// Checks a comment before it is sent.
@@ -627,6 +672,74 @@ impl Client {
         let path = format!("{}/issues/{number}/comments", repo_path(owner, name)?);
         self.write("POST", &path, Some(&serde_json::json!({ "body": body })))?
             .ok_or_else(|| AppError::new(ErrorCode::GitHubUnavailable))
+    }
+
+    /// Changes the title, the description or the base branch of a pull
+    /// request.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (parameter `field`), `GITHUB_VALIDATION`,
+    /// `GITHUB_*`.
+    pub fn edit_pull(
+        &self,
+        owner: &str,
+        name: &str,
+        number: u64,
+        edit: &PullEdit,
+    ) -> Result<PullRequest, AppError> {
+        edit.validate()?;
+        let path = pull_path(owner, name, number)?;
+        let mut body = serde_json::Map::new();
+        if let Some(title) = &edit.title {
+            body.insert("title".into(), title.trim().into());
+        }
+        if let Some(text) = &edit.body {
+            body.insert("body".into(), text.as_str().into());
+        }
+        if let Some(base) = &edit.base {
+            body.insert("base".into(), base.as_str().into());
+        }
+        self.write("PATCH", &path, Some(&serde_json::Value::Object(body)))?
+            .ok_or_else(|| AppError::new(ErrorCode::GitHubUnavailable))
+    }
+
+    /// Turns a pull request into a draft (`draft` true) or marks it ready
+    /// for review; only the GraphQL API does it.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (`node`), `GITHUB_VALIDATION` (refused by
+    /// GitHub), `GITHUB_*`.
+    pub fn set_pull_draft(&self, node_id: &str, draft: bool) -> Result<(), AppError> {
+        if node_id.is_empty()
+            || node_id.len() > 100
+            || !node_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '='))
+        {
+            return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "node"));
+        }
+        let mutation = if draft {
+            "convertPullRequestToDraft"
+        } else {
+            "markPullRequestReadyForReview"
+        };
+        let query = format!(
+            "mutation($id: ID!) {{ {mutation}(input: {{pullRequestId: $id}}) {{ clientMutationId }} }}"
+        );
+        let body = serde_json::json!({ "query": query, "variables": { "id": node_id } });
+        let reply: Option<serde_json::Value> = self.write("POST", "/graphql", Some(&body))?;
+        // GraphQL answers 200 even when it refuses: the errors are in the body.
+        match reply
+            .as_ref()
+            .and_then(|r| r["errors"].as_array())
+            .and_then(|e| e.first())
+        {
+            Some(error) => Err(AppError::new(ErrorCode::GitHubValidation)
+                .param("message", error["message"].as_str().unwrap_or_default())),
+            None => Ok(()),
+        }
     }
 
     /// Closes (`open` false) or reopens a pull request.

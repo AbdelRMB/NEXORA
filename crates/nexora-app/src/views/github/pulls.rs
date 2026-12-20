@@ -32,6 +32,7 @@ use crate::github::{GitHubService, PullDetail};
 use crate::views::git::diff::{self, Layout, Prepared};
 
 mod actions;
+mod edit;
 
 /// A value read in the background.
 enum Loading<T> {
@@ -674,6 +675,13 @@ impl PullView {
                     )
                     .children(Self::checkout_button(pull, cx))
                     .child(
+                        Button::new("github-pull-edit", msg!("github-pulls-edit"))
+                            .icon(IconName::Pencil)
+                            .size(ButtonSize::Sm)
+                            .variant(ButtonVariant::Ghost)
+                            .on_click(cx.listener(|this, _, window, cx| this.open_edit(window, cx))),
+                    )
+                    .child(
                         Button::new("github-pull-open", msg!("github-pulls-openOnGitHub"))
                             .icon(IconName::ExternalLink)
                             .size(ButtonSize::Sm)
@@ -1074,7 +1082,7 @@ impl PullView {
             .child(Self::header(&shown, theme, cx))
             .child(self.tabs(&shown, cx))
             .child(div().flex().flex_col().flex_1().min_h_0().child(body))
-            .children(self.actions.dialog())
+            .children(self.actions.dialogs())
             .into_any_element();
         self.shown = Loading::Ready(shown);
         out

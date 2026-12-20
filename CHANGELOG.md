@@ -9,6 +9,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 ### Ajouté
 
 - Paramètres du dépôt (menu Dépôt) : modifier l’URL du remote et les fichiers ignorés (.gitignore).
+- Modifier une pull request (titre, description, branche de base) et la passer de brouillon à prête pour relecture, ou l’inverse.
 - Commenter, fermer, rouvrir ou fusionner (commit de fusion, squash ou rebase) une pull request depuis son détail, après confirmation.
 
 ## [0.1.0-alpha.6] - 2026-12-20

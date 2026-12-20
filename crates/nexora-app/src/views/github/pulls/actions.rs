@@ -4,8 +4,8 @@
 //! since it was shown.
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, Styled, Subscription, Window, div,
-    prelude::FluentBuilder,
+    AnyElement, AnyView, AppContext, Context, Entity, IntoElement, ParentElement, Styled, Subscription,
+    Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_github::{MergeMethod, PullStatus};
@@ -19,12 +19,15 @@ use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
+use super::edit::{EditPullClosed, EditPullDialog};
 use super::{Loading, PullChanged, PullView, Shown};
 
 /// What is sent to GitHub.
 enum Action {
     Comment(String),
     SetOpen(bool),
+    /// Draft (`true`) or ready, with the GraphQL identifier.
+    Draft(bool, String),
     Merge(MergeMethod, String),
 }
 
@@ -33,6 +36,7 @@ pub(super) struct Actions {
     comment: Entity<TextField>,
     menu: Entity<Menu>,
     confirm: Option<Entity<ConfirmDialog>>,
+    editing: Option<Entity<EditPullDialog>>,
     sending: bool,
     subscriptions: Vec<Subscription>,
 }
@@ -76,14 +80,17 @@ impl Actions {
             comment,
             menu,
             confirm: None,
+            editing: None,
             sending: false,
             subscriptions,
         }
     }
 
-    /// The confirmation shown, if any.
-    pub(super) fn dialog(&self) -> Option<Entity<ConfirmDialog>> {
-        self.confirm.clone()
+    /// The dialogs shown: a confirmation, the edit form.
+    pub(super) fn dialogs(&self) -> Vec<AnyView> {
+        let confirm = self.confirm.clone().map(AnyView::from);
+        let editing = self.editing.clone().map(AnyView::from);
+        confirm.into_iter().chain(editing).collect()
     }
 }
 
@@ -168,6 +175,70 @@ impl PullView {
         self.ask(spec, Action::SetOpen(open), window, cx);
     }
 
+    fn ask_draft(&mut self, draft: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pull) = self.shown_pull() else {
+            return;
+        };
+        let number = pull.number;
+        let mut spec = if draft {
+            let mut spec = Confirmation::new(
+                msg!("github-pulls-toDraftTitle", number = number),
+                msg!("github-pulls-toDraft"),
+            );
+            spec.consequences = vec![msg!("github-pulls-toDraftWhat").into()];
+            spec
+        } else {
+            let mut spec = Confirmation::new(
+                msg!("github-pulls-readyTitle", number = number),
+                msg!("github-pulls-ready"),
+            );
+            spec.consequences = vec![msg!("github-pulls-readyWhat").into()];
+            spec
+        };
+        spec.danger = false;
+        let action = Action::Draft(draft, pull.node_id.clone());
+        self.ask(spec, action, window, cx);
+    }
+
+    /// Opens the form that changes the pull request, once its possible
+    /// bases are read.
+    pub(super) fn open_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pull) = self.shown_pull().cloned() else {
+            return;
+        };
+        if self.actions.editing.is_some() || self.actions.sending {
+            return;
+        }
+        let (github, project) = (self.github.clone(), self.project.clone());
+        let base = pull.base.branch.clone();
+        let task = cx.background_spawn(async move { github.pull_bases(&project, &base) });
+        cx.spawn_in(window, async move |this, cx| {
+            let bases = task.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                // Without the local branches, the base can still be kept.
+                let bases = bases.unwrap_or_else(|_| vec![pull.base.branch.clone()]);
+                let (github, project) = (this.github.clone(), this.project.clone());
+                let dialog = cx.new(|cx| EditPullDialog::new(github, project, &pull, &bases, window, cx));
+                this.actions.subscriptions.push(cx.subscribe(
+                    &dialog,
+                    move |this: &mut Self, _, closed: &EditPullClosed, cx| {
+                        this.actions.editing = None;
+                        if closed.0 {
+                            let done = msg!("github-pulls-edited", number = pull.number);
+                            Toasts::success(done, ToastOptions::default(), cx);
+                            this.load(true, cx);
+                            cx.emit(PullChanged);
+                        }
+                        cx.notify();
+                    },
+                ));
+                this.actions.editing = Some(dialog);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn send_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let body = self.actions.comment.read(cx).text(cx).trim().to_string();
         if body.is_empty() || self.actions.sending {
@@ -186,12 +257,15 @@ impl PullView {
             Action::Comment(_) => (msg!("github-pulls-commented"), true),
             Action::SetOpen(true) => (msg!("github-pulls-reopened", number = number), false),
             Action::SetOpen(false) => (msg!("github-pulls-closed", number = number), false),
+            Action::Draft(true, _) => (msg!("github-pulls-nowDraft", number = number), false),
+            Action::Draft(false, _) => (msg!("github-pulls-nowReady", number = number), false),
             Action::Merge(..) => (msg!("github-pulls-merged", number = number), false),
         };
         let task = cx.background_spawn(async move {
             match action {
                 Action::Comment(body) => github.comment_pull(&project, number, &body).map(drop),
                 Action::SetOpen(open) => github.set_pull_open(&project, number, open),
+                Action::Draft(draft, node) => github.set_pull_draft(&node, draft),
                 Action::Merge(method, sha) => github.merge_pull(&project, number, method, &sha),
             }
         });
@@ -248,7 +322,8 @@ impl PullView {
             ),
             PullStatus::Merged => None,
         };
-        // A draft must be marked ready on GitHub first; conflicts block it.
+        let draft_button = Self::draft_button(status, sending, cx);
+        // A draft must be marked ready first; conflicts block the merge.
         let can_merge = status == PullStatus::Open && pull.mergeable != Some(false) && !sending;
         div()
             .flex()
@@ -265,6 +340,7 @@ impl PullView {
                     .items_center()
                     .gap(px(8.0))
                     .children(set_open)
+                    .children(draft_button)
                     .child(div().flex_1())
                     .when(open, |d| {
                         d.child(
@@ -309,5 +385,26 @@ impl PullView {
                     ),
             )
             .into_any_element()
+    }
+
+    fn draft_button(status: PullStatus, sending: bool, cx: &mut Context<Self>) -> Option<Button> {
+        match status {
+            PullStatus::Draft => Some(
+                Button::new("github-pull-ready", msg!("github-pulls-ready"))
+                    .icon(IconName::CircleCheck)
+                    .size(ButtonSize::Sm)
+                    .disabled(sending)
+                    .on_click(cx.listener(|this, _, window, cx| this.ask_draft(false, window, cx))),
+            ),
+            PullStatus::Open => Some(
+                Button::new("github-pull-draft", msg!("github-pulls-toDraft"))
+                    .icon(IconName::Circle)
+                    .variant(ButtonVariant::Ghost)
+                    .size(ButtonSize::Sm)
+                    .disabled(sending)
+                    .on_click(cx.listener(|this, _, window, cx| this.ask_draft(true, window, cx))),
+            ),
+            _ => None,
+        }
     }
 }
