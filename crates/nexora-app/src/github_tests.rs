@@ -167,6 +167,16 @@ fn the_repositories_linked_to_github_are_listed_without_an_account() {
     let attribution = gh.attribution(&id).unwrap();
     assert_eq!(attribution.identity_email, "dev@example.com");
     assert!(!attribution.connected && !attribution.matches);
+    assert!(!attribution.warns());
+    // Connected, but the addresses of the account could not be read: no
+    // warning on a guess.
+    let mut a = attribution.clone();
+    a.connected = true;
+    assert!(!a.warns());
+    a.emails_read = true;
+    assert!(a.warns());
+    a.matches = true;
+    assert!(!a.warns());
     gh.logout().unwrap();
 }
 

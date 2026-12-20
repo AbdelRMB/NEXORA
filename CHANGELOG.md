@@ -12,6 +12,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Corrigé
 
+- L’avertissement « commits non liés à votre compte GitHub » s’affichait quand les adresses du compte n’avaient pas pu être lues ; votre propre compte était proposé comme co-auteur ; le bouton de l’adresse privée débordait.
 - Les phrases longues des confirmations et des cases à cocher sortaient de la fenêtre au lieu de passer à la ligne.
 
 ## [0.1.0-alpha.5] - 2026-12-20

@@ -227,8 +227,19 @@ pub struct Attribution {
     pub no_reply: String,
     /// Its verified addresses.
     pub account_emails: Vec<String>,
+    /// They could be read: without them, nothing is known.
+    pub emails_read: bool,
     /// The identity is one of them.
     pub matches: bool,
+}
+
+impl Attribution {
+    /// Whether to say that the commits are not linked to the account: only
+    /// when its addresses were read and none of them is the identity's.
+    #[must_use]
+    pub fn warns(&self) -> bool {
+        self.connected && self.emails_read && !self.matches && !self.identity_email.is_empty()
+    }
 }
 
 /// A person who can be credited as co-author.
@@ -830,11 +841,14 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn co_authors(&self, project_id: &str) -> Result<Vec<CoAuthor>, AppError> {
         let item = self.project(project_id)?;
+        // The connected account makes the commit: never its own co-author.
+        let me = self.inner.auth.account()?.map_or_else(String::new, |a| a.login);
         Ok(self
             .inner
             .client
             .collaborators(&item.owner, &item.name)?
             .into_iter()
+            .filter(|c| !c.login.eq_ignore_ascii_case(&me))
             .map(|c| CoAuthor {
                 email: no_reply_email(c.id, &c.login),
                 login: c.login,
@@ -861,12 +875,17 @@ impl GitHubService {
         };
         out.connected = true;
         out.no_reply = no_reply_email(acc.id.parse().unwrap_or(0), &acc.login);
-        if let Ok(emails) = self.inner.client.emails() {
-            out.account_emails = emails
-                .into_iter()
-                .filter(|e| e.verified)
-                .map(|e| e.email)
-                .collect();
+        match self.inner.client.emails() {
+            Ok(emails) => {
+                out.emails_read = true;
+                out.account_emails = emails
+                    .into_iter()
+                    .filter(|e| e.verified)
+                    .map(|e| e.email)
+                    .collect();
+            }
+            // Never says "not linked" on a guess.
+            Err(e) => tracing::info!(error = %e, "account addresses not read"),
         }
         let lower = out.identity_email.to_lowercase();
         out.matches = !lower.is_empty()

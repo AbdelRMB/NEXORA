@@ -495,3 +495,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-20 | 0.1.0-alpha.4 | Git : stage, unstage et annulation de lignes ou de blocs d'un fichier ; « Annuler toutes les modifications » inclut les fichiers indexés |
 | 2026-12-20 | 0.1.0-alpha.4 | Build de développement séparé de l'application installée : `nexora-dev.exe`, fenêtre « NEXORA Dev », verrou d'instance, service du coffre et dossier de données propres |
 | 2026-12-20 | 0.1.0-alpha.5 | Historique : menu d'un commit avec copie du hash, reset (mixed ou hard) et checkout du commit, ouverture sur GitHub ; textes longs des confirmations et cases à cocher renvoyés à la ligne |
+| 2026-12-20 | 0.1.0-alpha.5 | GitHub : avertissement d’attribution seulement si les adresses du compte ont été lues, compte connecté retiré des co-auteurs proposés |
