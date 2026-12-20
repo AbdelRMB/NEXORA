@@ -91,7 +91,7 @@ NEXORA est une application Windows native écrite en Rust, avec une interface de
 - **Couches** : `nexora-core` → infrastructure (`nexora-platform`, `nexora-process`, `nexora-secrets`, `nexora-db`, `nexora-settings`, `nexora-jobs`, `nexora-i18n`) → domaines (`nexora-discovery`, `nexora-projects`, `nexora-git`, `nexora-github`, `nexora-terminal`) → interface (`nexora-ui`, `nexora-widgets`) → `nexora-app`. Les dépendances permises entre crates et le confinement de `unsafe` dans `nexora-platform` sont vérifiés par `cargo xtask check-layers`.
 - **Démarrage** : dossiers → logs → base et migrations (sauvegarde avant migration) → paramètres → secrets, processus, tâches de fond → fenêtre. Ce qui n'est pas nécessaire au premier affichage (restauration des terminaux, découverte) démarre après la première image. Si le démarrage échoue, une boîte d'erreur native affiche le message traduit du code d'erreur.
 - **Fenêtre** : 1280 × 800 au premier lancement, minimum 1024 × 640 ; taille, position et état maximisé restaurés (recentrée si l'écran d'origine n'est plus branché) ; instance unique (un second lancement met la première au premier plan).
-- **Interface** : GPUI (rendu Direct3D 11), composants écrits dans le projet (`nexora-widgets`), polices Inter et JetBrains Mono embarquées, icônes Lucide, AccessKit pour les lecteurs d'écran.
+- **Interface** : GPUI (rendu Direct3D 11), composants écrits dans le projet (`nexora-widgets` ; les listes des sélecteurs et des menus passent au-dessus des dialogues quand l'un d'eux est ouvert, `layers::dropdown_priority`), polices Inter et JetBrains Mono embarquées, icônes Lucide, AccessKit pour les lecteurs d'écran.
 - **Événements** : publiés sur le bus de `nexora-core` (jamais bloquant, file bornée par abonné) et lus par les vues (section 7).
 
 | Composant | Crate | Rôle |
@@ -509,3 +509,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-20 | 0.1.0-alpha.7 | Git : comparaison de branches avec les commits de chaque côté et les statistiques |
 | 2026-12-20 | 0.1.0-alpha.7 | Git : création d'un dépôt pour un projet sans Git, avec un `.gitignore` proposé selon les technologies |
 | 2026-12-20 | 0.1.0-alpha.7 | Git : assistant de résolution des conflits bloc par bloc et événement `git.conflictDetected` |
+| 2026-12-20 | 0.1.0-alpha.7 | Interface : les listes des sélecteurs et des menus s'ouvrent au-dessus des dialogues |

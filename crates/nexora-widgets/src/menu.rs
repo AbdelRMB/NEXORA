@@ -11,7 +11,7 @@ use gpui::{
 };
 use nexora_i18n::Text;
 use nexora_ui::a11y::Accessible;
-use nexora_ui::layers::Layer;
+use nexora_ui::layers::dropdown_priority;
 use nexora_ui::scale::px;
 use nexora_ui::theme::{radius, text};
 
@@ -384,7 +384,7 @@ impl Render for Menu {
                 .snap_to_window_with_margin(px(8.0))
                 .child(div().mt(px(4.0)).child(panel)),
         )
-        .with_priority(Layer::Dropdown as usize)
+        .with_priority(dropdown_priority(cx))
         .into_any_element()
     }
 }

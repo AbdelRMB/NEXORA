@@ -14,7 +14,7 @@ use gpui::{
 };
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
-use nexora_ui::layers::Layer;
+use nexora_ui::layers::dropdown_priority;
 use nexora_ui::scale::px;
 use nexora_ui::theme::{radius, text};
 
@@ -561,7 +561,7 @@ impl Select {
                             .scrollbar(),
                     ),
             )
-            .with_priority(Layer::Dropdown as usize)
+            .with_priority(dropdown_priority(cx))
         }
     }
 }

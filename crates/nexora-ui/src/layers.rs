@@ -62,6 +62,18 @@ pub fn modal(window: &Window, scrim: impl Into<gpui::Fill>, content: impl IntoEl
     .with_priority(Layer::Modal as usize)
 }
 
+/// The priority of a list dropped from a control (select, menu): above
+/// the dialogs while one is open, since the control is then in the topmost
+/// one; otherwise [`Layer::Dropdown`].
+#[must_use]
+pub fn dropdown_priority(cx: &App) -> usize {
+    if cx.try_global::<Modals>().is_some_and(Modals::any_open) {
+        Layer::Modal as usize + 1
+    } else {
+        Layer::Dropdown as usize
+    }
+}
+
 /// The open modal dialogs: while one is open, only the shortcuts of the
 /// `dialog` scope apply and the focus stays inside it.
 #[derive(Debug, Default)]

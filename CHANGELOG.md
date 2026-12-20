@@ -17,6 +17,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Corrigé
 
+- Les listes déroulantes placées dans un dialogue s’ouvrent au-dessus de lui au lieu de rester cachées derrière.
 - Conflits : garder le côté qui a supprimé le fichier fonctionne (le fichier est supprimé) au lieu d’échouer.
 - Mises à jour : la phrase d’état passe à la ligne au lieu de sortir du cadre, et le titre « Nouveautés » n’apparaît plus deux fois.
 
