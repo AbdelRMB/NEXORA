@@ -27,7 +27,7 @@ use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize};
 
 use super::new_pull::{NewPullClosed, NewPullDialog};
-use super::pulls::{CheckoutPullRequested, NewPullRequested, PullList, PullSelected, PullView};
+use super::pulls::{CheckoutPullRequested, NewPullRequested, PullChanged, PullList, PullSelected, PullView};
 use super::repo_picker::{RepoPicked, RepoPicker};
 use super::repository::{CloseInfo, RepositoryInfo};
 use crate::git::{Details, GitService};
@@ -228,7 +228,7 @@ impl CurrentRepository {
             project.clone(),
         );
         let list = cx.new(|cx| PullList::new(github.clone(), id.clone(), window, cx));
-        let detail = cx.new(|cx| PullView::new(github.clone(), id.clone(), cx));
+        let detail = cx.new(|cx| PullView::new(github.clone(), id.clone(), window, cx));
         self.pulls = vec![
             cx.subscribe(&list, {
                 let detail = detail.clone();
@@ -241,6 +241,10 @@ impl CurrentRepository {
             }),
         ];
         self.list = Some(list.clone());
+        self.pulls.push(cx.subscribe(&detail, {
+            let list = list.clone();
+            move |_, _, _: &PullChanged, cx| list.update(cx, |l, cx| l.load(true, cx))
+        }));
         self.pulls.push(cx.subscribe_in(
             &detail,
             window,

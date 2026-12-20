@@ -6,6 +6,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Commenter, fermer, rouvrir ou fusionner (commit de fusion, squash ou rebase) une pull request depuis son détail, après confirmation.
+
 ## [0.1.0-alpha.6] - 2026-12-20
 
 ### Ajouté

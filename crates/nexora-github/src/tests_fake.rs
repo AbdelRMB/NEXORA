@@ -349,3 +349,56 @@ fn a_pull_request_is_created_once_and_checked_before_it_is_sent() {
     assert_eq!(err.code(), ErrorCode::GitHubValidation);
     assert_eq!(list().len(), 1);
 }
+
+#[test]
+fn a_pull_request_is_commented_closed_reopened_and_merged() {
+    use crate::MergeMethod;
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let sha = "a".repeat(40);
+    gh.with(|s| {
+        s.routes.insert(
+            "/repos/octo/repo-1/pulls".into(),
+            serde_json::json!([{"number": 1, "state": "open", "head": {"ref": "zoom", "sha": sha}, "base": {"ref": "main"}}]),
+        );
+    });
+    let c = &f.client;
+    let comment = c.comment_pull("octo", "repo-1", 1, "Looks good").unwrap();
+    assert_eq!(comment.body, "Looks good");
+    for bad in ["", "  \n"] {
+        assert_eq!(
+            c.comment_pull("octo", "repo-1", 1, bad).unwrap_err().code(),
+            ErrorCode::InvalidArgument
+        );
+    }
+    assert_eq!(
+        c.set_pull_open("octo", "repo-1", 1, false).unwrap().state,
+        "closed"
+    );
+    // A closed one is not merged.
+    let err = c
+        .merge_pull("octo", "repo-1", 1, MergeMethod::Squash, &sha)
+        .unwrap_err();
+    assert_eq!(err.code(), ErrorCode::GitHubValidation);
+    assert_eq!(c.set_pull_open("octo", "repo-1", 1, true).unwrap().state, "open");
+    // The branch moved since it was shown: nothing is merged.
+    let moved = "b".repeat(40);
+    let err = c
+        .merge_pull("octo", "repo-1", 1, MergeMethod::Squash, &moved)
+        .unwrap_err();
+    assert_eq!(err.code(), ErrorCode::GitHubValidation);
+    assert_eq!(
+        c.merge_pull("octo", "repo-1", 1, MergeMethod::Squash, "HEAD")
+            .unwrap_err()
+            .code(),
+        ErrorCode::InvalidArgument
+    );
+    c.merge_pull("octo", "repo-1", 1, MergeMethod::Squash, &sha)
+        .unwrap();
+    let merged = gh.with(|s| s.routes["/repos/octo/repo-1/pulls"][0].clone());
+    assert_eq!(merged["merge_method"], "squash");
+    assert!(merged["merged_at"].is_string());
+    // A merged one cannot be reopened.
+    assert!(c.set_pull_open("octo", "repo-1", 1, true).is_err());
+}

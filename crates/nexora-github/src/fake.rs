@@ -366,6 +366,61 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
             items.push(pull.clone());
             Reply::json(201, &pull.to_string())
         }
+        ("POST", ["repos", _, _, "issues", _, "comments"]) => {
+            let Ok(body) = serde_json::from_str::<Value>(&req.body) else {
+                return error(400, "Problems parsing JSON");
+            };
+            let list = s
+                .routes
+                .entry(path.to_string())
+                .or_insert_with(|| Value::Array(Vec::new()));
+            let Some(items) = list.as_array_mut() else {
+                return error(404, "Not Found");
+            };
+            let comment = json!({"id": items.len() + 1, "user": s.user.clone(), "body": body["body"]});
+            items.push(comment.clone());
+            Reply::json(201, &comment.to_string())
+        }
+        ("PATCH", ["repos", owner, name, "pulls", number]) => {
+            let Ok(body) = serde_json::from_str::<Value>(&req.body) else {
+                return error(400, "Problems parsing JSON");
+            };
+            let list = format!("/repos/{owner}/{name}/pulls");
+            match pull_mut(s, &list, number) {
+                Some(pull) if pull["merged_at"].is_string() && body["state"] == "open" => {
+                    error(422, "Validation Failed")
+                }
+                Some(pull) => {
+                    pull["state"] = body["state"].clone();
+                    Reply::json(200, &pull.to_string())
+                }
+                None => error(404, "Not Found"),
+            }
+        }
+        ("PUT", ["repos", owner, name, "pulls", number, "merge"]) => {
+            let Ok(body) = serde_json::from_str::<Value>(&req.body) else {
+                return error(400, "Problems parsing JSON");
+            };
+            let list = format!("/repos/{owner}/{name}/pulls");
+            match pull_mut(s, &list, number) {
+                None => error(404, "Not Found"),
+                Some(pull) if pull["state"] != "open" || pull["mergeable"] == false => {
+                    error(405, "Pull Request is not mergeable")
+                }
+                Some(pull) if pull["head"]["sha"] != body["sha"] => {
+                    error(409, "Head branch was modified. Review and try the merge again.")
+                }
+                Some(pull) => {
+                    pull["state"] = json!("closed");
+                    pull["merged_at"] = json!("2026-01-02T03:04:05Z");
+                    pull["merge_method"] = body["merge_method"].clone();
+                    Reply::json(
+                        200,
+                        &json!({"merged": true, "message": "Pull Request successfully merged"}).to_string(),
+                    )
+                }
+            }
+        }
         ("GET", _) => match s.routes.get(path).cloned() {
             Some(Value::Array(items)) => {
                 let state = params.iter().find(|(k, _)| k == "state").map(|(_, v)| v.as_str());
@@ -383,6 +438,16 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
         },
         _ => error(404, "Not Found"),
     }
+}
+
+/// The pull request `number` of the list at `path`.
+fn pull_mut<'a>(s: &'a mut State, path: &str, number: &str) -> Option<&'a mut Value> {
+    let number: u64 = number.parse().ok()?;
+    s.routes
+        .get_mut(path)?
+        .as_array_mut()?
+        .iter_mut()
+        .find(|p| p["number"].as_u64() == Some(number))
 }
 
 /// One page of `items`, with the `Link` header of GitHub.

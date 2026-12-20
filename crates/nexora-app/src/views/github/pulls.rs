@@ -31,6 +31,8 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconNa
 use crate::github::{GitHubService, PullDetail};
 use crate::views::git::diff::{self, Layout, Prepared};
 
+mod actions;
+
 /// A value read in the background.
 enum Loading<T> {
     Idle,
@@ -42,6 +44,10 @@ enum Loading<T> {
 /// A pull request was chosen in the list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PullSelected(pub u64);
+
+/// The pull request shown changed on GitHub (commented, closed, merged…).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PullChanged;
 
 /// The branch of the pull request shown is to be checked out.
 #[derive(Clone, Debug)]
@@ -438,9 +444,11 @@ pub struct PullView {
     number: Option<u64>,
     part: Part,
     shown: Loading<Shown>,
+    actions: actions::Actions,
 }
 
 impl EventEmitter<CheckoutPullRequested> for PullView {}
+impl EventEmitter<PullChanged> for PullView {}
 
 impl std::fmt::Debug for PullView {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -528,7 +536,7 @@ fn markdown(text: &str, cx: &mut Context<PullView>) -> Option<Entity<Markdown>> 
 
 impl PullView {
     /// Nothing chosen yet.
-    pub fn new(github: GitHubService, project: String, cx: &mut Context<Self>) -> Self {
+    pub fn new(github: GitHubService, project: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         observe_events(cx, &[ACCOUNT_CHANGED], |this: &mut Self, _, cx| {
             this.load(false, cx);
         });
@@ -538,6 +546,7 @@ impl PullView {
             number: None,
             part: Part::Conversation,
             shown: Loading::Idle,
+            actions: actions::Actions::new(window, cx),
         }
     }
 
@@ -1044,7 +1053,14 @@ impl PullView {
             return div().into_any_element();
         };
         let body = match self.part {
-            Part::Conversation => Self::conversation(&shown, theme, cx),
+            Part::Conversation => div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .child(Self::conversation(&shown, theme, cx))
+                .child(self.actions_footer(&shown, theme, cx))
+                .into_any_element(),
             Part::Commits => Self::commits(&shown, theme),
             Part::Files => Self::files(&shown, theme, cx),
             Part::Checks => Self::checks(&shown, theme),
@@ -1058,6 +1074,7 @@ impl PullView {
             .child(Self::header(&shown, theme, cx))
             .child(self.tabs(&shown, cx))
             .child(div().flex().flex_col().flex_1().min_h_0().child(body))
+            .children(self.actions.dialog())
             .into_any_element();
         self.shown = Loading::Ready(shown);
         out

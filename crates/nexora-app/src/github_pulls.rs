@@ -1,5 +1,6 @@
 //! Opening a pull request from the current branch of a project: what the
-//! form starts with, the push the branch may need, then the request.
+//! form starts with, the push the branch may need, then the request; and
+//! the actions on a pull request (comment, close, reopen, merge).
 
 use std::io::Read;
 use std::path::Path;
@@ -7,7 +8,7 @@ use std::path::Path;
 use nexora_core::pathguard::Guard;
 use nexora_core::{AppError, ErrorCode};
 use nexora_git::{PushOptions, Status};
-use nexora_github::{NewPull, Priority, PullRequest};
+use nexora_github::{Comment, MergeMethod, NewPull, Priority, PullRequest};
 
 use super::GitHubService;
 
@@ -193,6 +194,49 @@ impl GitHubService {
             PushFirst::Commits(_) => self.inner.git.push(project_id, PushOptions::default())?,
         }
         self.inner.client.create_pull(&item.owner, &item.name, new)
+    }
+
+    /// Adds a comment to a pull request of a project.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn comment_pull(&self, project_id: &str, number: u64, body: &str) -> Result<Comment, AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .comment_pull(&item.owner, &item.name, number, body)
+    }
+
+    /// Closes (`open` false) or reopens a pull request of a project.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn set_pull_open(&self, project_id: &str, number: u64, open: bool) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .set_pull_open(&item.owner, &item.name, number, open)
+            .map(drop)
+    }
+
+    /// Merges a pull request of a project if its branch is still at `sha`.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_VALIDATION`, `GITHUB_*`.
+    pub fn merge_pull(
+        &self,
+        project_id: &str,
+        number: u64,
+        method: MergeMethod,
+        sha: &str,
+    ) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .merge_pull(&item.owner, &item.name, number, method, sha)
     }
 }
 

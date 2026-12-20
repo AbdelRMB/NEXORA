@@ -521,6 +521,37 @@ impl NewPull {
     }
 }
 
+/// How a pull request is merged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MergeMethod {
+    /// A merge commit.
+    Merge,
+    /// One commit with all the changes.
+    Squash,
+    /// The commits replayed on the base branch.
+    Rebase,
+}
+
+impl MergeMethod {
+    /// The value GitHub expects.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Merge => "merge",
+            Self::Squash => "squash",
+            Self::Rebase => "rebase",
+        }
+    }
+}
+
+/// Checks a comment before it is sent.
+fn valid_comment(body: &str) -> Result<(), AppError> {
+    if body.trim().is_empty() || body.chars().count() > MAX_BODY {
+        return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "body"));
+    }
+    Ok(())
+}
+
 /// Unix milliseconds of a time sent by GitHub (RFC 3339, UTC); 0 when it
 /// cannot be read.
 #[must_use]
@@ -577,6 +608,68 @@ impl Client {
         });
         self.write("POST", &path, Some(&body))?
             .ok_or_else(|| AppError::new(ErrorCode::GitHubUnavailable))
+    }
+
+    /// Adds a comment to the conversation of a pull request.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (parameter `field`), `GITHUB_*`.
+    pub fn comment_pull(
+        &self,
+        owner: &str,
+        name: &str,
+        number: u64,
+        body: &str,
+    ) -> Result<Comment, AppError> {
+        valid_comment(body)?;
+        pull_path(owner, name, number)?;
+        let path = format!("{}/issues/{number}/comments", repo_path(owner, name)?);
+        self.write("POST", &path, Some(&serde_json::json!({ "body": body })))?
+            .ok_or_else(|| AppError::new(ErrorCode::GitHubUnavailable))
+    }
+
+    /// Closes (`open` false) or reopens a pull request.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GITHUB_VALIDATION` (a merged one cannot be
+    /// reopened), `GITHUB_*`.
+    pub fn set_pull_open(
+        &self,
+        owner: &str,
+        name: &str,
+        number: u64,
+        open: bool,
+    ) -> Result<PullRequest, AppError> {
+        let path = pull_path(owner, name, number)?;
+        let state = if open { "open" } else { "closed" };
+        self.write("PATCH", &path, Some(&serde_json::json!({ "state": state })))?
+            .ok_or_else(|| AppError::new(ErrorCode::GitHubUnavailable))
+    }
+
+    /// Merges a pull request, only if its branch is still at `sha` (the
+    /// commit the user saw).
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GITHUB_VALIDATION` (not mergeable, the branch
+    /// moved, method not allowed), `GITHUB_*`.
+    pub fn merge_pull(
+        &self,
+        owner: &str,
+        name: &str,
+        number: u64,
+        method: MergeMethod,
+        sha: &str,
+    ) -> Result<(), AppError> {
+        if !is_sha(sha) {
+            return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "sha"));
+        }
+        let path = format!("{}/merge", pull_path(owner, name, number)?);
+        let body = serde_json::json!({ "merge_method": method.as_str(), "sha": sha });
+        self.write::<serde_json::Value>("PUT", &path, Some(&body))
+            .map(drop)
     }
 
     /// A pull request, with its counts and whether it can be merged.
