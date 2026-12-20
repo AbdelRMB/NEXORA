@@ -8,6 +8,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- « Voir sur GitHub » dans le menu d’un fichier modifié (le fichier sur la branche courante).
 - Choisir les relecteurs, les assignés, les labels et le jalon d’une pull request depuis son détail.
 
 ### Corrigé

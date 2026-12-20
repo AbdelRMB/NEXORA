@@ -1,8 +1,6 @@
 //! The Repository and Branch menus of the toolbar: the ones of the menu bar
 //! of GitHub Desktop.
 
-use std::fmt::Write as _;
-
 use gpui::{AppContext, Context, Window};
 use nexora_core::AppError;
 use nexora_i18n::{Msg, msg};
@@ -11,23 +9,10 @@ use nexora_widgets::menu::{MenuEntry, MenuItem};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 
 use super::current::{CurrentRepository, OpenTerminal};
+use super::external::escaped;
 use crate::github::Repo;
 use crate::projects::OpenTarget;
 use crate::views::git::{BranchCommand, SyncStep};
-
-/// `text` as a part of a URL path: everything but the unreserved
-/// characters and `/` is escaped.
-fn escaped(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for b in text.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~' | b'/') {
-            out.push(char::from(b));
-        } else {
-            let _ = write!(out, "%{b:02X}");
-        }
-    }
-    out
-}
 
 /// The page of a repository on GitHub.
 pub(super) fn page_of(r: &Repo) -> String {

@@ -504,3 +504,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-20 | 0.1.0-alpha.6 | GitHub : paramètres du dépôt (URL du remote, fichiers ignorés) ; un champ chargé s’affiche depuis son début |
 | 2026-12-20 | 0.1.0-alpha.6 | GitHub : modifier une pull request (titre, description, base) ; brouillon et prête pour relecture |
 | 2026-12-20 | 0.1.0-alpha.7 | GitHub : relecteurs, assignés, labels et jalon d’une pull request |
+| 2026-12-20 | 0.1.0-alpha.7 | Git : « Voir sur GitHub » dans le menu d’un fichier modifié ; mises à jour : phrase d’état repliée, titre des notes non répété |

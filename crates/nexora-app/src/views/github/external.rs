@@ -2,6 +2,7 @@
 //! shows the address: content from GitHub never opens anything by itself.
 
 use std::cell::RefCell;
+use std::fmt::Write as _;
 use std::rc::Rc;
 
 use gpui::{App, Global};
@@ -32,6 +33,20 @@ pub(crate) fn is_github_url(url: &str) -> bool {
     }
     let host = authority.to_ascii_lowercase();
     host == "github.com" || host.ends_with(".github.com")
+}
+
+/// `text` as a part of a URL path: everything but the unreserved
+/// characters and `/` is escaped.
+pub(crate) fn escaped(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~' | b'/') {
+            out.push(char::from(b));
+        } else {
+            let _ = write!(out, "%{b:02X}");
+        }
+    }
+    out
 }
 
 /// Asks before opening `url` in the browser; anything but a GitHub link is

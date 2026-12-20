@@ -333,10 +333,16 @@ impl GitView {
                     MenuItem::new("copyRelative", msg!("git-changes-copyRelativePath")).icon(IconName::Copy),
                 ),
                 MenuEntry::Separator,
-                MenuEntry::Item(
-                    MenuItem::new("ignoreFile", msg!("git-changes-ignoreFile")).icon(IconName::EyeOff),
-                ),
             ];
+            if self.has_web_page() && !self.current_branch().is_empty() {
+                entries.push(MenuEntry::Item(
+                    MenuItem::new("github", msg!("git-history-viewOnGithub")).icon(IconName::ExternalLink),
+                ));
+                entries.push(MenuEntry::Separator);
+            }
+            entries.extend([MenuEntry::Item(
+                MenuItem::new("ignoreFile", msg!("git-changes-ignoreFile")).icon(IconName::EyeOff),
+            )]);
             if let Some(pattern) = extension_pattern(path) {
                 entries.push(MenuEntry::Item(
                     MenuItem::new(
@@ -411,6 +417,10 @@ impl GitView {
                         }
                     },
                 );
+            }
+            (Target::File(path), "github") => {
+                let branch = self.current_branch();
+                self.open_file_on_github(&branch, &path, cx);
             }
             (Target::File(path), "copyRelative") => {
                 // Git writes "/"; Windows tools expect its own separator.

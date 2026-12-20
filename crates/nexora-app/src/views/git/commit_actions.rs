@@ -80,6 +80,13 @@ impl GitView {
         }
     }
 
+    /// Asks before opening `path`, as it is on `branch`, on GitHub.
+    pub(super) fn open_file_on_github(&self, branch: &str, path: &str, cx: &mut Context<Self>) {
+        if let Some(page) = &self.web_page {
+            external::open(&file_url(page, branch, path), cx);
+        }
+    }
+
     pub(super) fn push_tag(&mut self, tag: String, window: &mut Window, cx: &mut Context<Self>) {
         let t = tag.clone();
         self.act(
@@ -191,5 +198,29 @@ mod tests {
         assert!(!crate::views::github::external::is_github_url(
             "https://evil.example/octo"
         ));
+    }
+}
+
+/// The page of `path` on `branch`: both escaped, the `/` of the path
+/// kept.
+fn file_url(page: &str, branch: &str, path: &str) -> String {
+    format!(
+        "{}/blob/{}/{}",
+        page.trim_end_matches('/'),
+        external::escaped(branch),
+        external::escaped(path.trim_start_matches('/'))
+    )
+}
+
+#[cfg(test)]
+mod file_url_tests {
+    use super::file_url;
+
+    #[test]
+    fn a_file_on_github_has_an_escaped_address() {
+        assert_eq!(
+            file_url("https://github.com/o/r/", "feat/x#1", "src/a b.rs"),
+            "https://github.com/o/r/blob/feat/x%231/src/a%20b.rs"
+        );
     }
 }
