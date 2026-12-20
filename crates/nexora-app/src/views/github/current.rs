@@ -400,7 +400,9 @@ impl CurrentRepository {
                 t(&msg!("github-toolbar-publishRepositoryHint"), cx),
                 &theme,
             )
-            .min_w(px(230.0))
+            .w(px(240.0))
+            .flex_shrink_1()
+            .min_w(px(160.0))
             .cursor_pointer()
             .hover(|s| s.bg(theme.palette.surface_hover))
             .on_click(cx.listener(|this, _, window, cx| this.show_details(true, window, cx)))
@@ -470,7 +472,9 @@ impl CurrentRepository {
             t(&caption, cx),
             &theme,
         )
-        .min_w(px(230.0))
+        .w(px(240.0))
+        .flex_shrink_1()
+        .min_w(px(160.0))
         .when(!enabled, |d| d.opacity(0.6))
         .children(counts)
         .when_some(step.filter(|_| enabled), |d, step| {
@@ -556,6 +560,9 @@ fn dropdown_block(
         theme,
     )
     .w(px(300.0))
+    // A narrow window shrinks the blocks before the menus at the end.
+    .flex_shrink_1()
+    .min_w(px(160.0))
     .cursor_pointer()
     .when(open, |d| d.bg(theme.palette.bg_elevated))
     .hover(|s| s.bg(theme.palette.surface_hover))

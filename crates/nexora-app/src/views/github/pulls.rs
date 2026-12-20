@@ -276,6 +276,7 @@ impl Render for PullList {
             ],
             self.state.as_str(),
         )
+        .fill()
         .on_change({
             let this = this.clone();
             move |value, _, cx| {
@@ -303,6 +304,7 @@ impl Render for PullList {
                 Quick::ReviewRequested => "review",
             },
         )
+        .fill()
         .on_change(move |value, _, cx| {
             let _ = this.update(cx, |this, cx| {
                 this.quick = match value.as_ref() {

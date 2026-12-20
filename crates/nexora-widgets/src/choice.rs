@@ -456,6 +456,7 @@ pub struct SegmentedControl {
     options: Vec<Choice>,
     value: SharedString,
     on_change: Option<OnChange<SharedString>>,
+    fill: bool,
 }
 
 impl std::fmt::Debug for SegmentedControl {
@@ -481,6 +482,7 @@ impl SegmentedControl {
             options,
             value: value.into(),
             on_change: None,
+            fill: false,
         }
     }
 
@@ -488,6 +490,14 @@ impl SegmentedControl {
     #[must_use]
     pub fn on_change(mut self, handler: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// Takes the whole width, shared by the options: a long label ends
+    /// with an ellipsis instead of overflowing a narrow panel.
+    #[must_use]
+    pub const fn fill(mut self) -> Self {
+        self.fill = true;
         self
     }
 }
@@ -515,8 +525,12 @@ impl RenderOnce for SegmentedControl {
                         .cursor_pointer()
                         .flex()
                         .items_center()
+                        // Each option is as wide as its label, the room left shared.
+                        .when(self.fill, |d| {
+                            d.flex_grow(1.0).flex_shrink_1().min_w_0().justify_center()
+                        })
                         .h(px(24.0))
-                        .px(px(10.0))
+                        .px(px(if self.fill { 6.0 } else { 10.0 }))
                         .rounded(px(radius::SM))
                         .border_1()
                         .border_color(gpui::transparent_black())
@@ -533,7 +547,7 @@ impl RenderOnce for SegmentedControl {
                         }),
                     text::XS,
                 )
-                .child(label)
+                .child(div().min_w_0().truncate().child(label))
                 .focus_visible(move |s| s.border_color(ring))
                 .when_some(handler, |d, handler| {
                     d.on_click(move |_, window, cx| handler(value.clone(), window, cx))
@@ -544,8 +558,13 @@ impl RenderOnce for SegmentedControl {
             .id(self.id)
             .accessible(Role::RadioGroup, tr(&self.label, cx))
             .flex()
-            .flex_none()
-            .self_start()
+            .map(|d| {
+                if self.fill {
+                    d.w_full()
+                } else {
+                    d.flex_none().self_start()
+                }
+            })
             .items_center()
             .gap(px(2.0))
             .p(px(2.0))
