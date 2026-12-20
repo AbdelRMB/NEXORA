@@ -20,6 +20,7 @@ use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use super::edit::{EditPullClosed, EditPullDialog};
+use super::meta::{PullMetaClosed, PullMetaDialog};
 use super::{Loading, PullChanged, PullView, Shown};
 
 /// What is sent to GitHub.
@@ -37,6 +38,7 @@ pub(super) struct Actions {
     menu: Entity<Menu>,
     confirm: Option<Entity<ConfirmDialog>>,
     editing: Option<Entity<EditPullDialog>>,
+    meta: Option<Entity<PullMetaDialog>>,
     sending: bool,
     subscriptions: Vec<Subscription>,
 }
@@ -81,6 +83,7 @@ impl Actions {
             menu,
             confirm: None,
             editing: None,
+            meta: None,
             sending: false,
             subscriptions,
         }
@@ -90,7 +93,8 @@ impl Actions {
     pub(super) fn dialogs(&self) -> Vec<AnyView> {
         let confirm = self.confirm.clone().map(AnyView::from);
         let editing = self.editing.clone().map(AnyView::from);
-        confirm.into_iter().chain(editing).collect()
+        let meta = self.meta.clone().map(AnyView::from);
+        confirm.into_iter().chain(editing).chain(meta).collect()
     }
 }
 
@@ -237,6 +241,34 @@ impl PullView {
             });
         })
         .detach();
+    }
+
+    /// Opens the form of the reviewers, assignees, labels and milestone.
+    pub(super) fn open_meta(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pull) = self.shown_pull().cloned() else {
+            return;
+        };
+        if self.actions.meta.is_some() || self.actions.sending {
+            return;
+        }
+        let (github, project) = (self.github.clone(), self.project.clone());
+        let dialog = cx.new(|cx| PullMetaDialog::new(github, project, &pull, window, cx));
+        let number = pull.number;
+        self.actions.subscriptions.push(cx.subscribe(
+            &dialog,
+            move |this: &mut Self, _, closed: &PullMetaClosed, cx| {
+                this.actions.meta = None;
+                if closed.0 {
+                    let done = msg!("github-pulls-edited", number = number);
+                    Toasts::success(done, ToastOptions::default(), cx);
+                    this.load(true, cx);
+                    cx.emit(PullChanged);
+                }
+                cx.notify();
+            },
+        ));
+        self.actions.meta = Some(dialog);
+        cx.notify();
     }
 
     fn send_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {

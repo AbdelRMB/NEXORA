@@ -33,6 +33,7 @@ use crate::views::git::diff::{self, Layout, Prepared};
 
 mod actions;
 mod edit;
+mod meta;
 
 /// A value read in the background.
 enum Loading<T> {
@@ -716,6 +717,54 @@ impl PullView {
                             .child(format!("\u{2212}{}", pull.deletions)),
                     ),
             )
+            .child(Self::meta_line(pull, theme, cx))
+            .into_any_element()
+    }
+
+    /// Reviewers, assignees, milestone and labels, and the button that
+    /// changes them.
+    fn meta_line(pull: &PullRequest, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let names = |list: &[nexora_github::Actor]| {
+            list.iter()
+                .map(|a| a.login.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let item = |label: Msg, value: Option<String>, cx: &mut Context<Self>| {
+            div()
+                .flex()
+                .gap(px(4.0))
+                .min_w_0()
+                .child(div().text_color(theme.palette.text_muted).child(t(&label, cx)))
+                .child(match value.filter(|v| !v.is_empty()) {
+                    Some(v) => div().truncate().child(v),
+                    None => div()
+                        .text_color(theme.palette.text_muted)
+                        .child(t(&msg!("github-pulls-none"), cx)),
+                })
+        };
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(16.0))
+            .gap_y(px(6.0))
+            .text_size(text_px(text::SM.size))
+            .child(item(
+                msg!("github-pulls-reviewersOf"),
+                Some(names(&pull.requested_reviewers)),
+                cx,
+            ))
+            .child(item(
+                msg!("github-pulls-assigneesOf"),
+                Some(names(&pull.assignees)),
+                cx,
+            ))
+            .child(item(
+                msg!("github-pulls-milestoneOf"),
+                pull.milestone.as_ref().map(|m| m.title.clone()),
+                cx,
+            ))
             .when(!pull.labels.is_empty(), |d| {
                 d.child(
                     div()
@@ -725,6 +774,13 @@ impl PullView {
                         .children(pull.labels.iter().map(|l| Badge::new(Text::data(l.name.clone())))),
                 )
             })
+            .child(
+                Button::new("github-pull-meta", msg!("github-pulls-metaOpen"))
+                    .icon(IconName::Tag)
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Ghost)
+                    .on_click(cx.listener(|this, _, window, cx| this.open_meta(window, cx))),
+            )
             .into_any_element()
     }
 

@@ -35,9 +35,9 @@ pub use client::{
     RATE_LIMITED, RateLimit, TTL_BRANCH, TTL_LIST, TTL_REPOSITORY, TTL_USER, Tokens,
 };
 pub use pulls::{
-    Actor, Check, CheckState, Checks, Comment, GitAuthor, GitCommit, Label, MergeMethod, NewPull, PullCommit,
-    PullEdit, PullFile, PullFilter, PullRef, PullRequest, PullState, PullStatus, RefRepo, Review,
-    time_millis,
+    Actor, Check, CheckState, Checks, Comment, GitAuthor, GitCommit, Label, MergeMethod, Milestone, NewPull,
+    PullCommit, PullEdit, PullFile, PullFilter, PullMeta, PullRef, PullRequest, PullState, PullStatus,
+    RefRepo, Review, time_millis,
 };
 pub use repos::{
     Access, Collaborator, Comparison, Email, NewRepository, Organization, Repository, key, no_reply_email,

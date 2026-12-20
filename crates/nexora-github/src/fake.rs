@@ -404,6 +404,54 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
                 None => error(404, "Not Found"),
             }
         }
+        ("PATCH", ["repos", owner, name, "issues", number]) => {
+            let Ok(body) = serde_json::from_str::<Value>(&req.body) else {
+                return error(400, "Problems parsing JSON");
+            };
+            let list = format!("/repos/{owner}/{name}/pulls");
+            match pull_mut(s, &list, number) {
+                Some(pull) => {
+                    if let Some(labels) = body["labels"].as_array() {
+                        pull["labels"] = labels
+                            .iter()
+                            .map(|l| json!({"name": l, "color": "ededed"}))
+                            .collect();
+                    }
+                    if let Some(people) = body["assignees"].as_array() {
+                        pull["assignees"] = people.iter().map(|l| json!({"login": l})).collect();
+                    }
+                    if !body.get("milestone").is_none_or(Value::is_null) {
+                        pull["milestone"] = json!({"number": body["milestone"], "title": "M"});
+                    } else if body.get("milestone").is_some() {
+                        pull["milestone"] = Value::Null;
+                    }
+                    Reply::json(200, &pull.to_string())
+                }
+                None => error(404, "Not Found"),
+            }
+        }
+        (method @ ("POST" | "DELETE"), ["repos", owner, name, "pulls", number, "requested_reviewers"]) => {
+            let Ok(body) = serde_json::from_str::<Value>(&req.body) else {
+                return error(400, "Problems parsing JSON");
+            };
+            let list = format!("/repos/{owner}/{name}/pulls");
+            let asked: Vec<Value> = body["reviewers"].as_array().cloned().unwrap_or_default();
+            match pull_mut(s, &list, number) {
+                Some(pull) => {
+                    let mut now: Vec<Value> = pull["requested_reviewers"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default();
+                    now.retain(|r| !asked.contains(&r["login"]));
+                    if method == "POST" {
+                        now.extend(asked.iter().map(|l| json!({"login": l})));
+                    }
+                    pull["requested_reviewers"] = Value::Array(now);
+                    Reply::json(if method == "POST" { 201 } else { 200 }, &pull.to_string())
+                }
+                None => error(404, "Not Found"),
+            }
+        }
         ("PUT", ["repos", owner, name, "pulls", number, "merge"]) => {
             let Ok(body) = serde_json::from_str::<Value>(&req.body) else {
                 return error(400, "Problems parsing JSON");

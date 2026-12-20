@@ -456,3 +456,65 @@ fn a_pull_request_is_edited_and_turned_into_a_draft_and_back() {
     assert_eq!(err.code(), ErrorCode::GitHubValidation);
     assert!(c.set_pull_draft("a b", true).is_err());
 }
+
+#[test]
+fn the_reviewers_labels_assignees_and_milestone_of_a_pull_request_change() {
+    use crate::PullMeta;
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    gh.with(|s| {
+        s.routes.insert(
+            "/repos/octo/repo-1/pulls".into(),
+            serde_json::json!([{"number": 3, "state": "open", "title": "t",
+                "requested_reviewers": [{"login": "ann"}], "labels": [{"name": "bug", "color": "d73a4a"}]}]),
+        );
+        s.routes.insert(
+            "/repos/octo/repo-1/labels".into(),
+            serde_json::json!([{"name": "bug", "color": "d73a4a"}, {"name": "docs", "color": "0075ca"}]),
+        );
+        s.routes.insert(
+            "/repos/octo/repo-1/milestones".into(),
+            serde_json::json!([{"number": 2, "title": "Beta"}]),
+        );
+    });
+    let c = &f.client;
+    assert_eq!(c.labels("octo", "repo-1").unwrap().len(), 2);
+    assert_eq!(c.milestones("octo", "repo-1").unwrap()[0].title, "Beta");
+    let pull = gh.with(|s| s.routes["/repos/octo/repo-1/pulls"][0].clone());
+    let pull: PullRequest = serde_json::from_value(pull).unwrap();
+    let was = PullMeta::of(&pull);
+    assert_eq!(
+        (was.reviewers.clone(), was.labels.clone()),
+        (vec!["ann".to_string()], vec!["bug".to_string()])
+    );
+    let now = PullMeta {
+        reviewers: vec!["bob".into()],
+        labels: vec!["docs".into(), "bug".into()],
+        assignees: vec!["octo".into()],
+        milestone: Some(2),
+    };
+    c.set_pull_meta("octo", "repo-1", 3, &was, &now).unwrap();
+    let after: PullRequest =
+        serde_json::from_value(gh.with(|s| s.routes["/repos/octo/repo-1/pulls"][0].clone())).unwrap();
+    let got = PullMeta::of(&after);
+    assert_eq!(got.reviewers, vec!["bob".to_string()]);
+    assert_eq!(got.labels, vec!["docs".to_string(), "bug".to_string()]);
+    assert_eq!(
+        (got.assignees, got.milestone),
+        (vec!["octo".to_string()], Some(2))
+    );
+    // Back to no milestone; a bad login is refused before anything is sent.
+    let none = PullMeta {
+        milestone: None,
+        ..now.clone()
+    };
+    c.set_pull_meta("octo", "repo-1", 3, &now, &none).unwrap();
+    assert!(gh.with(|s| s.routes["/repos/octo/repo-1/pulls"][0]["milestone"].is_null()));
+    let wrong = PullMeta {
+        assignees: vec!["a b".into()],
+        ..none.clone()
+    };
+    let err = c.set_pull_meta("octo", "repo-1", 3, &none, &wrong).unwrap_err();
+    assert_eq!(err.params().get("field").map(String::as_str), Some("assignees"));
+}

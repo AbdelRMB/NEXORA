@@ -8,7 +8,9 @@ use std::path::Path;
 use nexora_core::pathguard::Guard;
 use nexora_core::{AppError, ErrorCode};
 use nexora_git::{PushOptions, Status};
-use nexora_github::{Comment, MergeMethod, NewPull, Priority, PullEdit, PullRequest};
+use nexora_github::{
+    Comment, Label, MergeMethod, Milestone, NewPull, Priority, PullEdit, PullMeta, PullRequest,
+};
 
 use super::GitHubService;
 
@@ -56,6 +58,19 @@ pub struct PullDraft {
     pub body: String,
     /// The push it needs.
     pub push: PushFirst,
+}
+
+/// What the reviewers, assignees, labels and milestone of a pull request
+/// can be chosen from.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PullChoices {
+    /// Logins of the collaborators, sorted; empty when GitHub does not
+    /// show them (no push access).
+    pub people: Vec<String>,
+    /// Labels of the repository.
+    pub labels: Vec<Label>,
+    /// Open milestones.
+    pub milestones: Vec<Milestone>,
 }
 
 /// The name of the current branch on `remote` and the push it needs.
@@ -233,6 +248,47 @@ impl GitHubService {
     /// `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn set_pull_draft(&self, node_id: &str, draft: bool) -> Result<(), AppError> {
         self.inner.client.set_pull_draft(node_id, draft)
+    }
+
+    /// What the reviewers, assignees, labels and milestone of a pull
+    /// request of a project can be chosen from.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn pull_choices(&self, project_id: &str) -> Result<PullChoices, AppError> {
+        let item = self.project(project_id)?;
+        let client = &self.inner.client;
+        // Only people with push access may list collaborators: without it
+        // the lists keep the people already chosen.
+        let mut people: Vec<String> = client
+            .collaborators(&item.owner, &item.name)
+            .map_or_else(|_| Vec::new(), |list| list.into_iter().map(|c| c.login).collect());
+        people.sort_by_key(|l| l.to_lowercase());
+        Ok(PullChoices {
+            people,
+            labels: client.labels(&item.owner, &item.name)?,
+            milestones: client.milestones(&item.owner, &item.name)?,
+        })
+    }
+
+    /// Changes the reviewers, assignees, labels and milestone of a pull
+    /// request from `was` to `now`.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn set_pull_meta(
+        &self,
+        project_id: &str,
+        number: u64,
+        was: &PullMeta,
+        now: &PullMeta,
+    ) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .set_pull_meta(&item.owner, &item.name, number, was, now)
     }
 
     /// Adds a comment to a pull request of a project.

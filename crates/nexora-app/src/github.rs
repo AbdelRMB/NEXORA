@@ -1046,7 +1046,7 @@ pub use desktop::{CreateRequest, PublishRequest};
 
 #[path = "github_pulls.rs"]
 mod new_pull;
-pub use new_pull::{PullDraft, PushFirst};
+pub use new_pull::{PullChoices, PullDraft, PushFirst};
 
 #[cfg(test)]
 #[path = "github_tests.rs"]

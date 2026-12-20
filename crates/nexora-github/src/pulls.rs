@@ -72,6 +72,80 @@ pub struct Label {
     pub color: String,
 }
 
+/// A milestone of a repository.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct Milestone {
+    /// Number, the key GitHub expects.
+    #[serde(default)]
+    pub number: u64,
+    /// Title.
+    #[serde(default)]
+    pub title: String,
+}
+
+/// The reviewers, labels, assignees and milestone of a pull request.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PullMeta {
+    /// Logins asked to review.
+    pub reviewers: Vec<String>,
+    /// Label names.
+    pub labels: Vec<String>,
+    /// Logins assigned.
+    pub assignees: Vec<String>,
+    /// Milestone number.
+    pub milestone: Option<u64>,
+}
+
+impl PullMeta {
+    /// What `pull` has now.
+    #[must_use]
+    pub fn of(pull: &PullRequest) -> Self {
+        let logins = |list: &[Actor]| list.iter().map(|a| a.login.clone()).collect();
+        Self {
+            reviewers: logins(&pull.requested_reviewers),
+            labels: pull.labels.iter().map(|l| l.name.clone()).collect(),
+            assignees: logins(&pull.assignees),
+            milestone: pull.milestone.as_ref().map(|m| m.number),
+        }
+    }
+
+    /// Checks the logins and the label names.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (parameter `field`).
+    pub fn validate(&self) -> Result<(), AppError> {
+        let login = |l: &String| {
+            !l.is_empty()
+                && l.len() <= 39
+                && !l.starts_with('-')
+                && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        };
+        let label = |l: &String| {
+            let l = l.trim();
+            !l.is_empty() && l.chars().count() <= 50 && !l.chars().any(char::is_control)
+        };
+        if self.reviewers.len() > MAX_PEOPLE || !self.reviewers.iter().all(login) {
+            return Err(bad("reviewers"));
+        }
+        if self.assignees.len() > MAX_ASSIGNEES || !self.assignees.iter().all(login) {
+            return Err(bad("assignees"));
+        }
+        if self.labels.len() > MAX_PEOPLE || !self.labels.iter().all(label) {
+            return Err(bad("labels"));
+        }
+        if self.milestone == Some(0) {
+            return Err(bad("milestone"));
+        }
+        Ok(())
+    }
+}
+
+/// At most this many reviewers or labels in one change.
+const MAX_PEOPLE: usize = 100;
+/// GitHub keeps at most 10 assignees.
+const MAX_ASSIGNEES: usize = 10;
+
 /// The repository of a branch.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct RefRepo {
@@ -148,6 +222,9 @@ pub struct PullRequest {
     /// Assignees.
     #[serde(default)]
     pub assignees: Vec<Actor>,
+    /// Milestone, if any.
+    #[serde(default)]
+    pub milestone: Option<Milestone>,
     /// Comments of the conversation (detail only).
     #[serde(default)]
     pub comments: u32,
@@ -568,6 +645,15 @@ impl PullEdit {
     }
 }
 
+/// The same names, in any order.
+fn same(a: &[String], b: &[String]) -> bool {
+    let mut a: Vec<&String> = a.iter().collect();
+    let mut b: Vec<&String> = b.iter().collect();
+    a.sort();
+    b.sort();
+    a == b
+}
+
 fn bad(field: &str) -> AppError {
     AppError::new(ErrorCode::InvalidArgument).param("field", field)
 }
@@ -740,6 +826,82 @@ impl Client {
                 .param("message", error["message"].as_str().unwrap_or_default())),
             None => Ok(()),
         }
+    }
+
+    /// The labels of a repository (300 at most).
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn labels(&self, owner: &str, name: &str) -> Result<Vec<Label>, AppError> {
+        let path = format!("{}/labels", repo_path(owner, name)?);
+        self.get_pages(Priority::View, &path, TTL_LIST, false, 3)
+            .map(|(list, _)| list)
+    }
+
+    /// The open milestones of a repository (300 at most).
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn milestones(&self, owner: &str, name: &str) -> Result<Vec<Milestone>, AppError> {
+        let path = format!("{}/milestones?state=open", repo_path(owner, name)?);
+        self.get_pages(Priority::View, &path, TTL_LIST, false, 3)
+            .map(|(list, _)| list)
+    }
+
+    /// Changes the reviewers, labels, assignees and milestone of a pull
+    /// request from `was` to `now`: only what differs is sent.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (parameter `field`), `GITHUB_VALIDATION`,
+    /// `GITHUB_*`.
+    pub fn set_pull_meta(
+        &self,
+        owner: &str,
+        name: &str,
+        number: u64,
+        was: &PullMeta,
+        now: &PullMeta,
+    ) -> Result<(), AppError> {
+        now.validate()?;
+        let pull = pull_path(owner, name, number)?;
+        let issue = format!("{}/issues/{number}", repo_path(owner, name)?);
+        let mut fields = serde_json::Map::new();
+        if !same(&was.labels, &now.labels) {
+            fields.insert("labels".into(), serde_json::json!(now.labels));
+        }
+        if !same(&was.assignees, &now.assignees) {
+            fields.insert("assignees".into(), serde_json::json!(now.assignees));
+        }
+        if was.milestone != now.milestone {
+            fields.insert("milestone".into(), serde_json::json!(now.milestone));
+        }
+        if !fields.is_empty() {
+            let _: Option<serde_json::Value> =
+                self.write("PATCH", &issue, Some(&serde_json::Value::Object(fields)))?;
+        }
+        let added: Vec<&String> = now
+            .reviewers
+            .iter()
+            .filter(|r| !was.reviewers.contains(r))
+            .collect();
+        let removed: Vec<&String> = was
+            .reviewers
+            .iter()
+            .filter(|r| !now.reviewers.contains(r))
+            .collect();
+        let reviewers = format!("{pull}/requested_reviewers");
+        if !added.is_empty() {
+            let body = serde_json::json!({ "reviewers": added });
+            let _: Option<serde_json::Value> = self.write("POST", &reviewers, Some(&body))?;
+        }
+        if !removed.is_empty() {
+            let body = serde_json::json!({ "reviewers": removed });
+            let _: Option<serde_json::Value> = self.write("DELETE", &reviewers, Some(&body))?;
+        }
+        Ok(())
     }
 
     /// Closes (`open` false) or reopens a pull request.

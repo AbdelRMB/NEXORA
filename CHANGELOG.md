@@ -6,6 +6,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Choisir les relecteurs, les assignés, les labels et le jalon d’une pull request depuis son détail.
+
 ## [0.1.0-alpha.7] - 2026-12-20
 
 ### Ajouté
