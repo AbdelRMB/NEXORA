@@ -1,0 +1,9 @@
+[Unit]
+Description=NEXORA site: watches the deployment requests of Jenkins
+
+[Path]
+PathExists=/var/lib/docker/volumes/jenkins_jenkins_home/_data/nexora-site/inbox/request
+Unit=nexora-site-deploy.service
+
+[Install]
+WantedBy=multi-user.target

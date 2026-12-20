@@ -1,0 +1,13 @@
+[Unit]
+Description=NEXORA site: deployment
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/nexora-site-deploy
+TimeoutStartSec=10min
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=read-only
+Environment=DOCKER_CONFIG=/var/lib/nexora-site-deploy/docker

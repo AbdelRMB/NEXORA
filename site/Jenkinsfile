@@ -1,0 +1,70 @@
+// NEXORA site: continuous deployment to the server.
+//
+// Jenkins has neither the Docker socket nor SSH access to the host. It drops the sources of the commit in its
+// box (a Jenkins volume); the host unit `nexora-site-deploy.path` checks the package, builds the site in an
+// isolated container, publishes it and restores the previous version on failure. See site/deploy.
+pipeline {
+    agent any
+
+    options {
+        skipDefaultCheckout()
+        timeout(time: 15, unit: 'MINUTES')
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '30'))
+        timestamps()
+    }
+
+    triggers {
+        githubPush()
+        pollSCM('H/2 * * * *')
+    }
+
+    environment {
+        BOX = '/var/jenkins_home/nexora-site'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+                script {
+                    env.GIT_SHA = sh(script: 'git rev-parse HEAD', returnStdout: true).trim()
+                    // The host keeps the commit it published: a push that leaves site/ alone deploys nothing.
+                    env.SITE_CHANGED = sh(returnStdout: true, script: '''
+                        last=$(tr -cd 'a-f0-9' < "$BOX/out/deployed" 2>/dev/null || true)
+                        if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null \
+                            && git diff --quiet "$last" HEAD -- site; then echo no; else echo yes; fi
+                    ''').trim()
+                }
+            }
+        }
+
+        stage('Deploy') {
+            when { environment name: 'SITE_CHANGED', value: 'yes' }
+            steps {
+                script {
+                    env.DEPLOY_ID = "${env.BUILD_NUMBER}-${env.GIT_SHA}"
+                    // git archive only takes the versioned files of the commit.
+                    sh '''
+                        test -d "$BOX/inbox" || { echo "No deployment box: run site/deploy/install.sh on the server."; exit 1; }
+                        git archive --format=tar.gz -o "$BOX/inbox/bundle.tgz.tmp" HEAD:site
+                        mv -f "$BOX/inbox/bundle.tgz.tmp" "$BOX/inbox/bundle.tgz"
+                        printf '%s' "$DEPLOY_ID" > "$BOX/inbox/request.tmp"
+                        mv -f "$BOX/inbox/request.tmp" "$BOX/inbox/request"
+                    '''
+                    def status = 'pending'
+                    timeout(time: 10, unit: 'MINUTES') {
+                        while (!(status in ['succeeded', 'failed'])) {
+                            sleep(time: 3, unit: 'SECONDS')
+                            status = sh(returnStdout: true, script: 'cat "$BOX/out/$DEPLOY_ID.status" 2>/dev/null || echo pending').trim()
+                        }
+                    }
+                    sh 'cat "$BOX/out/$DEPLOY_ID.log"'
+                    if (status != 'succeeded') {
+                        error("Deployment ${env.DEPLOY_ID}: ${status}")
+                    }
+                }
+            }
+        }
+    }
+}

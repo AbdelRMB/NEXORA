@@ -1,0 +1,89 @@
+#!/bin/bash
+# Publishes the NEXORA site at the request of Jenkins; run on the host by systemd.
+#
+# Installed in /usr/local/sbin (root:root 755): a push cannot change it, the copy in the repository is the
+# reference. Jenkins can only drop a package in its box, which is checked here.
+set -euo pipefail
+umask 022
+
+BOX=/var/lib/docker/volumes/jenkins_jenkins_home/_data/nexora-site
+INBOX=$BOX/inbox # written by Jenkins
+OUT=$BOX/out     # written by this script only (root)
+WEB=/srv/sites/nexora.abdelrahimriche.com
+HOST=updatenexora.abdelrahimriche.com
+STATE=/var/lib/nexora-site-deploy
+IMAGE=node:24-bookworm-slim
+MAX_BYTES=$((20 * 1024 * 1024))
+ALLOWED=" index.html package.json package-lock.json vite.config.ts tsconfig.json src public deploy Jenkinsfile .gitignore "
+
+exec 9>/run/nexora-site-deploy.lock
+flock -n 9 || exit 0
+
+req=$INBOX/request
+[[ -f $req && ! -L $req ]] || exit 0
+id=$(head -c 80 "$req" | tr -cd 'a-f0-9-')
+rm -f -- "$req"
+[[ $id =~ ^[0-9]+-[a-f0-9]{40}$ ]] || exit 0
+
+find "$OUT" -maxdepth 1 -name '*-*' -type f -mtime +30 -delete
+log=$OUT/$id.log
+status=$OUT/$id.status
+echo running >"$status"
+exec >"$log" 2>&1
+
+work=$(mktemp -d "$STATE/work.XXXXXX")
+done=no
+finish() {
+  rm -rf -- "$work"
+  [[ $done == yes ]] || echo failed >"$status"
+}
+trap finish EXIT
+fail() {
+  echo "FAILED: $*"
+  exit 1
+}
+
+# 1. The package.
+bundle=$INBOX/bundle.tgz
+[[ -f $bundle && ! -L $bundle ]] || fail "no package"
+(($(stat -c %s "$bundle") <= MAX_BYTES)) || fail "package too large"
+cp --no-dereference -- "$bundle" "$work/bundle.tgz"
+rm -f -- "$bundle"
+listing=$(tar -tvzf "$work/bundle.tgz") || fail "unreadable archive"
+if grep -qvE '^[-d]' <<<"$listing"; then fail "links and special files are refused"; fi
+if tar -tzf "$work/bundle.tgz" | grep -qE '(^/|(^|/)\.\.(/|$))'; then fail "path outside the archive"; fi
+mkdir "$work/src"
+tar -xzf "$work/bundle.tgz" -C "$work/src" --no-same-owner --no-same-permissions
+shopt -s dotglob nullglob
+for entry in "$work/src"/*; do
+  [[ $ALLOWED == *" $(basename -- "$entry") "* ]] || fail "unexpected entry: $(basename -- "$entry")"
+done
+
+# 2. The build, without access to the host.
+chown -R 1000:1000 "$work/src"
+docker run --rm --user 1000:1000 -e HOME=/tmp --cap-drop ALL --security-opt no-new-privileges \
+  --memory 1500m --cpus 2 --pids-limit 256 -v "$work/src:/app" -w /app "$IMAGE" \
+  sh -c 'npm ci --no-audit --no-fund && npm run build' || fail "build"
+
+dist=$work/src/dist
+[[ -d $dist && ! -L $dist && -s $dist/index.html && -d $dist/assets ]] || fail "incomplete build"
+[[ -z $(find "$dist" ! -type f ! -type d) ]] || fail "links in the build"
+script=$(grep -oE '/assets/[A-Za-z0-9_-]+\.js' "$dist/index.html" | head -1)
+[[ -n $script && -f $dist$script ]] || fail "no script in the page"
+
+# 3. Publication: the new assets first, the page last. Old assets stay a month for the pages already open.
+prev=$work/previous
+rsync -a "$WEB/" "$prev/"
+copy() { rsync -rt --chmod=D755,F644 --chown=abdel:abdel "$@"; }
+copy "$dist/assets/" "$WEB/assets/"
+copy --delete-after --exclude=/assets "$dist/" "$WEB/"
+if ! curl -fsS --max-time 10 --resolve "$HOST:443:127.0.0.1" "https://$HOST/" | grep -qF "$script"; then
+  rsync -a --delete "$prev/" "$WEB/"
+  fail "the page is not served: previous version restored"
+fi
+find "$WEB/assets" -type f -mtime +30 -exec sh -c 'for f; do [ -e "$0/$(basename "$f")" ] || rm -f -- "$f"; done' "$dist/assets" {} +
+
+echo "${id#*-}" >"$OUT/deployed"
+done=yes
+echo "Published: ${id#*-}"
+echo succeeded >"$status"

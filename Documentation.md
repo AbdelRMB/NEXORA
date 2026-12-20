@@ -1,6 +1,6 @@
 # Documentation — NEXORA
 
-> **Version documentée** : `0.1.0-alpha.3` (version Rust : découverte et catalogue des projets, Git, GitHub, terminaux, mises à jour automatiques, notifications ; migration depuis la version Go terminée)
+> **Version documentée** : `0.1.0-alpha.4` (version Rust : découverte et catalogue des projets, Git, GitHub, terminaux, mises à jour automatiques, notifications ; migration depuis la version Go terminée)
 > **Dernière mise à jour** : 2026-12-20
 
 Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à jour à chaque changement de comportement, d'architecture, de commande, de configuration, de schéma de base, d'événement, de code d'erreur ou de procédure.
@@ -398,6 +398,13 @@ Méthodes et résultats : [docs/TESTING.md](./docs/TESTING.md), [docs/PERFORMANC
 - Une décision d'architecture = un ADR dans `docs/adr/`.
 - Fins de ligne LF (`.gitattributes`, `.editorconfig`).
 
+### Site public
+
+`site/` contient le site de NEXORA (React, TypeScript, Tailwind CSS, Vite), en français et en anglais, servi sur <https://updatenexora.abdelrahimriche.com>. La version affichée, les liens de téléchargement et les nouveautés viennent du manifeste `/beta.json` : publier une version met le site à jour sans le redéployer.
+
+- Développement : `npm ci`, puis `npm run dev` dans `site/` (Node.js 24) ; `npm run build` vérifie les types et produit `site/dist`. L'application, elle, n'a pas besoin de Node.js.
+- Déploiement : chaque push sur `main` qui touche `site/` lance `site/Jenkinsfile`. Jenkins dépose les sources du commit dans sa boîte ; sur le serveur, `nexora-site-deploy` (systemd) contrôle le paquet, construit le site dans un conteneur Node.js sans privilège, publie les fichiers, vérifie que la page est servie et remet la version précédente sinon. Installation, une fois : `sudo sh site/deploy/install.sh`. Modifier `site/deploy` n'a d'effet sur le serveur qu'après une nouvelle installation.
+
 ## 11. Licence
 
 Le projet est distribué sous la **PolyForm Strict License 1.0.0** (texte officiel non modifié dans [LICENSE](./LICENSE), source : <https://polyformproject.org/licenses/strict/1.0.0>) :
@@ -484,3 +491,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-20 | 0.1.0-alpha.3 | GitHub : les vues ouvertes suivent la connexion et la déconnexion du compte |
 | 2026-12-20 | 0.1.0-alpha.3 | Défilement : `nexora_widgets::scroll` (`.scrollbar()`, `.scrollbar_for()`, `.scrollbar_x()`) pose la barre et garde la molette dans la zone survolée ; appliqué à toutes les listes, panneaux, dialogues et menus, barre aussi dans les terminaux et les champs multilignes |
 | 2026-12-20 | 0.1.0-alpha.3 | GitHub : onglet retiré des projets, section ouverte sur le dernier dépôt, clic sur un dépôt qui l'ouvre dans la section, menus Dépôt et Branche, détails et publication depuis le dépôt courant, dépôts sans GitHub listés |
+| 2026-12-20 | 0.1.0-alpha.4 | Site public (`site/`) et son déploiement continu par Jenkins |
