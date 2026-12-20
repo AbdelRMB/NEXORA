@@ -79,6 +79,8 @@ pub struct TextInput {
     line_height: Pixels,
     content_height: Pixels,
     scroll_y: Pixels,
+    /// How far a one-line text longer than its field is scrolled.
+    scroll_x: Pixels,
     reveal_cursor: bool,
     /// A secret: drawn as `*`, never copied, not exposed to assistive tools.
     masked: bool,
@@ -119,6 +121,7 @@ impl TextInput {
             line_height: px(20.0),
             content_height: Pixels::ZERO,
             scroll_y: Pixels::ZERO,
+            scroll_x: Pixels::ZERO,
             reveal_cursor: false,
             masked: false,
         }
@@ -408,7 +411,7 @@ impl TextInput {
         if position.y > bounds.bottom() {
             return self.edit.text().len();
         }
-        line.closest_index_for_x(position.x - bounds.left())
+        line.closest_index_for_x(position.x - bounds.left() + self.scroll_x)
     }
 
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -535,9 +538,10 @@ impl EntityInputHandler for TextInput {
             ));
         }
         let line = self.last_layout.as_ref()?;
+        let left = bounds.left() - self.scroll_x;
         Some(Bounds::from_corners(
-            point(bounds.left() + line.x_for_index(bytes.start), bounds.top()),
-            point(bounds.left() + line.x_for_index(bytes.end), bounds.bottom()),
+            point(left + line.x_for_index(bytes.start), bounds.top()),
+            point(left + line.x_for_index(bytes.end), bounds.bottom()),
         ))
     }
 
@@ -551,7 +555,9 @@ impl EntityInputHandler for TextInput {
         let index = if self.is_multiline() {
             self.offset_for(point(local.x, local.y + self.scroll_y))
         } else {
-            self.last_layout.as_ref()?.closest_index_for_x(local.x)
+            self.last_layout
+                .as_ref()?
+                .closest_index_for_x(local.x + self.scroll_x)
         };
         Some(self.edit.to_utf16(index))
     }
@@ -567,6 +573,7 @@ struct Prepaint {
     cursor: Option<PaintQuad>,
     selection: Vec<PaintQuad>,
     scroll_y: Pixels,
+    scroll_x: Pixels,
     content_height: Pixels,
     line_height: Pixels,
 }
@@ -665,6 +672,13 @@ impl Element for TextElement {
             return multi_prepaint(input, shown, &runs, font_size, bounds, (caret, selected), window);
         }
         let line = window.text_system().shape_line(shown, font_size, &runs, None);
+        let scroll_x = horizontal_scroll(
+            input.scroll_x,
+            line.x_for_index(input.edit.cursor().min(input.edit.text().len())),
+            line.width,
+            bounds.size.width,
+        );
+        let bounds = Bounds::new(point(bounds.left() - scroll_x, bounds.top()), bounds.size);
         let selection = input.edit.selection();
         let (selection, cursor) = if selection.is_empty() {
             let x = line.x_for_index(input.edit.cursor().min(input.edit.text().len()));
@@ -689,6 +703,7 @@ impl Element for TextElement {
             cursor,
             selection,
             scroll_y: Pixels::ZERO,
+            scroll_x,
             content_height: window.line_height(),
             line_height: window.line_height(),
         }
@@ -710,30 +725,52 @@ impl Element for TextElement {
             multi_paint(&self.input, bounds, prepaint, window, cx);
             return;
         }
-        for selection in prepaint.selection.drain(..) {
-            window.paint_quad(selection);
-        }
         let Some(line) = prepaint.line.take() else { return };
-        if let Err(e) = line.paint(
-            bounds.origin,
-            window.line_height(),
-            gpui::TextAlign::Left,
-            None,
-            window,
-            cx,
-        ) {
-            tracing::warn!(error = %e, "text field not painted");
-        }
-        if focus.is_focused(window)
-            && let Some(cursor) = prepaint.cursor.take()
-        {
-            window.paint_quad(cursor);
-        }
+        let scroll_x = prepaint.scroll_x;
+        // A text longer than the field is clipped to it, scrolled to the cursor.
+        window.with_content_mask(Some(gpui::ContentMask { bounds }), |window| {
+            for selection in prepaint.selection.drain(..) {
+                window.paint_quad(selection);
+            }
+            if let Err(e) = line.paint(
+                point(bounds.left() - scroll_x, bounds.top()),
+                window.line_height(),
+                gpui::TextAlign::Left,
+                None,
+                window,
+                cx,
+            ) {
+                tracing::warn!(error = %e, "text field not painted");
+            }
+            if focus.is_focused(window)
+                && let Some(cursor) = prepaint.cursor.take()
+            {
+                window.paint_quad(cursor);
+            }
+        });
         self.input.update(cx, |input, _| {
             input.last_layout = Some(line);
             input.last_bounds = Some(bounds);
+            input.scroll_x = scroll_x;
         });
     }
+}
+
+/// The scroll of a one-line field: unchanged while the cursor stays
+/// visible, else just enough to show it; none when the text fits.
+fn horizontal_scroll(current: Pixels, cursor_x: Pixels, text_width: Pixels, width: Pixels) -> Pixels {
+    // Room for the caret after the last character.
+    let room = width - px(2.0);
+    if text_width <= room || room <= Pixels::ZERO {
+        return Pixels::ZERO;
+    }
+    let mut scroll = current.min(text_width - room).max(Pixels::ZERO);
+    if cursor_x < scroll {
+        scroll = cursor_x;
+    } else if cursor_x > scroll + room {
+        scroll = cursor_x - room;
+    }
+    scroll
 }
 
 /// Lays out a multi-line field: wrapped paragraphs, cursor, selection, and
@@ -815,6 +852,7 @@ fn multi_prepaint(
         cursor,
         selection: quads,
         scroll_y,
+        scroll_x: Pixels::ZERO,
         content_height,
         line_height,
     }
@@ -1068,5 +1106,29 @@ mod tests {
         );
         let tree = crate::testing::Tree::capture(cx);
         assert!(tree.find(Role::MultilineTextInput, "Search").is_some());
+    }
+
+    #[test]
+    fn a_long_line_scrolls_to_its_cursor() {
+        // A text that fits is never scrolled.
+        assert_eq!(
+            horizontal_scroll(px(30.0), px(50.0), px(80.0), px(100.0)),
+            px(0.0)
+        );
+        // The cursor at the end of a long text shows that end.
+        assert_eq!(
+            horizontal_scroll(px(0.0), px(300.0), px(300.0), px(102.0)),
+            px(200.0)
+        );
+        // Back at the start, the text scrolls back.
+        assert_eq!(
+            horizontal_scroll(px(200.0), px(0.0), px(300.0), px(102.0)),
+            px(0.0)
+        );
+        // A cursor still visible keeps the scroll as it is.
+        assert_eq!(
+            horizontal_scroll(px(120.0), px(150.0), px(300.0), px(102.0)),
+            px(120.0)
+        );
     }
 }
