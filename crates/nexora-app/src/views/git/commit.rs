@@ -156,12 +156,22 @@ impl GitView {
             return;
         }
         let protected = details.protected;
-        if !protected && self.commit.warnings.is_empty() {
+        let rewrites = self.commit.amend && head_in_upstream(&details.status);
+        if !protected && !rewrites && self.commit.warnings.is_empty() {
             self.do_commit(window, cx);
             return;
         }
         let mut spec = Confirmation::new(msg!("git-commit-confirmTitle"), msg!("git-commit-confirm"));
-        spec.danger = false;
+        spec.danger = rewrites;
+        if rewrites {
+            spec.consequences.push(
+                msg!(
+                    "git-commit-amendPushed",
+                    upstream = details.status.upstream.clone()
+                )
+                .into(),
+            );
+        }
         if protected {
             spec.consequences.push(
                 msg!(
@@ -448,6 +458,21 @@ impl GitView {
                         }
                     }),
             )
+            .when(self.commit.amend && head_in_upstream(status), |el| {
+                el.child(
+                    div()
+                        .flex()
+                        .items_start()
+                        .gap(px(6.0))
+                        .text_size(text_px(text::XS.size))
+                        .text_color(theme.palette.warning)
+                        .child(Icon::new(IconName::AlertTriangle).size(IconSize::Xs))
+                        .child(div().flex_1().min_w_0().child(t(
+                            &msg!("git-commit-amendPushed", upstream = status.upstream.clone()),
+                            cx,
+                        ))),
+                )
+            })
             .child(
                 Button::new("git-commit-button", label)
                     .variant(ButtonVariant::Primary)
@@ -474,6 +499,12 @@ impl GitView {
             })
             .into_any_element()
     }
+}
+
+/// Whether the last commit is already in the upstream branch: amending it
+/// rewrites a commit others may have.
+fn head_in_upstream(status: &nexora_git::Status) -> bool {
+    !status.upstream.is_empty() && !status.head.unborn && status.ahead_behind.is_some_and(|a| a.ahead == 0)
 }
 
 impl GitView {

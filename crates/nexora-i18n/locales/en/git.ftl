@@ -423,3 +423,4 @@ git-history-resetHard = Also discard every change (hard reset); a copy of the ch
 git-history-resetDone = { $branch } reset to { $hash }
 git-history-resetNone = This commit is already the last one of the branch.
 git-history-viewOnGithub = View on GitHub
+git-commit-amendPushed = Already pushed to { $upstream }: amending rewrites this commit, and the next push will have to force it.

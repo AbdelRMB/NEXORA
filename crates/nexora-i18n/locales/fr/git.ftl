@@ -424,3 +424,4 @@ git-history-resetHard = Annuler aussi toutes les modifications (reset hard) ; un
 git-history-resetDone = { $branch } remis sur { $hash }
 git-history-resetNone = Ce commit est déjà le dernier de la branche.
 git-history-viewOnGithub = Voir sur GitHub
+git-commit-amendPushed = Déjà poussé sur { $upstream } : l’amend réécrit ce commit, et le prochain push devra être forcé.
