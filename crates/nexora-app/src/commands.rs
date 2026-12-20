@@ -27,6 +27,8 @@ pub enum Action {
     CustomizeSidebar,
     /// Sets the theme setting (`dark`, `light`, `system`).
     Theme(&'static str),
+    /// Changes the interface scale by one step (`Ctrl` with `+`, `-`, `0`).
+    Zoom(Zoom),
     /// Opens a route.
     Go(Route),
     /// Previous route.
@@ -49,6 +51,54 @@ pub enum Action {
     ProjectEditor(uuid::Uuid),
     /// Opens a terminal in the folder of a project.
     ProjectTerminal(uuid::Uuid),
+}
+
+/// A change of the interface scale (`appearance.scale`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Zoom {
+    /// One step larger.
+    In,
+    /// One step smaller.
+    Out,
+    /// Back to 100 %.
+    Reset,
+}
+
+impl Zoom {
+    /// Interface scales, in percent, that the steps go through.
+    pub const STEPS: [i64; 8] = [80, 90, 100, 110, 120, 130, 140, 150];
+
+    /// The scale after this change of `percent` (any value, even between
+    /// two steps); stays within the steps.
+    #[must_use]
+    pub fn apply(self, percent: i64) -> i64 {
+        let steps = Self::STEPS;
+        match self {
+            Zoom::Reset => 100,
+            Zoom::In => steps
+                .into_iter()
+                .find(|s| *s > percent)
+                .unwrap_or(steps[steps.len() - 1]),
+            Zoom::Out => steps.into_iter().rev().find(|s| *s < percent).unwrap_or(steps[0]),
+        }
+    }
+
+    /// The zoom typed with Ctrl (no other modifier but Shift): `+` or `=`
+    /// (main keyboard or keypad), `-`, `0`. Read from the character of the
+    /// key, so it works on any layout (on AZERTY, `-` is on the 6 key).
+    #[must_use]
+    pub fn of_keystroke(keystroke: &gpui::Keystroke) -> Option<Self> {
+        let m = &keystroke.modifiers;
+        if !m.control || m.alt || m.platform || m.function {
+            return None;
+        }
+        match keystroke.key.as_str() {
+            "+" | "=" | "plus" | "add" => Some(Zoom::In),
+            "-" | "minus" | "subtract" => Some(Zoom::Out),
+            "0" if !m.shift => Some(Zoom::Reset),
+            _ => None,
+        }
+    }
 }
 
 /// A command of the palette.
@@ -192,6 +242,33 @@ pub fn all() -> Vec<Command> {
             IconName::Monitor,
             Action::Theme("system"),
         ),
+        Command::new(
+            "appearance.zoomIn",
+            msg!("commands-zoom-in"),
+            appearance(),
+            IconName::Plus,
+            Action::Zoom(Zoom::In),
+        )
+        .keys("Mod+Plus")
+        .keywords(&["zoom", "scale", "bigger", "larger"]),
+        Command::new(
+            "appearance.zoomOut",
+            msg!("commands-zoom-out"),
+            appearance(),
+            IconName::Minus,
+            Action::Zoom(Zoom::Out),
+        )
+        .keys("Mod+-")
+        .keywords(&["zoom", "scale", "smaller"]),
+        Command::new(
+            "appearance.zoomReset",
+            msg!("commands-zoom-reset"),
+            appearance(),
+            IconName::RotateCcw,
+            Action::Zoom(Zoom::Reset),
+        )
+        .keys("Mod+0")
+        .keywords(&["zoom", "scale", "reset", "100"]),
     ];
     for page in Page::ALL {
         let mut command = Command::new(
@@ -429,6 +506,30 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn zoom_moves_by_steps_and_stays_within_the_range() {
+        assert_eq!(Zoom::In.apply(100), 110);
+        assert_eq!(Zoom::Out.apply(100), 90);
+        assert_eq!(Zoom::In.apply(150), 150);
+        assert_eq!(Zoom::Out.apply(80), 80);
+        // A value set by hand between two steps goes to the next one.
+        assert_eq!(Zoom::In.apply(105), 110);
+        assert_eq!(Zoom::Out.apply(105), 100);
+        assert_eq!(Zoom::Reset.apply(140), 100);
+    }
+
+    #[test]
+    fn zoom_keys_are_read_from_the_typed_character() {
+        let zoom = |keys: &'static str| Zoom::of_keystroke(&gpui::Keystroke::parse(keys).unwrap());
+        assert_eq!(zoom("ctrl-="), Some(Zoom::In));
+        assert_eq!(zoom("ctrl-shift-+"), Some(Zoom::In));
+        assert_eq!(zoom("ctrl--"), Some(Zoom::Out));
+        assert_eq!(zoom("ctrl-0"), Some(Zoom::Reset));
+        assert_eq!(zoom("-"), None);
+        assert_eq!(zoom("ctrl-alt--"), None);
+        assert_eq!(zoom("ctrl-k"), None);
     }
 
     #[test]

@@ -70,7 +70,9 @@ impl Metrics {
         if !family.trim().is_empty() {
             font.family = family.trim().to_string().into();
         }
-        let size = f32::from(u16::try_from(settings.int(keys::TERMINAL_FONT_SIZE)).unwrap_or(13));
+        // The terminal keeps its own font size, zoomed with the interface.
+        let size = f32::from(u16::try_from(settings.int(keys::TERMINAL_FONT_SIZE)).unwrap_or(13))
+            * nexora_ui::scale::current().interface;
         let height = f32::from(u16::try_from(settings.int(keys::TERMINAL_LINE_HEIGHT)).unwrap_or(120));
         let text = window.text_system();
         let id = text.resolve_font(&font);

@@ -43,3 +43,6 @@ commands-terminal-run = Run: { $name }
 commands-theme-dark = Use dark theme
 commands-theme-light = Use light theme
 commands-theme-system = Use system theme
+commands-zoom-in = Zoom in
+commands-zoom-out = Zoom out
+commands-zoom-reset = Reset zoom

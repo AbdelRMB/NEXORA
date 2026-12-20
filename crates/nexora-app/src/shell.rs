@@ -26,7 +26,7 @@ use nexora_widgets::splitter::{PanelResized, PanelState};
 use nexora_widgets::toast::{ToastOptions, Toaster, Toasts};
 use nexora_widgets::{IconName, Msg};
 
-use crate::commands::{self, Action, Command, TerminalCommand};
+use crate::commands::{self, Action, Command, TerminalCommand, Zoom};
 use crate::dialogs::{CustomizeSidebar, DialogDone, ShortcutsHelp};
 use crate::layout::{self, Layout};
 use crate::nav::{History, Page, Route};
@@ -543,6 +543,7 @@ impl Shell {
                     Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
                 }
             }
+            Action::Zoom(zoom) => self.zoom(zoom, cx),
             Action::Go(route) => self.navigate(route, window, cx),
             Action::Terminal(command) => self.run_terminal(command, window, cx),
             Action::RunSaved(id) => self.run_saved(id, window, cx),
@@ -938,7 +939,30 @@ impl Shell {
         self.commands.iter().find(|c| c.id == id).map(|c| c.action)
     }
 
+    /// Sets the interface scale one step up or down, or back to 100 %; the
+    /// settings change rescales every window.
+    fn zoom(&mut self, zoom: Zoom, cx: &mut Context<Self>) {
+        let percent = zoom.apply(self.settings.int(definitions::SCALE));
+        if percent == self.settings.int(definitions::SCALE) {
+            return;
+        }
+        if let Err(e) = self
+            .settings
+            .set(&[(definitions::SCALE, serde_json::json!(percent))])
+        {
+            Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+        }
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // Ctrl with +, - or 0 zooms everywhere, even in a terminal or a
+        // dialog. Read from the typed character: the registry matches
+        // physical keys, and `-` is on the 6 key of an AZERTY keyboard.
+        if let Some(zoom) = Zoom::of_keystroke(&event.keystroke) {
+            cx.stop_propagation();
+            self.zoom(zoom, cx);
+            return;
+        }
         let in_dialog = cx.try_global::<Modals>().is_some_and(Modals::any_open);
         // Tab moves the focus, and stays inside an open dialog; a terminal
         // types it, and keeps its keys except the shortcuts of the window.

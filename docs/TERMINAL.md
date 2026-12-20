@@ -24,7 +24,7 @@ Décision technique : [ADR-0010](./adr/0010-pty-et-transport-du-terminal.md).
 - Coller plusieurs lignes demande une confirmation (option activée par défaut) : chaque ligne peut s'exécuter comme une commande.
 - `Ctrl`+survol souligne les liens et les chemins ; `Ctrl`+clic ouvre un lien `http` ou `https` dans le navigateur ; les autres schémas sont ignorés.
 - Les **chemins de fichiers** de la sortie s'ouvrent de la même façon : chemins absolus (`C:\code\app\main.go`) et relatifs avec un dossier et une extension (`src/app.ts`, `.\build.ps1`), suivis ou non d'une position (`main.go:12:5`, `Program.cs(7,13)`). Un chemin relatif est cherché dans le dossier où le terminal a démarré. `Ctrl`+clic ouvre le fichier dans l'éditeur par défaut à la ligne indiquée, sinon le montre dans l'Explorateur ; un dossier est toujours montré dans l'Explorateur. Rien n'est jamais exécuté.
-- Dans un terminal, seuls la palette (`Ctrl+K`), l'aide des raccourcis (`Ctrl+/`), le panneau inférieur (`Ctrl+J`) et les raccourcis des terminaux ci-dessus restent des raccourcis de l'application ; toutes les autres touches vont au shell.
+- Dans un terminal, seuls la palette (`Ctrl+K`), l'aide des raccourcis (`Ctrl+/`), le panneau inférieur (`Ctrl+J`) et les raccourcis des terminaux ci-dessus restent des raccourcis de l'application, ainsi que le zoom (`Ctrl++`, `Ctrl+-`, `Ctrl+0`) ; toutes les autres touches vont au shell.
 - Les couleurs suivent le thème de l'interface (16 couleurs ANSI du thème, 256 couleurs et truecolor).
 
 ### Profils

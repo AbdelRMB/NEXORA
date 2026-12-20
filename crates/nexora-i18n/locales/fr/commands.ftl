@@ -43,3 +43,6 @@ commands-terminal-run = Lancer : { $name }
 commands-theme-dark = Utiliser le thème sombre
 commands-theme-light = Utiliser le thème clair
 commands-theme-system = Utiliser le thème du système
+commands-zoom-in = Zoom avant
+commands-zoom-out = Zoom arrière
+commands-zoom-reset = Réinitialiser le zoom

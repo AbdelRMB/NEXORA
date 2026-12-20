@@ -136,6 +136,7 @@ Détails : [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md).
 | `Ctrl+K` | Palette : commandes, commandes enregistrées et projets |
 | `Ctrl+/` | Liste des raccourcis |
 | `Ctrl+B` · `Ctrl+J` · `Ctrl+Alt+B` | Barre latérale · panneau inférieur · panneau de détails |
+| `Ctrl++` (ou `Ctrl+=`) · `Ctrl+-` · `Ctrl+0` | Zoom avant · zoom arrière · retour à 100 % : échelle de toute l'interface, terminal compris, par paliers de 10 % entre 80 et 150 % (réglage `appearance.scale`) ; fonctionne partout, y compris dans un terminal et un dialogue, sur toutes les dispositions de clavier |
 | `Ctrl+P` | Aller à un projet |
 | `Ctrl+Shift+B` | Sélecteur de branche (vue Git d'un projet) |
 | `Ctrl+Shift+T` | Nouveau terminal (shell par défaut) |
@@ -217,7 +218,7 @@ Stockés dans la table `settings` de la base (valeurs différentes du défaut un
 | `appearance.reduceMotion` | Booléen | | `false` |
 | `appearance.fontSize` | Entier | Taille du texte de l'interface en points, 11 à 20 | `13` |
 | `appearance.density` | Liste | `compact`, `comfortable`, `spacious` : hauteur des lignes des listes, arborescences et menus | `comfortable` |
-| `appearance.scale` | Entier | Échelle de toute l'interface en %, 80 à 150 (le terminal garde sa propre taille) | `100` |
+| `appearance.scale` | Entier | Échelle de toute l'interface en %, 80 à 150 (la taille du terminal est multipliée par cette échelle) ; `Ctrl++`, `Ctrl+-`, `Ctrl+0` | `100` |
 | `appearance.transparency` | Booléen | Effet Mica derrière la fenêtre ; ignoré avant Windows 11 22H2 (build 22621) | `false` |
 | `advanced.logLevel` | Liste | `debug`, `info`, `warn`, `error` | `info` (`debug` en développement) ; appliqué sans redémarrage |
 | `discovery.mode` | Liste | `full_computer`, `selected_roots` | `full_computer` |
@@ -474,4 +475,5 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-18 | 0.1.0-alpha.2 | Tests (TEST-012) : fuzzing à partir de corpus versionnés pour les parseurs de Git, des chemins, de `.env`, de `package.json`, du manifeste de mise à jour et des fichiers d'état JSON |
 | 2026-12-18 | 0.1.0-alpha.2 | Tests (TEST-011) : `cargo xtask coverage` et seuils de couverture par crate (non bloquants avant les RC) |
 | 2026-12-18 | 0.1.0-alpha.2 | Assistant (GIT-025) : bouton ✨ du formulaire de commit, message rédigé par le serveur Ollama du propriétaire (`NEXORA_AI_URL`, `NEXORA_AI_MODEL`) à partir du patch indexé, sans les fichiers sensibles ; échec silencieux ; crate `nexora-ai`, code `AI_UNAVAILABLE` |
+| 2026-12-20 | 0.1.0-alpha.2 | Zoom de l'interface au clavier : `Ctrl++` (ou `Ctrl+=`), `Ctrl+-`, `Ctrl+0`, par paliers de 10 % entre 80 et 150 %, terminal compris (sa taille suit l'échelle) ; commandes de la palette |
 | 2026-12-20 | 0.1.0-alpha.2 | Assistant : modèle par défaut `qwen2.5-coder:3b` et patch coupé à 6 Kio, pour répondre en moins d'une minute sur un serveur sans GPU (sous les 100 s d'attente de Cloudflare) |
