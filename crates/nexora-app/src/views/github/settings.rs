@@ -444,7 +444,6 @@ impl Render for GitHubSettings {
         div()
             .flex()
             .flex_col()
-            .gap(px(32.0))
             .child(section(
                 &msg!("settings-github-account"),
                 Some(&msg!("settings-github-accountDescription")),

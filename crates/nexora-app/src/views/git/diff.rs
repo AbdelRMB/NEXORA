@@ -15,6 +15,7 @@ use nexora_i18n::{Msg, msg};
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, text};
+use nexora_widgets::scroll::Scrollable as _;
 
 use super::model::{SplitRow, intra_line, line_pairs, split_rows};
 
@@ -380,6 +381,7 @@ pub fn render(
     })
     .font(font)
     .size_full()
+    .scrollbar()
     .into_any_element()
 }
 

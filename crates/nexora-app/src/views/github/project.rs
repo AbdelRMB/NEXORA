@@ -16,6 +16,7 @@ use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Skeleton};
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
@@ -481,5 +482,6 @@ impl Render for ProjectGitHub {
             .children(self.connect.clone())
             .children(self.publish.clone())
             .children(self.confirm.clone())
+            .scrollbar()
     }
 }

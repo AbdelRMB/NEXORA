@@ -106,12 +106,13 @@ impl GitView {
             self.tab == tab || (tab == Tab::Changes && matches!(self.tab, Tab::Stashes | Tab::Branches));
         div()
             .id(("git-desktop-tab", tab as usize))
-            .flex_1()
+            .flex_auto()
             .flex()
             .items_center()
             .justify_center()
-            .gap(px(6.0))
-            .h(px(38.0))
+            .gap(px(8.0))
+            .px(px(8.0))
+            .h(px(36.0))
             .border_b_2()
             .border_color(if selected {
                 theme.accent.color.into()

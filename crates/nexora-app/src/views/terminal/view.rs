@@ -18,7 +18,7 @@ use gpui::{
 use nexora_core::{AppError, ErrorCode};
 use nexora_i18n::{Msg, msg};
 use nexora_settings::definitions as keys;
-use nexora_terminal::alacritty_terminal::grid::Scroll;
+use nexora_terminal::alacritty_terminal::grid::{Dimensions, Scroll};
 use nexora_terminal::alacritty_terminal::index::Side;
 use nexora_terminal::alacritty_terminal::selection::{Selection, SelectionType};
 use nexora_terminal::alacritty_terminal::term::TermMode;
@@ -34,6 +34,7 @@ use nexora_widgets::IconName;
 use nexora_widgets::button::{ButtonSize, ButtonVariant, IconButton};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::input::SearchInput;
+use nexora_widgets::navigation::{Lines, ScrollSource, Scrollbar};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 
 use super::grid::{self, Colours, Frame, Marks};
@@ -623,6 +624,7 @@ impl TerminalView {
     }
 
     fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
         let Some(m) = &self.metrics else {
             return;
         };
@@ -651,6 +653,39 @@ impl TerminalView {
             self.session.term().lock().scroll_display(Scroll::Delta(delta));
         }
         cx.notify();
+    }
+
+    /// The scrollbar over the lines kept by the terminal, in its right margin.
+    fn scrollbar(&self, history: usize, offset: usize, line_h: f32) -> Option<impl IntoElement + use<>> {
+        let viewport = self.bounds.get()?;
+        #[allow(clippy::cast_precision_loss, reason = "a number of lines")]
+        let pixels = |lines: usize| px(lines as f32 * line_h);
+        let session = self.session.clone();
+        let lines = Lines {
+            viewport,
+            offset: pixels(history.saturating_sub(offset)),
+            max: pixels(history),
+            scroll_to: Rc::new(move |from_start| {
+                let mut term = session.term().lock();
+                #[allow(clippy::cast_possible_truncation, reason = "a number of lines")]
+                let start = (f32::from(from_start) / line_h).round() as i32;
+                let count = |lines: usize| i32::try_from(lines).unwrap_or(i32::MAX);
+                let now = count(term.grid().history_size()) - count(term.grid().display_offset());
+                term.scroll_display(Scroll::Delta(now - start));
+            }),
+        };
+        Some(
+            div()
+                .absolute()
+                .top(px(PADDING))
+                .right_0()
+                .w(px(10.0))
+                .h(viewport.size.height)
+                .child(Scrollbar::vertical(
+                    "terminal-scrollbar",
+                    ScrollSource::Lines(lines),
+                )),
+        )
     }
 
     fn search_bar(&self, theme: &Theme, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
@@ -863,6 +898,7 @@ impl Render for TerminalView {
                 .child(StyledText::new(text).with_runs(runs))
         });
         let search = self.search_bar(&theme, cx);
+        let scrollbar = self.scrollbar(frame.history, frame.display_offset, line_h);
         div()
             .id(gpui::ElementId::Name(
                 format!("terminal-{}", self.session.id).into(),
@@ -921,6 +957,7 @@ impl Render for TerminalView {
                     .children(rows)
                     .when_some(cursor, ParentElement::child),
             )
+            .when_some(scrollbar, ParentElement::child)
             .when_some(exited, |d, code| {
                 d.child(
                     div()

@@ -252,7 +252,7 @@ impl Render for GitHubPage {
                     .description(msg!("github-page-description"))
                     .action(actions),
             )
-            .child(div().px(px(16.0)).pt(px(4.0)).child(self.sections(cx)))
+            .child(div().pt(px(4.0)).child(self.sections(cx)))
             .child(div().flex().flex_col().flex_1().min_h_0().min_w_0().child(body))
             .children(self.clone.clone())
             .children(self.create.clone())

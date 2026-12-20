@@ -10,6 +10,21 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 - Création d'une pull request depuis la branche courante : formulaire prérempli (titre, modèle du dépôt, branche de base), brouillon, push de la branche si nécessaire, récapitulatif à confirmer avant l'envoi.
 
+### Modifié
+
+- Interface revue sur tous les écrans : mêmes en-têtes, mêmes onglets et mêmes alignements partout, états signalés par un point de couleur, réglages regroupés en blocs avec les contrôles sur un même bord.
+- Barre latérale : les modules pas encore disponibles sont regroupés sous « À venir ».
+- Tableau de bord : widgets à la hauteur de leur contenu, activité Git présentée comme une suite de commits.
+- Fiche d'un projet : vue d'ensemble sur deux colonnes, nom du projet dans le fil d'Ariane, onglets limités aux modules disponibles.
+- Dépôts GitHub : chemins raccourcis, colonnes lisibles sans être coupées ; *Dépôt courant* s'ouvre sur le dépôt au commit le plus récent.
+
+### Corrigé
+
+- La connexion ou la déconnexion du compte GitHub s'applique aussitôt à toute l'application : les pull requests, *Dépôt courant* et les co-auteurs ne restent plus « non connectés » jusqu'à leur réouverture.
+- Barres de défilement visibles partout où un contenu dépasse (listes, panneaux, dialogues, menus, terminaux, champs multilignes), à glisser ou à cliquer.
+- La molette ne fait plus défiler la page derrière le bloc survolé.
+- Cartes des projets de même largeur ; interrupteurs des paramètres qui débordaient.
+
 ## [0.1.0-alpha.3] - 2026-12-20
 
 ### Ajouté

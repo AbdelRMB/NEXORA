@@ -22,6 +22,7 @@ use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::data::now_millis;
 use nexora_widgets::icon::{Icon, IconSize};
 use nexora_widgets::kbd::KbdSequence;
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::tech_icon::TechIcon;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
@@ -649,7 +650,6 @@ impl Render for Palette {
                 div()
                     .id("palette-list")
                     .accessible(Role::ListBox, label)
-                    .track_scroll(&self.scroll)
                     .overflow_y_scroll()
                     .max_h(px(400.0))
                     .p(px(4.0))
@@ -663,7 +663,8 @@ impl Render for Palette {
                                 .child(t(&empty_text, cx)),
                         )
                     })
-                    .children(rows),
+                    .children(rows)
+                    .scrollbar_for(&self.scroll),
             )
             .children(details);
         nexora_ui::layers::modal(window, scrim(&theme), panel)

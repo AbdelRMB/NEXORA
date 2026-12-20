@@ -656,7 +656,7 @@ impl GitView {
             .flex_wrap()
             .items_center()
             .gap(px(12.0))
-            .px(px(12.0))
+            .px(px(16.0))
             .py(px(8.0))
             .border_b_1()
             .border_color(theme.palette.border)
@@ -864,8 +864,7 @@ impl Render for GitView {
                 .children(self.left_changes_banner(&details, &theme, cx))
                 .child(
                     div()
-                        .px(px(12.0))
-                        .pt(px(6.0))
+                        .pt(px(4.0))
                         .font_weight(FontWeight::NORMAL)
                         .child(self.tabs(&details, cx)),
                 )

@@ -411,7 +411,8 @@ pub fn effective_span(span: u8, width: f32) -> u8 {
     if width < 700.0 {
         COLUMNS
     } else if width < 900.0 {
-        span.max(6)
+        // Halves: a third next to two thirds would no longer fit.
+        if span == COLUMNS { COLUMNS } else { 6 }
     } else {
         span
     }
@@ -538,7 +539,8 @@ mod tests {
     fn narrow_grids_widen_the_widgets() {
         assert_eq!(effective_span(3, 1400.0), 3);
         assert_eq!(effective_span(3, 800.0), 6);
-        assert_eq!(effective_span(8, 800.0), 8);
+        assert_eq!(effective_span(8, 800.0), 6);
+        assert_eq!(effective_span(12, 800.0), 12);
         assert_eq!(effective_span(4, 600.0), 12);
     }
 

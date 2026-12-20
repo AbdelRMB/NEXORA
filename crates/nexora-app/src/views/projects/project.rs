@@ -24,6 +24,8 @@ use nexora_widgets::dialog::ConfirmDialog;
 use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner, Tag, Tone};
 use nexora_widgets::input::TextField;
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
+use nexora_widgets::navigation::{TabItem, Tabs};
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::tech_icon::{TechIcon, tech_name};
 use nexora_widgets::toast::{ToastOptions, Toasts};
@@ -495,7 +497,7 @@ fn present(p: &Project) -> bool {
     !matches!(p.status, Status::Missing | Status::VolumeUnavailable)
 }
 
-fn card(title: &Msg, body: impl IntoElement, wide: bool, theme: &Theme, cx: &App) -> AnyElement {
+fn card(title: &Msg, body: impl IntoElement, theme: &Theme, cx: &App) -> AnyElement {
     let name = t(title, cx);
     div()
         .id(gpui::ElementId::Name(format!("card-{}", title.key()).into()))
@@ -503,10 +505,7 @@ fn card(title: &Msg, body: impl IntoElement, wide: bool, theme: &Theme, cx: &App
         .flex()
         .flex_col()
         .gap(px(8.0))
-        .p(px(12.0))
-        .min_w(px(280.0))
-        .when(wide, Styled::w_full)
-        .when(!wide, Styled::flex_1)
+        .p(px(16.0))
         .rounded(px(radius::LG))
         .border_1()
         .border_color(theme.palette.border)
@@ -516,9 +515,8 @@ fn card(title: &Msg, body: impl IntoElement, wide: bool, theme: &Theme, cx: &App
                 .id("title")
                 .accessible(gpui::Role::Heading, name.clone())
                 .aria_level(2)
-                .text_size(text_px(text::XS.size))
+                .text_size(text_px(text::SM.size))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme.palette.text_muted)
                 .child(name),
         )
         .child(body)
@@ -545,12 +543,10 @@ impl ProjectView {
         div()
             .flex()
             .flex_col()
-            .gap(px(8.0))
+            .gap(px(4.0))
             .px(px(16.0))
             .pt(px(12.0))
-            .pb(px(8.0))
-            .border_b_1()
-            .border_color(theme.palette.border)
+            .pb(px(4.0))
             .child(
                 div()
                     .flex()
@@ -587,12 +583,6 @@ impl ProjectView {
                             ))
                             .tone(Tone::Warning),
                         )
-                    })
-                    .when_some(p.remote.as_ref().filter(|r| r.is_github()), |d, r| {
-                        d.child(Badge::new(Text::data(format!("{}/{}", r.owner, r.repo))))
-                    })
-                    .when(!p.language.is_empty(), |d| {
-                        d.child(Badge::new(Text::data(tech_name(&p.language))))
                     })
                     .child(div().flex_1())
                     .when(present, |d| {
@@ -647,7 +637,7 @@ impl ProjectView {
                     .flex()
                     .min_w_0()
                     .items_center()
-                    .gap(px(12.0))
+                    .gap(px(8.0))
                     .text_size(text_px(text::XS.size))
                     .text_color(theme.palette.text_muted)
                     .child(
@@ -678,6 +668,17 @@ impl ProjectView {
                                 .child(Icon::new(IconName::GitBranch).size(IconSize::Xs))
                                 .child(branch),
                         )
+                    })
+                    .when_some(p.remote.as_ref().filter(|r| r.is_github()), |d, r| {
+                        d.child(
+                            div()
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .gap(px(4.0))
+                                .child(Icon::new(IconName::GitPullRequest).size(IconSize::Xs))
+                                .child(format!("{}/{}", r.owner, r.repo)),
+                        )
                     }),
             )
     }
@@ -705,38 +706,31 @@ impl ProjectView {
             )
     }
 
-    fn tabs(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The tabs of the modules that exist, and the current one.
+    fn tabs(&self, cx: &mut Context<Self>) -> Tabs {
         let current = self.tab;
-        div()
-            .id("project-tabs")
-            .accessible(gpui::Role::TabList, t(&msg!("views-project-sections"), cx))
-            .flex()
-            .gap(px(4.0))
-            .px(px(8.0))
-            .border_b_1()
-            .border_color(theme.palette.border)
-            .children(ProjectTab::ALL.into_iter().map(|tab| {
-                let active = tab == current;
-                div()
-                    .border_b_2()
-                    .border_color(if active {
-                        gpui::Hsla::from(theme.accent.color)
-                    } else {
-                        gpui::transparent_black()
-                    })
-                    .child(
-                        Button::new(SharedString::from(format!("tab-{}", tab.id())), tab.label())
-                            .size(ButtonSize::Sm)
-                            .variant(ButtonVariant::Ghost)
-                            .pressed(active)
-                            .tab(active)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                if tab != this.tab {
-                                    this.go(tab, window, cx);
-                                }
-                            })),
-                    )
-            }))
+        let items = ProjectTab::ALL
+            .into_iter()
+            .filter(|tab| tab.available() || *tab == current)
+            .map(|tab| TabItem::new(tab.id(), tab.label()))
+            .collect();
+        let this = cx.entity().downgrade();
+        Tabs::new(
+            "project-tabs",
+            msg!("views-project-sections"),
+            items,
+            current.id(),
+        )
+        .on_select(move |value, window, cx| {
+            let Some(tab) = ProjectTab::from_id(value) else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                if tab != this.tab {
+                    this.go(tab, window, cx);
+                }
+            });
+        })
     }
 
     #[allow(clippy::too_many_lines, reason = "the cards of the overview")]
@@ -787,8 +781,10 @@ impl ProjectView {
                     .flex_wrap()
                     .gap(px(4.0))
                     .children(
+                        // The language is named just above.
                         p.technologies
                             .iter()
+                            .filter(|tech| **tech != p.language)
                             .map(|tech| Badge::new(Text::data(tech_name(tech)))),
                     )
                     .when(p.technologies.is_empty(), |d| {
@@ -800,17 +796,18 @@ impl ProjectView {
                     div()
                         .text_size(text_px(text::XS.size))
                         .text_color(theme.palette.text_muted)
-                        .child(format!(
-                            "{} · {}",
-                            t(
-                                &msg!(
-                                    "projects-workspace",
-                                    kind = tech_name(&p.workspace.kind),
-                                    count = p.workspace.modules.len()
-                                ),
-                                cx
+                        .id("project-modules")
+                        .tooltip(nexora_widgets::tooltip::tooltip(
+                            Text::data(p.workspace.modules.join(", ")),
+                            None,
+                        ))
+                        .child(t(
+                            &msg!(
+                                "projects-workspace",
+                                kind = tech_name(&p.workspace.kind),
+                                count = p.workspace.modules.len()
                             ),
-                            p.workspace.modules.join(", ")
+                            cx,
                         )),
                 )
             });
@@ -911,54 +908,33 @@ impl ProjectView {
                 }))
                 .into_any_element()
         };
-        let soon = |module: &str, cx: &App| {
-            let name = t(
-                &Msg::dynamic(nexora_i18n::msg_prefix!("views-project-tabs-"), module),
-                cx,
-            );
-            faint(
-                &msg!("views-project-soonShort", module = name.to_string()),
-                theme,
-                cx,
-            )
-        };
+        // What is read on the left, the facts in a narrow column.
+        let column = || div().flex().flex_col().gap(px(12.0)).min_w_0();
         div()
             .flex()
-            .flex_wrap()
+            .items_start()
             .gap(px(12.0))
             .p(px(16.0))
-            .child(card(&msg!("views-project-about"), about, true, theme, cx))
-            .child(card(
-                &msg!("views-project-technologies"),
-                technologies,
-                false,
-                theme,
-                cx,
-            ))
-            .child(card(&msg!("views-project-git"), git, false, theme, cx))
-            .child(card(&msg!("views-project-github"), github, false, theme, cx))
-            .child(card(
-                &msg!("views-project-tasks"),
-                soon("tasks", cx),
-                false,
-                theme,
-                cx,
-            ))
-            .child(card(
-                &msg!("views-project-notes"),
-                soon("notes", cx),
-                false,
-                theme,
-                cx,
-            ))
-            .child(card(
-                &msg!("views-project-commands"),
-                self.launch_buttons(theme, cx),
-                true,
-                theme,
-                cx,
-            ))
-            .child(card(&msg!("views-project-activity"), activity, true, theme, cx))
+            .child(
+                column()
+                    .flex_1()
+                    .child(card(&msg!("views-project-about"), about, theme, cx))
+                    .child(card(
+                        &msg!("views-project-commands"),
+                        self.launch_buttons(theme, cx),
+                        theme,
+                        cx,
+                    ))
+                    .child(card(&msg!("views-project-activity"), activity, theme, cx)),
+            )
+            .child(
+                column()
+                    .flex_none()
+                    .w(px(320.0))
+                    .child(card(&msg!("views-project-git"), git, theme, cx))
+                    .child(card(&msg!("views-project-github"), github, theme, cx))
+                    .child(card(&msg!("views-project-technologies"), technologies, theme, cx)),
+            )
     }
 
     /// The saved commands with a launch button, and how to add them. A
@@ -1111,31 +1087,37 @@ impl ProjectView {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(12.0))
-                    .child(nexora_widgets::field::Field::new(
-                        msg!("views-project-settings-name"),
-                        form.name.clone(),
-                    ))
-                    .child(faint(
-                        &msg!("views-project-settings-nameDescription", folder = p.name.clone()),
-                        theme,
-                        cx,
-                    ))
+                    .gap(px(16.0))
+                    .child(
+                        nexora_widgets::field::Field::new(
+                            msg!("views-project-settings-name"),
+                            form.name.clone(),
+                        )
+                        .description(msg!(
+                            "views-project-settings-nameDescription",
+                            folder = p.name.clone()
+                        )),
+                    )
                     .child(nexora_widgets::field::Field::new(
                         msg!("views-project-settings-description"),
                         form.description.clone(),
                     ))
-                    .child(nexora_widgets::field::Field::new(
-                        msg!("views-project-settings-notes"),
-                        form.notes.clone(),
-                    ))
-                    .child(faint(&msg!("views-project-settings-notesDescription"), theme, cx))
+                    .child(
+                        nexora_widgets::field::Field::new(
+                            msg!("views-project-settings-notes"),
+                            form.notes.clone(),
+                        )
+                        .description(msg!("views-project-settings-notesDescription")),
+                    )
                     .child(
                         div()
                             .flex()
                             .gap(px(16.0))
-                            .child(div().w(px(240.0)).child(form.editor.clone()))
-                            .child(div().w(px(140.0)).child(nexora_widgets::field::Field::new(
+                            .child(div().w(px(240.0)).child(nexora_widgets::field::Field::new(
+                                msg!("views-project-settings-editor"),
+                                form.editor.clone(),
+                            )))
+                            .child(div().w(px(144.0)).child(nexora_widgets::field::Field::new(
                                 msg!("views-project-settings-color"),
                                 form.color.clone(),
                             ))),
@@ -1179,14 +1161,6 @@ impl ProjectView {
                         cx,
                     ))
                     .child(status),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.0))
-                    .child(section(msg!("views-project-settings-more"), cx))
-                    .child(faint(&msg!("views-project-settings-moreSoon"), theme, cx)),
             )
             .child(
                 div()
@@ -1304,7 +1278,7 @@ impl Render for ProjectView {
             .size_full()
             .min_h_0()
             .child(Self::header(&project, &theme, cx))
-            .child(self.tabs(&theme, cx))
+            .child(self.tabs(cx))
             .child(
                 div()
                     .id("project-body")
@@ -1312,8 +1286,14 @@ impl Render for ProjectView {
                     .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .when(!full, StatefulInteractiveElement::overflow_y_scroll)
-                    .child(body),
+                    .child(body)
+                    .map(|d| {
+                        if full {
+                            d.into_any_element()
+                        } else {
+                            d.overflow_y_scroll().scrollbar().into_any_element()
+                        }
+                    }),
             )
             .child(self.menu.clone())
             .when_some(self.confirm.clone(), ParentElement::child)

@@ -152,8 +152,8 @@ pub(crate) fn git_cell(project: &Project, cx: &App) -> AnyElement {
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(2.0))
-                        .text_color(palette.git_added)
+                        .gap(px(4.0))
+                        .text_color(palette.text_faint)
                         .child(Icon::new(IconName::Check).size(IconSize::Xs))
                         .child(t(&msg!("projects-git-clean"), cx)),
                 )

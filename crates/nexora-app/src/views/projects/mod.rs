@@ -38,6 +38,7 @@ use nexora_widgets::feedback::{EmptyState, ErrorState, Spinner};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::menu::Menu;
 use nexora_widgets::navigation::ViewHeader;
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
@@ -815,6 +816,7 @@ impl ProjectsView {
                     let end = (start + GRID_COLUMNS).min(items.len());
                     div()
                         .flex()
+                        .w_full()
                         .gap(px(12.0))
                         .px(px(16.0))
                         .pb(px(12.0))
@@ -831,6 +833,7 @@ impl ProjectsView {
         .pt(px(12.0))
         .flex_1()
         .rounded(px(radius::MD))
+        .scrollbar()
     }
 }
 

@@ -17,6 +17,7 @@ use nexora_widgets::IconName;
 use nexora_widgets::data::RelativeTime;
 use nexora_widgets::dialog;
 use nexora_widgets::icon::{Icon, IconSize};
+use nexora_widgets::scroll::Scrollable as _;
 
 use crate::commands::rank;
 use crate::dialogs::scrim;
@@ -285,7 +286,6 @@ impl Render for BranchPicker {
                 div()
                     .id("branch-picker-list")
                     .accessible(Role::ListBox, label)
-                    .track_scroll(&self.scroll)
                     .overflow_y_scroll()
                     .max_h(px(420.0))
                     .p(px(4.0))
@@ -299,7 +299,8 @@ impl Render for BranchPicker {
                                 .child(t(&msg!("git-picker-empty"), cx)),
                         )
                     })
-                    .children(rows),
+                    .children(rows)
+                    .scrollbar_for(&self.scroll),
             );
         match anchor {
             Some(position) => nexora_ui::layers::floating(

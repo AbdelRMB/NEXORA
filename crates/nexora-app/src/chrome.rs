@@ -14,13 +14,14 @@ use nexora_ui::theme::{Speed, Theme, radius, text};
 use nexora_widgets::feedback::EmptyState;
 use nexora_widgets::icon::{Icon, IconSize};
 use nexora_widgets::kbd::KbdSequence;
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::splitter::{PanelSide, PanelState, Splitter};
 use nexora_widgets::tech_icon::TechIcon;
 use nexora_widgets::tooltip::tooltip;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
 use crate::commands::Action;
-use crate::nav::{Page, Route};
+use crate::nav::{Page, ProjectTab, Route};
 use crate::shell::{AppShortcuts, Shell};
 
 /// The keys of a command's shortcut, as registered.
@@ -141,7 +142,17 @@ impl Shell {
 
     fn breadcrumb(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
-        let crumbs = self.route().crumbs();
+        let mut crumbs: Vec<(gpui::SharedString, Option<Route>)> = self
+            .route()
+            .crumbs()
+            .into_iter()
+            .map(|(label, target)| (t(&label, cx), target))
+            .collect();
+        if let (Route::Project(id, _), Some(title)) = (self.route(), self.project_title())
+            && let Some(at) = crumbs.len().checked_sub(1)
+        {
+            crumbs.insert(at, (title, Some(Route::Project(id, ProjectTab::Overview))));
+        }
         let count = crumbs.len();
         div()
             .id("breadcrumb")
@@ -151,7 +162,6 @@ impl Shell {
             .items_center()
             .gap(px(4.0))
             .children(crumbs.into_iter().enumerate().map(|(i, (label, target))| {
-                let label = t(&label, cx);
                 let last = i + 1 == count;
                 div()
                     .flex()
@@ -309,7 +319,19 @@ impl Shell {
                 .map(|page| self.sidebar_link(page, collapsed, cx))
                 .collect()
         };
+        let (main, soon): (Vec<Page>, Vec<Page>) = main.into_iter().partition(|p| p.available());
         let main = links(main, cx);
+        let soon = links(soon, cx);
+        let soon = (!soon.is_empty()).then(|| {
+            sidebar_group(
+                "sidebar-soon",
+                &msg!("shell-sidebar-soon"),
+                collapsed,
+                soon,
+                &theme,
+                cx,
+            )
+        });
         let settings = links(settings, cx);
         let favorites = self.sidebar_favorites(collapsed, cx);
         div()
@@ -332,7 +354,9 @@ impl Shell {
                     .flex_col()
                     .gap(px(2.0))
                     .children(main)
-                    .children(favorites),
+                    .children(favorites)
+                    .children(soon)
+                    .scrollbar(),
             )
             .child(div().px(pad).flex().flex_col().gap(px(2.0)).children(settings))
             .into_any_element()
@@ -344,7 +368,6 @@ impl Shell {
             return None;
         }
         let theme = cx.global::<Theme>().clone();
-        let title = t(&msg!("projects-favorites-title"), cx);
         let current = match self.route() {
             Route::Project(id, _) => Some(id),
             _ => None,
@@ -369,8 +392,8 @@ impl Shell {
                 .tab_index(0)
                 .flex()
                 .items_center()
-                .gap(px(10.0))
-                .h(px(28.0))
+                .gap(px(8.0))
+                .h(px(32.0))
                 .rounded(px(radius::MD))
                 .cursor_pointer()
                 .text_size(text_px(text::SM.size))
@@ -405,32 +428,15 @@ impl Shell {
                     }
                 }))
         });
-        Some(
-            div()
-                .id("sidebar-favorites")
-                .accessible(Role::Group, title.clone())
-                .mt(px(12.0))
-                .flex()
-                .flex_col()
-                .gap(px(2.0))
-                .map(|d| {
-                    if collapsed {
-                        d.child(div().mx(px(4.0)).mb(px(4.0)).h(px(1.0)).bg(theme.palette.border))
-                    } else {
-                        d.child(
-                            div()
-                                .px(px(8.0))
-                                .mb(px(4.0))
-                                .text_size(text_px(text::XS.size))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme.palette.text_faint)
-                                .child(title),
-                        )
-                    }
-                })
-                .children(links)
-                .into_any_element(),
-        )
+        let links: Vec<AnyElement> = links.map(IntoElement::into_any_element).collect();
+        Some(sidebar_group(
+            "sidebar-favorites",
+            &msg!("projects-favorites-title"),
+            collapsed,
+            links,
+            &theme,
+            cx,
+        ))
     }
 
     fn sidebar_link(&self, page: Page, collapsed: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -445,8 +451,8 @@ impl Shell {
             .tab_index(0)
             .flex()
             .items_center()
-            .gap(px(10.0))
-            .h(px(28.0))
+            .gap(px(8.0))
+            .h(px(32.0))
             .rounded(px(radius::MD))
             .cursor_pointer()
             .text_size(text_px(text::SM.size))
@@ -462,8 +468,10 @@ impl Shell {
                     d.bg(theme.palette.surface)
                         .text_color(theme.palette.text)
                         .font_weight(FontWeight::MEDIUM)
-                } else {
+                } else if page.available() {
                     d.text_color(theme.palette.text_muted)
+                } else {
+                    d.text_color(theme.palette.text_faint)
                 }
             })
             .hover(|s| s.bg(theme.palette.surface_hover).text_color(theme.palette.text))
@@ -600,6 +608,42 @@ impl Shell {
                 d.child(div().px(px(8.0)).child(KbdSequence::new(keys)))
             })
     }
+}
+
+/// A titled group of sidebar entries, set apart from the ones above it.
+fn sidebar_group(
+    id: &'static str,
+    title: &Msg,
+    collapsed: bool,
+    links: Vec<AnyElement>,
+    theme: &Theme,
+    cx: &gpui::App,
+) -> AnyElement {
+    let title = t(title, cx);
+    div()
+        .id(id)
+        .accessible(Role::Group, title.clone())
+        .mt(px(if collapsed { 8.0 } else { 20.0 }))
+        .flex()
+        .flex_col()
+        .gap(px(2.0))
+        .map(|d| {
+            if collapsed {
+                d.child(div().mx(px(4.0)).mb(px(4.0)).h(px(1.0)).bg(theme.palette.border))
+            } else {
+                d.child(
+                    div()
+                        .px(px(8.0))
+                        .mb(px(4.0))
+                        .text_size(text_px(text::XS.size))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme.palette.text_faint)
+                        .child(title),
+                )
+            }
+        })
+        .children(links)
+        .into_any_element()
 }
 
 fn status_item(icon: IconName, label: &Text, faint: bool, theme: &Theme, cx: &gpui::App) -> impl IntoElement {

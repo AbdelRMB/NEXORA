@@ -164,7 +164,12 @@ fn the_dashboard_widgets_are_removed_and_restored(cx: &mut TestAppContext) {
         s.navigate(Route::of(Page::Projects), window, cx);
         s.navigate(Route::of(Page::Dashboard), window, cx);
     });
-    let widgets = |cx: &mut VisualTestContext| Tree::capture(cx).names(Role::Group);
+    // The sidebar has a group of its own.
+    let widgets = |cx: &mut VisualTestContext| {
+        let mut names = Tree::capture(cx).names(Role::Group);
+        names.retain(|n| n != "Coming soon");
+        names
+    };
     assert_eq!(widgets(f.cx), ["This build", "Favorites"]);
     assert!(testing::click(f.cx, Role::Button, "Customize"));
     assert!(testing::click(f.cx, Role::Button, "Remove the widget"));

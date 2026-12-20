@@ -20,6 +20,7 @@ use nexora_widgets::data::RelativeTime;
 use nexora_widgets::dialog::Confirmation;
 use nexora_widgets::feedback::{EmptyState, ErrorState, Spinner};
 use nexora_widgets::input::TextField;
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
 use super::diff::{self, Prepared};
@@ -413,6 +414,7 @@ impl GitView {
                 )
                 .flex_1()
                 .min_h_0()
+                .scrollbar()
                 .into_any_element()
             }
         };

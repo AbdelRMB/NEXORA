@@ -646,7 +646,11 @@ impl ProjectsSettings {
             .flex_wrap()
             .items_end()
             .gap(px(8.0))
-            .child(div().w(px(180.0)).child(self.kind.clone()))
+            .child(
+                div()
+                    .w(px(176.0))
+                    .child(Field::new(msg!("discovery-exclusions-kind"), self.kind.clone())),
+            )
             .child(div().w(px(240.0)).child(Field::new(
                 msg!("discovery-exclusions-pattern"),
                 self.pattern.clone(),

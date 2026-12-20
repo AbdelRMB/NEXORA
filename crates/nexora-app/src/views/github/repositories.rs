@@ -6,13 +6,13 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Point, Render, Role, SharedString, Styled, Subscription, Window, div,
-    prelude::FluentBuilder,
+    ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_git::{PushOptions, STATUS_CHANGED};
 use nexora_github::{ACCOUNT_CHANGED, CONNECTION_CHANGED};
-use nexora_i18n::{Msg, msg};
+use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
@@ -22,7 +22,7 @@ use nexora_ui::theme::{Theme, text};
 use nexora_widgets::data::{
     Column, DataList, GroupFn, RelativeTime, RowActivated, RowMenu, SelectionChanged, SortKey, now_millis,
 };
-use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner, Tone};
+use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner, StatusText, Tone};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
@@ -33,6 +33,7 @@ use super::badges;
 use super::connect::{ConnectClosed, ConnectDialog};
 use crate::git::GitService;
 use crate::github::{GitHubService, Level, REPOSITORIES_CHANGED, Repo, Repositories, SyncState};
+use crate::views::projects::catalog::short_path;
 
 /// A filter of the table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -218,7 +219,7 @@ fn columns() -> Vec<Column<Rc<Repo>>> {
         Column::new(
             "name",
             msg!("github-table-columns-name"),
-            240.0,
+            232.0,
             |r: &Rc<Repo>, _, cx| {
                 div()
                     .flex()
@@ -228,7 +229,7 @@ fn columns() -> Vec<Column<Rc<Repo>>> {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(6.0))
+                            .gap(px(8.0))
                             .min_w_0()
                             .child(
                                 div()
@@ -255,14 +256,16 @@ fn columns() -> Vec<Column<Rc<Repo>>> {
         Column::new(
             "location",
             msg!("github-table-columns-location"),
-            220.0,
+            176.0,
             |r: &Rc<Repo>, _, cx| {
                 div()
+                    .id(SharedString::from(format!("github-path-{}", r.project_id)))
+                    .tooltip(nexora_widgets::tooltip::tooltip(Text::data(r.path.clone()), None))
                     .flex()
                     .items_center()
-                    .gap(px(6.0))
+                    .gap(px(8.0))
                     .min_w_0()
-                    .child(small(r.path.clone(), false, cx).font(nexora_ui::fonts::mono()))
+                    .child(small(short_path(&r.path), false, cx).font(nexora_ui::fonts::mono()))
                     .when(r.clones > 1, |d| {
                         d.child(Badge::new(msg!("github-table-clones", count = r.clones)))
                     })
@@ -273,7 +276,7 @@ fn columns() -> Vec<Column<Rc<Repo>>> {
         Column::new(
             "branch",
             msg!("github-table-columns-branch"),
-            160.0,
+            120.0,
             |r: &Rc<Repo>, _, cx| {
                 let branch = if r.detached {
                     t(&msg!("github-table-detached"), cx).to_string()
@@ -298,17 +301,22 @@ fn columns() -> Vec<Column<Rc<Repo>>> {
         Column::new(
             "sync",
             msg!("github-table-columns-sync"),
-            210.0,
+            224.0,
             |r: &Rc<Repo>, _, cx| badges::sync(r, true, cx).into_any_element(),
         )
         .sort_by(|r| SortKey::from(badges::sync_badge(r).0.key().to_string())),
         Column::new(
             "aheadBehind",
             msg!("github-table-columns-aheadBehind"),
-            90.0,
+            100.0,
             |r: &Rc<Repo>, _, cx| {
-                if r.has_ahead_behind {
-                    small(format!("↑{} ↓{}", r.ahead, r.behind), false, cx).into_any_element()
+                let count = |symbol: &str, n: i64| (n > 0).then(|| format!("{symbol}{n}"));
+                let counts: Vec<String> = [count("↑", r.ahead), count("↓", r.behind)]
+                    .into_iter()
+                    .flatten()
+                    .collect();
+                if r.has_ahead_behind && !counts.is_empty() {
+                    small(counts.join(" "), false, cx).into_any_element()
                 } else {
                     div().into_any_element()
                 }
@@ -318,7 +326,7 @@ fn columns() -> Vec<Column<Rc<Repo>>> {
         Column::new(
             "last",
             msg!("github-table-columns-lastCommit"),
-            200.0,
+            168.0,
             |r: &Rc<Repo>, _, cx| {
                 if r.last_commit_at <= 0 {
                     return div().into_any_element();
@@ -344,30 +352,35 @@ fn columns() -> Vec<Column<Rc<Repo>>> {
         Column::new(
             "visibility",
             msg!("github-table-columns-visibility"),
-            90.0,
-            |r: &Rc<Repo>, _, _| {
+            80.0,
+            |r: &Rc<Repo>, _, cx| {
                 if r.visibility.is_empty() {
                     return div().into_any_element();
                 }
-                Badge::new(Msg::dynamic(
-                    nexora_i18n::msg_prefix!("github-visibility-"),
-                    &r.visibility,
-                ))
-                .into_any_element()
+                let label = Msg::dynamic(nexora_i18n::msg_prefix!("github-visibility-"), &r.visibility);
+                small(t(&label, cx), false, cx).into_any_element()
             },
         )
         .sort_by(|r| SortKey::from(r.visibility.clone())),
         Column::new(
             "access",
             msg!("github-table-columns-access"),
-            130.0,
+            112.0,
             |r: &Rc<Repo>, _, _| {
                 let (label, tone) = badges::access_badge(r);
-                Badge::new(label).tone(tone).into_any_element()
+                StatusText::new(tone, label).into_any_element()
             },
         )
         .sort_by(|r| SortKey::from(r.level as i64)),
     ]
+}
+
+/// The columns shown: what GitHub says of a repository needs the account.
+fn columns_for(connected: bool) -> Vec<Column<Rc<Repo>>> {
+    columns()
+        .into_iter()
+        .filter(|c| connected || !matches!(c.id.as_ref(), "visibility" | "access"))
+        .collect()
 }
 
 fn row_entries(connected: bool) -> Vec<MenuEntry> {
@@ -441,7 +454,7 @@ impl RepositoriesTable {
         let list = cx.new(|cx| {
             DataList::new(
                 msg!("github-table-label"),
-                columns(),
+                columns_for(false),
                 |r: &Rc<Repo>| r.project_id.clone().into(),
                 cx,
             )
@@ -549,7 +562,11 @@ impl RepositoriesTable {
                 .collect(),
             _ => Vec::new(),
         };
-        self.list.update(cx, |l, cx| l.set_rows(rows, cx));
+        let columns = columns_for(self.connected());
+        self.list.update(cx, |l, cx| {
+            l.set_columns(columns, cx);
+            l.set_rows(rows, cx);
+        });
         cx.notify();
     }
 

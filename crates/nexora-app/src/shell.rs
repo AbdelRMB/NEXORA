@@ -222,6 +222,8 @@ pub struct Shell {
     external: Option<(Entity<ConfirmDialog>, Subscription)>,
     /// The favorite projects pinned in the sidebar.
     pub(crate) favorites: Vec<Pinned>,
+    /// The title of the project last opened, for the breadcrumb.
+    project_title: Option<(uuid::Uuid, gpui::SharedString)>,
     pub(crate) view: AnyView,
     chord_timer: Option<Task<()>>,
     /// The backdrop the window was last given.
@@ -383,6 +385,7 @@ impl Shell {
             quit: Quit::default(),
             external: None,
             favorites: Vec::new(),
+            project_title: None,
             view,
             chord_timer: None,
             _subscriptions: subscriptions,
@@ -500,7 +503,33 @@ impl Shell {
         let route = self.history.current();
         self.view = crate::views::build(route, cx.entity().downgrade(), &self.services.clone(), window, cx);
         self.edit_layout(|l| l.route = route.path(), cx);
+        self.load_project_title(cx);
         cx.notify();
+    }
+
+    /// The title of the project shown, once read.
+    pub(crate) fn project_title(&self) -> Option<gpui::SharedString> {
+        match (self.history.current(), &self.project_title) {
+            (Route::Project(id, _), Some((of, title))) if id == *of => Some(title.clone()),
+            _ => None,
+        }
+    }
+
+    fn load_project_title(&mut self, cx: &mut Context<Self>) {
+        let Route::Project(id, _) = self.history.current() else {
+            return;
+        };
+        let projects = self.services.projects.clone();
+        let task = cx.background_spawn(async move { projects.repository().get(&id.to_string()) });
+        cx.spawn(async move |this, cx| {
+            if let Ok(project) = task.await {
+                let _ = this.update(cx, |this, cx| {
+                    this.project_title = Some((id, project.title().to_string().into()));
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     /// Runs a command.
@@ -653,6 +682,7 @@ impl Shell {
     }
 
     fn load_favorites(&mut self, cx: &mut Context<Self>) {
+        self.load_project_title(cx);
         let projects = self.services.projects.clone();
         let task = cx.background_spawn(async move { projects.catalogue() });
         cx.spawn(async move |this, cx| {

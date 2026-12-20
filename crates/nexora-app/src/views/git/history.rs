@@ -16,8 +16,9 @@ use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::{Choice, SegmentedControl};
 use nexora_widgets::data::RelativeTime;
-use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner, Tone};
+use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner};
 use nexora_widgets::input::SearchInput;
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
@@ -71,6 +72,33 @@ impl State {
             detail: None,
         }
     }
+}
+
+/// The first branch or tag of a commit, and how many others it has: the
+/// subject keeps most of the line. All of them are in the tooltip.
+fn ref_mark(commit: &Commit, theme: &Theme) -> Option<AnyElement> {
+    let first = commit.refs.first()?;
+    let others = commit.refs.len() - 1;
+    Some(
+        div()
+            .id(SharedString::from(format!("git-commit-refs-{}", commit.hash)))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(4.0))
+            .max_w(px(128.0))
+            .text_size(text_px(text::XS2.size))
+            .text_color(theme.palette.info)
+            .tooltip(nexora_widgets::tooltip::tooltip(
+                Text::data(commit.refs.join(", ")),
+                None,
+            ))
+            .child(div().min_w_0().truncate().child(first.clone()))
+            .when(others > 0, |d| {
+                d.child(div().flex_none().child(format!("+{others}")))
+            })
+            .into_any_element(),
+    )
 }
 
 impl GitView {
@@ -190,19 +218,13 @@ impl GitView {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(6.0))
+                    .gap(px(8.0))
                     .text_size(text_px(text::XS.size))
                     .child(div().flex_1().min_w_0().truncate().child(commit.subject.clone()))
                     .when(commit.parents.len() > 1, |d| {
                         d.child(Badge::new(msg!("git-history-merge")))
                     })
-                    .children(
-                        commit
-                            .refs
-                            .iter()
-                            .take(3)
-                            .map(|r| Badge::new(Text::data(r.clone())).tone(Tone::Info)),
-                    ),
+                    .children(ref_mark(commit, theme)),
             )
             .child(
                 div()
@@ -419,6 +441,7 @@ impl GitView {
                 )
                 .flex_1()
                 .min_h_0()
+                .scrollbar()
                 .into_any_element()
             }
         };

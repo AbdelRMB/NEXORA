@@ -18,6 +18,7 @@ use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::IconName;
 use nexora_widgets::dialog;
 use nexora_widgets::icon::{Icon, IconSize};
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::tech_icon::TechIcon;
 
 use super::catalog::{Criteria, Row, Sort, SortKey, filter_projects, short_path, sort_rows};
@@ -243,7 +244,6 @@ impl Render for GoToProject {
                 div()
                     .id("go-to-project-list")
                     .accessible(Role::ListBox, label)
-                    .track_scroll(&self.scroll)
                     .overflow_y_scroll()
                     .max_h(px(420.0))
                     .p(px(4.0))
@@ -257,7 +257,8 @@ impl Render for GoToProject {
                                 .child(t(&msg!("projects-noResult"), cx)),
                         )
                     })
-                    .children(rows),
+                    .children(rows)
+                    .scrollbar_for(&self.scroll),
             );
         nexora_ui::layers::modal(window, scrim(&theme), panel)
     }

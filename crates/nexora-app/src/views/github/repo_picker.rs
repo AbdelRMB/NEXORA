@@ -16,6 +16,7 @@ use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::IconName;
 use nexora_widgets::dialog;
 use nexora_widgets::icon::{Icon, IconSize};
+use nexora_widgets::scroll::Scrollable as _;
 
 use crate::commands::rank;
 use crate::github::Repo;
@@ -319,7 +320,6 @@ impl Render for RepoPicker {
                 div()
                     .id("repo-picker-list")
                     .accessible(Role::ListBox, label)
-                    .track_scroll(&self.scroll)
                     .overflow_y_scroll()
                     .max_h(px(460.0))
                     .p(px(4.0))
@@ -333,7 +333,8 @@ impl Render for RepoPicker {
                                 .child(t(&msg!("github-toolbar-repoNone"), cx)),
                         )
                     })
-                    .children(rows),
+                    .children(rows)
+                    .scrollbar_for(&self.scroll),
             );
         nexora_ui::layers::floating(
             nexora_ui::layers::Layer::Dropdown,

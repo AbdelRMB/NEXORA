@@ -21,6 +21,7 @@ use nexora_widgets::button::{Button, ButtonSize, ButtonVariant, IconButton};
 use nexora_widgets::choice::{Choice, SegmentedControl};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::feedback::Badge;
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::toast::{ToastOptions, Toasts};
 
 use super::area::TerminalArea;
@@ -38,6 +39,16 @@ enum Section {
     Terminals,
     Profiles,
     Commands,
+}
+
+impl Section {
+    fn id(self) -> &'static str {
+        match self {
+            Section::Terminals => "terminals",
+            Section::Profiles => "profiles",
+            Section::Commands => "commands",
+        }
+    }
 }
 
 /// What the tab lists, read in the background.
@@ -831,11 +842,6 @@ impl Render for ProjectTerminals {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let this = cx.entity().downgrade();
-        let value = match self.section {
-            Section::Terminals => "terminals",
-            Section::Profiles => "profiles",
-            Section::Commands => "commands",
-        };
         let switcher = SegmentedControl::new(
             "terminal-sections",
             msg!("terminal-project-sections"),
@@ -844,7 +850,7 @@ impl Render for ProjectTerminals {
                 Choice::new("profiles", msg!("terminal-project-profiles")),
                 Choice::new("commands", msg!("terminal-project-commands")),
             ],
-            value,
+            self.section.id(),
         )
         .on_change(move |v: SharedString, _, cx| {
             let _ = this.update(cx, |this, cx| {
@@ -890,6 +896,7 @@ impl Render for ProjectTerminals {
                     .px(px(24.0))
                     .pb(px(24.0))
                     .child(div().max_w(px(960.0)).child(content))
+                    .scrollbar()
                     .into_any_element()
             }
         };

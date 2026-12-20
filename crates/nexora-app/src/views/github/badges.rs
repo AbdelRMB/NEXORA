@@ -8,7 +8,7 @@ use nexora_i18n::{Msg, msg};
 use nexora_ui::i18n::{Format, t};
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, text};
-use nexora_widgets::feedback::{Badge, Tone};
+use nexora_widgets::feedback::{StatusText, Tone};
 
 use crate::github::{Level, Repo, SyncSource, SyncState};
 
@@ -85,10 +85,14 @@ pub(crate) fn sync(repo: &Repo, with_source: bool, cx: &App) -> impl IntoElement
             div()
                 .flex()
                 .items_center()
-                .gap(px(6.0))
-                .child(Badge::new(label).tone(tone))
+                .min_w_0()
+                .gap(px(12.0))
+                .child(StatusText::new(tone, label))
                 .when(repo.changes > 0, |d| {
-                    d.child(Badge::new(msg!("github-sync-changes", count = repo.changes)).tone(Tone::Warning))
+                    d.child(StatusText::new(
+                        Tone::Warning,
+                        msg!("github-sync-changes", count = repo.changes),
+                    ))
                 }),
         )
         .when(with_source, |d| {
@@ -96,6 +100,7 @@ pub(crate) fn sync(repo: &Repo, with_source: bool, cx: &App) -> impl IntoElement
                 div()
                     .text_size(text_px(text::XS.size))
                     .text_color(theme.palette.text_faint)
+                    .truncate()
                     .child(sync_source(repo, cx)),
             )
         })

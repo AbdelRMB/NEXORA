@@ -21,6 +21,7 @@ use nexora_widgets::data::RelativeTime;
 use nexora_widgets::dialog::{self, Confirmation, Dialog, DialogSize};
 use nexora_widgets::feedback::{ErrorState, Skeleton};
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize};
 
 use super::branches::MAX_NAME;
@@ -635,7 +636,8 @@ impl CompareDialog {
                     .gap(px(2.0))
                     .max_h(px(128.0))
                     .overflow_y_scroll()
-                    .children(commits),
+                    .children(commits)
+                    .scrollbar(),
             )
             .child(
                 div()

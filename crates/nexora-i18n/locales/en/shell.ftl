@@ -54,6 +54,7 @@ shell-shortcutsHelp-view = Current view
 shell-sidebar-customize = Customize sidebar…
 shell-sidebar-hide = Hide { $item }
 shell-sidebar-label = Main navigation
+shell-sidebar-soon = Coming soon
 shell-statusBar-detached = detached HEAD
 shell-statusBar-label = Status bar
 shell-statusBar-noProject = No active project

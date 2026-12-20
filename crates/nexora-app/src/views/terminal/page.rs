@@ -19,6 +19,7 @@ use nexora_widgets::IconName;
 use nexora_widgets::icon::{Icon, IconSize};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::navigation::ViewHeader;
+use nexora_widgets::scroll::Scrollable as _;
 
 use super::area::TerminalArea;
 use super::workspace::{self, Surface, TerminalWorkspace};
@@ -269,18 +270,14 @@ impl Render for TerminalsPage {
             .size_full()
             .min_h_0()
             .child(
-                div().px(px(24.0)).pt(px(20.0)).pb(px(12.0)).child(
-                    ViewHeader::new(IconName::SquareTerminal, msg!("shell-nav-terminals"))
-                        .description(msg!("terminal-view-description")),
-                ),
+                ViewHeader::new(IconName::SquareTerminal, msg!("shell-nav-terminals"))
+                    .description(msg!("terminal-view-description")),
             )
             .child(
                 div()
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .border_t_1()
-                    .border_color(theme.palette.border)
                     .child(
                         div()
                             .flex()
@@ -291,7 +288,7 @@ impl Render for TerminalsPage {
                             .border_color(theme.palette.border)
                             .bg(theme.palette.bg_subtle)
                             .child(div().p(px(8.0)).child(self.search.clone()))
-                            .child(list),
+                            .child(list.scrollbar()),
                     )
                     .child(div().flex_1().min_w_0().min_h_0().child(self.area.clone())),
             )

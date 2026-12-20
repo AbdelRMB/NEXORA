@@ -12,7 +12,7 @@ use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::data::{RelativeTime, now_millis};
-use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Skeleton, Spinner, Tone};
+use nexora_widgets::feedback::{ErrorState, Skeleton, Spinner, StatusText, Tone};
 use nexora_widgets::icon::{Icon, IconSize};
 use nexora_widgets::kbd::KbdSequence;
 use nexora_widgets::menu::{MenuEntry, MenuItem};
@@ -27,6 +27,7 @@ use crate::chrome::keys_of;
 use crate::commands::Action;
 use crate::nav::{Page, ProjectTab, Route};
 use crate::projects::OpenTarget;
+use crate::views::projects::catalog::short_path;
 
 /// Views a shortcut can open.
 const SHORTCUT_PAGES: [Page; 4] = [Page::Projects, Page::GitHub, Page::Terminals, Page::Settings];
@@ -250,7 +251,7 @@ pub(super) fn body(
             kind,
             &data::recent(projects),
             |p| p.last_opened_at,
-            msg!("views-dashboard-empty-recentProjects"),
+            &msg!("views-dashboard-empty-recentProjects"),
             cx,
         ),
         Kind::RecentlyModified => project_list(
@@ -258,7 +259,7 @@ pub(super) fn body(
             kind,
             &data::modified(projects),
             |p| p.last_modified_at,
-            msg!("views-dashboard-empty-recentlyModified"),
+            &msg!("views-dashboard-empty-recentlyModified"),
             cx,
         ),
         Kind::Favorites => favorites(view, &data::favorites(projects), cx),
@@ -289,20 +290,66 @@ fn loading(kind: Kind) -> AnyElement {
         .into_any_element()
 }
 
-fn empty(title: Msg, description: Option<Msg>) -> AnyElement {
-    let state = EmptyState::new(IconName::Inbox, title);
+/// A widget with nothing to show says so on a line or two, where its rows
+/// would start.
+fn empty(title: &Msg, description: Option<&Msg>, cx: &App) -> AnyElement {
+    let theme = cx.global::<Theme>();
+    let title = t(title, cx);
     div()
-        .p(px(8.0))
-        .child(match description {
-            Some(d) => state.description(d),
-            None => state,
+        .flex()
+        .flex_col()
+        .gap(px(4.0))
+        .px(px(12.0))
+        .py(px(12.0))
+        .child(
+            div()
+                .id(gpui::ElementId::Name(format!("empty-{title}").into()))
+                .accessible(Role::Label, title.clone())
+                .aria_value(title.clone())
+                .text_size(text_px(text::SM.size))
+                .text_color(theme.palette.text_muted)
+                .child(title),
+        )
+        .when_some(description, |d, text_of| {
+            d.child(
+                div()
+                    .text_size(text_px(text::XS.size))
+                    .text_color(theme.palette.text_faint)
+                    .child(t(text_of, cx)),
+            )
         })
         .into_any_element()
 }
 
-/// A clickable line of a list, separated from the previous one.
-fn line(id: impl Into<SharedString>, label: String, first: bool, theme: &Theme) -> gpui::Stateful<gpui::Div> {
-    let border = theme.palette.border;
+/// The commit of a row on the rail that links the rows of the activity.
+fn rail(first: bool, last: bool, theme: &Theme) -> impl IntoElement {
+    let line = |shown: bool| {
+        div()
+            .flex_1()
+            .w(px(1.0))
+            .when(shown, |d| d.bg(theme.palette.border_strong))
+    };
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .items_center()
+        .w(px(14.0))
+        .h_full()
+        .child(line(!first))
+        .child(
+            div()
+                .flex_none()
+                .size(px(8.0))
+                .rounded_full()
+                .border_1()
+                .border_color(theme.palette.text_muted),
+        )
+        .child(line(!last))
+}
+
+/// A clickable line of a list.
+fn line(id: impl Into<SharedString>, label: String, theme: &Theme) -> gpui::Stateful<gpui::Div> {
     div()
         .id(gpui::ElementId::Name(id.into()))
         .accessible(Role::Link, label)
@@ -314,7 +361,6 @@ fn line(id: impl Into<SharedString>, label: String, first: bool, theme: &Theme) 
         .flex_none()
         .px(px(12.0))
         .cursor_pointer()
-        .when(!first, |d| d.border_t_1().border_color(border))
         .hover(|s| s.bg(theme.palette.surface_hover))
         .focus_visible(|s| s.bg(theme.palette.surface_hover))
 }
@@ -377,26 +423,26 @@ fn project_list(
     kind: Kind,
     rows: &[&Project],
     at: fn(&Project) -> i64,
-    empty_title: Msg,
+    empty_title: &Msg,
     cx: &mut Context<Dashboard>,
 ) -> AnyElement {
     if rows.is_empty() {
-        return empty(empty_title, None);
+        return empty(empty_title, None, cx);
     }
     let theme = cx.global::<Theme>().clone();
     div()
         .flex()
         .flex_col()
-        .children(rows.iter().enumerate().map(|(i, p)| {
+        .children(rows.iter().map(|p| {
             let id = format!("{}-{}", kind.id(), p.id);
             let projects = view.services.projects.clone();
             let project_id = p.id.clone();
             let shell = view.shell.clone();
             let (dir, terminal_project) = (std::path::PathBuf::from(&p.path), p.id.clone());
-            line(id.clone(), p.title().to_string(), i == 0, &theme)
+            line(id.clone(), p.title().to_string(), &theme)
                 .on_click(open_project(view, &p.id, ProjectTab::Overview))
                 .child(language(p, &theme))
-                .child(names(p.title().to_string(), Some(p.path.clone()), &theme))
+                .child(names(p.title().to_string(), Some(short_path(&p.path)), &theme))
                 .child(when(format!("{id}-at"), at(p), &theme))
                 .child(
                     IconButton::new(
@@ -440,34 +486,30 @@ fn project_list(
 fn favorites(view: &Dashboard, rows: &[&Project], cx: &mut Context<Dashboard>) -> AnyElement {
     if rows.is_empty() {
         return empty(
-            msg!("views-dashboard-empty-favorites"),
-            Some(msg!("views-dashboard-empty-favoritesHint")),
+            &msg!("views-dashboard-empty-favorites"),
+            Some(&msg!("views-dashboard-empty-favoritesHint")),
+            cx,
         );
     }
     let theme = cx.global::<Theme>().clone();
     div()
         .flex()
         .flex_col()
-        .children(rows.iter().enumerate().map(|(i, p)| {
-            line(
-                format!("favorite-{}", p.id),
-                p.title().to_string(),
-                i == 0,
-                &theme,
-            )
-            .on_click(open_project(view, &p.id, ProjectTab::Overview))
-            .child(language(p, &theme))
-            .child(names(p.title().to_string(), None, &theme))
-            .child(
-                div()
-                    .flex_none()
-                    .child(crate::views::projects::cells::branch_cell(p, cx)),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .child(crate::views::projects::cells::git_cell(p, cx)),
-            )
+        .children(rows.iter().map(|p| {
+            line(format!("favorite-{}", p.id), p.title().to_string(), &theme)
+                .on_click(open_project(view, &p.id, ProjectTab::Overview))
+                .child(language(p, &theme))
+                .child(names(p.title().to_string(), None, &theme))
+                .child(
+                    div()
+                        .flex_none()
+                        .child(crate::views::projects::cells::branch_cell(p, cx)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .child(crate::views::projects::cells::git_cell(p, cx)),
+                )
         }))
         .into_any_element()
 }
@@ -475,15 +517,16 @@ fn favorites(view: &Dashboard, rows: &[&Project], cx: &mut Context<Dashboard>) -
 fn attention(view: &Dashboard, rows: &[(&Project, Attention)], cx: &mut Context<Dashboard>) -> AnyElement {
     if rows.is_empty() {
         return empty(
-            msg!("views-dashboard-empty-gitAttention"),
-            Some(msg!("views-dashboard-empty-gitAttentionHint")),
+            &msg!("views-dashboard-empty-gitAttention"),
+            Some(&msg!("views-dashboard-empty-gitAttentionHint")),
+            cx,
         );
     }
     let theme = cx.global::<Theme>().clone();
     div()
         .flex()
         .flex_col()
-        .children(rows.iter().enumerate().map(|(i, (p, reason))| {
+        .children(rows.iter().map(|(p, reason)| {
             let git = p.git.clone().unwrap_or_default();
             let (label, tone) = match reason {
                 Attention::Conflicts => (
@@ -506,16 +549,11 @@ fn attention(view: &Dashboard, rows: &[(&Project, Attention)], cx: &mut Context<
                     Tone::Info,
                 ),
             };
-            line(
-                format!("attention-{}", p.id),
-                p.title().to_string(),
-                i == 0,
-                &theme,
-            )
-            .on_click(open_project(view, &p.id, ProjectTab::Git))
-            .child(language(p, &theme))
-            .child(names(p.title().to_string(), Some(git.branch.clone()), &theme))
-            .child(Badge::new(label).tone(tone))
+            line(format!("attention-{}", p.id), p.title().to_string(), &theme)
+                .on_click(open_project(view, &p.id, ProjectTab::Git))
+                .child(language(p, &theme))
+                .child(names(p.title().to_string(), Some(git.branch.clone()), &theme))
+                .child(div().flex_none().child(StatusText::new(tone, label)))
         }))
         .into_any_element()
 }
@@ -527,7 +565,7 @@ fn activity(view: &Dashboard, rows: &[&Project], mine: bool, cx: &mut Context<Da
         } else {
             msg!("views-dashboard-empty-gitActivity")
         };
-        return empty(title, None);
+        return empty(&title, None, cx);
     }
     let theme = cx.global::<Theme>().clone();
     div()
@@ -539,15 +577,10 @@ fn activity(view: &Dashboard, rows: &[&Project], mine: bool, cx: &mut Context<Da
             line(
                 format!("activity-{}", p.id),
                 git.last_commit_subject.clone(),
-                i == 0,
                 &theme,
             )
             .on_click(open_project(view, &p.id, ProjectTab::Git))
-            .child(
-                Icon::new(IconName::GitCommitHorizontal)
-                    .size(IconSize::Sm)
-                    .color(theme.palette.text_faint),
-            )
+            .child(rail(i == 0, i + 1 == rows.len(), &theme))
             .child(names(git.last_commit_subject.clone(), Some(secondary), &theme))
             .child(when(format!("activity-{}-at", p.id), git.last_commit_at, &theme))
         }))
@@ -564,8 +597,9 @@ fn terminals(view: &Dashboard, cx: &mut Context<Dashboard>) -> AnyElement {
         .collect();
     if sessions.is_empty() {
         return empty(
-            msg!("views-dashboard-empty-terminals"),
-            Some(msg!("views-dashboard-empty-terminalsHint")),
+            &msg!("views-dashboard-empty-terminals"),
+            Some(&msg!("views-dashboard-empty-terminalsHint")),
+            cx,
         );
     }
     let theme = cx.global::<Theme>().clone();
@@ -573,7 +607,7 @@ fn terminals(view: &Dashboard, cx: &mut Context<Dashboard>) -> AnyElement {
     div()
         .flex()
         .flex_col()
-        .children(sessions.into_iter().enumerate().map(|(i, s)| {
+        .children(sessions.into_iter().map(|s| {
             let project = titles
                 .as_ref()
                 .and_then(|d| d.projects.iter().find(|p| p.id == s.origin.project_id))
@@ -592,7 +626,7 @@ fn terminals(view: &Dashboard, cx: &mut Context<Dashboard>) -> AnyElement {
             };
             let shell = view.shell.clone();
             let id = s.id.clone();
-            line(format!("terminal-{}", s.id), s.name(), i == 0, &theme)
+            line(format!("terminal-{}", s.id), s.name(), &theme)
                 .on_click(move |_, window, cx| {
                     let _ = shell.update(cx, |sh, cx| sh.show_terminal(&id, window, cx));
                 })
@@ -602,7 +636,7 @@ fn terminals(view: &Dashboard, cx: &mut Context<Dashboard>) -> AnyElement {
                         .color(theme.palette.text_faint),
                 )
                 .child(names(s.name(), Some(place), &theme))
-                .child(Badge::new(state).tone(tone))
+                .child(div().flex_none().child(StatusText::new(tone, state)))
         }))
         .into_any_element()
 }
@@ -611,8 +645,9 @@ fn shortcuts(view: &Dashboard, snapshot: &Snapshot, cx: &mut Context<Dashboard>)
     let list = view.layout.shortcuts().to_vec();
     if list.is_empty() {
         return empty(
-            msg!("views-dashboard-empty-shortcuts"),
-            Some(msg!("views-dashboard-empty-shortcutsHint")),
+            &msg!("views-dashboard-empty-shortcuts"),
+            Some(&msg!("views-dashboard-empty-shortcutsHint")),
+            cx,
         );
     }
     let theme = cx.global::<Theme>().clone();
@@ -661,7 +696,7 @@ fn shortcuts(view: &Dashboard, snapshot: &Snapshot, cx: &mut Context<Dashboard>)
             let this = this.clone();
             let key = format!("shortcut-{i}");
             Some(
-                line(key.clone(), label.clone(), i == 0, &theme)
+                line(key.clone(), label.clone(), &theme)
                     .on_click(move |_, window, cx| action(window, cx))
                     .child(Icon::new(icon).size(IconSize::Sm).color(theme.palette.text_muted))
                     .child(names(label, None, &theme))
@@ -741,11 +776,11 @@ fn discovery(view: &Dashboard, snapshot: &Snapshot, cx: &mut Context<Dashboard>)
                         cx,
                     )),
             )
-            .children(rows.into_iter().enumerate().map(|(i, p)| {
-                line(format!("new-{}", p.id), p.title().to_string(), i == 0, &theme)
+            .children(rows.into_iter().map(|p| {
+                line(format!("new-{}", p.id), p.title().to_string(), &theme)
                     .on_click(open_project(view, &p.id, ProjectTab::Overview))
                     .child(language(p, &theme))
-                    .child(names(p.title().to_string(), Some(p.path.clone()), &theme))
+                    .child(names(p.title().to_string(), Some(short_path(&p.path)), &theme))
             }))
         })
         .into_any_element()
@@ -775,8 +810,8 @@ fn getting_started(view: &Dashboard, cx: &mut Context<Dashboard>) -> AnyElement 
     div()
         .flex()
         .flex_col()
-        .gap(px(4.0))
-        .p(px(8.0))
+        .pl(px(2.0))
+        .pr(px(12.0))
         .children(steps.into_iter().map(|(id, icon, label, action)| {
             let shell = view.shell.clone();
             let keys = keys_of(id, cx);

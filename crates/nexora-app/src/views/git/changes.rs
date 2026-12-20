@@ -21,6 +21,7 @@ use nexora_widgets::choice::{Checkbox, Choice, SegmentedControl};
 use nexora_widgets::dialog::Confirmation;
 use nexora_widgets::feedback::{EmptyState, ErrorState, Spinner};
 use nexora_widgets::input::SearchInput;
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
 use super::diff::{self, Layout, Prepared};
@@ -575,6 +576,7 @@ impl GitView {
         )
         .flex_1()
         .min_h_0()
+        .scrollbar()
         .into_any_element()
     }
 

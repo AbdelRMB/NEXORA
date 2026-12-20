@@ -106,6 +106,15 @@ impl Page {
         }
     }
 
+    /// Whether its module exists; the others only say they are coming.
+    #[must_use]
+    pub const fn available(self) -> bool {
+        matches!(
+            self,
+            Page::Dashboard | Page::Projects | Page::GitHub | Page::Terminals | Page::Settings
+        )
+    }
+
     /// A page that cannot be hidden.
     #[must_use]
     pub const fn locked(self) -> bool {
@@ -261,6 +270,12 @@ impl ProjectTab {
             ProjectTab::Notes => "notes",
             ProjectTab::Settings => "settings",
         }
+    }
+
+    /// Whether its module exists.
+    #[must_use]
+    pub const fn available(self) -> bool {
+        !matches!(self, ProjectTab::Files | ProjectTab::Tasks | ProjectTab::Notes)
     }
 
     /// The tab of an identifier.

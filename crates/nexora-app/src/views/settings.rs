@@ -28,6 +28,7 @@ use nexora_widgets::field::Field;
 use nexora_widgets::icon::{Icon, IconSize};
 use nexora_widgets::input::{NumberChanged, NumberInput, TextField};
 use nexora_widgets::navigation::ViewHeader;
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
@@ -695,8 +696,12 @@ impl SettingsView {
                 .flex()
                 .items_center()
                 .gap(px(16.0))
-                .py(px(12.0))
-                .when(i > 0, |d| d.border_t_1().border_color(theme.palette.border))
+                .when(i > 0, |d| {
+                    d.mt(px(12.0))
+                        .pt(px(12.0))
+                        .border_t_1()
+                        .border_color(theme.palette.border)
+                })
                 .child(
                     div()
                         .flex()
@@ -769,8 +774,12 @@ impl SettingsView {
                 .flex()
                 .items_center()
                 .gap(px(16.0))
-                .py(px(10.0))
-                .when(i > 0, |d| d.border_t_1().border_color(theme.palette.border))
+                .when(i > 0, |d| {
+                    d.mt(px(12.0))
+                        .pt(px(12.0))
+                        .border_t_1()
+                        .border_color(theme.palette.border)
+                })
                 .child(
                     div()
                         .flex()
@@ -875,6 +884,7 @@ impl SettingsView {
                                     })),
                             )
                     }))
+                    .scrollbar()
                     .into_any_element()
             }
         }
@@ -1081,10 +1091,7 @@ pub(crate) fn section(
     div()
         .flex()
         .flex_col()
-        .pb(px(24.0))
-        .mb(px(24.0))
-        .border_b_1()
-        .border_color(theme.palette.border)
+        .mb(px(32.0))
         .child(
             div()
                 .text_size(text_px(text::SM.size))
@@ -1096,11 +1103,20 @@ pub(crate) fn section(
                 div()
                     .mt(px(2.0))
                     .text_size(text_px(text::XS.size))
-                    .text_color(theme.palette.text_faint)
+                    .text_color(theme.palette.text_muted)
                     .child(t(desc, cx)),
             )
         })
-        .child(div().mt(px(12.0)).child(content))
+        .child(
+            div()
+                .mt(px(12.0))
+                .p(px(16.0))
+                .rounded(px(radius::LG))
+                .border_1()
+                .border_color(theme.palette.border)
+                .bg(theme.palette.bg_subtle)
+                .child(content),
+        )
         .into_any_element()
 }
 
@@ -1151,7 +1167,8 @@ impl Render for SettingsView {
                         .flex_1()
                         .min_w_0()
                         .overflow_y_scroll()
-                        .child(div().max_w(px(672.0)).p(px(24.0)).children(sections)),
+                        .child(div().max_w(px(720.0)).p(px(24.0)).children(sections))
+                        .scrollbar(),
                 ),
             )
             .when_some(self.confirm.clone(), ParentElement::child)

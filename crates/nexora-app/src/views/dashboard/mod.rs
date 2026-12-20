@@ -28,6 +28,7 @@ use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::icon::{Icon, IconSize};
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::navigation::ViewHeader;
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
 use self::layout::{Kind, Layout};
@@ -52,7 +53,9 @@ pub fn platform() -> String {
 }
 
 /// Height of one row of the grid, in pixels.
-const ROW: f32 = 132.0;
+const ROW: f32 = 138.0;
+/// The smallest height of a widget: its header and a short message.
+const MIN_HEIGHT: f32 = 104.0;
 /// Space between widgets.
 const GAP: f32 = 12.0;
 /// Wait after a change before reading the catalogue again.
@@ -439,13 +442,24 @@ impl Dashboard {
         let preview = title.clone();
         let accent = theme.accent.color;
         div()
+            .flex()
+            .flex_col()
             .w(relative(f32::from(span) / f32::from(layout::COLUMNS)))
             .p(px(GAP / 2.0))
             .child(
                 div()
                     .id(SharedString::from(format!("widget-{}", kind.id())))
                     .accessible(Role::Group, title.clone())
-                    .h(px(height))
+                    // As tall as its content, up to the rows chosen; the
+                    // widgets of a line share the tallest height. The whole
+                    // size shows while it is being changed.
+                    .map(|d| {
+                        if editing {
+                            d.h(px(height))
+                        } else {
+                            d.flex_1().min_h(px(MIN_HEIGHT)).max_h(px(height))
+                        }
+                    })
                     .flex()
                     .flex_col()
                     .rounded(px(radius::LG))
@@ -502,10 +516,11 @@ impl Dashboard {
                     .child(
                         div()
                             .id(SharedString::from(format!("body-{}", kind.id())))
-                            .flex_1()
                             .min_h_0()
+                            .py(px(4.0))
                             .overflow_y_scroll()
-                            .child(body),
+                            .child(body)
+                            .scrollbar(),
                     ),
             )
     }
@@ -581,7 +596,8 @@ impl Render for Dashboard {
                             .description(msg!("views-dashboard-emptyDescription")),
                         )
                     })
-                    .child(div().flex().flex_wrap().items_start().children(frames)),
+                    .child(div().flex().flex_wrap().children(frames))
+                    .scrollbar(),
             )
     }
 }

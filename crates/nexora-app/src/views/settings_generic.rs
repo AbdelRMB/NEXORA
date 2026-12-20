@@ -1,6 +1,6 @@
 //! Settings drawn from the registry: one row per setting with the control of
-//! its type (switch, choice, number, text), its description and key, a
-//! "Modified" mark with a reset button, "Restart required", and the error of
+//! its type (switch, choice, number, text), its description, a "Modified"
+//! mark with a reset button, "Restart required", and the error of
 //! a refused value under it. Also where every setting is shown, for the
 //! search of the settings.
 
@@ -22,7 +22,7 @@ use nexora_widgets::choice::Switch;
 use nexora_widgets::feedback::{Badge, Tone};
 use nexora_widgets::input::{NumberChanged, NumberInput, TextField};
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
-use nexora_widgets::{ButtonVariant, IconButton, IconName};
+use nexora_widgets::{ButtonSize, ButtonVariant, IconButton, IconName};
 
 use crate::nav::SettingsSection;
 use crate::startup::Services;
@@ -273,40 +273,36 @@ impl GenericSettings {
             return div().into_any_element();
         };
         let modified = self.settings.is_modified(key);
-        let marks = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(6.0))
-            .child(
-                div()
-                    .font(nexora_ui::fonts::mono())
-                    .text_size(text_px(text::XS2.size))
-                    .text_color(theme.palette.text_faint)
-                    .child(key),
-            )
-            .when(modified, |d| {
-                d.child(Badge::new(msg!("settings-generic-modified")).tone(Tone::Info))
-            })
-            .when(def.requires_restart, |d| {
-                d.child(Badge::new(msg!("settings-generic-restart")).tone(Tone::Warning))
-            });
+        // Under the description, so the controls share one right edge.
+        let marks = (modified || def.requires_restart).then(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.0))
+                .h(px(24.0))
+                .when(def.requires_restart, |d| {
+                    d.child(Badge::new(msg!("settings-generic-restart")).tone(Tone::Warning))
+                })
+                .when(modified, |d| {
+                    d.child(Badge::new(msg!("settings-generic-modified")).tone(Tone::Info))
+                        .child(
+                            IconButton::new(
+                                ("reset", index),
+                                IconName::RotateCcw,
+                                msg!("settings-generic-reset"),
+                            )
+                            .size(ButtonSize::Xs)
+                            .variant(ButtonVariant::Ghost)
+                            .on_click(cx.listener(move |this, _, window, cx| this.reset(key, window, cx))),
+                        )
+                })
+        });
         let error = self.errors.get(key).map(|e| {
             div()
                 .text_size(text_px(text::XS.size))
                 .text_color(theme.palette.danger)
                 .child(t(&Msg::error(e), cx))
-        });
-        let reset = div().flex_none().w(px(28.0)).when(modified, |d| {
-            d.child(
-                IconButton::new(
-                    ("reset", index),
-                    IconName::RotateCcw,
-                    msg!("settings-generic-reset"),
-                )
-                .variant(ButtonVariant::Ghost)
-                .on_click(cx.listener(move |this, _, window, cx| this.reset(key, window, cx))),
-            )
         });
         let body = match self.controls.get(key) {
             Some(Control::Switch) => {
@@ -324,7 +320,7 @@ impl GenericSettings {
                                 let _ = this.update(cx, |this, cx| this.set(key, serde_json::json!(on), cx));
                             }),
                     )
-                    .child(marks)
+                    .children(marks)
                     .children(error)
             }
             control => {
@@ -346,7 +342,7 @@ impl GenericSettings {
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .gap(px(4.0))
+                            .gap(px(2.0))
                             .child(div().text_size(text_px(text::SM.size)).child(t(&label(key), cx)))
                             .child(
                                 div()
@@ -354,7 +350,7 @@ impl GenericSettings {
                                     .text_color(theme.palette.text_muted)
                                     .child(t(&description(key), cx)),
                             )
-                            .child(marks)
+                            .children(marks)
                             .children(error),
                     )
                     .child(div().flex_none().w(px(224.0)).child(control))
@@ -364,11 +360,13 @@ impl GenericSettings {
             .id(("setting", index))
             .flex()
             .items_start()
-            .gap(px(8.0))
-            .py(px(12.0))
-            .when(index > 0, |d| d.border_t_1().border_color(theme.palette.border))
+            .when(index > 0, |d| {
+                d.mt(px(12.0))
+                    .pt(px(12.0))
+                    .border_t_1()
+                    .border_color(theme.palette.border)
+            })
             .child(body)
-            .child(reset)
             .into_any_element()
     }
 }

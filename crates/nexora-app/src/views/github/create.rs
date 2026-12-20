@@ -19,6 +19,7 @@ use nexora_widgets::dialog::{self, Dialog, DialogSize};
 use nexora_widgets::feedback::Badge;
 use nexora_widgets::field::Field;
 use nexora_widgets::input::{SearchInput, TextField};
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
@@ -390,7 +391,8 @@ impl CloneDialog {
                     .rounded(px(radius::MD))
                     .border_1()
                     .border_color(theme.palette.border)
-                    .children(rows),
+                    .children(rows)
+                    .scrollbar(),
             )
             .into_any_element()
     }
