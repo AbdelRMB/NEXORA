@@ -6,6 +6,7 @@
 
 use std::time::{Duration, Instant};
 
+use crate::scroll::Scrollable as _;
 use gpui::{
     Anchor, App, Context, ElementId, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window,
@@ -556,7 +557,8 @@ impl Select {
                             .on_mouse_down_out(cx.listener(|this, _, _, cx| this.set_open(false, cx)))
                             .children(search)
                             .children(none)
-                            .children(rows),
+                            .children(rows)
+                            .scrollbar(),
                     ),
             )
             .with_priority(Layer::Dropdown as usize)

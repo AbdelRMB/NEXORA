@@ -747,6 +747,30 @@ pub enum ScrollSource {
     Handle(ScrollHandle),
     /// A `list`.
     List(ListState),
+    /// Content that is not laid out (the lines of a terminal).
+    Lines(Lines),
+}
+
+/// The position of content that scrolls by itself, as measured when drawn.
+#[derive(Clone)]
+pub struct Lines {
+    /// Where it is shown.
+    pub viewport: Bounds<Pixels>,
+    /// How far it is scrolled from its start (positive).
+    pub offset: Pixels,
+    /// How far it can be.
+    pub max: Pixels,
+    /// Scrolls it to a distance from its start.
+    pub scroll_to: Rc<dyn Fn(Pixels)>,
+}
+
+impl std::fmt::Debug for Lines {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Lines")
+            .field("offset", &self.offset)
+            .field("max", &self.max)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ScrollSource {
@@ -754,6 +778,7 @@ impl ScrollSource {
         match self {
             Self::Handle(h) => h.bounds(),
             Self::List(l) => l.viewport_bounds(),
+            Self::Lines(l) => l.viewport,
         }
     }
 
@@ -761,6 +786,7 @@ impl ScrollSource {
         match self {
             Self::Handle(h) => h.offset(),
             Self::List(l) => l.scroll_px_offset_for_scrollbar(),
+            Self::Lines(l) => point(Pixels::ZERO, -l.offset),
         }
     }
 
@@ -768,6 +794,7 @@ impl ScrollSource {
         match self {
             Self::Handle(h) => h.max_offset(),
             Self::List(l) => l.max_offset_for_scrollbar(),
+            Self::Lines(l) => point(Pixels::ZERO, l.max),
         }
     }
 
@@ -775,6 +802,7 @@ impl ScrollSource {
         match self {
             Self::Handle(h) => h.set_offset(offset),
             Self::List(l) => l.set_offset_from_scrollbar(offset),
+            Self::Lines(l) => (l.scroll_to)(-offset.y),
         }
     }
 }
@@ -849,8 +877,8 @@ fn along(axis: Axis, p: Point<Pixels>) -> f32 {
 
 fn at(axis: Axis, value: f32, keep: Point<Pixels>) -> Point<Pixels> {
     match axis {
-        Axis::Vertical => point(keep.x, px(value)),
-        Axis::Horizontal => point(px(value), keep.y),
+        Axis::Vertical => point(keep.x, gpui::px(value)),
+        Axis::Horizontal => point(gpui::px(value), keep.y),
     }
 }
 
@@ -864,7 +892,8 @@ fn scroll_to_thumb(source: &ScrollSource, axis: Axis, start: f32, track: f32, le
 
 impl RenderOnce for Scrollbar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        // Scrolling notifies the view that draws the content, and this bar with it.
+        // Scrolling notifies the view that draws the content, and this bar with
+        // it. Measured sizes already have the scale of the interface: `gpui::px`.
         let axis = self.axis;
         let viewport = self.source.viewport();
         let track = f32::from(match axis {
@@ -910,8 +939,16 @@ impl RenderOnce for Scrollbar {
                     .id("thumb")
                     .absolute()
                     .map(|d| match axis {
-                        Axis::Vertical => d.top(px(start)).h(px(length)).right(px(2.0)).w(px(6.0)),
-                        Axis::Horizontal => d.left(px(start)).w(px(length)).bottom(px(2.0)).h(px(6.0)),
+                        Axis::Vertical => d
+                            .top(gpui::px(start))
+                            .h(gpui::px(length))
+                            .right(px(2.0))
+                            .w(px(6.0)),
+                        Axis::Horizontal => d
+                            .left(gpui::px(start))
+                            .w(gpui::px(length))
+                            .bottom(px(2.0))
+                            .h(px(6.0)),
                     })
                     .rounded(px(3.0))
                     .bg(color.alpha(0.45))

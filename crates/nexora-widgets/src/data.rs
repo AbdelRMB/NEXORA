@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::scroll::Scrollable as _;
 use gpui::{
     AnyElement, App, AppContext as _, Context, Empty, EventEmitter, FocusHandle, Focusable, FontWeight,
     Global, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render,
@@ -108,6 +109,10 @@ fn compare(a: &SortKey, b: &SortKey) -> Ordering {
         (SortKey::Text(_), SortKey::Number(_)) => Ordering::Greater,
     }
 }
+
+/// Space before the first column and after the last one: the one of the
+/// headers and toolbars above the list.
+const EDGE: f32 = 16.0;
 
 /// How a cell is drawn.
 pub type CellFn<T> = Rc<dyn Fn(&T, &mut Window, &mut App) -> AnyElement>;
@@ -398,6 +403,12 @@ impl<T: 'static> DataList<T> {
         self
     }
 
+    /// Replaces the columns; the sort and the widths are kept by identifier.
+    pub fn set_columns(&mut self, columns: Vec<Column<T>>, cx: &mut Context<Self>) {
+        self.columns = columns;
+        cx.notify();
+    }
+
     /// Replaces the rows; the selection keeps the rows still present.
     pub fn set_rows(&mut self, rows: Vec<T>, cx: &mut Context<Self>) {
         self.rows = rows;
@@ -627,7 +638,8 @@ impl<T: 'static> DataList<T> {
                         .items_center()
                         .gap(px(4.0))
                         .h_full()
-                        .px(px(8.0))
+                        .pl(px(if i == 0 { EDGE } else { 8.0 }))
+                        .pr(px(if is_last { EDGE } else { 8.0 }))
                         .flex_shrink_0()
                         .when(is_last, |d| d.flex_grow(1.0))
                         .w(px(self.width_of(column)))
@@ -642,7 +654,7 @@ impl<T: 'static> DataList<T> {
                     text::XS,
                 )
                 .when(!column.hide_header, |d| {
-                    d.child(div().overflow_hidden().whitespace_nowrap().child(header))
+                    d.child(div().min_w_0().truncate().child(header))
                 })
                 .when_some(sorting, |d, ascending| {
                     d.child(
@@ -709,7 +721,7 @@ impl<T: 'static> DataList<T> {
                 .items_center()
                 .gap(px(6.0))
                 .h(px(nexora_ui::scale::row(self.row_height)))
-                .px(px(8.0))
+                .px(px(EDGE))
                 .border_b_1()
                 .border_color(theme.palette.border)
                 .bg(theme.palette.bg_subtle)
@@ -746,7 +758,8 @@ impl<T: 'static> DataList<T> {
                                 None => d.items_center(),
                             })
                             .h_full()
-                            .px(px(8.0))
+                            .pl(px(if i == 0 { EDGE } else { 8.0 }))
+                            .pr(px(if i + 1 == self.columns.len() { EDGE } else { 8.0 }))
                             .flex_shrink_0()
                             .overflow_hidden()
                             .whitespace_nowrap()
@@ -872,8 +885,8 @@ impl<T: 'static> Render for DataList<T> {
                     range.map(|i| this.line(i, window, cx)).collect()
                 }),
             )
-            .track_scroll(&self.scroll)
             .flex_1()
+            .scrollbar_for(&self.scroll)
             .into_any_element()
         };
         div()

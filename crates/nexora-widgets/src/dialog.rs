@@ -8,6 +8,7 @@
 
 use std::rc::Rc;
 
+use crate::scroll::Scrollable as _;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, RenderOnce, Role, SharedString,
@@ -224,7 +225,8 @@ impl RenderOnce for Dialog {
                         .overflow_y_scroll()
                         .px(px(16.0))
                         .pb(px(16.0))
-                        .child(body),
+                        .child(body)
+                        .scrollbar(),
                 )
             })
             .when_some(self.footer, |d, footer| {

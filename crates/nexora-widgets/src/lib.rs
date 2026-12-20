@@ -21,6 +21,7 @@ pub mod kbd;
 pub mod markdown;
 pub mod menu;
 pub mod navigation;
+pub mod scroll;
 pub mod select;
 pub mod splitter;
 pub mod style;

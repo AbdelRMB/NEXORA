@@ -222,6 +222,8 @@ impl RenderOnce for Switch {
                 div()
                     .flex()
                     .flex_col()
+                    .flex_1()
+                    .min_w_0()
                     .gap(px(2.0))
                     .child(
                         text_size(div(), text::SM)
@@ -247,7 +249,7 @@ impl RenderOnce for Switch {
                     .rounded_full()
                     .bg(track)
                     .when(on, Styled::justify_end)
-                    .child(div().size(px(14.0)).rounded_full().bg(theme.palette.text)),
+                    .child(div().size(px(14.0)).rounded_full().bg(gpui::white())),
             )
             .focus_visible(move |s| s.border_color(ring))
             .when_some(self.on_change.filter(|_| !self.disabled), |d, handler| {
@@ -542,6 +544,7 @@ impl RenderOnce for SegmentedControl {
             .accessible(Role::RadioGroup, tr(&self.label, cx))
             .flex()
             .flex_none()
+            .self_start()
             .items_center()
             .gap(px(2.0))
             .p(px(2.0))

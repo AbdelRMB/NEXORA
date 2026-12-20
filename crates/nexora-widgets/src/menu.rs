@@ -3,6 +3,7 @@
 //! to run, Escape to close, a letter jumps to the next item starting with
 //! it. The focus returns to where it was when the menu closes.
 
+use crate::scroll::Scrollable as _;
 use gpui::{
     Anchor, App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement,
@@ -372,7 +373,8 @@ impl Render for Menu {
             .bg(theme.palette.bg_elevated)
             .shadow_lg()
             .on_mouse_down_out(cx.listener(|this, _, window, cx| this.close(window, cx)))
-            .children(rows);
+            .children(rows)
+            .scrollbar();
         let anchor = match placement {
             Placement::Below => anchored().anchor(Anchor::TopLeft),
             Placement::At(position) => anchored().position(position).anchor(Anchor::TopLeft),

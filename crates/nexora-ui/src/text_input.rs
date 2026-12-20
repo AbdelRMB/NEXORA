@@ -380,10 +380,13 @@ impl TextInput {
         };
         let max = (self.content_height - bounds.size.height).max(Pixels::ZERO);
         let delta = event.delta.pixel_delta(self.line_height).y;
+        if max > Pixels::ZERO {
+            // The text scrolls: the page around it does not, even at its ends.
+            cx.stop_propagation();
+        }
         let next = (self.scroll_y - delta).max(Pixels::ZERO).min(max);
         if next != self.scroll_y {
             self.scroll_y = next;
-            cx.stop_propagation();
             cx.notify();
         }
     }
@@ -817,6 +820,19 @@ fn multi_prepaint(
     }
 }
 
+/// Where the text shown is in a field with more lines than its height.
+fn thumb(bounds: Bounds<Pixels>, content: Pixels, scroll_y: Pixels) -> Option<Bounds<Pixels>> {
+    let (height, width) = (bounds.size.height, px(4.0));
+    let hidden = content - height;
+    if hidden <= gpui::px(0.5) || height <= Pixels::ZERO {
+        return None;
+    }
+    let length = (height * (height / content)).max(px(16.0)).min(height);
+    let top = (height - length) * (scroll_y / hidden).clamp(0.0, 1.0);
+    let origin = point(bounds.right() - width, bounds.top() + top);
+    Some(Bounds::new(origin, size(width, length)))
+}
+
 /// Paints a multi-line field, clipped to its bounds.
 fn multi_paint(
     input: &Entity<TextInput>,
@@ -846,6 +862,11 @@ fn multi_paint(
             && let Some(cursor) = prepaint.cursor.take()
         {
             window.paint_quad(cursor);
+        }
+        if let Some(thumb) = thumb(bounds, prepaint.content_height, scroll_y) {
+            let theme = cx.try_global::<Theme>().cloned().unwrap_or_default();
+            let color = theme.palette.text_faint.alpha(0.45);
+            window.paint_quad(fill(thumb, color).corner_radii(thumb.size.width / 2.0));
         }
     });
     let content_height = prepaint.content_height;

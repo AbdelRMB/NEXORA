@@ -6,6 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use crate::scroll::Scrollable as _;
 use gpui::{
     App, AppContext as _, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Render, Role, ScrollStrategy, SharedString, StatefulInteractiveElement,
@@ -473,8 +474,8 @@ impl Render for TreeView {
                             .collect()
                     }),
                 )
-                .track_scroll(&self.scroll)
-                .size_full(),
+                .size_full()
+                .scrollbar_for(&self.scroll),
             )
     }
 }

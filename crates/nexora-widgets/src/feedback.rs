@@ -397,6 +397,39 @@ impl RenderOnce for StatusDot {
     }
 }
 
+/// A state written next to its dot: quieter than a [`Badge`] in the rows of
+/// a list, where many are shown at once.
+#[derive(Debug, IntoElement)]
+pub struct StatusText {
+    tone: Tone,
+    text: Text,
+}
+
+impl StatusText {
+    /// `text` next to a dot of `tone`.
+    #[must_use]
+    pub fn new(tone: Tone, text: impl Into<Text>) -> Self {
+        Self {
+            tone,
+            text: text.into(),
+        }
+    }
+}
+
+impl RenderOnce for StatusText {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = theme(cx);
+        text_size(div(), text::XS)
+            .flex()
+            .min_w_0()
+            .items_center()
+            .gap(px(8.0))
+            .text_color(theme.palette.text_muted)
+            .child(StatusDot::new(self.tone))
+            .child(div().min_w_0().truncate().child(tr(&self.text, cx)))
+    }
+}
+
 /// An empty view or list: icon, title, explanation and an optional action.
 #[derive(IntoElement)]
 pub struct EmptyState {
@@ -449,18 +482,15 @@ impl RenderOnce for EmptyState {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(8.0))
-            .p(px(32.0))
+            .gap(px(4.0))
+            .p(px(24.0))
             .size_full()
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(40.0))
-                    .rounded_full()
-                    .bg(theme.palette.surface)
-                    .child(Icon::new(self.icon).size(IconSize::Lg)),
+                div().pb(px(8.0)).child(
+                    Icon::new(self.icon)
+                        .size(IconSize::Lg)
+                        .color(theme.palette.text_faint),
+                ),
             )
             .child({
                 let title = tr(&self.title, cx);
@@ -479,7 +509,7 @@ impl RenderOnce for EmptyState {
                         .id(ElementId::Name(format!("empty-description-{desc}").into()))
                         .accessible(Role::Label, desc.clone())
                         .aria_value(desc.clone())
-                        .max_w(px(360.0))
+                        .max_w(px(440.0))
                         .text_center()
                         .text_color(theme.palette.text_muted)
                         .child(desc),

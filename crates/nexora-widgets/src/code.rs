@@ -8,6 +8,7 @@ use std::ops::Range;
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use crate::scroll::Scrollable as _;
 use gpui::{
     AppContext as _, ClipboardItem, Context, FontStyle, FontWeight, HighlightStyle, Hsla, IntoElement,
     ParentElement, Render, SharedString, Styled, StyledText, Task, Window, div, prelude::FluentBuilder,
@@ -369,11 +370,14 @@ impl Render for CodeBlock {
                 text_size(div(), text::XS)
                     .id("code")
                     .overflow_x_scroll()
+                    // The wheel moves the page; Shift and the wheel, the code.
+                    .restrict_scroll_to_axis()
                     .py(px(8.0))
                     .font(nexora_ui::fonts::mono())
                     .line_height(text_px(20.0))
                     .text_color(theme.palette.text)
-                    .children(rows),
+                    .children(rows)
+                    .scrollbar_x(),
             )
             .when_some(copy, ParentElement::child)
     }

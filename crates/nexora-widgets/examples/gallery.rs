@@ -30,7 +30,8 @@ use nexora_widgets::input::{NumberInput, SearchInput, TextField};
 use nexora_widgets::kbd::KbdSequence;
 use nexora_widgets::markdown::Markdown;
 use nexora_widgets::menu::{Menu, MenuEntry, MenuItem};
-use nexora_widgets::navigation::{ScrollSource, Scrollbar, TabBar, TabBarItem, TabItem, Tabs, ViewHeader};
+use nexora_widgets::navigation::{TabBar, TabBarItem, TabItem, Tabs, ViewHeader};
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::select::{Select, SelectOption};
 use nexora_widgets::splitter::{PanelSide, PanelState, Splitter};
 use nexora_widgets::tech_icon::TechIcon;
@@ -643,7 +644,6 @@ impl Render for Gallery {
 
         let body = div()
             .id("gallery-body")
-            .track_scroll(&self.scroll)
             .overflow_y_scroll()
             .size_full()
             .p(px(16.0))
@@ -657,7 +657,8 @@ impl Render for Gallery {
             .child(section(msg!("dev-gallery-display"), Self::display(), cx))
             .child(section(msg!("dev-gallery-tabs"), tabs, cx))
             .child(section(msg!("dev-gallery-lists"), lists, cx))
-            .child(section(msg!("dev-gallery-code"), code, cx));
+            .child(section(msg!("dev-gallery-code"), code, cx))
+            .scrollbar_for(&self.scroll);
 
         let dialog_close = self.dialog_close.clone();
         div()
@@ -676,17 +677,7 @@ impl Render for Gallery {
                 }
             })
             .child(header)
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .child(body)
-                    .child(Scrollbar::vertical(
-                        "gallery-scroll",
-                        ScrollSource::Handle(self.scroll.clone()),
-                    )),
-            )
+            .child(div().flex_1().min_h_0().child(body))
             .when(self.dialog_open, |d| {
                 d.child(
                     Dialog::new(msg!("dev-gallery-dialogTitle"))
