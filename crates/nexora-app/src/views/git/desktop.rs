@@ -319,9 +319,30 @@ impl GitView {
         cx: &mut Context<Self>,
     ) {
         let entries = if conflict {
+            // A side without the file: keeping it deletes the file.
+            let gone = self
+                .details
+                .ready()
+                .and_then(|d| d.status.entries.iter().find(|e| e.path == path))
+                .map_or((false, false), |e| match (e.index, e.worktree) {
+                    (b'D', b'D') => (true, true),
+                    (b'D', b'U') | (b'U', b'A') => (true, false),
+                    (b'U', b'D') | (b'A', b'U') => (false, true),
+                    _ => (false, false),
+                });
+            let ours = if gone.0 {
+                msg!("git-conflicts-oursDeleted")
+            } else {
+                msg!("git-conflicts-ours")
+            };
+            let theirs = if gone.1 {
+                msg!("git-conflicts-theirsDeleted")
+            } else {
+                msg!("git-conflicts-theirs")
+            };
             vec![
-                MenuEntry::Item(MenuItem::new("ours", msg!("git-conflicts-ours"))),
-                MenuEntry::Item(MenuItem::new("theirs", msg!("git-conflicts-theirs"))),
+                MenuEntry::Item(MenuItem::new("ours", ours)),
+                MenuEntry::Item(MenuItem::new("theirs", theirs)),
             ]
         } else {
             let mut entries = vec![

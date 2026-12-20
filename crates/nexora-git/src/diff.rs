@@ -216,7 +216,7 @@ impl Git {
     }
 
     /// Reads the object named by `rev:path` (`:path` for the index).
-    fn blob(&self, dir: &str, spec: &str, cancel: &CancelToken) -> Option<Vec<u8>> {
+    pub(crate) fn blob(&self, dir: &str, spec: &str, cancel: &CancelToken) -> Option<Vec<u8>> {
         let c = Command::new(OpKind::Read, Some(dir), &["cat-file", "blob"])
             .arg(spec)
             .raw()

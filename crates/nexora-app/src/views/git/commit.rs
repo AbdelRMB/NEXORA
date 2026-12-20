@@ -310,6 +310,18 @@ impl GitView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let status = &details.status;
+        if status.counts().conflicts > 0 {
+            // Nothing can be committed: the room goes to the files.
+            return div()
+                .flex_none()
+                .p(px(12.0))
+                .border_t_1()
+                .border_color(theme.palette.border)
+                .text_size(text_px(text::XS.size))
+                .text_color(theme.palette.text_muted)
+                .child(t(&msg!("git-commit-conflicts"), cx))
+                .into_any_element();
+        }
         let branch = if status.head.branch.is_empty() {
             t(&msg!("git-header-detached"), cx).to_string()
         } else {
@@ -318,10 +330,6 @@ impl GitView {
         let identity = &details.identity;
         let known = !identity.name.is_empty() && !identity.email.is_empty();
         let title_len = self.commit.draft.title.trim().chars().count();
-        let conflicts = status
-            .entries
-            .iter()
-            .any(|e| e.kind == nexora_git::EntryKind::Unmerged);
         let staged = status.counts().staged > 0;
         let suggest = GitService::assistant_available().then(|| {
             IconButton::new(
@@ -413,14 +421,6 @@ impl GitView {
                             &msg!("git-commit-protected", branch = status.head.branch.clone()),
                             cx,
                         )),
-                )
-            })
-            .when(conflicts, |el| {
-                el.child(
-                    div()
-                        .text_size(text_px(text::XS.size))
-                        .text_color(theme.palette.danger)
-                        .child(t(&msg!("git-commit-conflicts"), cx)),
                 )
             })
             .child(

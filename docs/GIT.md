@@ -67,7 +67,11 @@ Les opérations écrivent dans le dépôt, puis publient `git.operationCompleted
 
 ## Limites actuelles
 
-Amend avec contrôle du push, merge, rebase, assistant de conflits, comparaison de branches, tags, reset, `git init`, clonage, graphe des branches et blame arriveront en Bêta. En cas de conflit, la bannière l'indique et les fichiers apparaissent dans la section Conflits ; la résolution se fait dans l'éditeur, puis par un stage de chaque fichier résolu.
+Aperçu d'un merge et d'un rebase avant de les lancer, graphe des branches et blame arriveront en Bêta.
+
+## Conflits
+
+En cas de conflit, la bannière l'indique et les fichiers apparaissent dans la section Conflits. Choisir un fichier ouvre l'assistant : pour chaque conflit, ma version, la version d'origine et la leur ; on prend l'une, l'autre ou les deux, ou on écrit le résultat, puis *Marquer comme résolu* écrit le fichier et l'ajoute à l'index. On peut aussi garder tout un fichier d'un côté, ou l'ouvrir dans l'éditeur. *Continuer* ou *Abandonner*, dans la bannière, termine l'opération.
 
 ## Implémentation (`nexora-git`)
 

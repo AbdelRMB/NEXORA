@@ -10,16 +10,12 @@ use super::*;
 
 #[derive(Default)]
 struct Fake {
-    conflicts: HashMap<String, i64>,
     sessions: HashMap<String, (String, bool, i64)>,
 }
 
 impl Lookup for Fake {
     fn project_title(&self, id: &str) -> Option<String> {
         Some(format!("Project {id}"))
-    }
-    fn conflicts(&self, id: &str) -> Option<i64> {
-        self.conflicts.get(id).copied()
     }
     fn session(&self, id: &str) -> Option<(String, bool, i64)> {
         self.sessions.get(id).cloned()
@@ -47,47 +43,31 @@ fn git(operation: &'static str, error: Option<ErrorCode>) -> Event {
 
 #[test]
 fn git_operations_notify_success_and_failure() {
-    let mut rules = Rules::default();
     let fake = Fake::default();
-    let ok = rules.draft(&git("push", None), 0, &fake).unwrap();
+    let ok = draft_of(&git("push", None), 0, &fake).unwrap();
     assert_eq!((ok.severity, ok.persistent), (Severity::Success, false));
     assert_eq!(ok.message.key(), "notifications-git-pushed");
-    let failed = rules
-        .draft(&git("pull", Some(ErrorCode::GitConflict)), 0, &fake)
-        .unwrap();
+    let failed = draft_of(&git("pull", Some(ErrorCode::GitConflict)), 0, &fake).unwrap();
     assert_eq!((failed.severity, failed.persistent), (Severity::Error, true));
     assert_eq!(failed.target, Some(Target::ProjectGit("p1".into())));
-    assert!(
-        rules
-            .draft(&git("push", Some(ErrorCode::Cancelled)), 0, &fake)
-            .is_none()
-    );
-    assert!(rules.draft(&git("stage", None), 0, &fake).is_none());
+    assert!(draft_of(&git("push", Some(ErrorCode::Cancelled)), 0, &fake).is_none());
+    assert!(draft_of(&git("stage", None), 0, &fake).is_none());
 }
 
 #[test]
-fn conflicts_are_announced_when_they_appear() {
-    let mut rules = Rules::default();
-    let mut fake = Fake::default();
-    let changed = || {
-        event(
-            nexora_git::STATUS_CHANGED,
-            nexora_git::StatusChanged {
-                project_ids: vec!["p1".into()],
-            },
-        )
+fn conflicts_are_announced() {
+    let detected = nexora_git::ConflictDetected {
+        project_id: "p1".into(),
+        files: 2,
     };
-    assert!(rules.draft(&changed(), 0, &fake).is_none());
-    fake.conflicts.insert("p1".into(), 2);
-    let draft = rules.draft(&changed(), 0, &fake).unwrap();
+    let event = event(nexora_git::CONFLICT_DETECTED, detected);
+    let draft = draft_of(&event, 0, &Fake::default()).unwrap();
     assert_eq!(draft.severity, Severity::Warning);
-    // Still there: not announced again.
-    assert!(rules.draft(&changed(), 0, &fake).is_none());
+    assert_eq!(draft.target, Some(Target::ProjectGit("p1".into())));
 }
 
 #[test]
 fn commands_started_by_nexora_report_failures_and_long_runs() {
-    let mut rules = Rules::default();
     let mut fake = Fake::default();
     fake.sessions.insert("cmd".into(), ("npm test".into(), true, 0));
     fake.sessions
@@ -103,20 +83,19 @@ fn commands_started_by_nexora_report_failures_and_long_runs() {
         )
     };
     assert_eq!(
-        rules.draft(&exit("cmd", 1), 1_000, &fake).unwrap().severity,
+        draft_of(&exit("cmd", 1), 1_000, &fake).unwrap().severity,
         Severity::Error
     );
-    assert!(rules.draft(&exit("cmd", 0), 1_000, &fake).is_none());
+    assert!(draft_of(&exit("cmd", 0), 1_000, &fake).is_none());
     assert_eq!(
-        rules.draft(&exit("cmd", 0), 60_000, &fake).unwrap().severity,
+        draft_of(&exit("cmd", 0), 60_000, &fake).unwrap().severity,
         Severity::Success
     );
-    assert!(rules.draft(&exit("shell", 1), 60_000, &fake).is_none());
+    assert!(draft_of(&exit("shell", 1), 60_000, &fake).is_none());
 }
 
 #[test]
 fn an_expired_github_connection_is_announced() {
-    let mut rules = Rules::default();
     let fake = Fake::default();
     let changed = |status: &str| {
         event(
@@ -127,21 +106,20 @@ fn an_expired_github_connection_is_announced() {
             },
         )
     };
-    assert!(rules.draft(&changed("connected"), 0, &fake).is_none());
+    assert!(draft_of(&changed("connected"), 0, &fake).is_none());
     assert_eq!(
-        rules.draft(&changed("expired"), 0, &fake).unwrap().target,
+        draft_of(&changed("expired"), 0, &fake).unwrap().target,
         Some(Target::GitHubSettings)
     );
 }
 
 #[test]
 fn a_burst_of_successes_makes_one_notification() {
-    let mut rules = Rules::default();
     let mut batcher = Batcher::default();
     let fake = Fake::default();
     let mut out = Vec::new();
     for i in 0..50 {
-        let draft = rules.draft(&git("push", None), i, &fake).unwrap();
+        let draft = draft_of(&git("push", None), i, &fake).unwrap();
         out.extend(batcher.push(draft, i));
     }
     assert_eq!(out.len(), 0);
@@ -154,10 +132,9 @@ fn a_burst_of_successes_makes_one_notification() {
 
 #[test]
 fn duplicates_are_dropped_and_toasts_are_limited_per_category() {
-    let mut rules = Rules::default();
     let mut batcher = Batcher::default();
     let fake = Fake::default();
-    let failed = || rules_failed(&mut Rules::default(), &fake);
+    let failed = || rules_failed(&fake);
     assert_eq!(batcher.push(failed(), 0).len(), 1);
     assert_eq!(batcher.push(failed(), DUPLICATE_WINDOW - 1).len(), 0);
     assert_eq!(batcher.push(failed(), DUPLICATE_WINDOW).len(), 1);
@@ -165,9 +142,7 @@ fn duplicates_are_dropped_and_toasts_are_limited_per_category() {
     let mut batcher = Batcher::default();
     let mut toasts = 0;
     for i in 0..10 {
-        let mut draft = rules
-            .draft(&git("push", Some(ErrorCode::GitAuthRequired)), 0, &fake)
-            .unwrap();
+        let mut draft = draft_of(&git("push", Some(ErrorCode::GitAuthRequired)), 0, &fake).unwrap();
         draft.key = format!("k{i}");
         let sent = batcher.push(draft, 0);
         assert_eq!(sent.len(), 1, "kept even without a toast");
@@ -176,10 +151,8 @@ fn duplicates_are_dropped_and_toasts_are_limited_per_category() {
     assert_eq!(toasts, RATE_LIMIT);
 }
 
-fn rules_failed(rules: &mut Rules, fake: &Fake) -> Draft {
-    rules
-        .draft(&git("fetch", Some(ErrorCode::GitAuthRequired)), 0, fake)
-        .unwrap()
+fn rules_failed(fake: &Fake) -> Draft {
+    draft_of(&git("fetch", Some(ErrorCode::GitAuthRequired)), 0, fake).unwrap()
 }
 
 #[test]
@@ -188,7 +161,7 @@ fn notifications_are_kept_then_purged() {
     let db = Db::open(&dir.path().join("n.db")).unwrap();
     nexora_db::migrate::migrate(&db, &dir.path().join("b"), std::time::SystemTime::now()).unwrap();
     let mut batcher = Batcher::default();
-    let draft = rules_failed(&mut Rules::default(), &Fake::default());
+    let draft = rules_failed(&Fake::default());
     let n = batcher.push(draft, 1_000).remove(0);
     store(&db, &n).unwrap();
     let count = || {

@@ -578,3 +578,108 @@ fn an_existing_folder_becomes_a_repository_once() {
         ErrorCode::Conflict
     );
 }
+
+/// A merge stopped by conflicts between `ours` and `theirs`.
+fn conflicted(base: &[(&str, &str)], ours: impl Fn(&Repo), theirs: impl Fn(&Repo)) -> Repo {
+    let r = Repo::new();
+    r.git(&["config", "core.autocrlf", "false"]);
+    r.git(&["config", "merge.conflictStyle", "merge"]);
+    r.commit("base", base);
+    r.git(&["checkout", "-q", "-b", "topic"]);
+    theirs(&r);
+    r.commit("theirs", &[]);
+    r.git(&["checkout", "-q", "main"]);
+    ours(&r);
+    r.commit("ours", &[]);
+    r
+}
+
+fn delete(r: &Repo, file: &str) {
+    std::fs::remove_file(Path::new(&r.dir).join(file)).unwrap();
+}
+
+#[test]
+fn the_blocks_of_a_conflict_are_read_with_their_base_and_resolved() {
+    use crate::{ConflictContent, ConflictKind, ConflictPart};
+    let git = git_or_skip!();
+    let n = never();
+    let r = conflicted(
+        &[("a.txt", "1\n2\n3\n4\n5\n6\n7\n8\n9\n")],
+        |r| {
+            r.write("a.txt", "0\n1\n2 ours\n3\n4\n5\n6\n7\n9\n");
+        },
+        |r| {
+            r.write("a.txt", "1\n2 theirs\n3\n4\n5\n6\n7\n8 theirs\n9\n");
+        },
+    );
+    assert!(git.merge(&r.dir, "topic", false, &n).is_err());
+    let c = git.conflict(&r.dir, "a.txt", &n).unwrap();
+    assert_eq!(c.kind, ConflictKind::BothModified);
+    let ConflictContent::Text { text, parts } = c.content else {
+        panic!("a text")
+    };
+    let blocks: Vec<_> = parts
+        .iter()
+        .filter_map(|p| match p {
+            ConflictPart::Block(b) => Some((b.ours.as_str(), b.base.as_deref(), b.theirs.as_str())),
+            ConflictPart::Common(_) => None,
+        })
+        .collect();
+    assert_eq!(
+        blocks,
+        [
+            ("2 ours\n", Some("2\n"), "2 theirs\n"),
+            ("", Some("8\n"), "8 theirs\n")
+        ]
+    );
+
+    // Markers left, or a file changed meanwhile: nothing is written.
+    let save = |before: &str, after: &str| git.save_resolution(&r.dir, "a.txt", before, after, &n);
+    assert_eq!(save(&text, &text).unwrap_err().code(), ErrorCode::InvalidArgument);
+    assert_eq!(save("other", "x\n").unwrap_err().code(), ErrorCode::Conflict);
+    assert_eq!(read(&r.dir, "a.txt"), text);
+    save(&text, "done\n").unwrap();
+    assert_eq!(read(&r.dir, "a.txt"), "done\n");
+    assert_eq!(git.status(&r.dir, &n).unwrap().counts().conflicts, 0);
+    assert_eq!(
+        git.conflict(&r.dir, "a.txt", &n).unwrap_err().code(),
+        ErrorCode::NotFound
+    );
+    git.continue_operation(&r.dir, false, &n).unwrap();
+    assert!(git.status(&r.dir, &n).unwrap().is_clean());
+}
+
+#[test]
+fn a_side_that_deleted_the_file_can_be_kept() {
+    use crate::{ConflictContent, ConflictKind};
+    let git = git_or_skip!();
+    let n = never();
+    for (side, exists) in [(Side::Ours, false), (Side::Theirs, true)] {
+        let r = conflicted(
+            &[("a.txt", "a\n"), ("b.txt", "b\n")],
+            |r| {
+                delete(r, "a.txt");
+                r.write("b.txt", "b ours\n");
+            },
+            |r| {
+                delete(r, "b.txt");
+                r.write("a.txt", "a theirs\n");
+            },
+        );
+        assert!(git.merge(&r.dir, "topic", false, &n).is_err());
+        let c = git.conflict(&r.dir, "a.txt", &n).unwrap();
+        assert_eq!(
+            (c.kind, c.content),
+            (ConflictKind::DeletedByUs, ConflictContent::Whole)
+        );
+        assert_eq!(
+            git.conflict(&r.dir, "b.txt", &n).unwrap().kind,
+            ConflictKind::DeletedByThem
+        );
+        git.resolve_conflict(&r.dir, "a.txt", side, &n).unwrap();
+        git.resolve_conflict(&r.dir, "b.txt", side, &n).unwrap();
+        assert_eq!(Path::new(&r.dir).join("a.txt").exists(), exists);
+        assert_eq!(Path::new(&r.dir).join("b.txt").exists(), !exists);
+        assert_eq!(git.status(&r.dir, &n).unwrap().counts().conflicts, 0);
+    }
+}

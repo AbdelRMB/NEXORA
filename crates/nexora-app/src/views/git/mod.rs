@@ -7,6 +7,7 @@ mod changes;
 mod coauthors;
 mod commit;
 mod commit_actions;
+mod conflict;
 mod desktop;
 mod desktop_layout;
 pub mod diff;

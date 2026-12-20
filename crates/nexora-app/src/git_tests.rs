@@ -272,3 +272,40 @@ fn a_project_without_git_becomes_a_repository() {
         ErrorCode::Conflict
     );
 }
+
+#[test]
+fn conflicts_are_detected_once_and_resolved() {
+    use nexora_git::{CONFLICT_DETECTED, ConflictContent, ConflictDetected, Side};
+    let Some((f, id)) = open() else {
+        return;
+    };
+    let dir = f.repo.path();
+    git(dir, &["config", "user.name", "Test"]);
+    git(dir, &["config", "user.email", "test@example.com"]);
+    let commit = |text: &str| {
+        for file in ["a.txt", "b.txt"] {
+            std::fs::write(dir.join(file), text).unwrap();
+        }
+        git(dir, &["add", "-A"]);
+        git(dir, &["commit", "-q", "-m", "x"]);
+    };
+    commit("1\n");
+    git(dir, &["checkout", "-q", "-b", "topic"]);
+    commit("theirs\n");
+    git(dir, &["checkout", "-q", "main"]);
+    commit("ours\n");
+    let service = &f.services.git;
+    let events = f.services.bus.subscribe(events::names(&[CONFLICT_DETECTED]), 16);
+    assert!(service.merge(&id, "topic", false).is_err());
+    let event = events.recv_timeout(Duration::from_secs(5)).unwrap();
+    let detected = event.payload::<ConflictDetected>().unwrap();
+    assert_eq!((&detected.project_id, detected.files), (&id, 2));
+
+    let ConflictContent::Text { text, .. } = service.conflict(&id, "a.txt").unwrap().content else {
+        panic!("a text")
+    };
+    service.save_resolution(&id, "a.txt", &text, "both\n").unwrap();
+    service.resolve_conflict(&id, "b.txt", Side::Theirs).unwrap();
+    assert_eq!(service.status(&id).unwrap().counts().conflicts, 0);
+    assert!(events.try_recv().is_none(), "announced once");
+}

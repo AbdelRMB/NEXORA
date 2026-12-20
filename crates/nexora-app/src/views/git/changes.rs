@@ -1,7 +1,7 @@
 //! The Changes part: changed files by section (list or tree), their diff
 //! (or the two versions of an image), and the commit form below the list.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -10,7 +10,7 @@ use gpui::{
     ObjectFit, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, StyledImage,
     Subscription, Window, div, img, prelude::FluentBuilder, uniform_list,
 };
-use nexora_git::{DiffOptions, DiffSide};
+use nexora_git::{DiffOptions, DiffSide, Operation};
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{Format, t};
@@ -24,10 +24,11 @@ use nexora_widgets::input::SearchInput;
 use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
+use super::conflict::{ConflictAction, ConflictView};
 use super::diff::{self, Layout, Prepared};
 use super::lines::Picked;
 use super::model::{ChangeItem, LetterTone, Section, TreeRow, items_of, split_path, tone_of, tree_rows};
-use super::{GitView, Loaded, faint};
+use super::{GitView, Loaded, faint, notify};
 use crate::git::{Details, GitService, is_image};
 
 /// The two versions of an image: before, after.
@@ -51,6 +52,9 @@ pub(super) struct State {
     collapsed: HashSet<String>,
     active: Option<String>,
     pub(super) shown: Option<Shown>,
+    /// The assistants opened, by path: their choices stay while another
+    /// file is shown.
+    conflicts: HashMap<String, (Entity<ConflictView>, Subscription)>,
     pub(super) picked: Picked,
     layout: Layout,
     pub(super) ignore_whitespace: bool,
@@ -75,6 +79,7 @@ impl State {
             collapsed: HashSet::new(),
             active: None,
             shown: None,
+            conflicts: HashMap::new(),
             picked: Picked::default(),
             layout: Layout::Unified,
             ignore_whitespace: false,
@@ -163,23 +168,132 @@ impl GitView {
     /// the diff shown again.
     pub(super) fn changes_loaded(&mut self, details: &Rc<Details>, cx: &mut Context<Self>) {
         let items = items_of(&details.status.entries, "");
+        self.changes.conflicts.retain(|path, _| {
+            items
+                .iter()
+                .any(|i| i.section == Section::Conflicts && i.path == *path)
+        });
+        let rebasing = details.operation == Operation::Rebase;
+        for (view, _) in self.changes.conflicts.values() {
+            view.update(cx, |v, cx| {
+                v.set_rebasing(rebasing);
+                v.refresh(cx);
+            });
+        }
         let Some(active) = self.changes.active.clone() else {
             return;
         };
         if let Some(item) = items.into_iter().find(|i| i.key == active) {
-            let full = self.changes.shown.as_ref().is_some_and(|s| s.full);
-            self.load_diff(&item, full, false, cx);
+            if item.section != Section::Conflicts {
+                let full = self.changes.shown.as_ref().is_some_and(|s| s.full);
+                self.load_diff(&item, full, false, cx);
+            }
         } else {
             self.changes.active = None;
             self.changes.shown = None;
         }
     }
 
-    fn select(&mut self, item: &ChangeItem, cx: &mut Context<Self>) {
+    fn select(&mut self, item: &ChangeItem, window: &mut Window, cx: &mut Context<Self>) {
         self.changes.active = Some(item.key.clone());
         self.changes.picked = Picked::default();
-        self.load_diff(item, false, true, cx);
+        if item.section == Section::Conflicts {
+            self.changes.shown = None;
+            self.open_conflict(&item.path, window, cx);
+        } else {
+            self.load_diff(item, false, true, cx);
+        }
         cx.notify();
+    }
+
+    /// Opens the assistant of a file in conflict, once.
+    fn open_conflict(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.changes.conflicts.contains_key(path) {
+            return;
+        }
+        let rebasing = self
+            .details
+            .ready()
+            .is_some_and(|d| d.operation == Operation::Rebase);
+        let (service, id, file) = (self.service.clone(), self.id.clone(), path.to_string());
+        let view = cx.new(|cx| {
+            let mut view = ConflictView::new(service, id, file, window, cx);
+            view.set_rebasing(rebasing);
+            view
+        });
+        let file = path.to_string();
+        let subscription = cx.subscribe_in(
+            &view,
+            window,
+            move |this: &mut Self, view, action: &ConflictAction, window, cx| {
+                this.conflict_action(&file, view, action.clone(), window, cx);
+            },
+        );
+        self.changes
+            .conflicts
+            .insert(path.to_string(), (view, subscription));
+    }
+
+    fn conflict_action(
+        &mut self,
+        path: &str,
+        view: &Entity<ConflictView>,
+        action: ConflictAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let file = path.to_string();
+        // Whether the file is resolved.
+        let work = move |s: &GitService, id: &str| match &action {
+            ConflictAction::Keep(side) => s.resolve_conflict(id, &file, *side).map(|()| true),
+            ConflictAction::Save { before, after } => {
+                s.save_resolution(id, &file, before, after).map(|()| true)
+            }
+            ConflictAction::OpenEditor => s.open_in_editor(id, &file).map(|()| false),
+        };
+        view.update(cx, |v, cx| v.set_busy(true, cx));
+        let (view, path) = (view.clone(), path.to_string());
+        self.work(window, cx, work, move |this, result, window, cx| {
+            view.update(cx, |v, cx| v.set_busy(false, cx));
+            match result {
+                Ok(true) => this.next_conflict(&path, window, cx),
+                Ok(false) => {}
+                Err(e) => {
+                    // The file may have changed on the disk.
+                    view.update(cx, |v, cx| v.refresh(cx));
+                    notify(Err(e), None, cx);
+                }
+            }
+        });
+    }
+
+    /// Shows another file in conflict once `done` is resolved, if it is
+    /// still the one shown.
+    fn next_conflict(&mut self, done: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let key = format!("{}:{done}", Section::Conflicts.id());
+        if self.changes.active.as_ref() != Some(&key) {
+            return;
+        }
+        let Some(details) = self.details.ready().cloned() else {
+            return;
+        };
+        let next = items_of(&details.status.entries, "")
+            .into_iter()
+            .find(|i| i.section == Section::Conflicts && i.path != done);
+        if let Some(next) = next {
+            self.select(&next, window, cx);
+        }
+    }
+
+    /// The assistant of the file shown, when it is in conflict.
+    fn active_conflict(&self) -> Option<Entity<ConflictView>> {
+        let path = self
+            .changes
+            .active
+            .as_deref()?
+            .strip_prefix(Section::Conflicts.id())?
+            .strip_prefix(':')?;
+        self.changes.conflicts.get(path).map(|(view, _)| view.clone())
     }
 
     /// Reads the diff of `item` (`fresh`: shows a spinner meanwhile).
@@ -513,9 +627,9 @@ impl GitView {
                     .aria_selected(active)
                     .tab_index(0)
                     .focus_visible(|s| s.border_color(theme.focus_ring()))
-                    .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
+                    .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
                         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            this.select(&chosen, cx);
+                            this.select(&chosen, window, cx);
                             cx.stop_propagation();
                         }
                     }))
@@ -587,7 +701,7 @@ impl GitView {
                         )
                     })
                     .child(action)
-                    .on_click(cx.listener(move |this, _, _, cx| this.select(&selected, cx)))
+                    .on_click(cx.listener(move |this, _, window, cx| this.select(&selected, window, cx)))
                     .into_any_element()
             }
         }
@@ -782,6 +896,9 @@ impl GitView {
     }
 
     fn diff_pane(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(view) = self.active_conflict() {
+            return view.into_any_element();
+        }
         let Some(shown) = &self.changes.shown else {
             return div()
                 .flex()

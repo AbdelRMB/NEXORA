@@ -9,6 +9,7 @@
 
 mod branch;
 pub mod config;
+mod conflict;
 mod desktop;
 mod diff;
 mod exec;
@@ -32,6 +33,7 @@ mod tags;
 mod version;
 
 pub use branch::{Branch, parse_branches};
+pub use conflict::{Conflict, ConflictBlock, ConflictContent, ConflictKind, ConflictPart, parse_conflicts};
 pub use desktop::{BranchComparison, MAX_GITIGNORE, ResetMode, ResetPlan, Side, validate_clone_url};
 pub use diff::{Diff, DiffOptions, DiffSide, LARGE_DIFF, MAX_FILE_VERSION, Versions, without_secret_files};
 pub use exec::{Git, Info, PROCESS_CATEGORY, Progress, redact};
@@ -42,7 +44,9 @@ pub use patch::{DiffLine, FileDiff, FileStatus, Hunk, LineKind, parse_patch, unq
 pub use paths::{MAX_PATHS, check_relative, repo_file};
 pub use pull::PullCheckout;
 pub use queue::{Priority, Queue};
-pub use refresh::{DEFAULT_REFRESH_CONCURRENCY, STATUS_CHANGED, StatusChanged, Statuses};
+pub use refresh::{
+    CONFLICT_DETECTED, ConflictDetected, DEFAULT_REFRESH_CONCURRENCY, STATUS_CHANGED, StatusChanged, Statuses,
+};
 pub use refs::validate_ref;
 pub use repo::{
     GitRemote, Identity, LARGE_GIT_BYTES, LARGE_TRACKED_FILES, Operation, Size, State, parse_remotes,

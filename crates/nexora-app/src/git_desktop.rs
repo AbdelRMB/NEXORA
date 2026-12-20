@@ -3,7 +3,7 @@
 //! ignore. Each one announces its end like the other changes.
 
 use nexora_core::AppError;
-use nexora_git::{BranchComparison, Git, Side};
+use nexora_git::{BranchComparison, Conflict, Git, Side};
 
 use super::GitService;
 
@@ -136,6 +136,34 @@ impl GitService {
     pub fn continue_operation(&self, project_id: &str, abort: bool) -> Result<(), AppError> {
         self.change(project_id, "operation", |g, dir, c| {
             g.continue_operation(dir, abort, c)
+        })
+    }
+
+    /// Reads a file in conflict.
+    ///
+    /// # Errors
+    ///
+    /// `PATH_INVALID`, `NOT_FOUND` (not in conflict), `GIT_*`.
+    pub fn conflict(&self, project_id: &str, path: &str) -> Result<Conflict, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git().conflict(&dir, path, &nexora_core::CancelToken::new())
+    }
+
+    /// Writes the resolution of a file read as `before`, then stages it.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (conflict markers left), `CONFLICT` (the file
+    /// changed since), `PATH_*`, `GIT_*`.
+    pub fn save_resolution(
+        &self,
+        project_id: &str,
+        path: &str,
+        before: &str,
+        after: &str,
+    ) -> Result<(), AppError> {
+        self.change(project_id, "stage", |g, dir, c| {
+            g.save_resolution(dir, path, before, after, c)
         })
     }
 

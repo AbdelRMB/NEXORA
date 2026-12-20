@@ -9,7 +9,6 @@ use crate::exec::{Command, Git, OpKind, Progress};
 use crate::log::{Commit, LOG_FORMAT, is_hash};
 use crate::ops::MAX_MESSAGE;
 use crate::patch::{FileDiff, parse_patch};
-use crate::paths::check_relative;
 use crate::refs::validate_ref;
 use crate::repo::Operation;
 
@@ -538,34 +537,6 @@ impl Git {
         let flag = if abort { "--abort" } else { "--continue" };
         let c = Command::new(OpKind::Write, Some(dir), &[command, flag]).editor();
         self.write(&c, cancel).map(drop)
-    }
-
-    /// Keeps one side of a file in conflict and marks it resolved.
-    ///
-    /// # Errors
-    ///
-    /// `PATH_INVALID`, `GIT_*`.
-    pub fn resolve_conflict(
-        &self,
-        dir: &str,
-        path: &str,
-        side: Side,
-        cancel: &CancelToken,
-    ) -> Result<(), AppError> {
-        check_relative(path)?;
-        let flag = match side {
-            Side::Ours => "--ours",
-            Side::Theirs => "--theirs",
-        };
-        self.write(
-            &Command::new(OpKind::Write, Some(dir), &["checkout", flag]).paths(&[path]),
-            cancel,
-        )?;
-        self.write(
-            &Command::new(OpKind::Write, Some(dir), &["add"]).paths(&[path]),
-            cancel,
-        )
-        .map(drop)
     }
 
     /// Compares `head` with `base`.

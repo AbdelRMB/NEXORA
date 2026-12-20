@@ -12,10 +12,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Onglet Tags (menu Branche › Tags…) : liste filtrable, tags pas encore poussés signalés, nouveau tag sur le commit courant, pousser un tag ou tous, supprimer après confirmation.
 - « Voir sur GitHub » dans le menu d’un fichier modifié (le fichier sur la branche courante).
 - Choisir les relecteurs, les assignés, les labels et le jalon d’une pull request depuis son détail.
+- Assistant de conflits : choisir un fichier en conflit montre, conflit par conflit, ma version, la version d’origine et la leur ; on prend l’une, l’autre ou les deux, ou on écrit le résultat, puis le fichier est marqué comme résolu et le suivant s’ouvre.
 - Créer un dépôt Git pour un projet qui n’en a pas, depuis son onglet Git : première branche au choix et `.gitignore` proposé selon les technologies détectées (modifiable, jamais écrit par-dessus un `.gitignore` existant).
 
 ### Corrigé
 
+- Conflits : garder le côté qui a supprimé le fichier fonctionne (le fichier est supprimé) au lieu d’échouer.
 - Mises à jour : la phrase d’état passe à la ligne au lieu de sortir du cadre, et le titre « Nouveautés » n’apparaît plus deux fois.
 
 ## [0.1.0-alpha.7] - 2026-12-20

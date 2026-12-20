@@ -43,7 +43,7 @@ const MANY_DENIED: i64 = 100;
 /// The events the rules read.
 pub const RULE_EVENTS: &[EventName] = &[
     crate::git::OPERATION_COMPLETED,
-    nexora_git::STATUS_CHANGED,
+    nexora_git::CONFLICT_DETECTED,
     nexora_github::ACCOUNT_CHANGED,
     nexora_github::RATE_LIMITED,
     nexora_terminal::manager::SESSION_EXITED,
@@ -178,97 +178,79 @@ impl Notification {
 pub trait Lookup {
     /// The name shown of a project.
     fn project_title(&self, id: &str) -> Option<String>;
-    /// Conflicts in a repository, if known.
-    fn conflicts(&self, id: &str) -> Option<i64>;
     /// A session: its name, whether NEXORA started a command in it, and
     /// when it started (Unix milliseconds).
     fn session(&self, id: &str) -> Option<(String, bool, i64)>;
 }
 
-/// The rules, with what they remember between events.
-#[derive(Debug, Default)]
-pub struct Rules {
-    conflicts: HashMap<String, i64>,
+/// The notification of `event`, if any.
+pub fn draft_of(event: &Event, now: i64, lookup: &dyn Lookup) -> Option<Draft> {
+    let name = event.name;
+    if name == crate::git::OPERATION_COMPLETED {
+        git_operation(event.payload()?, lookup)
+    } else if name == nexora_git::CONFLICT_DETECTED {
+        Some(conflict_detected(event.payload()?, lookup))
+    } else if name == nexora_github::ACCOUNT_CHANGED {
+        let account: &nexora_github::AccountChanged = event.payload()?;
+        (account.status == "expired").then(|| Draft {
+            key: "github.expired".into(),
+            category: Category::GitHub,
+            severity: Severity::Error,
+            message: msg!("notifications-github-expired"),
+            many: None,
+            description: Some(msg!("notifications-github-expiredDescription")),
+            target: Some(Target::GitHubSettings),
+            persistent: true,
+            source: name,
+        })
+    } else if name == nexora_github::RATE_LIMITED {
+        Some(Draft {
+            key: "github.quota".into(),
+            category: Category::GitHub,
+            severity: Severity::Warning,
+            message: msg!("notifications-github-quota"),
+            many: None,
+            description: Some(msg!("notifications-github-quotaDescription")),
+            target: None,
+            persistent: false,
+            source: name,
+        })
+    } else if name == nexora_terminal::manager::SESSION_EXITED {
+        terminal_exit(event.payload()?, now, lookup)
+    } else if name == nexora_discovery::events::COMPLETED {
+        discovery_done(event.payload()?)
+    } else if name == nexora_discovery::events::FAILED {
+        let failed: &nexora_discovery::events::Failed = event.payload()?;
+        Some(Draft {
+            key: "discovery.failed".into(),
+            category: Category::Discovery,
+            severity: Severity::Error,
+            message: msg!("notifications-discovery-failed"),
+            many: None,
+            description: Some(error_message(failed.code)),
+            target: Some(Target::Projects),
+            persistent: true,
+            source: name,
+        })
+    } else {
+        None
+    }
 }
 
-impl Rules {
-    /// The notification of `event`, if any.
-    pub fn draft(&mut self, event: &Event, now: i64, lookup: &dyn Lookup) -> Option<Draft> {
-        let name = event.name;
-        if name == crate::git::OPERATION_COMPLETED {
-            git_operation(event.payload()?, lookup)
-        } else if name == nexora_git::STATUS_CHANGED {
-            let changed: &nexora_git::StatusChanged = event.payload()?;
-            self.conflicts_appeared(&changed.project_ids, lookup)
-        } else if name == nexora_github::ACCOUNT_CHANGED {
-            let account: &nexora_github::AccountChanged = event.payload()?;
-            (account.status == "expired").then(|| Draft {
-                key: "github.expired".into(),
-                category: Category::GitHub,
-                severity: Severity::Error,
-                message: msg!("notifications-github-expired"),
-                many: None,
-                description: Some(msg!("notifications-github-expiredDescription")),
-                target: Some(Target::GitHubSettings),
-                persistent: true,
-                source: name,
-            })
-        } else if name == nexora_github::RATE_LIMITED {
-            Some(Draft {
-                key: "github.quota".into(),
-                category: Category::GitHub,
-                severity: Severity::Warning,
-                message: msg!("notifications-github-quota"),
-                many: None,
-                description: Some(msg!("notifications-github-quotaDescription")),
-                target: None,
-                persistent: false,
-                source: name,
-            })
-        } else if name == nexora_terminal::manager::SESSION_EXITED {
-            terminal_exit(event.payload()?, now, lookup)
-        } else if name == nexora_discovery::events::COMPLETED {
-            discovery_done(event.payload()?)
-        } else if name == nexora_discovery::events::FAILED {
-            let failed: &nexora_discovery::events::Failed = event.payload()?;
-            Some(Draft {
-                key: "discovery.failed".into(),
-                category: Category::Discovery,
-                severity: Severity::Error,
-                message: msg!("notifications-discovery-failed"),
-                many: None,
-                description: Some(error_message(failed.code)),
-                target: Some(Target::Projects),
-                persistent: true,
-                source: name,
-            })
-        } else {
-            None
-        }
-    }
-
-    fn conflicts_appeared(&mut self, ids: &[String], lookup: &dyn Lookup) -> Option<Draft> {
-        let mut appeared = Vec::new();
-        for id in ids {
-            let now = lookup.conflicts(id).unwrap_or(0);
-            let before = self.conflicts.insert(id.clone(), now).unwrap_or(0);
-            if before == 0 && now > 0 {
-                appeared.push((id.clone(), now));
-            }
-        }
-        let (id, count) = appeared.into_iter().next()?;
-        let project = lookup.project_title(&id).unwrap_or_default();
-        Some(Draft {
-            key: format!("git.conflicts.{id}"),
-            category: Category::Git,
-            severity: Severity::Warning,
-            message: msg!("notifications-git-conflicts", project = project, count = count),
-            many: None,
-            description: None,
-            target: Some(Target::ProjectGit(id)),
-            persistent: true,
-            source: nexora_git::STATUS_CHANGED,
-        })
+fn conflict_detected(detected: &nexora_git::ConflictDetected, lookup: &dyn Lookup) -> Draft {
+    let id = detected.project_id.clone();
+    let project = lookup.project_title(&id).unwrap_or_default();
+    let count = i64::try_from(detected.files).unwrap_or(i64::MAX);
+    Draft {
+        key: format!("git.conflicts.{id}"),
+        category: Category::Git,
+        severity: Severity::Warning,
+        message: msg!("notifications-git-conflicts", project = project, count = count),
+        many: None,
+        description: None,
+        target: Some(Target::ProjectGit(id)),
+        persistent: true,
+        source: nexora_git::CONFLICT_DETECTED,
     }
 }
 
@@ -474,10 +456,6 @@ impl Lookup for AppLookup {
         self.projects.get(id).ok().map(|p| p.title().to_string())
     }
 
-    fn conflicts(&self, id: &str) -> Option<i64> {
-        self.projects.get(id).ok()?.git.map(|g| g.conflicts)
-    }
-
     fn session(&self, id: &str) -> Option<(String, bool, i64)> {
         let s = self.terminals.get(id).ok()?;
         Some((s.name(), s.origin.runs_command, s.created_at))
@@ -567,14 +545,13 @@ pub fn start(
     let spawned = std::thread::Builder::new()
         .name("notifications".into())
         .spawn(move || {
-            let mut rules = Rules::default();
             let mut batcher = Batcher::default();
             loop {
                 let mut out = Vec::new();
                 match events.recv_timeout(Duration::from_millis(250)) {
                     Ok(event) => {
                         let now = now_millis();
-                        if let Some(draft) = rules.draft(&event, now, &lookup) {
+                        if let Some(draft) = draft_of(&event, now, &lookup) {
                             out.extend(batcher.push(draft, now));
                         }
                     }

@@ -169,7 +169,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Découverte | Vérification et surveillance des dépôts connus, scan planifié, exclusions modifiables dans les paramètres | ✅ | MVP | Essentielle |
 | Projets | Inventaire, fiche projet, favoris, tags, filtres | ✅ | MVP | Essentielle |
 | Git | Status, diff, stage, commit, push, pull, fetch, branches, stash, historique | ✅ | MVP | Essentielle |
-| Git | Merge, rebase, assistant de conflits, comparaison de branches | 📋 | Beta | Importante |
+| Git | Assistant de conflits, comparaison de branches, tags, création d'un dépôt | ✅ | Beta | Importante |
+| Git | Merge et rebase avec aperçu | 📋 | Beta | Importante |
 | GitHub | Connexion (Device Flow), page GitHub globale, état de synchronisation | ✅ | MVP | Essentielle |
 | GitHub | Pull Requests : liste, détail (conversation, commits, fichiers modifiés, checks), création après confirmation | 🚧 | Beta | Importante |
 | GitHub | Commits distants, actions sur les Pull Requests, Issues, Actions | 📋 | Beta | Importante |

@@ -1,5 +1,6 @@
 //! Saved summary of the status of every repository of the catalogue.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -22,6 +23,18 @@ pub struct StatusChanged {
     pub project_ids: Vec<String>,
 }
 
+/// Files in conflict appeared in a repository. Payload: [`ConflictDetected`].
+pub const CONFLICT_DETECTED: EventName = EventName::new("git.conflictDetected");
+
+/// Payload of [`CONFLICT_DETECTED`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConflictDetected {
+    /// The project of the repository.
+    pub project_id: String,
+    /// Number of files in conflict.
+    pub files: usize,
+}
+
 /// Number of repositories read at once.
 pub const DEFAULT_REFRESH_CONCURRENCY: usize = 4;
 
@@ -41,13 +54,21 @@ pub struct Statuses {
     db: Arc<Db>,
     bus: Bus,
     clock: Arc<dyn Clock>,
+    /// Files in conflict at the last read, by project.
+    conflicts: Mutex<HashMap<String, usize>>,
 }
 
 impl Statuses {
     /// A `Statuses` that saves in `db` and announces on `bus`.
     #[must_use]
     pub fn new(git: Arc<Git>, db: Arc<Db>, bus: Bus, clock: Arc<dyn Clock>) -> Self {
-        Self { git, db, bus, clock }
+        Self {
+            git,
+            db,
+            bus,
+            clock,
+            conflicts: Mutex::default(),
+        }
     }
 
     /// The git runner.
@@ -155,6 +176,25 @@ impl Statuses {
         }
     }
 
+    /// Announces conflicts once, when they appear.
+    fn announce_conflicts(&self, project_id: &str, files: usize) {
+        let before = self
+            .conflicts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(project_id.to_string(), files)
+            .unwrap_or(0);
+        if before == 0 && files > 0 {
+            self.bus.publish(
+                CONFLICT_DETECTED,
+                ConflictDetected {
+                    project_id: project_id.to_string(),
+                    files,
+                },
+            );
+        }
+    }
+
     /// Reads the status of the repository at `path` and saves its summary,
     /// or its error code.
     pub(crate) fn refresh_one(
@@ -218,6 +258,7 @@ impl Statuses {
             }
             Ok(())
         })?;
+        self.announce_conflicts(project_id, status.counts().conflicts);
         Ok(status)
     }
 }
