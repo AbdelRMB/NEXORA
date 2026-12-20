@@ -150,6 +150,14 @@ impl TextField {
         self.input.update(cx, |i, cx| i.set_text(text, window, cx));
     }
 
+    /// Replaces the text and shows it from its start, cursor first.
+    pub fn load_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.input.update(cx, |i, cx| {
+            i.set_text(text, window, cx);
+            i.move_to_start(cx);
+        });
+    }
+
     /// Shows the field as invalid (red border).
     pub fn set_invalid(&mut self, invalid: bool, cx: &mut Context<Self>) {
         self.invalid = invalid;

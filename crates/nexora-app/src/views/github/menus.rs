@@ -111,6 +111,12 @@ impl CurrentRepository {
             ),
             MenuEntry::Separator,
             item("details", msg!("github-menu-details"), Some(IconName::Info), true),
+            item(
+                "settings",
+                msg!("github-menu-repositorySettings"),
+                Some(IconName::Settings),
+                true,
+            ),
         ]
     }
 
@@ -275,6 +281,7 @@ impl CurrentRepository {
                 }
             }
             "details" => self.show_details(true, window, cx),
+            "settings" => self.open_settings(window, cx),
             _ => {}
         }
     }

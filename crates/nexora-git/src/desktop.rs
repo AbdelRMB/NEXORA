@@ -75,6 +75,9 @@ pub fn validate_clone_url(raw: &str) -> Result<(), AppError> {
     Err(invalid("url"))
 }
 
+/// Largest `.gitignore` read or written.
+pub const MAX_GITIGNORE: u64 = 1024 * 1024;
+
 /// Checks the name of a folder to create.
 fn valid_folder_name(name: &str) -> Result<(), AppError> {
     if name.is_empty()
@@ -562,6 +565,61 @@ impl Git {
             }
         }
         Ok(out)
+    }
+
+    /// The `.gitignore` at the root of the repository; empty when there is
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (`size`) past [`MAX_GITIGNORE`], `PATH_ACCESS_DENIED`.
+    pub fn read_gitignore(&self, dir: &str) -> Result<String, AppError> {
+        let path = pathguard::clean(dir)?.join(".gitignore");
+        let denied = |e: std::io::Error| {
+            AppError::new(ErrorCode::PathAccessDenied)
+                .param("path", path.to_string_lossy())
+                .with_cause(e)
+        };
+        match std::fs::metadata(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+            Err(e) => return Err(denied(e)),
+            Ok(m) if m.len() > MAX_GITIGNORE => {
+                return Err(invalid("size"));
+            }
+            Ok(_) => {}
+        }
+        let bytes = std::fs::read(&path).map_err(denied)?;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    /// Replaces the `.gitignore` at the root of the repository; an empty
+    /// text removes it.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (`content`), `PATH_ACCESS_DENIED`, `CANCELLED`.
+    pub fn write_gitignore(&self, dir: &str, content: &str, cancel: &CancelToken) -> Result<(), AppError> {
+        if content.len() as u64 > MAX_GITIGNORE || content.contains('\0') {
+            return Err(invalid("content"));
+        }
+        let _guard = self.lock_repository(dir, cancel)?;
+        let path = pathguard::clean(dir)?.join(".gitignore");
+        let denied = |e: std::io::Error| {
+            AppError::new(ErrorCode::PathAccessDenied)
+                .param("path", path.to_string_lossy())
+                .with_cause(e)
+        };
+        if content.trim().is_empty() {
+            return match std::fs::remove_file(&path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(denied(e)),
+                _ => Ok(()),
+            };
+        }
+        let mut data = content.to_string();
+        if !data.ends_with('\n') {
+            data.push('\n');
+        }
+        std::fs::write(&path, data).map_err(denied)
     }
 
     /// Adds a pattern to the `.gitignore` of the repository, once.

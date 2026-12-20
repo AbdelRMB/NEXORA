@@ -176,6 +176,16 @@ impl TextInput {
         self.changed(window, cx);
     }
 
+    /// Puts the cursor before the first character and shows the start of
+    /// the text: a long text just loaded is read from its beginning.
+    pub fn move_to_start(&mut self, cx: &mut Context<Self>) {
+        self.edit.collapse(0);
+        self.scroll_y = Pixels::ZERO;
+        self.scroll_x = Pixels::ZERO;
+        self.reveal_cursor = true;
+        cx.notify();
+    }
+
     fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.reveal_cursor = true;
         cx.emit(Changed(self.edit.text().to_string()));

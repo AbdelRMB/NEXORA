@@ -12,6 +12,7 @@ pub mod new_pull;
 pub mod page;
 pub mod pulls;
 pub mod repo_picker;
+pub mod repo_settings;
 pub mod repositories;
 pub mod repository;
 pub mod settings;

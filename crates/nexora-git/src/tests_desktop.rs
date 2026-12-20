@@ -515,3 +515,18 @@ fn a_pull_request_is_checked_out_from_its_repository() {
     let bad = pull("--upload-pack=x", "acme/app");
     assert!(git.checkout_pull(&r.dir, &bad, None, &n).is_err());
 }
+
+#[test]
+fn the_gitignore_is_read_written_and_removed() {
+    let git = git_or_skip!();
+    let n = never();
+    let r = Repo::new();
+    assert_eq!(git.read_gitignore(&r.dir).unwrap(), "");
+    git.write_gitignore(&r.dir, "target/\n*.log", &n).unwrap();
+    assert_eq!(read(&r.dir, ".gitignore"), "target/\n*.log\n");
+    assert_eq!(git.read_gitignore(&r.dir).unwrap(), "target/\n*.log\n");
+    assert!(git.write_gitignore(&r.dir, "a\0b", &n).is_err());
+    git.write_gitignore(&r.dir, "  \n", &n).unwrap();
+    assert!(!Path::new(&r.dir).join(".gitignore").exists());
+    git.write_gitignore(&r.dir, "", &n).unwrap();
+}

@@ -29,6 +29,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize
 use super::new_pull::{NewPullClosed, NewPullDialog};
 use super::pulls::{CheckoutPullRequested, NewPullRequested, PullChanged, PullList, PullSelected, PullView};
 use super::repo_picker::{RepoPicked, RepoPicker};
+use super::repo_settings::{RepoSettingsClosed, RepoSettingsDialog};
 use super::repository::{CloseInfo, RepositoryInfo};
 use crate::git::{Details, GitService};
 use crate::github::{GitHubService, REPOSITORIES_CHANGED, Repo};
@@ -62,6 +63,7 @@ pub struct CurrentRepository {
     observe: Option<Subscription>,
     pulls: Vec<Subscription>,
     new_pull: Option<(Entity<NewPullDialog>, Subscription)>,
+    settings: Option<(Entity<RepoSettingsDialog>, Subscription)>,
     drafting: bool,
 }
 
@@ -153,6 +155,7 @@ impl CurrentRepository {
             observe: None,
             pulls: Vec::new(),
             new_pull: None,
+            settings: None,
             drafting: false,
         };
         this.load(window, cx);
@@ -333,6 +336,27 @@ impl CurrentRepository {
     }
 
     /// Reads what the pull request starts with, then opens its form.
+    /// Opens the settings of the repository shown.
+    pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = self.project.clone() else {
+            return;
+        };
+        if self.settings.is_some() {
+            return;
+        }
+        let git = self.git.clone();
+        let dialog = cx.new(|cx| RepoSettingsDialog::new(git, project, window, cx));
+        let done = cx.subscribe(&dialog, |this: &mut Self, _, closed: &RepoSettingsClosed, cx| {
+            this.settings = None;
+            if closed.0 {
+                Toasts::success(msg!("github-repoSettings-saved"), ToastOptions::default(), cx);
+            }
+            cx.notify();
+        });
+        self.settings = Some((dialog, done));
+        cx.notify();
+    }
+
     fn open_new_pull(&mut self, list: Entity<PullList>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(project) = self.project.clone() else {
             return;
@@ -718,6 +742,10 @@ impl Render for CurrentRepository {
             )
             .when_some(
                 self.new_pull.as_ref().map(|(d, _)| d.clone()),
+                ParentElement::child,
+            )
+            .when_some(
+                self.settings.as_ref().map(|(d, _)| d.clone()),
                 ParentElement::child,
             )
             .into_any_element()

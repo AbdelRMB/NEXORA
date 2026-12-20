@@ -174,4 +174,85 @@ impl GitService {
     pub fn ignore(&self, project_id: &str, pattern: &str) -> Result<(), AppError> {
         self.change(project_id, "ignore", |g, dir, c| g.ignore(dir, pattern, c))
     }
+
+    /// The remote and the `.gitignore` of a repository, as its settings
+    /// show them.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT`, `PATH_ACCESS_DENIED`, `GIT_*`.
+    pub fn repository_settings(&self, project_id: &str) -> Result<RepositorySettings, AppError> {
+        let dir = self.dir(project_id)?;
+        let git = self.git();
+        let remotes = git.remotes(&dir, &nexora_core::CancelToken::new())?;
+        let remote = remotes
+            .iter()
+            .find(|r| r.name == "origin")
+            .or_else(|| remotes.first())
+            .map(|r| (r.name.clone(), shown_url(&r.fetch_url)));
+        Ok(RepositorySettings {
+            remote,
+            gitignore: git.read_gitignore(&dir)?,
+        })
+    }
+
+    /// Changes the URL of a remote and replaces the `.gitignore`; `None`
+    /// leaves each as it is.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `PATH_ACCESS_DENIED`, `GIT_*`.
+    pub fn save_repository_settings(
+        &self,
+        project_id: &str,
+        change: &SettingsChange,
+    ) -> Result<(), AppError> {
+        self.change(project_id, "settings", |g, dir, c| {
+            if let Some((name, url)) = &change.remote {
+                g.set_remote_url(dir, name, url.trim(), c)?;
+            }
+            match &change.gitignore {
+                Some(text) => g.write_gitignore(dir, text, c),
+                None => Ok(()),
+            }
+        })
+    }
+}
+
+/// The remote and the `.gitignore` of a repository.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RepositorySettings {
+    /// The remote shown (`origin`, or the first): name and URL without
+    /// any password or token.
+    pub remote: Option<(String, String)>,
+    /// The text of the `.gitignore`.
+    pub gitignore: String,
+}
+
+/// What the settings of a repository change; `None` keeps each as it is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SettingsChange {
+    /// The remote and its new URL.
+    pub remote: Option<(String, String)>,
+    /// The new text of the `.gitignore`.
+    pub gitignore: Option<String>,
+}
+
+/// A remote URL without the password or token it may hold.
+fn shown_url(raw: &str) -> String {
+    nexora_git::remote_url::parse(raw).map_or_else(|_| raw.to_string(), |r| r.sanitized)
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::shown_url;
+
+    #[test]
+    fn a_token_in_a_remote_url_is_never_shown() {
+        assert_eq!(
+            shown_url("https://user:hunter2@github.com/a/b.git"),
+            "https://github.com/a/b.git"
+        );
+        assert_eq!(shown_url("git@github.com:a/b.git"), "git@github.com:a/b.git");
+    }
 }

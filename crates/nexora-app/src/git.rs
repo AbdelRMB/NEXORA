@@ -1310,6 +1310,8 @@ impl GitService {
 #[path = "git_desktop.rs"]
 mod desktop;
 
+pub use desktop::{RepositorySettings, SettingsChange};
+
 #[cfg(test)]
 #[path = "git_tests.rs"]
 mod tests;
