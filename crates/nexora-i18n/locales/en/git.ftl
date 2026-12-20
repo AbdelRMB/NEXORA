@@ -432,3 +432,25 @@ git-tags-deleteConfirm = Delete
 git-tags-deleteWhat = The commit stays; only the tag is removed from this repository.
 git-tags-deleteRemote = Also delete it on the remote
 git-tags-deleted = Tag { $tag } deleted
+git-rewrite-moveUp = Move up (after the next commit)
+git-rewrite-moveDown = Move down (before the previous commit)
+git-rewrite-squash = Squash into the previous commit
+git-rewrite-reword = Edit the message…
+git-rewrite-drop = Remove this commit…
+git-rewrite-rewordTitle = Message of { $hash }
+git-rewrite-rewordWhat = The summary changes; the description of the commit is kept.
+git-rewrite-subject = Summary
+git-rewrite-rewordConfirm = Save
+git-rewrite-title = Rewrite the history of { $branch }?
+git-rewrite-confirm = Rewrite
+git-rewrite-dropTitle = Remove this commit?
+git-rewrite-dropConfirm = Remove
+git-rewrite-dropWhat = Its changes leave the branch. The commits after it are replayed without them.
+git-rewrite-commits = { $count ->
+    [one] One commit of { $branch } is rewritten.
+   *[other] { $count } commits of { $branch } are rewritten.
+}
+git-rewrite-moved = Commit moved
+git-rewrite-squashed = Commits squashed
+git-rewrite-reworded = Message changed
+git-rewrite-dropped = Commit removed

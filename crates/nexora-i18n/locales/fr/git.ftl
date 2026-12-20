@@ -433,3 +433,25 @@ git-tags-deleteConfirm = Supprimer
 git-tags-deleteWhat = Le commit reste ; seul le tag est retiré de ce dépôt.
 git-tags-deleteRemote = Le supprimer aussi sur le remote
 git-tags-deleted = Tag { $tag } supprimé
+git-rewrite-moveUp = Monter (après le commit suivant)
+git-rewrite-moveDown = Descendre (avant le commit précédent)
+git-rewrite-squash = Squash dans le commit précédent
+git-rewrite-reword = Modifier le message…
+git-rewrite-drop = Retirer ce commit…
+git-rewrite-rewordTitle = Message de { $hash }
+git-rewrite-rewordWhat = Le résumé change ; la description du commit est gardée.
+git-rewrite-subject = Résumé
+git-rewrite-rewordConfirm = Enregistrer
+git-rewrite-title = Réécrire l’historique de { $branch } ?
+git-rewrite-confirm = Réécrire
+git-rewrite-dropTitle = Retirer ce commit ?
+git-rewrite-dropConfirm = Retirer
+git-rewrite-dropWhat = Ses modifications quittent la branche. Les commits suivants sont rejoués sans elles.
+git-rewrite-commits = { $count ->
+    [one] Un commit de { $branch } est réécrit.
+   *[other] { $count } commits de { $branch } sont réécrits.
+}
+git-rewrite-moved = Commit déplacé
+git-rewrite-squashed = Commits fusionnés par squash
+git-rewrite-reworded = Message modifié
+git-rewrite-dropped = Commit retiré

@@ -23,6 +23,7 @@ mod refresh;
 mod refs;
 pub mod remote_url;
 mod repo;
+mod rewrite;
 mod safety;
 mod stash;
 mod status;
@@ -43,6 +44,7 @@ pub use refs::validate_ref;
 pub use repo::{
     GitRemote, Identity, LARGE_GIT_BYTES, LARGE_TRACKED_FILES, Operation, Size, State, parse_remotes,
 };
+pub use rewrite::Rewrite;
 pub use safety::{LARGE_STAGED_FILE, MAX_BACKUP, Warning, WarningReason, backup, likely_secret};
 pub use stash::{MAX_STASHES, Stash, StashOptions, parse_stashes};
 pub use status::{

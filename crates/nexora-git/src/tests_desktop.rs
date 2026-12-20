@@ -314,3 +314,132 @@ fn tags_are_pushed_and_deleted() {
             .is_err()
     );
 }
+
+#[test]
+fn history_is_rewritten_without_an_editor() {
+    use crate::Rewrite;
+    let git = git_or_skip!();
+    let n = never();
+    let r = Repo::new();
+    let subjects = |r: &Repo| {
+        r.git(&["log", "--format=%s", "--reverse"])
+            .lines()
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
+    r.commit("one", &[("a.txt", "1\n")]);
+    r.commit("two", &[("b.txt", "b\n")]);
+    let two = r.head();
+    let date = r.git(&["log", "-1", "--format=%an %ae %ad", &two]);
+    r.commit("three", &[("c.txt", "c\n")]);
+    let three = r.head();
+    r.commit("four", &[("d.txt", "d\n")]);
+    let four = r.head();
+
+    git.rewrite(&r.dir, &Rewrite::MoveUp(two.clone()), &n).unwrap();
+    assert_eq!(subjects(&r), ["one", "three", "two", "four"]);
+    // The author and the date of a moved commit are kept.
+    let moved = r
+        .git(&["log", "-1", "--format=%H", "--grep=^two$"])
+        .trim()
+        .to_string();
+    assert_eq!(r.git(&["log", "-1", "--format=%an %ae %ad", &moved]), date);
+    for f in ["a.txt", "b.txt", "c.txt", "d.txt"] {
+        assert!(Path::new(&r.dir).join(f).exists(), "{f}");
+    }
+
+    git.rewrite(&r.dir, &Rewrite::MoveDown(moved.clone()), &n)
+        .unwrap();
+    assert_eq!(subjects(&r), ["one", "two", "three", "four"]);
+
+    let head = r.head();
+    let three_now = r
+        .git(&["log", "-1", "--format=%H", "--grep=^three$"])
+        .trim()
+        .to_string();
+    assert_eq!(
+        git.rewrite_plan(&r.dir, &Rewrite::Squash(three_now.clone()), &n)
+            .unwrap(),
+        crate::ResetPlan {
+            commits: 3,
+            pushed: 0
+        }
+    );
+    git.rewrite(&r.dir, &Rewrite::Squash(three_now), &n).unwrap();
+    assert_eq!(subjects(&r), ["one", "two", "four"]);
+    assert!(
+        r.git(&["log", "-1", "--format=%B", "HEAD~1"])
+            .contains("two\n\nthree")
+    );
+    assert_ne!(r.head(), head);
+
+    let last = r.head();
+    git.rewrite(&r.dir, &Rewrite::Reword(last.clone(), "four, renamed".into()), &n)
+        .unwrap();
+    assert_eq!(subjects(&r).last().map(String::as_str), Some("four, renamed"));
+    git.rewrite(&r.dir, &Rewrite::Drop(r.head()), &n).unwrap();
+    assert!(!Path::new(&r.dir).join("d.txt").exists());
+    assert_eq!(subjects(&r), ["one", "two"]);
+
+    // Refused: the first commit, a commit of no branch, a bad message.
+    let first = r.git(&["rev-list", "--max-parents=0", "HEAD"]).trim().to_string();
+    let invalid = |change: Rewrite| git.rewrite(&r.dir, &change, &n).unwrap_err().code();
+    assert_eq!(invalid(Rewrite::Drop(first.clone())), ErrorCode::InvalidArgument);
+    assert_eq!(invalid(Rewrite::MoveUp(r.head())), ErrorCode::InvalidArgument);
+    assert_eq!(invalid(Rewrite::Drop(three)), ErrorCode::InvalidArgument);
+    assert_eq!(invalid(Rewrite::Drop(four)), ErrorCode::InvalidArgument);
+    assert_eq!(
+        invalid(Rewrite::Reword(r.head(), " ".into())),
+        ErrorCode::InvalidArgument
+    );
+    assert_eq!(invalid(Rewrite::Drop("HEAD".into())), ErrorCode::InvalidArgument);
+
+    // A conflict changes nothing.
+    r.commit("a2", &[("a.txt", "2\n")]);
+    let a2 = r.head();
+    r.commit("a3", &[("a.txt", "3\n")]);
+    let before = r.head();
+    assert_eq!(invalid(Rewrite::MoveUp(a2.clone())), ErrorCode::GitConflict);
+    assert_eq!(r.head(), before);
+    assert_eq!(read(&r.dir, "a.txt"), "3\n");
+    // A local change that the new history would overwrite stops it too.
+    std::fs::write(Path::new(&r.dir).join("a.txt"), "mine\n").unwrap();
+    assert!(git.rewrite(&r.dir, &Rewrite::Drop(before.clone()), &n).is_err());
+    assert_eq!(r.head(), before);
+    assert_eq!(read(&r.dir, "a.txt"), "mine\n");
+    // A merge in the range is refused.
+    r.git(&["checkout", "-q", "--", "a.txt"]);
+    r.git(&["switch", "-q", "-c", "side", &a2]);
+    r.commit("side", &[("s.txt", "s\n")]);
+    r.git(&["switch", "-q", "main"]);
+    r.git(&["merge", "-q", "--no-ff", "-m", "merge", "side"]);
+    assert_eq!(invalid(Rewrite::Drop(before)), ErrorCode::InvalidArgument);
+}
+
+#[test]
+fn a_reworded_commit_keeps_its_description() {
+    use crate::Rewrite;
+    let git = git_or_skip!();
+    let n = never();
+    let r = Repo::new();
+    r.commit("one", &[("a.txt", "1\n")]);
+    r.git(&[
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "old subject",
+        "-m",
+        "the description",
+    ]);
+    git.rewrite(&r.dir, &Rewrite::Reword(r.head(), "new subject".into()), &n)
+        .unwrap();
+    assert_eq!(
+        r.git(&["log", "-1", "--format=%B"]).trim(),
+        "new subject\n\nthe description"
+    );
+    assert!(
+        git.rewrite(&r.dir, &Rewrite::Reword(r.head(), "two\nlines".into()), &n)
+            .is_err()
+    );
+}

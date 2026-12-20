@@ -238,6 +238,7 @@ impl GitView {
             ),
             MenuEntry::Item(MenuItem::new("tag", msg!("git-history-tagHere")).icon(IconName::Tag)),
         ];
+        entries.extend(super::rewrite::rewrite_entries());
         entries.extend(tag_entries(tags));
         if self.has_web_page() {
             entries.push(MenuEntry::Separator);
@@ -352,6 +353,12 @@ impl GitView {
             }
             (Target::Commit { .. }, a) if a.starts_with(DELETE_TAG) => {
                 self.ask_delete_tag(a[DELETE_TAG.len()..].to_string(), window, cx);
+            }
+            (
+                Target::Commit { hash, subject },
+                a @ ("moveUp" | "moveDown" | "squash" | "reword" | "drop"),
+            ) => {
+                self.rewrite_action(a, hash, &subject, window, cx);
             }
             (Target::Commit { hash, .. }, "copy") => Self::copy_hash(&hash, cx),
             (Target::Commit { hash, .. }, "reset") => self.ask_reset(hash, window, cx),

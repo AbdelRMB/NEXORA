@@ -15,6 +15,7 @@ mod lines;
 pub mod model;
 pub mod picker;
 pub mod repositories;
+mod rewrite;
 
 pub use desktop::BranchCommand;
 pub use desktop_layout::{SyncStep, next_step};
@@ -325,8 +326,12 @@ impl GitView {
         work: impl FnOnce(&GitService, &str) -> Result<(), AppError> + Send + 'static,
         done: Option<Msg>,
     ) {
-        self.work(window, cx, work, move |_, result, _, cx| {
+        self.work(window, cx, work, move |this, result, window, cx| {
             notify(result, done, cx);
+            // The commits may have changed: the history read again shows them.
+            if this.history.loaded_once {
+                this.load_history(false, window, cx);
+            }
         });
     }
 

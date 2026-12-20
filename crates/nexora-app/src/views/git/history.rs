@@ -39,7 +39,7 @@ pub(super) struct State {
     path: String,
     commits: Loaded<Vec<Commit>>,
     more: bool,
-    loaded_once: bool,
+    pub(super) loaded_once: bool,
     selected: Option<String>,
     detail: Option<Loaded<(Commit, Rc<Prepared>, bool)>>,
 }

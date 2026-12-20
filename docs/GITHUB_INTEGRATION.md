@@ -96,7 +96,7 @@ Le rafraîchissement est manuel (« Rafraîchir », « Tout rafraîchir ») ou p
   - **Changes** : co-auteurs choisis parmi les collaborateurs (trailer reconnu par GitHub) ; annulation du dernier commit non poussé (`GIT_COMMIT_PUSHED` sinon) ; avertissement si l'e-mail de l'identité Git n'est pas lié au compte, avec l'adresse `noreply` proposée.
   - **Conflits** : garder ma version ou la leur, ouvrir dans l'éditeur, continuer ou abandonner le merge, le rebase, le cherry-pick ou le revert (abandon confirmé).
   - **Fichiers** : ignorer un fichier ou une extension (`.gitignore`). Annuler des modifications en garde une copie dans `<données>/discarded/`.
-  - **History** : copier le hash, reset ou checkout sur un commit, cherry-pick, revert, nouvelle branche ou tag depuis un commit, voir le commit sur GitHub.
+  - **History** : copier le hash, reset ou checkout sur un commit, le monter ou le descendre, squash dans le précédent, modifier son message, le retirer, cherry-pick, revert, nouvelle branche ou tag depuis un commit, voir le commit sur GitHub.
   - **Branches** :
     - merge, squash and merge, rebase de la branche courante, comparaison (commits et fichiers) ;
     - suppression d'une branche distante après saisie de son nom ;
@@ -127,7 +127,7 @@ Ouverts par le menu *Dépôt › Détails du dépôt* de l'onglet Dépôt couran
 ## Ce qui reste à faire
 
 - **Bêta** : Pull Requests, issues, Actions, releases, notifications, commits distants et timeline.
-- **Parité GitHub Desktop** : réordonner ou fusionner des commits par glisser-déposer, créer une branche depuis une PR.
+- **Parité GitHub Desktop** : réordonner ou fusionner des commits par glisser-déposer (le menu d’un commit le fait déjà), créer une branche depuis une PR.
 - **Page globale** : colonne du dernier commit distant, liste des dépôts sans remote GitHub (comptés seulement), vue de comparaison des clones.
 - **Autres** : taille maximale configurable du cache ; demande automatique d'un scope au premier usage d'une fonctionnalité.
 

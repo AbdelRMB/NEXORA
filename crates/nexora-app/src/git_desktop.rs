@@ -58,6 +58,31 @@ impl GitService {
         })
     }
 
+    /// How many commits a change of the history rewrites.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GIT_*`.
+    pub fn rewrite_plan(
+        &self,
+        project_id: &str,
+        change: &nexora_git::Rewrite,
+    ) -> Result<nexora_git::ResetPlan, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git()
+            .rewrite_plan(&dir, change, &nexora_core::CancelToken::new())
+    }
+
+    /// Reorders, squashes, rewords or drops a commit of the current branch.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GIT_CONFLICT` (nothing changed),
+    /// `GIT_VERSION_UNSUPPORTED`, `GIT_*`.
+    pub fn rewrite(&self, project_id: &str, change: &nexora_git::Rewrite) -> Result<(), AppError> {
+        self.change(project_id, "rewrite", |g, dir, c| g.rewrite(dir, change, c))
+    }
+
     /// Deletes a local tag.
     ///
     /// # Errors
