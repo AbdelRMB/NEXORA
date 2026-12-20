@@ -62,7 +62,6 @@ fn status_badge(project: &Project) -> Option<Badge> {
 
 fn name_cell(item: &Item, cx: &App) -> AnyElement {
     let p = &item.project;
-    let modules = p.workspace.modules.len();
     div()
         .flex()
         .min_w_0()
@@ -70,23 +69,42 @@ fn name_cell(item: &Item, cx: &App) -> AnyElement {
         .gap(px(6.0))
         .child(
             div()
+                // The name keeps some room: the badges give way first.
+                .min_w(px(96.0))
                 .truncate()
                 .font_weight(FontWeight::MEDIUM)
                 .child(highlighted(p.title(), &item.matched.title, cx)),
         )
+        .child(badges(item))
+        .into_any_element()
+}
+
+/// The badges after the name of a project, clipped when the cell is short.
+fn badges(item: &Item) -> AnyElement {
+    let p = &item.project;
+    let modules = p.workspace.modules.len();
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .min_w_0()
+        .overflow_hidden()
         .children(status_badge(p))
         .when(p.source == Source::Manual, |d| {
             d.child(Badge::new(msg!("projects-manual")))
         })
         .when(modules > 0, |d| {
-            d.child(Badge::new(msg!(
-                "projects-workspace",
-                kind = tech_name(&p.workspace.kind),
-                count = modules
-            )))
+            d.child(
+                Badge::new(msg!(
+                    "projects-workspace",
+                    kind = tech_name(&p.workspace.kind),
+                    count = modules
+                ))
+                .shrink(),
+            )
         })
         .when(p.submodules > 0, |d| {
-            d.child(Badge::new(msg!("projects-submodules", count = p.submodules)))
+            d.child(Badge::new(msg!("projects-submodules", count = p.submodules)).shrink())
         })
         .into_any_element()
 }

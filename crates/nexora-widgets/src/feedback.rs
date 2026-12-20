@@ -230,6 +230,7 @@ impl Tone {
 pub struct Badge {
     text: Text,
     tone: Tone,
+    shrink: bool,
 }
 
 impl Badge {
@@ -239,7 +240,16 @@ impl Badge {
         Self {
             text: text.into(),
             tone: Tone::Neutral,
+            shrink: false,
         }
+    }
+
+    /// Gives way when the room is short: the text ends with an ellipsis
+    /// instead of being cut.
+    #[must_use]
+    pub fn shrink(mut self) -> Self {
+        self.shrink = true;
+        self
     }
 
     /// The tone.
@@ -257,7 +267,10 @@ impl RenderOnce for Badge {
         text_size(
             div()
                 .flex()
-                .flex_none()
+                .when(self.shrink, |d| {
+                    d.flex_shrink_1().min_w_0().max_w_full().overflow_hidden()
+                })
+                .when(!self.shrink, Styled::flex_none)
                 .items_center()
                 .justify_center()
                 .h(px(18.0))
@@ -269,7 +282,7 @@ impl RenderOnce for Badge {
                 .font_weight(FontWeight::MEDIUM),
             text::XS2,
         )
-        .child(tr(&self.text, cx))
+        .child(div().min_w_0().truncate().child(tr(&self.text, cx)))
     }
 }
 
