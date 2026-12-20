@@ -239,3 +239,44 @@ github-toolbar-repoFilter = Filter
 github-toolbar-repoFilterLabel = Filter the repositories
 github-toolbar-repoListLabel = Repositories
 github-toolbar-repoNone = No repository matches.
+github-pulls-search = Filter pull requests
+github-pulls-refresh = Refresh from GitHub
+github-pulls-stateLabel = State
+github-pulls-state-open = Open
+github-pulls-state-closed = Closed
+github-pulls-state-all = All
+github-pulls-quickLabel = Show
+github-pulls-quick-all = Everyone's
+github-pulls-quick-mine = Mine
+github-pulls-quick-review = Review requested
+github-pulls-empty = No pull request.
+github-pulls-openedBy = #{ $number } by { $author }
+github-pulls-status-open = Open
+github-pulls-status-draft = Draft
+github-pulls-status-merged = Merged
+github-pulls-status-closed = Closed
+github-pulls-pick = Select a pull request to see it.
+github-pulls-openOnGitHub = Open on GitHub
+github-pulls-openCheck = Open the check on GitHub
+github-pulls-wantsToMerge =
+    { $count ->
+         [one] { $author } wants to merge { $count } commit into { $base } from { $head }
+        *[other] { $author } wants to merge { $count } commits into { $base } from { $head }
+    }
+github-pulls-parts = Parts of the pull request
+github-pulls-tab-conversation = Conversation ({ $count })
+github-pulls-tab-commits = Commits ({ $count })
+github-pulls-tab-files = Files changed ({ $count })
+github-pulls-tab-checks = Checks ({ $count })
+github-pulls-noDescription = No description provided.
+github-pulls-review-approved = Approved
+github-pulls-review-changes = Changes requested
+github-pulls-review-commented = Reviewed
+github-pulls-review-dismissed = Review dismissed
+github-pulls-mergeable = No conflicts with the base branch
+github-pulls-conflicts = Conflicts must be resolved
+github-pulls-checks-success = All checks have passed
+github-pulls-checks-pending = Some checks are still running
+github-pulls-checks-failure = Some checks were not successful
+github-pulls-noChecks = No check on the last commit.
+github-pulls-withoutDiff = No diff shown by GitHub for: { $files }

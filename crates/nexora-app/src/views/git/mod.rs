@@ -52,6 +52,8 @@ pub enum Tab {
     Branches,
     /// Stashes.
     Stashes,
+    /// Pull requests (GitHub Desktop layout, when given).
+    PullRequests,
 }
 
 impl Tab {
@@ -63,6 +65,7 @@ impl Tab {
             Tab::History => "history",
             Tab::Branches => "branches",
             Tab::Stashes => "stashes",
+            Tab::PullRequests => "pulls",
         }
     }
 }
@@ -103,6 +106,8 @@ pub struct GitView {
     desktop: desktop::State,
     /// Drawn as in GitHub Desktop (current repository of the GitHub section).
     desktop_layout: bool,
+    /// The list and the detail of the pull requests, in that layout.
+    pull_requests: Option<(gpui::AnyView, gpui::AnyView)>,
     extras: Option<coauthors::Extras>,
     push_menu: Entity<Menu>,
     confirm: Option<Entity<ConfirmDialog>>,
@@ -194,6 +199,7 @@ impl GitView {
             stashes,
             desktop,
             desktop_layout: false,
+            pull_requests: None,
             extras: None,
             push_menu,
             confirm: None,
@@ -210,10 +216,10 @@ impl GitView {
     pub fn show(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
         self.tab = tab;
         match tab {
-            Tab::Changes => {}
             Tab::History => self.load_history(false, window, cx),
             Tab::Branches => self.load_branches(window, cx),
             Tab::Stashes => self.load_stashes(cx),
+            Tab::Changes | Tab::PullRequests => {}
         }
         cx.notify();
     }
@@ -771,7 +777,7 @@ impl GitView {
                     Tab::Changes => msg!("git-view-changes", count = count),
                     Tab::History => msg!("git-view-history"),
                     Tab::Branches => msg!("git-view-branches"),
-                    Tab::Stashes => msg!("git-view-stashes"),
+                    Tab::Stashes | Tab::PullRequests => msg!("git-view-stashes"),
                 };
                 TabItem::new(tab.id(), label)
             })
@@ -850,7 +856,7 @@ impl Render for GitView {
                 Tab::Changes => self.render_changes(&details, &theme, window, cx),
                 Tab::History => self.render_history(&details, &theme, window, cx),
                 Tab::Branches => self.render_branches(&details, &theme, window, cx),
-                Tab::Stashes => self.render_stashes(&theme, window, cx),
+                Tab::Stashes | Tab::PullRequests => self.render_stashes(&theme, window, cx),
             };
             root.child(self.header(&details, &theme, cx))
                 .children(Self::operation_banner(&details, &theme, cx))

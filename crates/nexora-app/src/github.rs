@@ -105,6 +105,23 @@ pub enum Level {
     Unavailable,
 }
 
+/// What the detail of a pull request shows.
+#[derive(Clone, Debug, Default)]
+pub struct PullDetail {
+    /// The pull request, with its counts.
+    pub pull: nexora_github::PullRequest,
+    /// Its commits.
+    pub commits: Vec<nexora_github::PullCommit>,
+    /// The files it changes.
+    pub files: Vec<nexora_github::PullFile>,
+    /// The comments of its conversation.
+    pub comments: Vec<nexora_github::Comment>,
+    /// Its reviews.
+    pub reviews: Vec<nexora_github::Review>,
+    /// The checks of its last commit.
+    pub checks: nexora_github::Checks,
+}
+
 /// A local repository linked to GitHub.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools, reason = "flags of the table")]
@@ -745,6 +762,64 @@ impl GitHubService {
     /// `GITHUB_*`.
     pub fn organizations(&self) -> Result<Vec<nexora_github::Organization>, AppError> {
         self.inner.client.organizations()
+    }
+
+    /// The login of the connected account, if any.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn login(&self) -> Result<Option<String>, AppError> {
+        Ok(self.inner.auth.account()?.map(|a| a.login))
+    }
+
+    /// The pull requests of a project's repository on GitHub, most
+    /// recently updated first.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND` (not a GitHub repository), `GITHUB_*`.
+    pub fn pull_requests(
+        &self,
+        project_id: &str,
+        state: nexora_github::PullState,
+        force: bool,
+    ) -> Result<Vec<nexora_github::PullRequest>, AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .pulls(Priority::View, &item.owner, &item.name, state, force)
+    }
+
+    /// Everything shown of a pull request: the pull request itself, its
+    /// conversation, commits, files and checks. Comments, reviews and checks
+    /// that cannot be read are left empty rather than failing the whole.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*` (for the pull request,
+    /// its commits and its files).
+    pub fn pull_request(&self, project_id: &str, number: u64, force: bool) -> Result<PullDetail, AppError> {
+        let item = self.project(project_id)?;
+        let (owner, name, c, p) = (&item.owner, &item.name, &self.inner.client, Priority::View);
+        let pull = c.pull(p, owner, name, number, force)?;
+        let commits = c.pull_commits(p, owner, name, number, force)?;
+        let files = c.pull_files(p, owner, name, number, force)?;
+        let comments = c
+            .issue_comments(p, owner, name, number, force)
+            .unwrap_or_default();
+        let reviews = c.pull_reviews(p, owner, name, number, force).unwrap_or_default();
+        let checks = c
+            .checks(p, owner, name, &pull.head.sha, force)
+            .unwrap_or_default();
+        Ok(PullDetail {
+            pull,
+            commits,
+            files,
+            comments,
+            reviews,
+            checks,
+        })
     }
 
     /// The people who can be credited as co-authors of a commit, with

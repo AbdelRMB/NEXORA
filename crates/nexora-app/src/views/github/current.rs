@@ -20,6 +20,7 @@ use nexora_ui::theme::{Theme, text};
 use nexora_widgets::feedback::{EmptyState, Spinner};
 use nexora_widgets::{Icon, IconName, IconSize};
 
+use super::pulls::{PullList, PullSelected, PullView};
 use super::repo_picker::{RepoPicked, RepoPicker};
 use crate::git::{Details, GitService};
 use crate::github::{GitHubService, Repo};
@@ -43,6 +44,7 @@ pub struct CurrentRepository {
     repo_slot: Slot,
     branch_slot: Slot,
     observe: Option<Subscription>,
+    pulls: Option<Subscription>,
 }
 
 impl std::fmt::Debug for CurrentRepository {
@@ -73,6 +75,7 @@ impl CurrentRepository {
             repo_slot: Rc::new(Cell::new(None)),
             branch_slot: Rc::new(Cell::new(None)),
             observe: None,
+            pulls: None,
         };
         this.load(window, cx);
         this
@@ -109,10 +112,19 @@ impl CurrentRepository {
             self.data.clone(),
             project.clone(),
         );
+        let list = cx.new(|cx| PullList::new(github.clone(), id.clone(), window, cx));
+        let detail = cx.new(|_| PullView::new(github.clone(), id.clone()));
+        self.pulls = Some(cx.subscribe(&list, {
+            let detail = detail.clone();
+            move |_, _, picked: &PullSelected, cx| {
+                detail.update(cx, |d, cx| d.show(picked.0, cx));
+            }
+        }));
         let view = cx.new(|cx| {
             let mut view = GitView::new(id, git, &data, window, cx);
             view.with_github(github, cx);
             view.use_desktop_layout(cx);
+            view.with_pull_requests(list.into(), detail.into(), cx);
             view
         });
         // The toolbar follows the status and the operations of the view.

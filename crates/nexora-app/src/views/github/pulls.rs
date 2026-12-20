@@ -1,0 +1,1065 @@
+//! The pull requests of the current repository: a list with filters on the
+//! left, the pull request chosen on the right (conversation, commits, files
+//! changed, checks). Read only; text from GitHub is shown as data, its
+//! Markdown rendered without HTML, its links opened after a confirmation.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    prelude::FluentBuilder,
+};
+use nexora_core::AppError;
+use nexora_git::{FileDiff, parse_patch};
+use nexora_github::{CheckState, PullFilter, PullRequest, PullState, PullStatus};
+use nexora_i18n::{Msg, Text, msg};
+use nexora_ui::i18n::t;
+use nexora_ui::scale::{px, text_px};
+use nexora_ui::text_input::Changed;
+use nexora_ui::theme::{Theme, radius, text};
+use nexora_widgets::choice::{Choice, SegmentedControl};
+use nexora_widgets::data::RelativeTime;
+use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner, Tone};
+use nexora_widgets::input::SearchInput;
+use nexora_widgets::markdown::Markdown;
+use nexora_widgets::navigation::{TabItem, Tabs};
+use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
+
+use crate::github::{GitHubService, PullDetail};
+use crate::views::git::diff::{self, Layout, Prepared};
+
+/// A value read in the background.
+enum Loading<T> {
+    Idle,
+    Busy,
+    Ready(T),
+    Failed(AppError),
+}
+
+/// A pull request was chosen in the list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PullSelected(pub u64);
+
+/// Which pull requests of the list are shown, beyond their state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Quick {
+    All,
+    Mine,
+    ReviewRequested,
+}
+
+/// The icon and colour of a pull request's status.
+fn status_look(status: PullStatus, theme: &Theme) -> (IconName, gpui::Hsla) {
+    match status {
+        PullStatus::Open => (IconName::GitPullRequest, theme.palette.success.into()),
+        PullStatus::Draft => (IconName::GitPullRequest, theme.palette.text_muted.into()),
+        PullStatus::Merged => (IconName::Merge, theme.accent.color.into()),
+        PullStatus::Closed => (IconName::GitPullRequest, theme.palette.danger.into()),
+    }
+}
+
+fn status_label(status: PullStatus) -> Msg {
+    match status {
+        PullStatus::Open => msg!("github-pulls-status-open"),
+        PullStatus::Draft => msg!("github-pulls-status-draft"),
+        PullStatus::Merged => msg!("github-pulls-status-merged"),
+        PullStatus::Closed => msg!("github-pulls-status-closed"),
+    }
+}
+
+fn faint_line(text: impl Into<SharedString>, theme: &Theme) -> gpui::Div {
+    div()
+        .text_size(text_px(text::XS.size))
+        .text_color(theme.palette.text_faint)
+        .child(text.into())
+}
+
+/// The list of pull requests.
+pub struct PullList {
+    github: GitHubService,
+    project: String,
+    state: PullState,
+    quick: Quick,
+    login: Option<String>,
+    search: Entity<SearchInput>,
+    text: String,
+    pulls: Loading<Vec<PullRequest>>,
+    selected: Option<u64>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl std::fmt::Debug for PullList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PullList")
+            .field("project", &self.project)
+            .finish_non_exhaustive()
+    }
+}
+
+impl EventEmitter<PullSelected> for PullList {}
+
+impl PullList {
+    /// The pull requests of `project`; read when first shown.
+    pub fn new(github: GitHubService, project: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let search = cx.new(|cx| {
+            SearchInput::new(
+                msg!("github-pulls-search"),
+                msg!("github-pulls-search"),
+                window,
+                cx,
+            )
+        });
+        let subscriptions = vec![cx.subscribe(&search, |this: &mut Self, _, e: &Changed, cx| {
+            this.text = e.0.trim().to_string();
+            cx.notify();
+        })];
+        Self {
+            github,
+            project,
+            state: PullState::Open,
+            quick: Quick::All,
+            login: None,
+            search,
+            text: String::new(),
+            pulls: Loading::Idle,
+            selected: None,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    /// Reads the list again (from GitHub when `force`).
+    pub fn load(&mut self, force: bool, cx: &mut Context<Self>) {
+        self.pulls = Loading::Busy;
+        let (github, project, state) = (self.github.clone(), self.project.clone(), self.state);
+        let task = cx.background_spawn(async move {
+            let login = github.login().ok().flatten();
+            github.pull_requests(&project, state, force).map(|l| (l, login))
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok((list, login)) => {
+                        this.login = login;
+                        this.pulls = Loading::Ready(list);
+                    }
+                    Err(e) => this.pulls = Loading::Failed(e),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn filter(&self) -> PullFilter {
+        let me = self.login.clone().unwrap_or_default();
+        PullFilter {
+            author: if self.quick == Quick::Mine {
+                me.clone()
+            } else {
+                String::new()
+            },
+            review_requested: if self.quick == Quick::ReviewRequested {
+                me
+            } else {
+                String::new()
+            },
+            text: self.text.clone(),
+        }
+    }
+
+    fn select(&mut self, number: u64, cx: &mut Context<Self>) {
+        self.selected = Some(number);
+        cx.emit(PullSelected(number));
+        cx.notify();
+    }
+
+    fn row(&self, pull: &PullRequest, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let number = pull.number;
+        let selected = self.selected == Some(number);
+        let (icon, color) = status_look(pull.status(), theme);
+        let by = t(
+            &msg!(
+                "github-pulls-openedBy",
+                number = number.to_string(),
+                author = pull.user.login.clone()
+            ),
+            cx,
+        );
+        div()
+            .id(("github-pull", usize::try_from(number).unwrap_or(usize::MAX)))
+            .flex()
+            .gap(px(10.0))
+            .px(px(12.0))
+            .py(px(8.0))
+            .border_b_1()
+            .border_color(theme.palette.border)
+            .when(selected, |d| d.bg(theme.palette.surface_hover))
+            .hover(|s| s.bg(theme.palette.surface_hover))
+            .cursor_pointer()
+            .child(
+                div()
+                    .pt(px(2.0))
+                    .child(Icon::new(icon).size(IconSize::Sm).color(color)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(2.0))
+                    .child(
+                        div()
+                            .truncate()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(pull.title.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(4.0))
+                            .text_size(text_px(text::XS.size))
+                            .text_color(theme.palette.text_muted)
+                            .child(by)
+                            .child("\u{b7}")
+                            .child(RelativeTime::new(
+                                ("github-pull-updated", usize::try_from(number).unwrap_or(0)),
+                                pull.updated_millis(),
+                            )),
+                    )
+                    .child(faint_line(pull.head.branch.clone(), theme).truncate()),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| this.select(number, cx)))
+            .into_any_element()
+    }
+}
+
+impl Render for PullList {
+    #[allow(clippy::too_many_lines, reason = "the filters and the list")]
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if matches!(self.pulls, Loading::Idle) {
+            self.load(false, cx);
+        }
+        let theme = cx.global::<Theme>().clone();
+        let this = cx.entity().downgrade();
+        let state = SegmentedControl::new(
+            "github-pulls-state",
+            msg!("github-pulls-stateLabel"),
+            vec![
+                Choice::new("open", msg!("github-pulls-state-open")),
+                Choice::new("closed", msg!("github-pulls-state-closed")),
+                Choice::new("all", msg!("github-pulls-state-all")),
+            ],
+            self.state.as_str(),
+        )
+        .on_change({
+            let this = this.clone();
+            move |value, _, cx| {
+                let _ = this.update(cx, |this, cx| {
+                    this.state = match value.as_ref() {
+                        "closed" => PullState::Closed,
+                        "all" => PullState::All,
+                        _ => PullState::Open,
+                    };
+                    this.load(false, cx);
+                });
+            }
+        });
+        let quick = SegmentedControl::new(
+            "github-pulls-quick",
+            msg!("github-pulls-quickLabel"),
+            vec![
+                Choice::new("all", msg!("github-pulls-quick-all")),
+                Choice::new("mine", msg!("github-pulls-quick-mine")),
+                Choice::new("review", msg!("github-pulls-quick-review")),
+            ],
+            match self.quick {
+                Quick::All => "all",
+                Quick::Mine => "mine",
+                Quick::ReviewRequested => "review",
+            },
+        )
+        .on_change(move |value, _, cx| {
+            let _ = this.update(cx, |this, cx| {
+                this.quick = match value.as_ref() {
+                    "mine" => Quick::Mine,
+                    "review" => Quick::ReviewRequested,
+                    _ => Quick::All,
+                };
+                cx.notify();
+            });
+        });
+        let body: AnyElement = match &self.pulls {
+            Loading::Idle | Loading::Busy => div().p(px(16.0)).child(Spinner::new()).into_any_element(),
+            Loading::Failed(e) => ErrorState::new("github-pulls-error", e)
+                .on_retry(cx.listener(|this, _, _, cx| this.load(true, cx)))
+                .into_any_element(),
+            Loading::Ready(list) => {
+                let filter = self.filter();
+                let shown: Vec<PullRequest> = list.iter().filter(|p| filter.matches(p)).cloned().collect();
+                if shown.is_empty() {
+                    div()
+                        .p(px(16.0))
+                        .child(EmptyState::new(
+                            IconName::GitPullRequest,
+                            msg!("github-pulls-empty"),
+                        ))
+                        .into_any_element()
+                } else {
+                    let rows: Vec<AnyElement> = shown.iter().map(|p| self.row(p, &theme, cx)).collect();
+                    div()
+                        .id("github-pulls-list")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .children(rows)
+                        .into_any_element()
+                }
+            }
+        };
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_h_0()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .p(px(8.0))
+                    .border_b_1()
+                    .border_color(theme.palette.border)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .child(div().flex_1().child(self.search.clone()))
+                            .child(
+                                IconButton::new(
+                                    "github-pulls-refresh",
+                                    IconName::RefreshCw,
+                                    msg!("github-pulls-refresh"),
+                                )
+                                .size(ButtonSize::Sm)
+                                .variant(ButtonVariant::Ghost)
+                                .on_click(cx.listener(|this, _, _, cx| this.load(true, cx))),
+                            ),
+                    )
+                    .child(state)
+                    .child(quick),
+            )
+            .child(body)
+    }
+}
+
+/// The parts of a pull request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Part {
+    Conversation,
+    Commits,
+    Files,
+    Checks,
+}
+
+impl Part {
+    const ALL: [Part; 4] = [Part::Conversation, Part::Commits, Part::Files, Part::Checks];
+
+    const fn id(self) -> &'static str {
+        match self {
+            Part::Conversation => "conversation",
+            Part::Commits => "commits",
+            Part::Files => "files",
+            Part::Checks => "checks",
+        }
+    }
+}
+
+/// A message of the conversation: a comment or a review.
+struct Entry {
+    author: String,
+    at: i64,
+    review: Option<String>,
+    body: Option<Entity<Markdown>>,
+}
+
+/// Rendered once per pull request read.
+struct Shown {
+    detail: PullDetail,
+    description: Option<Entity<Markdown>>,
+    conversation: Vec<Entry>,
+    diff: Rc<Prepared>,
+    /// Files without a diff GitHub could send (binary, too large).
+    without_diff: Vec<String>,
+}
+
+/// The pull request chosen.
+pub struct PullView {
+    github: GitHubService,
+    project: String,
+    number: Option<u64>,
+    part: Part,
+    shown: Loading<Shown>,
+}
+
+impl std::fmt::Debug for PullView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PullView")
+            .field("project", &self.project)
+            .field("number", &self.number)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `path` written so that the patch parser reads it back whatever it holds
+/// (spaces, quotes, line breaks): quoted and escaped as Git does.
+fn quote_path(path: &str) -> String {
+    if !path
+        .chars()
+        .any(|c| c == '"' || c == '\\' || c.is_whitespace() || c.is_control())
+    {
+        return path.to_string();
+    }
+    let mut out = String::from("\"");
+    for c in path.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// The files of a pull request as parsed diffs, and the paths of those
+/// GitHub sends without a diff.
+fn file_diffs(files: &[nexora_github::PullFile]) -> (Vec<FileDiff>, Vec<String>) {
+    use std::fmt::Write as _;
+    // `a/` or `b/` before a path, inside its quotes when it has some.
+    let side = |prefix: &str, p: &str| match p.strip_prefix('"') {
+        Some(rest) => format!("\"{prefix}/{rest}"),
+        None => format!("{prefix}/{p}"),
+    };
+    let mut text = String::new();
+    let mut without = Vec::new();
+    for file in files {
+        let Some(patch) = file.patch.as_deref().filter(|p| !p.is_empty()) else {
+            without.push(file.filename.clone());
+            continue;
+        };
+        let new = quote_path(&file.filename);
+        let old = quote_path(file.previous_filename.as_deref().unwrap_or(&file.filename));
+        let (a, b) = (side("a", &old), side("b", &new));
+        let _ = writeln!(text, "diff --git {a} {b}");
+        let _ = match file.status.as_str() {
+            "added" => write!(text, "new file mode 100644\n--- /dev/null\n+++ {b}\n"),
+            "removed" => write!(text, "deleted file mode 100644\n--- {a}\n+++ /dev/null\n"),
+            _ if file.previous_filename.is_some() => {
+                write!(text, "rename from {old}\nrename to {new}\n--- {a}\n+++ {b}\n")
+            }
+            _ => write!(text, "--- {a}\n+++ {b}\n"),
+        };
+        text.push_str(patch);
+        if !patch.ends_with('\n') {
+            text.push('\n');
+        }
+    }
+    (parse_patch(&text), without)
+}
+
+fn review_label(state: &str) -> Option<Msg> {
+    match state {
+        "APPROVED" => Some(msg!("github-pulls-review-approved")),
+        "CHANGES_REQUESTED" => Some(msg!("github-pulls-review-changes")),
+        "COMMENTED" => Some(msg!("github-pulls-review-commented")),
+        "DISMISSED" => Some(msg!("github-pulls-review-dismissed")),
+        _ => None,
+    }
+}
+
+fn markdown(text: &str, cx: &mut Context<PullView>) -> Option<Entity<Markdown>> {
+    (!text.trim().is_empty())
+        .then(|| cx.new(|cx| Markdown::new(text, cx).on_link(|url, _, cx| super::external::open(url, cx))))
+}
+
+impl PullView {
+    /// Nothing chosen yet.
+    #[must_use]
+    pub fn new(github: GitHubService, project: String) -> Self {
+        Self {
+            github,
+            project,
+            number: None,
+            part: Part::Conversation,
+            shown: Loading::Idle,
+        }
+    }
+
+    /// Shows the pull request `number`.
+    pub fn show(&mut self, number: u64, cx: &mut Context<Self>) {
+        self.number = Some(number);
+        self.load(false, cx);
+    }
+
+    fn load(&mut self, force: bool, cx: &mut Context<Self>) {
+        let Some(number) = self.number else {
+            return;
+        };
+        self.shown = Loading::Busy;
+        let (github, project) = (self.github.clone(), self.project.clone());
+        let task = cx.background_spawn(async move {
+            github.pull_request(&project, number, force).map(|detail| {
+                let (files, without) = file_diffs(&detail.files);
+                (detail, diff::prepare(files, true), without)
+            })
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.number != Some(number) {
+                    return;
+                }
+                this.shown = match result {
+                    Ok((detail, prepared, without_diff)) => {
+                        let description = markdown(detail.pull.body.as_deref().unwrap_or_default(), cx);
+                        let mut conversation: Vec<Entry> = detail
+                            .comments
+                            .iter()
+                            .map(|c| Entry {
+                                author: c.user.login.clone(),
+                                at: nexora_github::time_millis(&c.created_at),
+                                review: None,
+                                body: markdown(&c.body, cx),
+                            })
+                            .collect();
+                        conversation.extend(detail.reviews.iter().filter(|r| r.state != "PENDING").map(
+                            |r| Entry {
+                                author: r.user.login.clone(),
+                                at: nexora_github::time_millis(r.submitted_at.as_deref().unwrap_or_default()),
+                                review: Some(r.state.clone()),
+                                body: markdown(&r.body, cx),
+                            },
+                        ));
+                        conversation.sort_by_key(|e| e.at);
+                        Loading::Ready(Shown {
+                            detail,
+                            description,
+                            conversation,
+                            diff: Rc::new(prepared),
+                            without_diff,
+                        })
+                    }
+                    Err(e) => Loading::Failed(e),
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn header(shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let pull = &shown.detail.pull;
+        let status = pull.status();
+        let (icon, color) = status_look(status, theme);
+        let tone = match status {
+            PullStatus::Open => Tone::Success,
+            PullStatus::Draft => Tone::Neutral,
+            PullStatus::Merged => Tone::Accent,
+            PullStatus::Closed => Tone::Danger,
+        };
+        let url = pull.html_url.clone();
+        let wants = msg!(
+            "github-pulls-wantsToMerge",
+            author = pull.user.login.clone(),
+            count = i64::from(pull.commits),
+            base = pull.base.branch.clone(),
+            head = pull.head.label.clone()
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .px(px(16.0))
+            .py(px(12.0))
+            .border_b_1()
+            .border_color(theme.palette.border)
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(text_px(text::LG.size))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(format!("{} #{}", pull.title, pull.number)),
+                    )
+                    .child(
+                        Button::new("github-pull-open", msg!("github-pulls-openOnGitHub"))
+                            .icon(IconName::ExternalLink)
+                            .size(ButtonSize::Sm)
+                            .variant(ButtonVariant::Ghost)
+                            .on_click(move |_, _, cx| super::external::open(&url, cx)),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(8.0))
+                    .text_color(theme.palette.text_muted)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .child(Icon::new(icon).size(IconSize::Sm).color(color))
+                            .child(Badge::new(status_label(status)).tone(tone)),
+                    )
+                    .child(t(&wants, cx))
+                    .child(
+                        div()
+                            .text_color(theme.palette.success)
+                            .child(format!("+{}", pull.additions)),
+                    )
+                    .child(
+                        div()
+                            .text_color(theme.palette.danger)
+                            .child(format!("\u{2212}{}", pull.deletions)),
+                    ),
+            )
+            .when(!pull.labels.is_empty(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(4.0))
+                        .children(pull.labels.iter().map(|l| Badge::new(Text::data(l.name.clone())))),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn tabs(&self, shown: &Shown, cx: &mut Context<Self>) -> AnyElement {
+        let d = &shown.detail;
+        let items = Part::ALL
+            .iter()
+            .map(|part| {
+                let label = match part {
+                    Part::Conversation => msg!(
+                        "github-pulls-tab-conversation",
+                        count = i64::try_from(shown.conversation.len()).unwrap_or(0)
+                    ),
+                    Part::Commits => msg!(
+                        "github-pulls-tab-commits",
+                        count = i64::try_from(d.commits.len()).unwrap_or(0)
+                    ),
+                    Part::Files => {
+                        msg!(
+                            "github-pulls-tab-files",
+                            count = i64::try_from(d.files.len()).unwrap_or(0)
+                        )
+                    }
+                    Part::Checks => msg!(
+                        "github-pulls-tab-checks",
+                        count = i64::try_from(d.checks.items.len()).unwrap_or(0)
+                    ),
+                };
+                TabItem::new(part.id(), label)
+            })
+            .collect();
+        let this = cx.entity().downgrade();
+        div()
+            .px(px(12.0))
+            .pt(px(6.0))
+            .child(
+                Tabs::new(
+                    "github-pull-tabs",
+                    msg!("github-pulls-parts"),
+                    items,
+                    self.part.id(),
+                )
+                .on_select(move |value, _, cx| {
+                    let Some(part) = Part::ALL.into_iter().find(|p| p.id() == value.as_ref()) else {
+                        return;
+                    };
+                    let _ = this.update(cx, |this, cx| {
+                        this.part = part;
+                        cx.notify();
+                    });
+                }),
+            )
+            .into_any_element()
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the cards, then the state of the checks and the merge"
+    )]
+    fn conversation(shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let card = |author: String,
+                    label: Option<Msg>,
+                    at: i64,
+                    body: Option<Entity<Markdown>>,
+                    i: usize,
+                    cx: &mut Context<Self>| {
+            div()
+                .flex()
+                .flex_col()
+                .rounded(px(radius::MD))
+                .border_1()
+                .border_color(theme.palette.border)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .px(px(12.0))
+                        .py(px(6.0))
+                        .bg(theme.palette.bg_subtle)
+                        .border_b_1()
+                        .border_color(theme.palette.border)
+                        .text_size(text_px(text::XS.size))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(author))
+                        .when_some(label, |d, label| d.child(Badge::new(label)))
+                        .when(at > 0, |d| {
+                            d.child(
+                                div()
+                                    .text_color(theme.palette.text_faint)
+                                    .child(RelativeTime::new(("github-pull-entry", i), at)),
+                            )
+                        }),
+                )
+                .child(div().p(px(12.0)).child(match body {
+                    Some(view) => view.into_any_element(),
+                    None => faint_line(t(&msg!("github-pulls-noDescription"), cx), theme).into_any_element(),
+                }))
+        };
+        let pull = &shown.detail.pull;
+        let mut children = vec![
+            card(
+                pull.user.login.clone(),
+                None,
+                pull.created_millis(),
+                shown.description.clone(),
+                0,
+                cx,
+            )
+            .into_any_element(),
+        ];
+        for (i, entry) in shown.conversation.iter().enumerate() {
+            let label = entry.review.as_deref().and_then(review_label);
+            if entry.body.is_none() && label.is_none() {
+                continue;
+            }
+            children.push(
+                card(
+                    entry.author.clone(),
+                    label,
+                    entry.at,
+                    entry.body.clone(),
+                    i + 1,
+                    cx,
+                )
+                .into_any_element(),
+            );
+        }
+        let checks = &shown.detail.checks;
+        let merge = match (pull.status(), pull.mergeable) {
+            (PullStatus::Open | PullStatus::Draft, Some(true)) => {
+                Some((msg!("github-pulls-mergeable"), Tone::Success))
+            }
+            (PullStatus::Open | PullStatus::Draft, Some(false)) => {
+                Some((msg!("github-pulls-conflicts"), Tone::Danger))
+            }
+            _ => None,
+        };
+        let checks_line = match checks.state {
+            CheckState::None => None,
+            CheckState::Success => Some((msg!("github-pulls-checks-success"), Tone::Success)),
+            CheckState::Pending => Some((msg!("github-pulls-checks-pending"), Tone::Warning)),
+            CheckState::Failure => Some((msg!("github-pulls-checks-failure"), Tone::Danger)),
+        };
+        div()
+            .id("github-pull-conversation")
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .p(px(16.0))
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .children(children)
+            .when(checks_line.is_some() || merge.is_some(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(8.0))
+                        .children(checks_line.map(|(m, tone)| Badge::new(m).tone(tone)))
+                        .children(merge.map(|(m, tone)| Badge::new(m).tone(tone))),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn commits(shown: &Shown, theme: &Theme) -> AnyElement {
+        div()
+            .id("github-pull-commits")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .children(shown.detail.commits.iter().map(|c| {
+                let author = c
+                    .author
+                    .as_ref()
+                    .map_or_else(|| c.commit.author.name.clone(), |a| a.login.clone());
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .px(px(16.0))
+                    .py(px(8.0))
+                    .border_b_1()
+                    .border_color(theme.palette.border)
+                    .child(
+                        Icon::new(IconName::GitCommitHorizontal)
+                            .size(IconSize::Sm)
+                            .color(theme.palette.text_muted),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(c.title().to_string()),
+                            )
+                            .child(faint_line(author, theme)),
+                    )
+                    .child(
+                        div()
+                            .font_family("monospace")
+                            .text_size(text_px(text::XS.size))
+                            .text_color(theme.palette.text_muted)
+                            .child(c.sha.chars().take(7).collect::<String>()),
+                    )
+            }))
+            .into_any_element()
+    }
+
+    fn files(shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .when(!shown.without_diff.is_empty(), |d| {
+                d.child(
+                    div()
+                        .px(px(16.0))
+                        .py(px(6.0))
+                        .border_b_1()
+                        .border_color(theme.palette.border)
+                        .child(faint_line(
+                            t(
+                                &msg!("github-pulls-withoutDiff", files = shown.without_diff.join(", ")),
+                                cx,
+                            ),
+                            theme,
+                        )),
+                )
+            })
+            .child(diff::render(
+                "github-pull-diff",
+                &shown.diff,
+                Layout::Unified,
+                theme,
+            ))
+            .into_any_element()
+    }
+
+    fn checks(shown: &Shown, theme: &Theme) -> AnyElement {
+        let checks = &shown.detail.checks;
+        if checks.items.is_empty() {
+            return div()
+                .p(px(16.0))
+                .child(EmptyState::new(
+                    IconName::CircleCheck,
+                    msg!("github-pulls-noChecks"),
+                ))
+                .into_any_element();
+        }
+        div()
+            .id("github-pull-checks")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .children(checks.items.iter().enumerate().map(|(i, c)| {
+                let (icon, color): (IconName, gpui::Hsla) = match c.state {
+                    CheckState::Success => (IconName::CircleCheck, theme.palette.success.into()),
+                    CheckState::Pending | CheckState::None => {
+                        (IconName::Circle, theme.palette.warning.into())
+                    }
+                    CheckState::Failure => (IconName::CircleX, theme.palette.danger.into()),
+                };
+                let url = c.url.clone();
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.0))
+                    .px(px(16.0))
+                    .py(px(8.0))
+                    .border_b_1()
+                    .border_color(theme.palette.border)
+                    .child(Icon::new(icon).size(IconSize::Sm).color(color))
+                    .child(div().flex_1().min_w_0().truncate().child(c.name.clone()))
+                    .child(faint_line(c.detail.clone(), theme))
+                    .when(super::external::is_github_url(&url), |d| {
+                        d.child(
+                            IconButton::new(
+                                ("github-check-open", i),
+                                IconName::ExternalLink,
+                                msg!("github-pulls-openCheck"),
+                            )
+                            .size(ButtonSize::Xs)
+                            .variant(ButtonVariant::Ghost)
+                            .on_click(move |_, _, cx| super::external::open(&url, cx)),
+                        )
+                    })
+            }))
+            .into_any_element()
+    }
+}
+
+impl Render for PullView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.global::<Theme>().clone();
+        if matches!(self.shown, Loading::Ready(_)) {
+            return self.render_ready(&theme, cx);
+        }
+        let root = div().flex().flex_col().size_full().min_h_0().min_w_0();
+        match &self.shown {
+            Loading::Idle => root
+                .items_center()
+                .justify_center()
+                .child(EmptyState::new(
+                    IconName::GitPullRequest,
+                    msg!("github-pulls-pick"),
+                ))
+                .into_any_element(),
+            Loading::Busy => root.p(px(16.0)).child(Spinner::new()).into_any_element(),
+            Loading::Failed(e) => root
+                .child(
+                    ErrorState::new("github-pull-error", e)
+                        .on_retry(cx.listener(|this, _, _, cx| this.load(true, cx))),
+                )
+                .into_any_element(),
+            Loading::Ready(_) => div().into_any_element(),
+        }
+    }
+}
+
+impl PullView {
+    fn render_ready(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let Loading::Ready(shown) = std::mem::replace(&mut self.shown, Loading::Busy) else {
+            return div().into_any_element();
+        };
+        let body = match self.part {
+            Part::Conversation => Self::conversation(&shown, theme, cx),
+            Part::Commits => Self::commits(&shown, theme),
+            Part::Files => Self::files(&shown, theme, cx),
+            Part::Checks => Self::checks(&shown, theme),
+        };
+        let out = div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_h_0()
+            .min_w_0()
+            .child(Self::header(&shown, theme, cx))
+            .child(self.tabs(&shown, cx))
+            .child(div().flex().flex_col().flex_1().min_h_0().child(body))
+            .into_any_element();
+        self.shown = Loading::Ready(shown);
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nexora_git::FileStatus;
+    use nexora_github::PullFile;
+
+    use super::{file_diffs, quote_path};
+
+    fn file(name: &str, status: &str, previous: Option<&str>, patch: Option<&str>) -> PullFile {
+        PullFile {
+            filename: name.into(),
+            previous_filename: previous.map(String::from),
+            status: status.into(),
+            patch: patch.map(String::from),
+            ..PullFile::default()
+        }
+    }
+
+    #[test]
+    fn paths_are_quoted_only_when_needed() {
+        assert_eq!(quote_path("src/a.rs"), "src/a.rs");
+        assert_eq!(quote_path("my file.txt"), "\"my file.txt\"");
+        assert_eq!(quote_path("a\"b\\c\nd"), "\"a\\\"b\\\\c\\nd\"");
+    }
+
+    #[test]
+    fn github_patches_become_diffs_with_their_status() {
+        let (diffs, without) = file_diffs(&[
+            file("src/a.rs", "modified", None, Some("@@ -1 +1,2 @@\n-a\n+b\n+c")),
+            file("new.txt", "added", None, Some("@@ -0,0 +1 @@\n+hello")),
+            file("old.txt", "removed", None, Some("@@ -1 +0,0 @@\n-bye")),
+            file(
+                "dir/b name.rs",
+                "renamed",
+                Some("b.rs"),
+                Some("@@ -1 +1 @@\n-x\n+y"),
+            ),
+            file("logo.png", "added", None, None),
+        ]);
+        assert_eq!(without, ["logo.png"]);
+        assert_eq!(diffs.len(), 4);
+        assert_eq!(diffs[0].path, "src/a.rs");
+        assert_eq!((diffs[0].additions, diffs[0].deletions), (2, 1));
+        assert_eq!(diffs[1].status, FileStatus::Added);
+        assert_eq!(diffs[2].status, FileStatus::Deleted);
+        assert_eq!(diffs[3].status, FileStatus::Renamed);
+        assert_eq!(diffs[3].path, "dir/b name.rs");
+        assert_eq!(diffs[3].old_path, "b.rs");
+    }
+
+    #[test]
+    fn a_file_name_cannot_inject_lines_into_the_patch() {
+        let (diffs, _) = file_diffs(&[file(
+            "evil\n+++ b/other",
+            "modified",
+            None,
+            Some("@@ -1 +1 @@\n-a\n+b"),
+        )]);
+        assert_eq!(diffs.len(), 1);
+        assert_eq!(diffs[0].path, "evil\n+++ b/other");
+    }
+}

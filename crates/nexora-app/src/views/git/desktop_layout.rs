@@ -63,6 +63,13 @@ impl GitView {
         cx.notify();
     }
 
+    /// Adds the Pull requests tab: `list` in the left column, `detail` on
+    /// the right.
+    pub fn with_pull_requests(&mut self, list: gpui::AnyView, detail: gpui::AnyView, cx: &mut Context<Self>) {
+        self.pull_requests = Some((list, detail));
+        cx.notify();
+    }
+
     /// The status read last, if any.
     #[must_use]
     pub fn current_details(&self) -> Option<Rc<Details>> {
@@ -149,6 +156,15 @@ impl GitView {
                 cx,
             ))
             .child(self.desktop_tab(Tab::History, &msg!("git-desktop-history"), None, theme, cx))
+            .when(self.pull_requests.is_some(), |d| {
+                d.child(self.desktop_tab(
+                    Tab::PullRequests,
+                    &msg!("git-desktop-pullRequests"),
+                    None,
+                    theme,
+                    cx,
+                ))
+            })
             .into_any_element()
     }
 
@@ -206,7 +222,22 @@ impl GitView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mut sidebar: Vec<AnyElement> = vec![self.desktop_tabs(details, theme, cx)];
-        let main = if self.tab == Tab::History {
+        let pulls = self
+            .pull_requests
+            .clone()
+            .filter(|_| self.tab == Tab::PullRequests);
+        let main = if let Some((list, detail)) = pulls {
+            sidebar.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .child(list)
+                    .into_any_element(),
+            );
+            detail.into_any_element()
+        } else if self.tab == Tab::History {
             sidebar.extend(self.history_sidebar(details, theme, window, cx));
             self.history_main(theme, cx)
         } else {

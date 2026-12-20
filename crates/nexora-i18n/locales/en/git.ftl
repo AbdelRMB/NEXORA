@@ -379,3 +379,4 @@ git-desktop-pushButton = Push origin
 git-desktop-fetchTitle = Look for changes on GitHub
 git-desktop-fetchDescription = Your branch is up to date with what was last fetched. Fetch origin to check for new commits.
 git-desktop-fetchButton = Fetch origin
+git-desktop-pullRequests = Pull requests

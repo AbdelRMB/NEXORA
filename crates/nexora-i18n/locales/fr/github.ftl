@@ -239,3 +239,44 @@ github-toolbar-repoFilter = Filtrer
 github-toolbar-repoFilterLabel = Filtrer les dépôts
 github-toolbar-repoListLabel = Dépôts
 github-toolbar-repoNone = Aucun dépôt ne correspond.
+github-pulls-search = Filtrer les pull requests
+github-pulls-refresh = Actualiser depuis GitHub
+github-pulls-stateLabel = État
+github-pulls-state-open = Ouvertes
+github-pulls-state-closed = Fermées
+github-pulls-state-all = Toutes
+github-pulls-quickLabel = Afficher
+github-pulls-quick-all = De tout le monde
+github-pulls-quick-mine = Les miennes
+github-pulls-quick-review = Revue demandée
+github-pulls-empty = Aucune pull request.
+github-pulls-openedBy = #{ $number } par { $author }
+github-pulls-status-open = Ouverte
+github-pulls-status-draft = Brouillon
+github-pulls-status-merged = Fusionnée
+github-pulls-status-closed = Fermée
+github-pulls-pick = Sélectionnez une pull request pour la voir.
+github-pulls-openOnGitHub = Ouvrir sur GitHub
+github-pulls-openCheck = Ouvrir le check sur GitHub
+github-pulls-wantsToMerge =
+    { $count ->
+         [one] { $author } veut fusionner { $count } commit dans { $base } depuis { $head }
+        *[other] { $author } veut fusionner { $count } commits dans { $base } depuis { $head }
+    }
+github-pulls-parts = Parties de la pull request
+github-pulls-tab-conversation = Conversation ({ $count })
+github-pulls-tab-commits = Commits ({ $count })
+github-pulls-tab-files = Fichiers modifiés ({ $count })
+github-pulls-tab-checks = Checks ({ $count })
+github-pulls-noDescription = Aucune description.
+github-pulls-review-approved = Approuvée
+github-pulls-review-changes = Modifications demandées
+github-pulls-review-commented = Revue avec commentaires
+github-pulls-review-dismissed = Revue écartée
+github-pulls-mergeable = Aucun conflit avec la branche de base
+github-pulls-conflicts = Des conflits doivent être résolus
+github-pulls-checks-success = Tous les checks sont passés
+github-pulls-checks-pending = Des checks sont encore en cours
+github-pulls-checks-failure = Des checks ont échoué
+github-pulls-noChecks = Aucun check sur le dernier commit.
+github-pulls-withoutDiff = GitHub ne fournit pas de diff pour : { $files }
