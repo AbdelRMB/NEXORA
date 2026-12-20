@@ -36,6 +36,28 @@ impl GitService {
         self.change(project_id, "revert", |g, dir, c| g.revert(dir, hash, c))
     }
 
+    /// What a reset of the current branch to `hash` would remove.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GIT_*`.
+    pub fn reset_plan(&self, project_id: &str, hash: &str) -> Result<nexora_git::ResetPlan, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git()
+            .reset_plan(&dir, hash, &nexora_core::CancelToken::new())
+    }
+
+    /// Checks out a commit, without a branch.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GIT_*`.
+    pub fn checkout_commit(&self, project_id: &str, hash: &str) -> Result<(), AppError> {
+        self.change(project_id, "checkout", |g, dir, c| {
+            g.checkout_commit(dir, hash, c)
+        })
+    }
+
     /// Tags a commit; annotated when `message` is not empty.
     ///
     /// # Errors

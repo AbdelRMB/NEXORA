@@ -402,3 +402,24 @@ git-lines-stage = Stage the lines
 git-lines-stageHunk = Stage this block
 git-lines-unstage = Unstage the lines
 git-lines-unstageHunk = Unstage this block
+git-history-checkoutMenu = Check out this commit
+git-history-checkout = Check out
+git-history-checkoutTitle = Check out { $hash }?
+git-history-checkoutWhat = You will be on no branch (detached HEAD): a commit made there belongs to no branch until you create one.
+git-history-checkedOut = { $hash } checked out
+git-history-reset = Reset to this commit…
+git-history-resetTitle = Reset { $branch } to { $hash }?
+git-history-resetConfirm = Reset
+git-history-resetCommits = { $count ->
+    [one] One commit is removed from { $branch }.
+   *[other] { $count } commits are removed from { $branch }.
+}
+git-history-resetKeep = Their changes stay in your working tree as uncommitted changes, unless you tick the box below.
+git-history-resetPushed = { $count ->
+    [one] One of them is already pushed: the next push of the branch will have to force it.
+   *[other] { $count } of them are already pushed: the next push of the branch will have to force it.
+}
+git-history-resetHard = Also discard every change (hard reset); a copy of the changed files is kept
+git-history-resetDone = { $branch } reset to { $hash }
+git-history-resetNone = This commit is already the last one of the branch.
+git-history-viewOnGithub = View on GitHub

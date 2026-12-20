@@ -158,10 +158,7 @@ impl GitView {
                 .into_any_element()
             })
             .collect();
-        let warning = extras
-            .attribution
-            .as_ref()
-            .filter(|a| a.connected && !a.matches && !a.identity_email.is_empty());
+        let warning = extras.attribution.as_ref().filter(|a| a.warns());
         if people.is_empty() && warning.is_none() {
             return None;
         }
@@ -190,15 +187,12 @@ impl GitView {
                             ))),
                     )
                     .child(
-                        Button::new(
-                            "git-use-no-reply",
-                            msg!("github-commit-useNoReply", email = a.no_reply),
-                        )
-                        .size(ButtonSize::Xs)
-                        .variant(ButtonVariant::Ghost)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.use_no_reply(email.clone(), window, cx);
-                        })),
+                        Button::new("git-use-no-reply", msg!("github-commit-useNoReply"))
+                            .size(ButtonSize::Xs)
+                            .variant(ButtonVariant::Ghost)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.use_no_reply(email.clone(), window, cx);
+                            })),
                     )
                 })
                 .into_any_element(),

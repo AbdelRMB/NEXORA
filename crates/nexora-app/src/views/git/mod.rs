@@ -6,6 +6,7 @@ mod branches;
 mod changes;
 mod coauthors;
 mod commit;
+mod commit_actions;
 mod desktop;
 mod desktop_layout;
 pub mod diff;
@@ -108,6 +109,8 @@ pub struct GitView {
     desktop: desktop::State,
     /// Drawn as in GitHub Desktop (current repository of the GitHub section).
     desktop_layout: bool,
+    /// The page of the repository on GitHub, if any.
+    web_page: Option<String>,
     /// The list and the detail of the pull requests, in that layout.
     pull_requests: Option<(gpui::AnyView, gpui::AnyView)>,
     extras: Option<coauthors::Extras>,
@@ -201,6 +204,7 @@ impl GitView {
             stashes,
             desktop,
             desktop_layout: false,
+            web_page: None,
             pull_requests: None,
             extras: None,
             push_menu,

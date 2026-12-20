@@ -403,3 +403,24 @@ git-lines-stage = Stage des lignes
 git-lines-stageHunk = Stage de ce bloc
 git-lines-unstage = Unstage des lignes
 git-lines-unstageHunk = Unstage de ce bloc
+git-history-checkoutMenu = Faire un checkout de ce commit
+git-history-checkout = Checkout
+git-history-checkoutTitle = Checkout de { $hash } ?
+git-history-checkoutWhat = Vous ne serez sur aucune branche (HEAD détaché) : un commit fait là n’appartient à aucune branche tant que vous n’en créez pas une.
+git-history-checkedOut = Checkout de { $hash } fait
+git-history-reset = Reset sur ce commit…
+git-history-resetTitle = Reset de { $branch } sur { $hash } ?
+git-history-resetConfirm = Reset
+git-history-resetCommits = { $count ->
+    [one] Un commit est retiré de { $branch }.
+   *[other] { $count } commits sont retirés de { $branch }.
+}
+git-history-resetKeep = Leurs modifications restent dans votre arbre de travail, non commitées, sauf si vous cochez la case ci-dessous.
+git-history-resetPushed = { $count ->
+    [one] L’un d’eux est déjà poussé : le prochain push de la branche devra être forcé.
+   *[other] { $count } d’entre eux sont déjà poussés : le prochain push de la branche devra être forcé.
+}
+git-history-resetHard = Annuler aussi toutes les modifications (reset hard) ; une copie des fichiers modifiés est gardée
+git-history-resetDone = { $branch } remis sur { $hash }
+git-history-resetNone = Ce commit est déjà le dernier de la branche.
+git-history-viewOnGithub = Voir sur GitHub

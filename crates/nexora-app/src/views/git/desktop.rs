@@ -100,11 +100,21 @@ fn extension_pattern(path: &str) -> Option<String> {
     (!stem.is_empty() && !ext.is_empty()).then(|| format!("*.{ext}"))
 }
 
-fn short(hash: &str) -> String {
+pub(super) fn short(hash: &str) -> String {
     hash.chars().take(7).collect()
 }
 
 impl GitView {
+    /// The current branch, or `HEAD` when none is checked out.
+    pub(super) fn branch_or_head(&self) -> String {
+        let branch = self.current_branch();
+        if branch.is_empty() {
+            "HEAD".to_string()
+        } else {
+            branch
+        }
+    }
+
     fn current_branch(&self) -> String {
         self.details
             .ready()
@@ -210,7 +220,14 @@ impl GitView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let entries = vec![
+        let mut entries = vec![
+            MenuEntry::Item(MenuItem::new("copy", msg!("git-history-copyHash")).icon(IconName::Copy)),
+            MenuEntry::Separator,
+            MenuEntry::Item(MenuItem::new("reset", msg!("git-history-reset")).icon(IconName::RotateCcw)),
+            MenuEntry::Item(
+                MenuItem::new("checkout", msg!("git-history-checkoutMenu"))
+                    .icon(IconName::GitCommitHorizontal),
+            ),
             MenuEntry::Item(MenuItem::new("cherry", msg!("git-history-cherryPick")).icon(IconName::Cherry)),
             MenuEntry::Item(MenuItem::new("revert", msg!("git-history-revert")).icon(IconName::Undo2)),
             MenuEntry::Separator,
@@ -219,6 +236,12 @@ impl GitView {
             ),
             MenuEntry::Item(MenuItem::new("tag", msg!("git-history-tagHere")).icon(IconName::Tag)),
         ];
+        if self.has_web_page() {
+            entries.push(MenuEntry::Separator);
+            entries.push(MenuEntry::Item(
+                MenuItem::new("github", msg!("git-history-viewOnGithub")).icon(IconName::ExternalLink),
+            ));
+        }
         let target = Target::Commit {
             hash: hash.to_string(),
             subject: subject.to_string(),
@@ -321,6 +344,10 @@ impl GitView {
             return;
         };
         match (target, action) {
+            (Target::Commit { hash, .. }, "copy") => Self::copy_hash(&hash, cx),
+            (Target::Commit { hash, .. }, "reset") => self.ask_reset(hash, window, cx),
+            (Target::Commit { hash, .. }, "checkout") => self.ask_checkout_commit(hash, window, cx),
+            (Target::Commit { hash, .. }, "github") => self.open_on_github(&hash, cx),
             (Target::Commit { hash, subject }, "cherry") => self.ask_cherry_pick(hash, &subject, window, cx),
             (Target::Commit { hash, subject }, "revert") => self.ask_revert(hash, &subject, window, cx),
             (Target::Commit { hash, .. }, "branch") => self.ask_branch_here(hash, window, cx),

@@ -628,6 +628,41 @@ impl GitService {
         })
     }
 
+    /// Moves the current branch back to `hash`. A hard reset keeps a copy
+    /// of the changed files first, like a discard.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` when `hash` is not a commit of the branch, `GIT_*`.
+    pub fn reset_to(
+        &self,
+        project_id: &str,
+        hash: &str,
+        mode: nexora_git::ResetMode,
+    ) -> Result<(), AppError> {
+        let target = self.inner.discarded.join(backup_folder(SystemTime::now()));
+        self.change(project_id, "reset", |g, dir, c| {
+            if mode == nexora_git::ResetMode::Hard {
+                let changed: Vec<String> = g
+                    .status(dir, c)?
+                    .entries
+                    .into_iter()
+                    .filter(|e| {
+                        !matches!(
+                            e.kind,
+                            EntryKind::Untracked | EntryKind::Ignored | EntryKind::Unmerged
+                        )
+                    })
+                    .map(|e| e.path)
+                    .collect();
+                if !changed.is_empty() {
+                    nexora_git::backup(dir, &changed, &target)?;
+                }
+            }
+            g.reset_to(dir, hash, mode, c)
+        })
+    }
+
     /// Stages, unstages or discards some lines of the diff `shown` of a
     /// file (a copy of the file is kept before lines are discarded).
     ///

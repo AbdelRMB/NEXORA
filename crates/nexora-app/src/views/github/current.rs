@@ -241,10 +241,16 @@ impl CurrentRepository {
             }),
         ];
         self.list = Some(list.clone());
+        let web_page = self
+            .repos
+            .iter()
+            .find(|r| r.project_id == project && !r.owner.is_empty())
+            .map(super::menus::page_of);
         let view = cx.new(|cx| {
             let mut view = GitView::new(id, git, &data, window, cx);
             view.with_github(github, cx);
             view.use_desktop_layout(cx);
+            view.with_web_page(web_page);
             view.with_pull_requests(list.clone().into(), detail.into(), cx);
             view
         });

@@ -35,6 +35,24 @@ fn is_scp_url(s: &str) -> bool {
     all(user, b"._-") && all(host, b".-") && all(path, b"._~/-")
 }
 
+/// What [`Git::reset_to`] keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResetMode {
+    /// The changes of the commits removed stay in the working tree.
+    Mixed,
+    /// Every change is given up.
+    Hard,
+}
+
+/// What a reset removes from the current branch.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ResetPlan {
+    /// Commits removed.
+    pub commits: u64,
+    /// Those of them already on a remote: the next push must force.
+    pub pushed: u64,
+}
+
 fn invalid(field: &str) -> AppError {
     AppError::new(ErrorCode::InvalidArgument).param("field", field)
 }
@@ -286,6 +304,85 @@ impl Git {
         }
         let c = Command::new(OpKind::Write, Some(dir), &["revert", "--no-edit"]).arg(hash);
         self.write(&c, cancel).map(drop)
+    }
+
+    /// What a reset of the current branch to `hash` removes from it: the
+    /// commits after `hash`, and how many of them are on a remote.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (`commit`) when `hash` is not a commit of the
+    /// current branch, `GIT_*`.
+    pub fn reset_plan(&self, dir: &str, hash: &str, cancel: &CancelToken) -> Result<ResetPlan, AppError> {
+        self.check_ancestor(dir, hash, cancel)?;
+        let count = |extra: &[&str]| -> Result<u64, AppError> {
+            let mut c =
+                Command::new(OpKind::Read, Some(dir), &["rev-list", "--count"]).arg(format!("{hash}..HEAD"));
+            for a in extra {
+                c = c.arg(*a);
+            }
+            Ok(self.run(&c, cancel)?.stdout_text().trim().parse().unwrap_or(0))
+        };
+        let commits = count(&[])?;
+        let local = count(&["--not", "--remotes"])?;
+        Ok(ResetPlan {
+            commits,
+            pushed: commits.saturating_sub(local),
+        })
+    }
+
+    /// Moves the current branch back to `hash`, a commit of it. `Mixed`
+    /// keeps the changes of the commits removed in the working tree;
+    /// `Hard` gives them up, with every uncommitted change.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GIT_*`.
+    pub fn reset_to(
+        &self,
+        dir: &str,
+        hash: &str,
+        mode: ResetMode,
+        cancel: &CancelToken,
+    ) -> Result<(), AppError> {
+        self.check_ancestor(dir, hash, cancel)?;
+        let flag = match mode {
+            ResetMode::Mixed => "--mixed",
+            ResetMode::Hard => "--hard",
+        };
+        let c = Command::new(OpKind::Write, Some(dir), &["reset", "-q", flag])
+            .arg(hash)
+            .arg("--");
+        self.write(&c, cancel).map(drop)
+    }
+
+    /// Checks out a commit without a branch (detached HEAD).
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GIT_*` (a change that the checkout would
+    /// overwrite stops it).
+    pub fn checkout_commit(&self, dir: &str, hash: &str, cancel: &CancelToken) -> Result<(), AppError> {
+        if !is_hash(hash) {
+            return Err(invalid("commit"));
+        }
+        let c = Command::new(OpKind::Write, Some(dir), &["switch", "--detach"]).arg(hash);
+        self.write(&c, cancel).map(drop)
+    }
+
+    fn check_ancestor(&self, dir: &str, hash: &str, cancel: &CancelToken) -> Result<(), AppError> {
+        if !is_hash(hash) {
+            return Err(invalid("commit"));
+        }
+        let c = Command::new(OpKind::Read, Some(dir), &["merge-base", "--is-ancestor"])
+            .arg(hash)
+            .arg("HEAD")
+            .exit_ok(&[1]);
+        if self.run(&c, cancel)?.exit_code == 0 {
+            Ok(())
+        } else {
+            Err(invalid("commit"))
+        }
     }
 
     /// Tags a commit; with a message, the tag is annotated.

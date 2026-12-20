@@ -6,6 +6,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Menu d'un commit de l'historique : copier le hash, reset de la branche sur ce commit (en gardant ou en annulant les modifications), checkout du commit, le voir sur GitHub.
+
+### Corrigé
+
+- Les phrases longues des confirmations et des cases à cocher sortaient de la fenêtre au lieu de passer à la ligne.
+
 ## [0.1.0-alpha.5] - 2026-12-20
 
 ### Ajouté

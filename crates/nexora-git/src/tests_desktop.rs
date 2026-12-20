@@ -228,3 +228,53 @@ fn ignore_adds_a_pattern_once() {
         ErrorCode::InvalidArgument
     );
 }
+
+#[test]
+fn reset_and_checkout_of_a_commit() {
+    let git = git_or_skip!();
+    let n = never();
+    let parent = tempfile::tempdir().unwrap();
+    let top = Repo::at(&parent.path().display().to_string());
+    let remote = parent.path().join("remote.git").display().to_string();
+    top.git(&["init", "-q", "--bare", "--initial-branch=main", &remote]);
+    let r = Repo::new();
+    r.commit("one", &[("a.txt", "1\n")]);
+    let one = r.head();
+    r.commit("two", &[("a.txt", "2\n")]);
+    r.git(&["remote", "add", "origin", &remote]);
+    r.git(&["push", "-q", "-u", "origin", "main"]);
+    r.commit("three", &[("a.txt", "3\n")]);
+    let three = r.head();
+    assert_eq!(
+        git.reset_plan(&r.dir, &one, &n).unwrap(),
+        crate::ResetPlan {
+            commits: 2,
+            pushed: 1
+        }
+    );
+    // A commit of another branch, or no commit at all, is refused.
+    r.git(&["switch", "-q", "-c", "side", &one]);
+    r.commit("side", &[("s.txt", "s\n")]);
+    let side = r.head();
+    r.git(&["switch", "-q", "main"]);
+    for bad in [side.as_str(), "HEAD~1", "--hard"] {
+        assert_eq!(
+            git.reset_plan(&r.dir, bad, &n).unwrap_err().code(),
+            ErrorCode::InvalidArgument,
+            "{bad}"
+        );
+    }
+    // Mixed: the changes stay; hard: they are gone.
+    git.reset_to(&r.dir, &one, crate::ResetMode::Mixed, &n).unwrap();
+    assert_eq!(r.head(), one);
+    assert_eq!(read(&r.dir, "a.txt"), "3\n");
+    r.git(&["reset", "-q", "--hard", &three]);
+    std::fs::write(Path::new(&r.dir).join("a.txt"), "dirty\n").unwrap();
+    git.reset_to(&r.dir, &one, crate::ResetMode::Hard, &n).unwrap();
+    assert_eq!(read(&r.dir, "a.txt"), "1\n");
+    // Checkout: HEAD detached on the commit.
+    git.checkout_commit(&r.dir, &side, &n).unwrap();
+    assert_eq!(r.head(), side);
+    assert!(git.status(&r.dir, &n).unwrap().head.detached);
+    assert!(git.checkout_commit(&r.dir, "main", &n).is_err());
+}
