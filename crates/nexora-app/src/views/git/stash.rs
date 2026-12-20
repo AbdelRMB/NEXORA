@@ -70,6 +70,11 @@ fn left_on<'a>(stashes: &'a [Stash], branch: &str) -> Option<&'a Stash> {
 }
 
 impl GitView {
+    /// Number of stashes, once read.
+    pub(super) fn stash_count(&self) -> usize {
+        self.stashes.list.ready().map_or(0, Vec::len)
+    }
+
     /// Reads the stash list (also for the banner of the changes left on
     /// the branch).
     pub(super) fn load_stashes(&mut self, cx: &mut Context<Self>) {

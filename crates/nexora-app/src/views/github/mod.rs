@@ -9,6 +9,7 @@ pub mod dialogs;
 pub mod external;
 pub mod page;
 pub mod project;
+pub mod repo_picker;
 pub mod repositories;
 pub mod settings;
 pub mod status;

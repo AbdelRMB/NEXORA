@@ -3,8 +3,8 @@
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, Focusable, FontWeight, InteractiveElement,
-    IntoElement, KeyDownEvent, ParentElement, Render, Role, ScrollHandle, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, prelude::FluentBuilder,
+    IntoElement, KeyDownEvent, ParentElement, Pixels, Point, Render, Role, ScrollHandle,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_git::Branch;
 use nexora_i18n::msg;
@@ -43,6 +43,9 @@ pub struct BranchPicker {
     active: usize,
     scroll: ScrollHandle,
     answered: bool,
+    /// Drawn as a drop-down at this point (window coordinates) instead of a
+    /// centred dialog.
+    anchor: Option<Point<Pixels>>,
     _changed: Subscription,
 }
 
@@ -82,8 +85,17 @@ impl BranchPicker {
             active: 0,
             scroll: ScrollHandle::new(),
             answered: false,
+            anchor: None,
             _changed: changed,
         }
+    }
+
+    /// Drawn as a drop-down whose top left corner is at `anchor` (window
+    /// coordinates), as the branch menu of GitHub Desktop.
+    #[must_use]
+    pub fn anchored_at(mut self, anchor: Point<Pixels>) -> Self {
+        self.anchor = Some(anchor);
+        self
     }
 
     fn query(&self, cx: &gpui::App) -> String {
@@ -229,13 +241,18 @@ impl Render for BranchPicker {
             rows.push(self.row(self.results.len(), None, &theme, cx));
         }
         let empty = self.results.is_empty();
+        let anchor = self.anchor;
         let panel = div()
             .id("branch-picker")
             .accessible(Role::Dialog, label.clone())
             .occlude()
             .self_start()
-            .mt(px(72.0))
-            .w(px(640.0))
+            .when(anchor.is_none(), |d| d.mt(px(72.0)).w(px(640.0)))
+            .when(anchor.is_some(), |d| {
+                d.w(px(380.0)).on_mouse_down_out(
+                    cx.listener(|this, _: &gpui::MouseDownEvent, window, cx| this.answer(None, window, cx)),
+                )
+            })
             .max_w_full()
             .flex()
             .flex_col()
@@ -284,6 +301,15 @@ impl Render for BranchPicker {
                     })
                     .children(rows),
             );
-        nexora_ui::layers::modal(window, scrim(&theme), panel)
+        match anchor {
+            Some(position) => nexora_ui::layers::floating(
+                nexora_ui::layers::Layer::Dropdown,
+                position,
+                gpui::Anchor::TopLeft,
+                panel,
+            )
+            .into_any_element(),
+            None => nexora_ui::layers::modal(window, scrim(&theme), panel).into_any_element(),
+        }
     }
 }

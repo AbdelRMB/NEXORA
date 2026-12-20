@@ -354,3 +354,28 @@ git-view-pickFile = Select a file to see its changes.
 git-view-sections = Git sections
 git-view-stashes = Stashes
 git-view-truncated = Only the first { $count } changed files are listed.
+git-desktop-changes = Changes
+git-desktop-history = History
+git-desktop-stashed = Stashed changes
+git-desktop-noChanges = No local changes
+git-desktop-noChangesDescription = There are no uncommitted changes in this repository. Here are some suggestions for what to do next.
+git-desktop-publishTitle = Publish your branch
+git-desktop-publishDescription = The current branch is not on GitHub yet. Publish it to share your commits.
+git-desktop-publishButton = Publish branch
+git-desktop-pullTitle = Pull the commits from origin
+git-desktop-pullDescription =
+    { $count ->
+         [one] The remote branch has { $count } commit that is not on your computer yet.
+        *[other] The remote branch has { $count } commits that are not on your computer yet.
+    }
+git-desktop-pullButton = Pull origin
+git-desktop-pushTitle = Push your commits to origin
+git-desktop-pushDescription =
+    { $count ->
+         [one] You have { $count } local commit waiting to be pushed to GitHub.
+        *[other] You have { $count } local commits waiting to be pushed to GitHub.
+    }
+git-desktop-pushButton = Push origin
+git-desktop-fetchTitle = Look for changes on GitHub
+git-desktop-fetchDescription = Your branch is up to date with what was last fetched. Fetch origin to check for new commits.
+git-desktop-fetchButton = Fetch origin

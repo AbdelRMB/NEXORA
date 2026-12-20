@@ -24,25 +24,7 @@ github-connect-start = Obtenir un code
 github-connect-unavailable = Cette version de NEXORA ne peut pas se connecter à GitHub.
 github-connect-title = Se connecter à GitHub
 github-connect-waiting = En attente de votre approbation sur GitHub…
-github-current-actions-fetch = Fetch origin
-github-current-actions-publish = Publier la branche
-github-current-actions-pull =
-    { $count ->
-         [one] Pull de { $count } commit
-        *[other] Pull de { $count } commits
-    }
-github-current-actions-push =
-    { $count ->
-         [one] Push de { $count } commit
-        *[other] Push de { $count } commits
-    }
-github-current-done-fetch = Fetch terminé
-github-current-done-publish = Branche publiée
-github-current-done-pull = Pull terminé
-github-current-done-push = Push terminé
-github-current-lastFetch = Dernier fetch
 github-current-none = Aucun dépôt GitHub à afficher.
-github-current-repository = Dépôt
 github-dialogs-choose = Choisir…
 github-dialogs-clone = Cloner
 github-dialogs-cloneTitle = Cloner un dépôt
@@ -241,3 +223,19 @@ github-table-search = Rechercher un dépôt
 github-visibility-internal = Interne
 github-visibility-private = Privé
 github-visibility-public = Public
+github-toolbar-repository = Dépôt courant
+github-toolbar-branch = Branche courante
+github-toolbar-fetch = Fetch origin
+github-toolbar-pull = Pull origin
+github-toolbar-push = Push origin
+github-toolbar-publish = Publier la branche
+github-toolbar-fetching = Fetch d'origin…
+github-toolbar-pulling = Pull d'origin…
+github-toolbar-pushing = Push vers origin…
+github-toolbar-publishHint = Publier cette branche sur GitHub
+github-toolbar-lastFetched = Dernier fetch { $when }
+github-toolbar-neverFetched = Jamais de fetch
+github-toolbar-repoFilter = Filtrer
+github-toolbar-repoFilterLabel = Filtrer les dépôts
+github-toolbar-repoListLabel = Dépôts
+github-toolbar-repoNone = Aucun dépôt ne correspond.

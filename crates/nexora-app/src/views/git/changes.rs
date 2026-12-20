@@ -801,11 +801,43 @@ impl GitView {
                     .min_h_0()
                     .border_r_1()
                     .border_color(theme.palette.border)
-                    .child(self.toolbar(details, cx))
-                    .child(self.list(details, theme, cx))
-                    .child(self.render_commit(details, theme, window, cx)),
+                    .children(self.changes_sidebar(details, theme, window, cx)),
             )
-            .child(div().flex().flex_1().min_w_0().child(self.diff_pane(theme, cx)))
+            .child(self.changes_main(details, theme, cx))
+            .into_any_element()
+    }
+
+    /// The left column of the changes: toolbar, files, commit form.
+    pub(super) fn changes_sidebar(
+        &mut self,
+        details: &Rc<Details>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        vec![
+            self.toolbar(details, cx),
+            self.list(details, theme, cx),
+            self.render_commit(details, theme, window, cx),
+        ]
+    }
+
+    /// The right part of the changes: the diff of the file shown; in the
+    /// GitHub Desktop layout, "No local changes" when there are none.
+    pub(super) fn changes_main(
+        &self,
+        details: &Details,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if self.desktop_layout && details.status.entries.is_empty() {
+            return self.no_local_changes(details, theme, cx);
+        }
+        div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .child(self.diff_pane(theme, cx))
             .into_any_element()
     }
 }

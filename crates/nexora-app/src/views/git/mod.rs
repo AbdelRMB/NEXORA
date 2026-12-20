@@ -7,11 +7,14 @@ mod changes;
 mod coauthors;
 mod commit;
 mod desktop;
+mod desktop_layout;
 pub mod diff;
 mod history;
 pub mod model;
 pub mod picker;
 pub mod repositories;
+
+pub use desktop_layout::{SyncStep, next_step};
 mod stash;
 
 use std::rc::Rc;
@@ -98,6 +101,8 @@ pub struct GitView {
     branches: branches::State,
     stashes: stash::State,
     desktop: desktop::State,
+    /// Drawn as in GitHub Desktop (current repository of the GitHub section).
+    desktop_layout: bool,
     extras: Option<coauthors::Extras>,
     push_menu: Entity<Menu>,
     confirm: Option<Entity<ConfirmDialog>>,
@@ -188,6 +193,7 @@ impl GitView {
             branches,
             stashes,
             desktop,
+            desktop_layout: false,
             extras: None,
             push_menu,
             confirm: None,
@@ -833,25 +839,33 @@ impl Render for GitView {
             }
             Loaded::Ready(d) => d.clone(),
         };
-        let body = match self.tab {
-            Tab::Changes => self.render_changes(&details, &theme, window, cx),
-            Tab::History => self.render_history(&details, &theme, window, cx),
-            Tab::Branches => self.render_branches(&details, &theme, window, cx),
-            Tab::Stashes => self.render_stashes(&theme, window, cx),
+        let root = if self.desktop_layout {
+            let body = self.render_desktop(&details, &theme, window, cx);
+            root.children(Self::operation_banner(&details, &theme, cx))
+                .children(Self::banners(&details, &theme, cx))
+                .children(self.left_changes_banner(&details, &theme, cx))
+                .child(div().flex().flex_col().flex_1().min_h_0().child(body))
+        } else {
+            let body = match self.tab {
+                Tab::Changes => self.render_changes(&details, &theme, window, cx),
+                Tab::History => self.render_history(&details, &theme, window, cx),
+                Tab::Branches => self.render_branches(&details, &theme, window, cx),
+                Tab::Stashes => self.render_stashes(&theme, window, cx),
+            };
+            root.child(self.header(&details, &theme, cx))
+                .children(Self::operation_banner(&details, &theme, cx))
+                .children(Self::banners(&details, &theme, cx))
+                .children(self.left_changes_banner(&details, &theme, cx))
+                .child(
+                    div()
+                        .px(px(12.0))
+                        .pt(px(6.0))
+                        .font_weight(FontWeight::NORMAL)
+                        .child(self.tabs(&details, cx)),
+                )
+                .child(div().flex().flex_col().flex_1().min_h_0().child(body))
         };
-        root.child(self.header(&details, &theme, cx))
-            .children(Self::operation_banner(&details, &theme, cx))
-            .children(Self::banners(&details, &theme, cx))
-            .children(self.left_changes_banner(&details, &theme, cx))
-            .child(
-                div()
-                    .px(px(12.0))
-                    .pt(px(6.0))
-                    .font_weight(FontWeight::NORMAL)
-                    .child(self.tabs(&details, cx)),
-            )
-            .child(div().flex().flex_col().flex_1().min_h_0().child(body))
-            .when_some(self.confirm.clone(), ParentElement::child)
+        root.when_some(self.confirm.clone(), ParentElement::child)
             .when_some(self.commit.identity.clone(), ParentElement::child)
             .when_some(self.branches.naming.clone(), ParentElement::child)
             .when_some(self.picker.as_ref().map(|(p, _)| p.clone()), ParentElement::child)

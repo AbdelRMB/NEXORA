@@ -319,7 +319,6 @@ impl GitView {
             .into_any_element()
     }
 
-    #[allow(clippy::too_many_lines, reason = "the filters, the list and the commit")]
     pub(super) fn render_history(
         &mut self,
         details: &Rc<Details>,
@@ -327,6 +326,45 @@ impl GitView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let sidebar = self.history_sidebar(details, theme, window, cx);
+        div()
+            .flex()
+            .size_full()
+            .min_h_0()
+            .child(
+                div()
+                    .w(px(420.0))
+                    .flex_none()
+                    .flex()
+                    .flex_col()
+                    .min_h_0()
+                    .border_r_1()
+                    .border_color(theme.palette.border)
+                    .children(sidebar),
+            )
+            .child(self.history_main(theme, cx))
+            .into_any_element()
+    }
+
+    /// The right part of the history: the commit shown.
+    pub(super) fn history_main(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .child(self.commit_detail(theme, cx))
+            .into_any_element()
+    }
+
+    /// The left column of the history: search, scope, file filter, commits.
+    #[allow(clippy::too_many_lines, reason = "the filters and the list")]
+    pub(super) fn history_sidebar(
+        &mut self,
+        details: &Rc<Details>,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         if !self.history.loaded_once {
             self.load_history(false, window, cx);
         }
@@ -385,73 +423,44 @@ impl GitView {
             }
         };
         let _ = details;
-        div()
-            .flex()
-            .size_full()
-            .min_h_0()
-            .child(
-                div()
-                    .w(px(420.0))
-                    .flex_none()
-                    .flex()
-                    .flex_col()
-                    .min_h_0()
-                    .border_r_1()
-                    .border_color(theme.palette.border)
-                    .child(
+        vec![
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.0))
+                .p(px(8.0))
+                .child(self.history.search.clone())
+                .child(scope)
+                .when(!self.history.path.is_empty(), |d| {
+                    d.child(
                         div()
                             .flex()
-                            .flex_col()
+                            .items_center()
                             .gap(px(6.0))
-                            .p(px(8.0))
-                            .child(self.history.search.clone())
-                            .child(scope)
-                            .when(!self.history.path.is_empty(), |d| {
-                                d.child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(6.0))
-                                        .child(
-                                            faint(
-                                                t(
-                                                    &msg!(
-                                                        "git-history-fileFilter",
-                                                        path = self.history.path.clone()
-                                                    ),
-                                                    cx,
-                                                ),
-                                                theme,
-                                            )
-                                            .flex_1()
-                                            .truncate(),
-                                        )
-                                        .child(
-                                            Button::new(
-                                                "git-history-clear-file",
-                                                msg!("git-history-clearFile"),
-                                            )
-                                            .size(ButtonSize::Xs)
-                                            .variant(ButtonVariant::Ghost)
-                                            .on_click(
-                                                cx.listener(|this, _, window, cx| {
-                                                    this.history.path.clear();
-                                                    this.load_history(false, window, cx);
-                                                }),
-                                            ),
-                                        ),
+                            .child(
+                                faint(
+                                    t(
+                                        &msg!("git-history-fileFilter", path = self.history.path.clone()),
+                                        cx,
+                                    ),
+                                    theme,
                                 )
-                            }),
+                                .flex_1()
+                                .truncate(),
+                            )
+                            .child(
+                                Button::new("git-history-clear-file", msg!("git-history-clearFile"))
+                                    .size(ButtonSize::Xs)
+                                    .variant(ButtonVariant::Ghost)
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.history.path.clear();
+                                        this.load_history(false, window, cx);
+                                    })),
+                            ),
                     )
-                    .child(list),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_w_0()
-                    .child(self.commit_detail(theme, cx)),
-            )
-            .into_any_element()
+                })
+                .into_any_element(),
+            list,
+        ]
     }
 }

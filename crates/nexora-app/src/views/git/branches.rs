@@ -206,11 +206,28 @@ impl GitView {
     /// Opens the branch picker (Ctrl+Shift+B): a branch chosen is switched
     /// to, a name typed becomes a new branch.
     pub fn open_branch_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_branch_picker_at(None, window, cx);
+    }
+
+    /// Opens the branch picker, as a drop-down at `anchor` (window
+    /// coordinates) when given, else centred.
+    pub fn open_branch_picker_at(
+        &mut self,
+        anchor: Option<gpui::Point<gpui::Pixels>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.picker.is_some() {
             return;
         }
         let (service, id) = (self.service.clone(), self.id.clone());
-        let picker = cx.new(|cx| BranchPicker::new(service, id, window, cx));
+        let picker = cx.new(|cx| {
+            let picker = BranchPicker::new(service, id, window, cx);
+            match anchor {
+                Some(at) => picker.anchored_at(at),
+                None => picker,
+            }
+        });
         let done = cx.subscribe_in(
             &picker,
             window,

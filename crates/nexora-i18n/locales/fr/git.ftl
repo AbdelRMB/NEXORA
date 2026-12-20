@@ -355,3 +355,28 @@ git-view-pickFile = Sélectionnez un fichier pour voir ses modifications.
 git-view-sections = Sections Git
 git-view-stashes = Stashes
 git-view-truncated = Seuls les { $count } premiers fichiers modifiés sont listés.
+git-desktop-changes = Modifications
+git-desktop-history = Historique
+git-desktop-stashed = Modifications en stash
+git-desktop-noChanges = Aucune modification locale
+git-desktop-noChangesDescription = Ce dépôt n'a aucune modification non commitée. Voici quelques suggestions pour la suite.
+git-desktop-publishTitle = Publier votre branche
+git-desktop-publishDescription = La branche courante n'est pas encore sur GitHub. Publiez-la pour partager vos commits.
+git-desktop-publishButton = Publier la branche
+git-desktop-pullTitle = Récupérer les commits d'origin
+git-desktop-pullDescription =
+    { $count ->
+         [one] La branche distante a { $count } commit qui n'est pas encore sur votre ordinateur.
+        *[other] La branche distante a { $count } commits qui ne sont pas encore sur votre ordinateur.
+    }
+git-desktop-pullButton = Pull origin
+git-desktop-pushTitle = Pousser vos commits vers origin
+git-desktop-pushDescription =
+    { $count ->
+         [one] Vous avez { $count } commit local en attente de push vers GitHub.
+        *[other] Vous avez { $count } commits locaux en attente de push vers GitHub.
+    }
+git-desktop-pushButton = Push origin
+git-desktop-fetchTitle = Chercher des nouveautés sur GitHub
+git-desktop-fetchDescription = Votre branche est à jour par rapport au dernier fetch. Lancez un fetch d'origin pour vérifier s'il y a de nouveaux commits.
+git-desktop-fetchButton = Fetch origin
