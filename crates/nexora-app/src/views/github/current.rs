@@ -4,15 +4,16 @@
 //! changes and the history of the repository.
 
 use std::cell::Cell;
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, AppContext, Bounds, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    Window, canvas, div, point, prelude::FluentBuilder,
+    AnyElement, App, AppContext, Bounds, Context, Entity, EventEmitter, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Window, canvas, div, point, prelude::FluentBuilder,
 };
-use nexora_core::ErrorCode;
+use nexora_core::{AppError, ErrorCode};
 use nexora_github::ACCOUNT_CHANGED;
 use nexora_i18n::{Msg, msg};
 use nexora_ui::a11y::Accessible;
@@ -21,30 +22,40 @@ use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::feedback::{EmptyState, Spinner};
+use nexora_widgets::menu::{Menu, MenuChosen};
 use nexora_widgets::toast::{ToastOptions, Toasts};
-use nexora_widgets::{Icon, IconName, IconSize};
+use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize};
 
 use super::new_pull::{NewPullClosed, NewPullDialog};
 use super::pulls::{NewPullRequested, PullList, PullSelected, PullView};
 use super::repo_picker::{RepoPicked, RepoPicker};
+use super::repository::{CloseInfo, RepositoryInfo};
 use crate::git::{Details, GitService};
 use crate::github::{GitHubService, REPOSITORIES_CHANGED, Repo};
+use crate::projects::Projects;
 use crate::views::git::{GitView, SyncStep, next_step};
 
 /// Height of the toolbar, as in GitHub Desktop.
 const TOOLBAR_HEIGHT: f32 = 52.0;
 
 /// Where a toolbar button was drawn, to open its drop-down under it.
-type Slot = Rc<Cell<Option<Bounds<Pixels>>>>;
+pub(super) type Slot = Rc<Cell<Option<Bounds<Pixels>>>>;
 
 /// The current repository of the GitHub section.
 pub struct CurrentRepository {
     github: GitHubService,
     git: GitService,
+    pub(super) projects: Projects,
     data: PathBuf,
     repos: Vec<Repo>,
-    project: Option<String>,
-    view: Option<Entity<GitView>>,
+    pub(super) project: Option<String>,
+    pub(super) view: Option<Entity<GitView>>,
+    list: Option<Entity<PullList>>,
+    info: Option<(Entity<RepositoryInfo>, Subscription)>,
+    pub(super) menu: Entity<Menu>,
+    pub(super) repo_menu_slot: Slot,
+    pub(super) branch_menu_slot: Slot,
+    _menu: Subscription,
     repo_picker: Option<(Entity<RepoPicker>, Subscription)>,
     repo_slot: Slot,
     branch_slot: Slot,
@@ -62,19 +73,76 @@ impl std::fmt::Debug for CurrentRepository {
     }
 }
 
+/// Open the terminals of a project.
+#[derive(Clone, Debug)]
+pub struct OpenTerminal(pub String);
+
+impl EventEmitter<OpenTerminal> for CurrentRepository {}
+
+/// Every repository of this computer: the ones linked to GitHub, then the
+/// others (without owner), which can be published.
+fn all_repositories(github: &GitHubService, projects: &Projects) -> Result<Vec<Repo>, AppError> {
+    let mut repos = github.repositories()?.items;
+    let linked: HashSet<String> = repos.iter().map(|r| r.project_id.clone()).collect();
+    repos.extend(
+        projects
+            .catalogue()?
+            .into_iter()
+            .filter(|p| p.is_git && p.status == nexora_projects::Status::Active && !linked.contains(&p.id))
+            .map(|p| Repo {
+                project_id: p.id,
+                title: if p.display_name.is_empty() {
+                    p.name
+                } else {
+                    p.display_name
+                },
+                path: p.path,
+                ..Repo::default()
+            }),
+    );
+    Ok(repos)
+}
+
+/// The file that remembers the repository shown last.
+fn last_file(data: &Path) -> PathBuf {
+    data.join("github-repository")
+}
+
+/// The repository shown last, if any.
+fn last_shown(data: &Path) -> Option<String> {
+    let id = std::fs::read_to_string(last_file(data)).ok()?;
+    uuid::Uuid::parse_str(id.trim()).ok().map(|id| id.to_string())
+}
+
 impl CurrentRepository {
-    /// The view; the repository of the last commit is shown once they are
-    /// read.
+    /// The view; the repository shown last (else the one of the last commit)
+    /// is shown once they are read.
     pub fn new(
         github: GitHubService,
         git: GitService,
+        projects: Projects,
         data: PathBuf,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let menu = cx.new(|cx| Menu::new(msg!("github-menu-label"), Vec::new(), cx));
+        let chosen = cx.subscribe_in(
+            &menu,
+            window,
+            |this: &mut Self, _, chosen: &MenuChosen, window, cx| {
+                this.run_menu(chosen.0.as_ref(), window, cx);
+            },
+        );
         let mut this = Self {
             github,
             git,
+            projects,
+            list: None,
+            info: None,
+            menu,
+            repo_menu_slot: Rc::new(Cell::new(None)),
+            branch_menu_slot: Rc::new(Cell::new(None)),
+            _menu: chosen,
             data,
             repos: Vec::new(),
             project: None,
@@ -99,12 +167,12 @@ impl CurrentRepository {
     /// Reads the repositories again: what GitHub says of them changes with
     /// the account.
     fn reload(&mut self, cx: &mut Context<Self>) {
-        let github = self.github.clone();
-        let task = cx.background_spawn(async move { github.repositories() });
+        let (github, projects) = (self.github.clone(), self.projects.clone());
+        let task = cx.background_spawn(async move { all_repositories(&github, &projects) });
         cx.spawn(async move |this, cx| {
             if let Ok(repos) = task.await {
                 let _ = this.update(cx, |this, cx| {
-                    this.repos = repos.items;
+                    this.repos = repos;
                     cx.notify();
                 });
             }
@@ -113,18 +181,21 @@ impl CurrentRepository {
     }
 
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let github = self.github.clone();
-        let task = cx.background_spawn(async move { github.repositories() });
+        let (github, projects, data) = (self.github.clone(), self.projects.clone(), self.data.clone());
+        let task = cx.background_spawn(async move {
+            let repos = all_repositories(&github, &projects)?;
+            Ok::<_, AppError>((repos, last_shown(&data)))
+        });
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(repos) = task.await else {
+            let Ok((repos, last)) = task.await else {
                 return;
             };
             let _ = this.update_in(cx, |this, window, cx| {
-                this.repos = repos.items;
+                this.repos = repos;
                 if let Some(first) = this
                     .repos
                     .iter()
-                    .max_by_key(|r| r.last_commit_at)
+                    .max_by_key(|r| (Some(&r.project_id) == last.as_ref(), r.last_commit_at))
                     .map(|r| r.project_id.clone())
                     && this.project.is_none()
                 {
@@ -138,9 +209,18 @@ impl CurrentRepository {
 
     /// Shows a project's repository.
     pub fn show(&mut self, project: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.info = None;
+        cx.notify();
         if self.project.as_deref() == Some(project.as_str()) {
             return;
         }
+        let (file, id) = (last_file(&self.data), project.clone());
+        cx.background_spawn(async move {
+            if let Err(e) = std::fs::write(file, id) {
+                tracing::debug!(error = %e, "repository shown not remembered");
+            }
+        })
+        .detach();
         let (git, github, data, id) = (
             self.git.clone(),
             self.github.clone(),
@@ -160,11 +240,12 @@ impl CurrentRepository {
                 this.open_new_pull(list.clone(), window, cx);
             }),
         ];
+        self.list = Some(list.clone());
         let view = cx.new(|cx| {
             let mut view = GitView::new(id, git, &data, window, cx);
             view.with_github(github, cx);
             view.use_desktop_layout(cx);
-            view.with_pull_requests(list.into(), detail.into(), cx);
+            view.with_pull_requests(list.clone().into(), detail.into(), cx);
             view
         });
         // The toolbar follows the status and the operations of the view.
@@ -172,6 +253,41 @@ impl CurrentRepository {
         self.view = Some(view);
         self.project = Some(project);
         cx.notify();
+    }
+
+    /// The repository shown.
+    pub(super) fn current_repo(&self) -> Option<&Repo> {
+        self.repos
+            .iter()
+            .find(|r| Some(&r.project_id) == self.project.as_ref())
+    }
+
+    /// What its view read last.
+    pub(super) fn details_shown(&self, cx: &App) -> Option<Rc<Details>> {
+        self.view.as_ref().and_then(|v| v.read(cx).current_details())
+    }
+
+    /// Shows the details of the repository in place of its changes, or
+    /// goes back to them.
+    pub(super) fn show_details(&mut self, shown: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.info = None;
+        if shown && let Some(project) = self.project.clone() {
+            let github = self.github.clone();
+            let title = self.current_repo().map_or_else(String::new, |r| r.title.clone());
+            let info = cx.new(|cx| RepositoryInfo::new(github, project, title, cx));
+            let closed = cx.subscribe_in(&info, window, |this, _, _: &CloseInfo, window, cx| {
+                this.show_details(false, window, cx);
+            });
+            self.info = Some((info, closed));
+        }
+        cx.notify();
+    }
+
+    /// A pull request from the Branch menu.
+    pub(super) fn new_pull_from_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(list) = self.list.clone() {
+            self.open_new_pull(list, window, cx);
+        }
     }
 
     fn open_repositories(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -253,7 +369,7 @@ impl CurrentRepository {
         }
     }
 
-    fn run(&self, step: SyncStep, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn run(&self, step: SyncStep, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(view) = &self.view {
             view.update(cx, |v, cx| v.run_step(step, window, cx));
         }
@@ -266,6 +382,24 @@ impl CurrentRepository {
     ) -> AnyElement {
         let theme = cx.global::<Theme>().clone();
         let step = details.and_then(next_step);
+        if details.is_some_and(|d| d.remotes.is_empty()) {
+            // Only on this computer: the details offer to publish it.
+            return toolbar_block(
+                "github-toolbar-sync",
+                Icon::new(IconName::Upload)
+                    .size(IconSize::Md)
+                    .color(theme.palette.text_muted)
+                    .into_any_element(),
+                t(&msg!("github-toolbar-publishRepository"), cx),
+                t(&msg!("github-toolbar-publishRepositoryHint"), cx),
+                &theme,
+            )
+            .min_w(px(230.0))
+            .cursor_pointer()
+            .hover(|s| s.bg(theme.palette.surface_hover))
+            .on_click(cx.listener(|this, _, window, cx| this.show_details(true, window, cx)))
+            .into_any_element();
+        }
         let (ahead, behind) = details
             .and_then(|d| d.status.ahead_behind)
             .map_or((0, 0), |a| (a.ahead, a.behind));
@@ -343,7 +477,7 @@ impl CurrentRepository {
 }
 
 /// Bottom left corner of a toolbar button, where its drop-down opens.
-fn anchor(slot: &Slot) -> gpui::Point<Pixels> {
+pub(super) fn anchor(slot: &Slot) -> gpui::Point<Pixels> {
     slot.get().map_or_else(
         || point(gpui::px(0.0), gpui::px(TOOLBAR_HEIGHT)),
         |b| b.bottom_left(),
@@ -435,6 +569,49 @@ fn dropdown_block(
     )
 }
 
+impl CurrentRepository {
+    /// The Repository and Branch menus, at the right of the toolbar.
+    fn menu_buttons(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let button = |branch: bool, id: &'static str, label: Msg, slot: &Slot, cx: &mut Context<Self>| {
+            let slot = slot.clone();
+            div()
+                .relative()
+                .child(
+                    Button::new(id, label)
+                        .size(ButtonSize::Sm)
+                        .variant(ButtonVariant::Ghost)
+                        .on_click(cx.listener(move |this, _, window, cx| this.open_menu(branch, window, cx))),
+                )
+                .child(
+                    canvas(move |bounds, _, _| slot.set(Some(bounds)), |_, (), _, _| {})
+                        .absolute()
+                        .size_full(),
+                )
+        };
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(12.0))
+            .child(button(
+                false,
+                "github-menu-repository",
+                msg!("github-menu-repository"),
+                &self.repo_menu_slot,
+                cx,
+            ))
+            .child(button(
+                true,
+                "github-menu-branch",
+                msg!("github-menu-branch"),
+                &self.branch_menu_slot,
+                cx,
+            ))
+            .child(self.menu.clone())
+    }
+}
+
 impl Render for CurrentRepository {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
@@ -456,17 +633,13 @@ impl Render for CurrentRepository {
             let v = view.read(cx);
             (v.current_details(), v.running())
         };
-        let repo_name = self
-            .repos
-            .iter()
-            .find(|r| Some(&r.project_id) == self.project.as_ref())
-            .map_or_else(String::new, |r| {
-                if r.name.is_empty() {
-                    r.title.clone()
-                } else {
-                    r.name.clone()
-                }
-            });
+        let repo_name = self.current_repo().map_or_else(String::new, |r| {
+            if r.name.is_empty() {
+                r.title.clone()
+            } else {
+                r.name.clone()
+            }
+        });
         let branch: String = match details.as_deref() {
             Some(d) if d.status.head.detached => t(&msg!("github-table-detached"), cx).to_string(),
             Some(d) if d.status.head.branch.is_empty() => t(&msg!("git-header-noBranch"), cx).to_string(),
@@ -505,9 +678,14 @@ impl Render for CurrentRepository {
                 .on_click(cx.listener(|this, _, window, cx| this.open_branches(window, cx))),
             )
             .child(Self::sync_button(details.as_deref(), running, cx))
-            .child(div().flex_1());
+            .child(div().flex_1())
+            .child(self.menu_buttons(cx));
+        let body: AnyElement = match &self.info {
+            Some((info, _)) => info.clone().into_any_element(),
+            None => view.into_any_element(),
+        };
         root.child(toolbar)
-            .child(div().flex().flex_col().flex_1().min_h_0().child(view))
+            .child(div().flex().flex_col().flex_1().min_h_0().child(body))
             .when_some(
                 self.repo_picker.as_ref().map(|(p, _)| p.clone()),
                 ParentElement::child,

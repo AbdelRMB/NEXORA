@@ -457,11 +457,11 @@ fn the_github_settings_open_the_connection_dialog(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_github_tab_shows_the_repository_or_offers_to_publish(cx: &mut TestAppContext) {
+fn the_current_repository_shows_its_details_or_offers_to_publish(cx: &mut TestAppContext) {
     if nexora_process::Runner::new().look_path("git").is_err() {
         return;
     }
-    let mut f = open(cx);
+    let f = open(cx);
     let linked = tempfile::tempdir().unwrap();
     git(linked.path(), &["init", "-q", "-b", "main"]);
     git(
@@ -473,15 +473,24 @@ fn the_github_tab_shows_the_repository_or_offers_to_publish(cx: &mut TestAppCont
     let service = f.services.discovery.service();
     let linked_id = service.add_project(&linked.path().display().to_string()).unwrap();
     let local_id = service.add_project(&local.path().display().to_string()).unwrap();
-    let show = |f: &mut Fixture<'_>, id: &str| {
-        let uuid = uuid::Uuid::parse_str(id).unwrap();
-        f.shell.update_in(f.cx, |s, window, cx| {
-            s.navigate(Route::Project(uuid, crate::nav::ProjectTab::GitHub), window, cx);
-        });
-        f.cx.run_until_parked();
-        Tree::capture(f.cx)
+    let show = |cx: &mut VisualTestContext, id: &str| {
+        // The section opens on the repository shown last.
+        std::fs::write(f.services.paths.data.join("github-repository"), id).unwrap();
+        for page in [Page::Dashboard, Page::GitHub] {
+            f.shell.update_in(cx, |s, window, cx| {
+                s.navigate(Route::Page(page), window, cx);
+            });
+            cx.run_until_parked();
+        }
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
     };
-    let tree = show(&mut f, &linked_id);
+    show(f.cx, &linked_id);
+    assert!(testing::click(f.cx, Role::Button, "Repository"));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::MenuItem, "Repository details"));
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
     assert!(
         tree.find(Role::Button, "Show on GitHub").is_some(),
         "{:?}",
@@ -491,11 +500,21 @@ fn the_github_tab_shows_the_repository_or_offers_to_publish(cx: &mut TestAppCont
         tree.find(Role::Button, "Connect to GitHub").is_some(),
         "no account yet"
     );
-    let tree = show(&mut f, &local_id);
+    // A repository that is only on this computer is listed, to publish it.
+    show(f.cx, &local_id);
+    assert!(testing::click(f.cx, Role::Button, "Publish repository"));
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
     assert!(
-        tree.find(Role::Button, "Publish").is_some(),
+        tree.find(Role::Button, "Connect to GitHub").is_some(),
         "{:?}",
         tree.names(Role::Button)
+    );
+    assert!(testing::click(f.cx, Role::Button, "Back to the changes"));
+    f.cx.run_until_parked();
+    assert!(
+        Tree::capture(f.cx).find(Role::Tab, "History").is_some()
+            || testing::bounds(f.cx, Role::Button, "Commit to main").is_some()
     );
 }
 
@@ -519,6 +538,8 @@ fn the_github_page_lists_the_repositories_linked_to_github(cx: &mut TestAppConte
     f.shell.update_in(f.cx, |s, window, cx| {
         s.navigate(Route::Page(Page::GitHub), window, cx);
     });
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Tab, "Repositories"));
     f.cx.run_until_parked();
     let tree = Tree::capture(f.cx);
     assert!(

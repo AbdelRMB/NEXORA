@@ -233,7 +233,7 @@ Au premier lancement, un écran de **consentement** explique ce qui est analysé
 - **Mises à jour incrémentales** : les dépôts connus sont surveillés et revérifiés en continu ; un re-scan complet léger est planifié périodiquement (par défaut hebdomadaire, ou à la demande) pour trouver les nouveaux clones ; les dépôts disparus sont marqués « introuvables » et ne sont jamais supprimés automatiquement.
 - **Fiche projet** : nom, chemin, description, langage principal, technologies, dates (création de la fiche, dernière ouverture, dernière modification), branche, remote, URL GitHub, état Git, favori, tags, notes.
 - **Actions** : ajouter manuellement, ouvrir, ouvrir le dossier, ouvrir dans l'éditeur externe, favoris, archiver, masquer, éditer, taguer, rechercher, filtrer, trier, regrouper (par disque, dossier, langage, propriétaire GitHub…), **retirer de l'application sans toucher au disque**.
-- **Vue projet** avec des onglets qui partagent le même contexte : *Overview, Files, Git, GitHub, Terminals, Tasks, Notes, Dependencies, Settings*.
+- **Vue projet** avec des onglets qui partagent le même contexte : *Overview, Files, Git, Terminals, Tasks, Notes, Dependencies, Settings* (GitHub a sa propre section).
 
 ### 6.3 Git Manager
 

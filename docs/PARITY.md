@@ -22,7 +22,7 @@ Vérification du 2026-12-18, sur la machine de développement (Windows 11), avec
 | Vue d'un projet (onglets, vue d'ensemble, paramètres) | Parité | Carte Commandes de la vue d'ensemble, nom accessible des onglets |
 | Étiquettes | Parité | Gestion dans Paramètres › Projets (renommer, couleur, fusionner, supprimer) |
 | Git (modifications, historique, branches, stashes, conflits, identité, opérations) | Parité | Sélecteur de branche (`Ctrl+Shift+B`), branches récentes, « Nouvelle branche depuis… », options des dialogues de branche (passer sur la branche, publier après renommage, nom vérifié pendant la saisie), badge « Merge », ouverture d'un fichier dans l'éditeur, en-tête avec date du fetch et dernier commit |
-| GitHub (connexion, dépôts, dépôt courant, onglet d'un projet, clone, création, publication) | Parité | Confirmation avant d'ouvrir un lien vers GitHub (adresse montrée, `https` vers `github.com` seulement), « Ouvrir dans la section GitHub », recherche dans la liste des dépôts de l'onglet Dépôt courant |
+| GitHub (connexion, dépôts, dépôt courant, détails d'un dépôt, clone, création, publication) | Parité | Confirmation avant d'ouvrir un lien vers GitHub (adresse montrée, `https` vers `github.com` seulement), détails d'un dépôt dans la section GitHub et non plus dans un onglet du projet, recherche dans la liste des dépôts de l'onglet Dépôt courant |
 | Terminal (sessions, onglets, volets, profils, commandes, restauration, recherche) | Parité | Bouton de recherche dans la barre d'outils, message dédié quand aucun shell n'est trouvé |
 | Paramètres | Parité | Sections Terminal et Éditeur, paramètre `advanced.logLevel` appliqué |
 | Sauvegardes, tâches de fond, logs, secrets | Parité | — |

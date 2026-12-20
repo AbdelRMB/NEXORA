@@ -12,7 +12,7 @@ use gpui::{
     prelude::FluentBuilder,
 };
 use nexora_core::AppError;
-use nexora_git::{BranchComparison, Operation, Side};
+use nexora_git::{BranchComparison, Operation, PushOptions, Side, StashOptions};
 use nexora_i18n::{Msg, msg};
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
@@ -26,7 +26,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize
 
 use super::branches::MAX_NAME;
 use super::diff::{self, Layout, Prepared};
-use super::{GitView, Loaded, faint};
+use super::{GitView, Loaded, Tab, faint};
 use crate::git::{Details, GitService};
 use crate::views::projects::name_dialog::NameSpec;
 
@@ -36,6 +36,32 @@ enum Target {
     Commit { hash: String, subject: String },
     Branch(String),
     File(String),
+}
+
+/// What the Repository and Branch menus of the GitHub section ask.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BranchCommand {
+    /// Create a branch from the current one.
+    New,
+    /// Rename the current branch.
+    Rename,
+    /// Switch to `then`, then delete the branch left.
+    Delete {
+        /// The branch to switch to.
+        then: String,
+    },
+    /// Put every change aside.
+    StashAll,
+    /// Give up every change.
+    DiscardAll,
+    /// Merge this branch, as last fetched, into the current one.
+    UpdateFrom(String),
+    /// Every branch, with what can be done with each.
+    ShowAll,
+    /// Push with the tags.
+    PushTags,
+    /// Replace the remote branch.
+    ForcePush,
 }
 
 /// What the actions remember.
@@ -83,6 +109,82 @@ impl GitView {
         self.details
             .ready()
             .map_or_else(String::new, |d| d.status.head.branch.clone())
+    }
+
+    /// Runs a command of the menus of the GitHub section.
+    pub fn branch_command(&mut self, command: BranchCommand, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(details) = self.current_details() else {
+            return;
+        };
+        let current = details.status.head.branch.clone();
+        match command {
+            BranchCommand::New => self.ask_new_branch(window, cx),
+            BranchCommand::Rename => {
+                let published = !details.status.upstream.is_empty();
+                self.ask_rename(&current, published, window, cx);
+            }
+            BranchCommand::Delete { then } => self.ask_delete_current(current, then, window, cx),
+            BranchCommand::StashAll => self.act(
+                window,
+                cx,
+                |s, id| {
+                    s.stash_push(
+                        id,
+                        &StashOptions {
+                            untracked: true,
+                            ..StashOptions::default()
+                        },
+                    )
+                },
+                Some(msg!("git-stash-saved")),
+            ),
+            BranchCommand::DiscardAll => self.ask_discard_all(&details, window, cx),
+            BranchCommand::UpdateFrom(branch) => {
+                let remote = details
+                    .remotes
+                    .iter()
+                    .find(|r| r.name == "origin")
+                    .or_else(|| details.remotes.first());
+                let from = remote.map_or_else(|| branch.clone(), |r| format!("{}/{branch}", r.name));
+                self.ask_merge(from, false, window, cx);
+            }
+            BranchCommand::ShowAll => self.show(Tab::Branches, window, cx),
+            BranchCommand::PushTags => self.push(
+                PushOptions {
+                    tags: true,
+                    ..PushOptions::default()
+                },
+                window,
+                cx,
+            ),
+            BranchCommand::ForcePush => self.ask_force_push(window, cx),
+        }
+    }
+
+    /// Git keeps the branch checked out: the view goes to `then` first.
+    fn ask_delete_current(
+        &mut self,
+        branch: String,
+        then: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut spec = Confirmation::new(
+            msg!("git-branches-unmergedTitle", branch = branch.clone()),
+            msg!("git-branches-deleteAction"),
+        );
+        spec.consequences = vec![msg!("git-branches-deleteCurrent", branch = then.clone()).into()];
+        self.confirm(spec, window, cx, move |this, _, window, cx| {
+            this.work(
+                window,
+                cx,
+                move |s, id| s.switch(id, &then, false, false),
+                move |this, result, window, cx| match result {
+                    Ok(()) => this.delete_branch(branch, false, window, cx),
+                    Err(e) => super::notify(Err(e), None, cx),
+                },
+            );
+        });
     }
 
     fn open_menu(

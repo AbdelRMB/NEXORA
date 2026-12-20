@@ -14,6 +14,7 @@ pub mod model;
 pub mod picker;
 pub mod repositories;
 
+pub use desktop::BranchCommand;
 pub use desktop_layout::{SyncStep, next_step};
 mod stash;
 

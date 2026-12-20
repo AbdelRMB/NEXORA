@@ -50,6 +50,7 @@ git-branches-deleteAnyway = Supprimer quand même
 git-branches-deleteOnRemote = Supprimer sur le remote
 git-branches-deleteRemoteAction = Supprimer sur le remote…
 git-branches-deleted = Branche { $branch } supprimée
+git-branches-deleteCurrent = Le dépôt passe sur { $branch }, puis la branche est supprimée sur cet ordinateur.
 git-branches-dirtyDescription = Vos modifications seraient écrasées par cette branche. Les mettre de côté (stash), puis changer de branche ? Vous les retrouverez dans l'onglet Stashes.
 git-branches-dirtyTitle = Des modifications locales gênent
 git-branches-fromBranch = À partir de { $branch }

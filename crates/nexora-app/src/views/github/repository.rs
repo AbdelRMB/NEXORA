@@ -1,4 +1,4 @@
-//! The GitHub tab of a project: what GitHub says of its repository, and
+//! The details of the current repository: what GitHub says of it, and
 //! publish, fork, sync the fork or follow a renamed repository.
 
 use gpui::{
@@ -25,7 +25,7 @@ use super::connect::{ConnectClosed, ConnectDialog};
 use super::dialogs::{DialogClosed, PublishDialog};
 use crate::github::{GitHubService, Level, REPOSITORIES_CHANGED, Repo};
 
-/// An action of the tab that goes to GitHub.
+/// An action that goes to GitHub.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
     Refresh,
@@ -34,12 +34,12 @@ enum Action {
     UpdateRemote,
 }
 
-/// The GitHub tab of a project.
-pub struct ProjectGitHub {
+/// What is known of a repository.
+pub struct RepositoryInfo {
     github: GitHubService,
     project_id: String,
     /// The project's title (proposed name when publishing).
-    pub title: String,
+    title: String,
     repo: Option<Result<Repo, AppError>>,
     connected: bool,
     busy: Option<Action>,
@@ -49,9 +49,9 @@ pub struct ProjectGitHub {
     subscriptions: Vec<Subscription>,
 }
 
-impl std::fmt::Debug for ProjectGitHub {
+impl std::fmt::Debug for RepositoryInfo {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ProjectGitHub").finish_non_exhaustive()
+        f.debug_struct("RepositoryInfo").finish_non_exhaustive()
     }
 }
 
@@ -71,15 +71,16 @@ fn row(label: &Msg, value: impl IntoElement, theme: &Theme, cx: &gpui::App) -> i
         .child(div().flex_1().min_w_0().child(value))
 }
 
-/// Show the project's repository in the GitHub section.
-#[derive(Clone, Debug)]
-pub struct ShowInSection(pub String);
+/// Back to the changes of the repository.
+#[derive(Clone, Copy, Debug)]
+pub struct CloseInfo;
 
-impl EventEmitter<ShowInSection> for ProjectGitHub {}
+impl EventEmitter<CloseInfo> for RepositoryInfo {}
 
-impl ProjectGitHub {
-    /// The tab, reloaded when GitHub or the account changes.
-    pub fn new(github: GitHubService, project_id: String, cx: &mut Context<Self>) -> Self {
+impl RepositoryInfo {
+    /// The details of `project_id` (`title`: its name), reloaded when GitHub
+    /// or the account changes.
+    pub fn new(github: GitHubService, project_id: String, title: String, cx: &mut Context<Self>) -> Self {
         observe_events(
             cx,
             &[REPOSITORIES_CHANGED, ACCOUNT_CHANGED, CONNECTION_CHANGED],
@@ -88,7 +89,7 @@ impl ProjectGitHub {
         let mut this = Self {
             github,
             project_id,
-            title: String::new(),
+            title,
             repo: None,
             connected: false,
             busy: None,
@@ -231,23 +232,22 @@ impl ProjectGitHub {
             .child(
                 EmptyState::new(IconName::GitPullRequest, msg!("github-project-notOnGitHub"))
                     .description(msg!("github-project-publishHint"))
-                    .action(
+                    .action(if self.connected {
                         Button::new("github-publish", msg!("github-dialogs-publish"))
                             .variant(ButtonVariant::Primary)
                             .icon(IconName::Upload)
-                            .disabled(!self.connected)
-                            .on_click(cx.listener(|this, _, window, cx| this.open_publish(window, cx))),
-                    ),
+                            .on_click(cx.listener(|this, _, window, cx| this.open_publish(window, cx)))
+                    } else {
+                        Button::new("github-connect", msg!("github-settings-connect"))
+                            .variant(ButtonVariant::Primary)
+                            .on_click(cx.listener(|this, _, window, cx| this.open_connect(window, cx)))
+                    }),
             )
             .into_any_element()
     }
 
     fn header(&self, r: &Repo, cx: &mut Context<Self>) -> impl IntoElement {
-        let url = if r.html_url.starts_with("https://github.com/") {
-            r.html_url.clone()
-        } else {
-            format!("https://github.com/{}", r.full_name)
-        };
+        let url = super::menus::page_of(r);
         let (access, tone) = badges::access_badge(r);
         div()
             .flex()
@@ -270,13 +270,6 @@ impl ProjectGitHub {
             .child(Badge::new(access).tone(tone))
             .child(div().flex_1())
             .child(
-                Button::new("github-open-section", msg!("github-project-openSection"))
-                    .size(ButtonSize::Sm)
-                    .variant(ButtonVariant::Secondary)
-                    .icon(IconName::GitPullRequest)
-                    .on_click(cx.listener(|this, _, _, cx| cx.emit(ShowInSection(this.project_id.clone())))),
-            )
-            .child(
                 Button::new("github-open", msg!("github-table-openOnGitHub"))
                     .size(ButtonSize::Sm)
                     .variant(ButtonVariant::Ghost)
@@ -294,7 +287,6 @@ impl ProjectGitHub {
             )
     }
 
-    /// What is known of the repository, one row per fact.
     /// What is known of the repository, one row per fact.
     fn facts(r: &Repo, cx: &gpui::App) -> impl IntoElement + use<> {
         let theme = cx.global::<Theme>().clone();
@@ -458,7 +450,7 @@ impl ProjectGitHub {
     }
 }
 
-impl Render for ProjectGitHub {
+impl Render for RepositoryInfo {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match &self.repo {
             None => div()
@@ -473,11 +465,20 @@ impl Render for ProjectGitHub {
             }
         };
         div()
-            .id(SharedString::from("project-github"))
+            .id(SharedString::from("github-repository"))
             .flex()
             .flex_col()
             .size_full()
             .overflow_y_scroll()
+            .child(
+                div().flex().px(px(12.0)).pt(px(12.0)).child(
+                    Button::new("github-info-back", msg!("github-menu-back"))
+                        .size(ButtonSize::Sm)
+                        .variant(ButtonVariant::Ghost)
+                        .icon(IconName::ArrowLeft)
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(CloseInfo))),
+                ),
+            )
             .child(body)
             .children(self.connect.clone())
             .children(self.publish.clone())

@@ -246,7 +246,7 @@ impl GitView {
         cx.notify();
     }
 
-    fn ask_new_branch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn ask_new_branch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.ask_new_branch_named("", "", window, cx);
     }
 
@@ -294,7 +294,13 @@ impl GitView {
 
     /// Asks for the new name of a branch; the current branch, when it is
     /// published, can be published again under that name.
-    fn ask_rename(&mut self, branch: &str, published: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn ask_rename(
+        &mut self,
+        branch: &str,
+        published: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let spec = NameSpec {
             title: msg!("git-branches-renameTitle", branch = branch.to_string()),
             description: None,
@@ -352,7 +358,13 @@ impl GitView {
         });
     }
 
-    fn delete_branch(&mut self, name: String, force: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn delete_branch(
+        &mut self,
+        name: String,
+        force: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let branch = name.clone();
         self.work(
             window,

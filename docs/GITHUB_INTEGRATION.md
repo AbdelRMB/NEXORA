@@ -15,7 +15,7 @@ Aucun scan supplémentaire : chaque dépôt trouvé par la découverte est class
 
 - **Remote principal** : `origin`, sinon le remote de l'upstream de la branche courante, sinon le premier remote GitHub.
 - **Alias SSH** (`git@github-work:owner/repo`) : ils sont résolus avec `ssh -G <alias>`, qui lit la configuration SSH sans se connecter. Le résultat est gardé 24 h (`github_ssh_aliases`).
-- **Dépôt renommé ou transféré** : GitHub redirige, et le nouveau nom est enregistré. La vue projet propose alors de mettre à jour l'URL du remote (`git remote set-url`), après confirmation.
+- **Dépôt renommé ou transféré** : GitHub redirige, et le nouveau nom est enregistré. Les détails du dépôt proposent alors de mettre à jour l'URL du remote (`git remote set-url`), après confirmation.
 - **Clones multiples** : le nombre de clones d'un même dépôt est affiché, et un filtre les regroupe.
 
 ## Client API
@@ -89,9 +89,10 @@ Le rafraîchissement est manuel (« Rafraîchir », « Tout rafraîchir ») ou p
   - Colonnes : nom et description, emplacement, branche locale et upstream, synchronisation avec source et date, avance et retard, dernier commit local, visibilité, accès.
   - Filtres : tous, synchronisés, en avance, en retard, divergents, modifications locales, privés, publics, indisponibles, plusieurs clones, archivés, forks.
   - Regroupements par propriétaire ou par disque.
-  - Actions : ouvrir le projet, l'ouvrir dans la section, l'afficher sur GitHub, fetch, pull, push, rafraîchir ; fetch groupé de la sélection.
+  - Une ligne s'ouvre dans *Dépôt courant*.
+  - Actions : l'ouvrir dans la section, ouvrir le projet, l'afficher sur GitHub, fetch, pull, push, rafraîchir ; fetch groupé de la sélection.
   - Hors connexion, un bandeau invite à se connecter.
-- **Dépôt courant** (GitHub Desktop) : sélecteur de dépôt, sélecteur de branche, et un bouton unique selon l'état (*Publish branch*, *Pull n*, *Push n*, *Fetch origin*). En dessous, la vue Git (Phase 05) et ses ajouts :
+- **Dépôt courant** (GitHub Desktop), affiché en premier sur le dernier dépôt ouvert : sélecteur de dépôt (aussi ceux qui ne sont pas sur GitHub), menus *Dépôt* et *Branche*, sélecteur de branche, et un bouton unique selon l'état (*Publish branch*, *Pull n*, *Push n*, *Fetch origin*). En dessous, la vue Git (Phase 05) et ses ajouts :
   - **Changes** : co-auteurs choisis parmi les collaborateurs (trailer reconnu par GitHub) ; annulation du dernier commit non poussé (`GIT_COMMIT_PUSHED` sinon) ; avertissement si l'e-mail de l'identité Git n'est pas lié au compte, avec l'adresse `noreply` proposée.
   - **Conflits** : garder ma version ou la leur, ouvrir dans l'éditeur, continuer ou abandonner le merge, le rebase, le cherry-pick ou le revert (abandon confirmé).
   - **Fichiers** : ignorer un fichier ou une extension (`.gitignore`). Annuler des modifications en garde une copie dans `<données>/discarded/`.
@@ -106,12 +107,12 @@ Le rafraîchissement est manuel (« Rafraîchir », « Tout rafraîchir ») ou p
   - premier commit ;
   - publication possible sur le compte ou une organisation, en public ou en privé.
 
-## Vue projet, onglet *GitHub*
+## Détails d'un dépôt
 
-Elle affiche le dépôt, la visibilité, l'accès, la description, le remote, la synchronisation, la branche par défaut, le dépôt parent, les étoiles et les clones. Elle offre ces actions :
+Ouverts par le menu *Dépôt › Détails du dépôt* de l'onglet Dépôt courant, ils affichent le dépôt, la visibilité, l'accès, la description, le remote, la synchronisation, la branche par défaut, le dépôt parent, les étoiles et les clones. Ils offrent ces actions :
 
-- ouvrir dans la section GitHub, afficher sur GitHub, rafraîchir ;
-- **Publier** un projet sans dépôt GitHub ;
+- afficher sur GitHub, rafraîchir ;
+- **Publier** un dépôt absent de GitHub ;
 - **Fork** d'un dépôt sans droit d'écriture : le fork devient `origin` et l'original devient `upstream`, après confirmation ;
 - **Synchroniser le fork** (`merge-upstream`) ;
 - mettre à jour le remote d'un dépôt renommé.

@@ -232,8 +232,6 @@ pub enum ProjectTab {
     Files,
     /// Git (R09).
     Git,
-    /// GitHub (R10).
-    GitHub,
     /// Terminals (R11).
     Terminals,
     /// Tasks.
@@ -246,11 +244,10 @@ pub enum ProjectTab {
 
 impl ProjectTab {
     /// Every tab, in order.
-    pub const ALL: [ProjectTab; 8] = [
+    pub const ALL: [ProjectTab; 7] = [
         ProjectTab::Overview,
         ProjectTab::Files,
         ProjectTab::Git,
-        ProjectTab::GitHub,
         ProjectTab::Terminals,
         ProjectTab::Tasks,
         ProjectTab::Notes,
@@ -264,7 +261,6 @@ impl ProjectTab {
             ProjectTab::Overview => "overview",
             ProjectTab::Files => "files",
             ProjectTab::Git => "git",
-            ProjectTab::GitHub => "github",
             ProjectTab::Terminals => "terminals",
             ProjectTab::Tasks => "tasks",
             ProjectTab::Notes => "notes",
@@ -356,6 +352,8 @@ impl Route {
         }
         if let (Page::Projects, Some(id)) = (page, rest) {
             let tab = match tab {
+                // The tab of an earlier version: GitHub has its own section.
+                Some("github") => return Some(Route::Page(Page::GitHub)),
                 None => ProjectTab::Overview,
                 Some(t) => ProjectTab::from_id(t).filter(|t| *t != ProjectTab::Overview)?,
             };

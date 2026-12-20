@@ -49,6 +49,7 @@ git-branches-deleteAnyway = Delete anyway
 git-branches-deleteOnRemote = Delete on the remote
 git-branches-deleteRemoteAction = Delete on the remote…
 git-branches-deleted = Branch { $branch } deleted
+git-branches-deleteCurrent = The repository switches to { $branch }, then the branch is deleted on this computer.
 git-branches-dirtyDescription = Your changes would be overwritten by this branch. Stash them, then switch? You will find them in the Stashes tab.
 git-branches-dirtyTitle = Local changes are in the way
 git-branches-fromBranch = From { $branch }

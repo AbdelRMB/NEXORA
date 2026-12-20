@@ -1,14 +1,12 @@
-//! The GitHub section: every repository linked to GitHub on this computer;
-//! clone a repository or create a new one; the current repository, as in
-//! GitHub Desktop.
+//! The GitHub section: the current repository, as in GitHub Desktop; every
+//! repository linked to GitHub on this computer; clone a repository or
+//! create a new one.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, AppContext, Context, Entity, Global, IntoElement, ParentElement, Render, Styled, Subscription,
-    WeakEntity, Window, div,
+    AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, WeakEntity,
+    Window, div,
 };
 use nexora_i18n::msg;
 use nexora_ui::scale::px;
@@ -16,36 +14,21 @@ use nexora_widgets::navigation::{TabItem, Tabs, ViewHeader};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use super::create::{CloneDialog, CreateDialog, Done};
-use super::current::CurrentRepository;
+use super::current::{CurrentRepository, OpenTerminal};
 use super::repositories::{OpenHere, OpenProject, RepositoriesTable};
 use crate::git::GitService;
 use crate::github::GitHubService;
 use crate::nav::{Page, ProjectTab, Route};
+use crate::projects::Projects;
 use crate::shell::Shell;
 use crate::startup::Services;
-
-/// The project whose repository the "current repository" tab shows next.
-/// Read through the cell: changing the global notifies its observers.
-#[derive(Debug, Default)]
-struct PendingRepository(Rc<RefCell<Option<String>>>);
-
-impl Global for PendingRepository {}
-
-/// Asks the GitHub section to show `project` in its "current repository"
-/// tab; navigating to the section is the caller's.
-pub(crate) fn show_in_section(project: String, cx: &mut App) {
-    let cell = cx
-        .try_global::<PendingRepository>()
-        .map_or_else(Default::default, |p| p.0.clone());
-    *cell.borrow_mut() = Some(project);
-    cx.set_global(PendingRepository(cell));
-}
 
 /// The GitHub page.
 pub struct GitHubPage {
     shell: WeakEntity<Shell>,
     github: GitHubService,
     git: GitService,
+    projects: Projects,
     data: std::path::PathBuf,
     table: Entity<RepositoriesTable>,
     current: Option<Entity<CurrentRepository>>,
@@ -62,7 +45,7 @@ impl std::fmt::Debug for GitHubPage {
 }
 
 impl GitHubPage {
-    /// The page; a repository opens the GitHub tab of its project.
+    /// The page, on the current repository.
     #[allow(
         clippy::needless_pass_by_value,
         reason = "built by the router like the other views"
@@ -80,20 +63,18 @@ impl GitHubPage {
                 &table,
                 window,
                 |this: &mut Self, _, e: &OpenProject, window, cx| {
-                    this.open_project(&e.0, ProjectTab::GitHub, window, cx);
+                    this.open_project(&e.0, ProjectTab::Overview, window, cx);
                 },
             ),
             cx.subscribe_in(&table, window, |this: &mut Self, _, e: &OpenHere, window, cx| {
                 this.show_repository(e.0.clone(), window, cx);
-            }),
-            cx.observe_global_in::<PendingRepository>(window, |this, window, cx| {
-                this.take_pending(window, cx);
             }),
         ];
         let mut page = Self {
             shell,
             github,
             git,
+            projects: services.projects.clone(),
             data: services.paths.data.clone(),
             table,
             current: None,
@@ -102,18 +83,8 @@ impl GitHubPage {
             create: None,
             subscriptions,
         };
-        page.take_pending(window, cx);
+        page.show_section(true, window, cx);
         page
-    }
-
-    /// Shows the repository another view asked for, if any.
-    fn take_pending(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let pending = cx
-            .try_global::<PendingRepository>()
-            .and_then(|p| p.0.borrow_mut().take());
-        if let Some(project) = pending {
-            self.show_repository(project, window, cx);
-        }
     }
 
     /// Shows a project's repository in the "current repository" tab.
@@ -137,7 +108,7 @@ impl GitHubPage {
         self.clone = None;
         self.create = None;
         if let Some(id) = &done.0 {
-            self.open_project(id, ProjectTab::Overview, window, cx);
+            self.show_repository(id.clone(), window, cx);
         }
         cx.notify();
     }
@@ -187,16 +158,29 @@ impl GitHubPage {
     fn show_section(&mut self, current: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.showing_current = current;
         if current && self.current.is_none() {
-            let (github, git, data) = (self.github.clone(), self.git.clone(), self.data.clone());
-            self.current = Some(cx.new(|cx| CurrentRepository::new(github, git, data, window, cx)));
+            let (github, git, projects, data) = (
+                self.github.clone(),
+                self.git.clone(),
+                self.projects.clone(),
+                self.data.clone(),
+            );
+            let view = cx.new(|cx| CurrentRepository::new(github, git, projects, data, window, cx));
+            self.subscriptions.push(cx.subscribe_in(
+                &view,
+                window,
+                |this, _, e: &OpenTerminal, window, cx| {
+                    this.open_project(&e.0, ProjectTab::Terminals, window, cx);
+                },
+            ));
+            self.current = Some(view);
         }
         cx.notify();
     }
 
     fn sections(&self, cx: &mut Context<Self>) -> Tabs {
         let items = vec![
-            TabItem::new("repositories", msg!("github-page-repositories")),
             TabItem::new("current", msg!("github-page-current")),
+            TabItem::new("repositories", msg!("github-page-repositories")),
         ];
         let this = cx.entity().downgrade();
         Tabs::new(

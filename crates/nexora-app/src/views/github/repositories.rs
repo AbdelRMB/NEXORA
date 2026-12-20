@@ -387,10 +387,10 @@ fn row_entries(connected: bool) -> Vec<MenuEntry> {
     let mut refresh = MenuItem::new("refresh", msg!("github-table-refresh")).icon(IconName::RefreshCw);
     refresh.disabled = !connected;
     vec![
-        MenuEntry::Item(MenuItem::new("open", msg!("github-table-openProject")).icon(IconName::FolderGit2)),
         MenuEntry::Item(
             MenuItem::new("current", msg!("github-table-openHere")).icon(IconName::GitPullRequest),
         ),
+        MenuEntry::Item(MenuItem::new("open", msg!("github-table-openProject")).icon(IconName::FolderGit2)),
         MenuEntry::Item(
             MenuItem::new("github", msg!("github-table-openOnGitHub")).icon(IconName::ExternalLink),
         ),
@@ -494,7 +494,7 @@ impl RepositoriesTable {
                 cx.notify();
             }),
             cx.subscribe(&list, |_: &mut Self, _, e: &RowActivated, cx| {
-                cx.emit(OpenProject(e.0.to_string()));
+                cx.emit(OpenHere(e.0.to_string()));
             }),
             cx.subscribe_in(&list, window, |this: &mut Self, _, e: &RowMenu, window, cx| {
                 this.open_row_menu(&e.id, e.position, window, cx);
@@ -601,12 +601,7 @@ impl RepositoriesTable {
             "open" => cx.emit(OpenProject(project)),
             "current" => cx.emit(OpenHere(project)),
             "github" => {
-                let url = if r.html_url.starts_with("https://github.com/") {
-                    r.html_url.clone()
-                } else {
-                    format!("https://github.com/{}", r.full_name)
-                };
-                super::external::open(&url, cx);
+                super::external::open(&super::menus::page_of(r), cx);
             }
             "fetch" | "pull" | "push" | "refresh" => {
                 let (git, github, op) = (self.git.clone(), self.github.clone(), id.to_string());

@@ -36,7 +36,7 @@ use super::menus::project_entries;
 use super::name_dialog::NameDialog;
 use super::state::TabMemory;
 use super::{RELOAD_ON, cells};
-use crate::nav::{Page, ProjectTab, Route};
+use crate::nav::{ProjectTab, Route};
 use crate::projects::{OpenTarget, Projects, UserStatus};
 use crate::shell::Shell;
 use crate::startup::Services;
@@ -112,7 +112,6 @@ pub struct ProjectView {
     confirm: Option<Entity<ConfirmDialog>>,
     naming: Option<Entity<NameDialog>>,
     git: Option<Entity<crate::views::git::GitView>>,
-    github: Option<Entity<crate::views::github::project::ProjectGitHub>>,
     terminals: Option<Entity<crate::views::terminal::project::ProjectTerminals>>,
     terminal: crate::terminals::TerminalService,
     /// The saved commands with a launch button: identifier and name.
@@ -213,7 +212,6 @@ impl ProjectView {
             confirm: None,
             naming: None,
             git: None,
-            github: None,
             terminals: None,
             terminal: services.terminal.clone(),
             launchers: Vec::new(),
@@ -232,22 +230,6 @@ impl ProjectView {
             view.terminals = Some(cx.new(|cx| {
                 crate::views::terminal::project::ProjectTerminals::new(&services, uuid, window, cx)
             }));
-        }
-        if tab == ProjectTab::GitHub {
-            let github = services.github.clone();
-            let id = view.id.clone();
-            let tab = cx.new(|cx| crate::views::github::project::ProjectGitHub::new(github, id, cx));
-            view.subscriptions.push(cx.subscribe_in(
-                &tab,
-                window,
-                |this: &mut Self, _, e: &crate::views::github::project::ShowInSection, window, cx| {
-                    crate::views::github::page::show_in_section(e.0.clone(), cx);
-                    if let Some(shell) = this.shell.upgrade() {
-                        shell.update(cx, |s, cx| s.navigate(Route::Page(Page::GitHub), window, cx));
-                    }
-                },
-            ));
-            view.github = Some(tab);
         }
         view
     }
@@ -1197,7 +1179,6 @@ impl ProjectView {
         let state = match self.tab {
             ProjectTab::Files => state.description(msg!("views-project-soon-files")),
             ProjectTab::Git => state.description(msg!("views-project-soon-git")),
-            ProjectTab::GitHub => state.description(msg!("views-project-soon-github")),
             ProjectTab::Tasks => state.description(msg!("views-project-soon-tasks")),
             ProjectTab::Notes => state.description(msg!("views-project-soon-notes")),
             _ => state,
@@ -1248,16 +1229,6 @@ impl Render for ProjectView {
                 Some(git) => git.clone().into_any_element(),
                 None => self.coming_soon(cx).into_any_element(),
             },
-            ProjectTab::GitHub if present(&project) => match &self.github {
-                Some(github) => {
-                    if github.read(cx).title != project.name {
-                        let name = project.name.clone();
-                        github.update(cx, |g, _| g.title = name);
-                    }
-                    github.clone().into_any_element()
-                }
-                None => self.coming_soon(cx).into_any_element(),
-            },
             ProjectTab::Terminals if present(&project) => match &self.terminals {
                 Some(area) => {
                     let dir = std::path::PathBuf::from(&project.path);
@@ -1269,7 +1240,6 @@ impl Render for ProjectView {
             _ => self.coming_soon(cx).into_any_element(),
         };
         let full = (self.tab == ProjectTab::Git && self.git.is_some())
-            || (self.tab == ProjectTab::GitHub && self.github.is_some())
             || (self.tab == ProjectTab::Terminals && self.terminals.is_some());
         div()
             .id("project-view")

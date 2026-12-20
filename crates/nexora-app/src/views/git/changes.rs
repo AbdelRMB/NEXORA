@@ -228,6 +228,12 @@ impl GitView {
 
     /// Asks before throwing changes away: tracked files lose them (a copy
     /// is kept), untracked files go to the recycle bin.
+    /// Gives up every change, after the confirmation.
+    pub(super) fn ask_discard_all(&mut self, details: &Details, window: &mut Window, cx: &mut Context<Self>) {
+        let items = self.items(details);
+        self.ask_discard(&items, window, cx);
+    }
+
     fn ask_discard(&mut self, items: &[ChangeItem], window: &mut Window, cx: &mut Context<Self>) {
         if items.is_empty() {
             return;
