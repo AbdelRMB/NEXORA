@@ -557,3 +557,24 @@ fn the_gitignore_is_read_written_and_removed() {
     assert!(!Path::new(&r.dir).join(".gitignore").exists());
     git.write_gitignore(&r.dir, "", &n).unwrap();
 }
+
+#[test]
+fn an_existing_folder_becomes_a_repository_once() {
+    let git = git_or_skip!();
+    let n = never();
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join("main.rs"), "fn main() {}\n").unwrap();
+    let dir = folder.path().to_string_lossy().into_owned();
+    assert_eq!(
+        git.init_existing(&dir, "-x", &n).unwrap_err().code(),
+        ErrorCode::GitRefInvalid
+    );
+    git.init_existing(&dir, "main", &n).unwrap();
+    let s = git.status(&dir, &n).unwrap();
+    assert_eq!((s.head.branch.as_str(), s.head.unborn), ("main", true));
+    assert_eq!(s.entries.len(), 1, "the file stays, untracked");
+    assert_eq!(
+        git.init_existing(&dir, "main", &n).unwrap_err().code(),
+        ErrorCode::Conflict
+    );
+}

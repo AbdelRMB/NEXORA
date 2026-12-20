@@ -11,6 +11,7 @@ mod desktop;
 mod desktop_layout;
 pub mod diff;
 mod history;
+mod init;
 mod lines;
 pub mod model;
 pub mod picker;
@@ -122,6 +123,8 @@ pub struct GitView {
     extras: Option<coauthors::Extras>,
     push_menu: Entity<Menu>,
     confirm: Option<Entity<ConfirmDialog>>,
+    /// The form that makes the project a repository, and its subscription.
+    init: Option<(Entity<init::InitDialog>, Subscription)>,
     picker: Option<(Entity<picker::BranchPicker>, Subscription)>,
     focus: FocusHandle,
     subscriptions: Vec<Subscription>,
@@ -217,6 +220,7 @@ impl GitView {
             extras: None,
             push_menu,
             confirm: None,
+            init: None,
             picker: None,
             focus: cx.focus_handle(),
             subscriptions,
@@ -537,6 +541,25 @@ impl GitView {
         cx.notify();
     }
 
+    /// Opens the form that makes the project a repository.
+    fn open_init(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.init.is_some() {
+            return;
+        }
+        let (service, id) = (self.service.clone(), self.id.clone());
+        let dialog = cx.new(|cx| init::InitDialog::new(service, id, window, cx));
+        let subscription = cx.subscribe(&dialog, |this: &mut Self, _, closed: &init::InitClosed, cx| {
+            this.init = None;
+            if closed.0 {
+                Toasts::success(msg!("git-init-done"), ToastOptions::default(), cx);
+                this.load(cx);
+            }
+            cx.notify();
+        });
+        self.init = Some((dialog, subscription));
+        cx.notify();
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &event.keystroke;
         let m = k.modifiers;
@@ -853,13 +876,19 @@ impl Render for GitView {
                     .into_any_element();
             }
             Loaded::Failed(e) if e.code() == ErrorCode::GitNotARepo || e.code() == ErrorCode::NotFound => {
+                let init = Button::new("git-init-open", msg!("git-init-open"))
+                    .icon(IconName::GitBranchPlus)
+                    .variant(ButtonVariant::Primary)
+                    .on_click(cx.listener(|this, _, window, cx| this.open_init(window, cx)));
                 return root
                     .items_center()
                     .justify_center()
                     .child(
                         EmptyState::new(IconName::GitBranch, msg!("git-view-notARepo"))
-                            .description(msg!("git-view-notARepoDescription")),
+                            .description(msg!("git-view-notARepoDescription"))
+                            .action(init),
                     )
+                    .when_some(self.init.as_ref().map(|(d, _)| d.clone()), ParentElement::child)
                     .into_any_element();
             }
             Loaded::Failed(e) => {

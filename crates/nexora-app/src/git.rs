@@ -1342,7 +1342,7 @@ impl GitService {
 #[path = "git_desktop.rs"]
 mod desktop;
 
-pub use desktop::{RepositorySettings, SettingsChange};
+pub use desktop::{InitProposal, RepositorySettings, SettingsChange};
 
 /// The remote tags go to: `origin`, otherwise the first one.
 fn tag_remote(g: &Git, dir: &str, cancel: &CancelToken) -> Result<Option<String>, AppError> {

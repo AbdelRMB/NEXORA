@@ -345,7 +345,7 @@ git-view-history = History
 git-view-installGit = Install Git for Windows, then restart NEXORA, or choose git.exe in Settings › Git.
 git-view-large = Large repository: { $files } tracked files, { $size }. Some reads may take a while.
 git-view-notARepo = This project is not a Git repository
-git-view-notARepoDescription = Its folder has no working tree NEXORA can read (bare repository, or the folder is missing).
+git-view-notARepoDescription = NEXORA finds no Git repository in its folder. You can create one to follow its changes.
 git-view-operation-bisect = A bisect is in progress (git bisect reset ends it).
 git-view-operation-cherry-pick = A cherry-pick is in progress. Resolve the conflicts, then continue; or abort it.
 git-view-operation-merge = A merge is in progress. Resolve the conflicts, then continue; or abort it.
@@ -477,3 +477,16 @@ git-compare-stats = { $files ->
    *[other] { $files } files changed
   }, +{ $additions } −{ $deletions } (since they diverged)
 git-compare-noDifference = The two branches have the same files.
+git-init-open = Create a Git repository…
+git-init-title = Create a Git repository
+git-init-what = Git starts following the files of this folder. Nothing is committed: your files appear in Changes, ready for a first commit.
+git-init-branch = First branch
+git-init-branchHint = Usually main.
+git-init-branchInvalid = Not a valid branch name.
+git-init-gitignore = .gitignore
+git-init-addGitignore = Add a .gitignore
+git-init-gitignoreFrom = Proposed for the technologies detected: { $technologies }. Edit it as you like.
+git-init-gitignoreCommon = No technology detected: only the usual local files are proposed.
+git-init-gitignoreKept = The project already has a .gitignore: it is kept.
+git-init-confirm = Create the repository
+git-init-done = Git repository created

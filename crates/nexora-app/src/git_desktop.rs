@@ -166,6 +166,43 @@ impl GitService {
             .compare_branches(&dir, base, head, &nexora_core::CancelToken::new())
     }
 
+    /// What is proposed to make `project_id`, without Git, a repository.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`.
+    pub fn init_proposal(&self, project_id: &str) -> Result<InitProposal, AppError> {
+        super::check_project(project_id)?;
+        let project = self.inner.projects.get(project_id)?;
+        let has_gitignore = std::path::Path::new(&project.path).join(".gitignore").is_file();
+        Ok(InitProposal {
+            gitignore: crate::gitignore_presets::proposed(&project.technologies),
+            technologies: project.technologies,
+            has_gitignore,
+        })
+    }
+
+    /// Makes the folder of `project_id` a repository on `branch`; with a
+    /// `gitignore`, writes it unless the project already has one. The
+    /// catalogue then reads the project again.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, `CONFLICT` (already a
+    /// repository), `GIT_REF_INVALID`, `PATH_*`, `GIT_*`.
+    pub fn init_repository(&self, project_id: &str, branch: &str, gitignore: &str) -> Result<(), AppError> {
+        super::check_project(project_id)?;
+        let project = self.inner.projects.get(project_id)?;
+        let cancel = nexora_core::CancelToken::new();
+        let git = &self.inner.git;
+        git.init_existing(&project.path, branch, &cancel)?;
+        let has = std::path::Path::new(&project.path).join(".gitignore").exists();
+        if !gitignore.trim().is_empty() && !has {
+            git.write_gitignore(&project.path, gitignore, &cancel)?;
+        }
+        self.inner.discovery.verify_project(project_id)
+    }
+
     /// Adds a pattern to the `.gitignore` of the repository.
     ///
     /// # Errors
@@ -236,6 +273,17 @@ pub struct SettingsChange {
     pub remote: Option<(String, String)>,
     /// The new text of the `.gitignore`.
     pub gitignore: Option<String>,
+}
+
+/// What is proposed to make a project without Git a repository.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct InitProposal {
+    /// The technologies detected, from which the `.gitignore` is made.
+    pub technologies: Vec<String>,
+    /// The project already has a `.gitignore`: it is kept.
+    pub has_gitignore: bool,
+    /// The `.gitignore` proposed.
+    pub gitignore: String,
 }
 
 /// A remote URL without the password or token it may hold.

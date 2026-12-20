@@ -222,6 +222,26 @@ impl Git {
         Ok(dir)
     }
 
+    /// Makes an existing folder without Git a repository, on `branch`.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_REF_INVALID`, `PATH_*`, `CONFLICT` (it already has a
+    /// repository), `GIT_*`.
+    pub fn init_existing(&self, dir: &str, branch: &str, cancel: &CancelToken) -> Result<(), AppError> {
+        validate_ref(branch)?;
+        let clean = pathguard::clean(dir)?;
+        if !clean.is_dir() {
+            return Err(AppError::new(ErrorCode::PathNotFound).param("path", clean.to_string_lossy()));
+        }
+        if clean.join(".git").exists() {
+            return Err(AppError::new(ErrorCode::Conflict).param("path", clean.to_string_lossy()));
+        }
+        let path = clean.to_string_lossy().into_owned();
+        let c = Command::new(OpKind::Write, Some(&path), &["init"]).arg(format!("--initial-branch={branch}"));
+        self.write(&c, cancel).map(drop)
+    }
+
     /// Adds a remote.
     ///
     /// # Errors

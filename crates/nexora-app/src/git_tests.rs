@@ -228,3 +228,47 @@ fn discarding_everything_covers_staged_changes() {
     let folder = std::fs::read_dir(&kept).unwrap().next().unwrap().unwrap().path();
     assert_eq!(std::fs::read_to_string(folder.join("a.txt")).unwrap(), "staged\n");
 }
+
+#[test]
+fn a_project_without_git_becomes_a_repository() {
+    if Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().to_string_lossy().into_owned();
+    let paths = AppPaths::resolve(|key| (key == "NEXORA_DATA_DIR").then(|| root.clone())).unwrap();
+    let services = crate::startup::start(paths).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+    let id = services
+        .discovery
+        .service()
+        .add_project(&folder.path().display().to_string())
+        .unwrap();
+    let git = &services.git;
+    let before = git.details(&id).unwrap_err().code();
+    assert!(
+        matches!(before, ErrorCode::GitNotARepo | ErrorCode::NotFound),
+        "{before:?}"
+    );
+    let proposal = git.init_proposal(&id).unwrap();
+    assert!(
+        proposal.technologies.contains(&"rust".to_string()),
+        "{proposal:?}"
+    );
+    assert!(!proposal.has_gitignore);
+    assert!(proposal.gitignore.contains("/target/"));
+
+    git.init_repository(&id, "main", &proposal.gitignore).unwrap();
+    let written = std::fs::read_to_string(folder.path().join(".gitignore")).unwrap();
+    assert!(written.contains("/target/"));
+    let details = git.details(&id).unwrap();
+    assert_eq!(
+        (details.status.head.branch.as_str(), details.status.head.unborn),
+        ("main", true)
+    );
+    assert_eq!(
+        git.init_repository(&id, "main", "").unwrap_err().code(),
+        ErrorCode::Conflict
+    );
+}

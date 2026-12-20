@@ -7,6 +7,7 @@ pub mod discovery;
 pub mod discovery_status;
 pub mod git;
 pub mod github;
+mod gitignore_presets;
 pub mod jobs;
 pub mod layout;
 pub mod logging;

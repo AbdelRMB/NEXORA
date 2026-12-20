@@ -346,7 +346,7 @@ git-view-history = Historique
 git-view-installGit = Installez Git pour Windows, puis relancez NEXORA, ou choisissez git.exe dans Paramètres › Git.
 git-view-large = Gros dépôt : { $files } fichiers suivis, { $size }. Certaines lectures peuvent prendre du temps.
 git-view-notARepo = Ce projet n'est pas un dépôt Git
-git-view-notARepoDescription = Son dossier n'a pas d'arbre de travail lisible par NEXORA (dépôt bare, ou dossier absent).
+git-view-notARepoDescription = NEXORA ne trouve pas de dépôt Git dans son dossier. Vous pouvez en créer un pour suivre ses modifications.
 git-view-operation-bisect = Un bisect est en cours (git bisect reset le termine).
 git-view-operation-cherry-pick = Un cherry-pick est en cours. Résolvez les conflits, puis continuez ; ou annulez-le.
 git-view-operation-merge = Un merge est en cours. Résolvez les conflits, puis continuez ; ou annulez-le.
@@ -478,3 +478,16 @@ git-compare-stats = { $files ->
    *[other] { $files } fichiers modifiés
   }, +{ $additions } −{ $deletions } (depuis leur séparation)
 git-compare-noDifference = Les deux branches ont les mêmes fichiers.
+git-init-open = Créer un dépôt Git…
+git-init-title = Créer un dépôt Git
+git-init-what = Git commence à suivre les fichiers de ce dossier. Rien n’est commité : vos fichiers apparaissent dans Modifications, prêts pour un premier commit.
+git-init-branch = Première branche
+git-init-branchHint = En général main.
+git-init-branchInvalid = Ce n’est pas un nom de branche valide.
+git-init-gitignore = .gitignore
+git-init-addGitignore = Ajouter un .gitignore
+git-init-gitignoreFrom = Proposé pour les technologies détectées : { $technologies }. Modifiez-le à votre guise.
+git-init-gitignoreCommon = Aucune technologie détectée : seuls les fichiers locaux habituels sont proposés.
+git-init-gitignoreKept = Le projet a déjà un .gitignore : il est conservé.
+git-init-confirm = Créer le dépôt
+git-init-done = Dépôt Git créé
