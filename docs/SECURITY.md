@@ -99,7 +99,7 @@ Markdown, données de GitHub, messages de commit et noms de fichiers sont affich
 
 Le fichier `.env` local (jamais versionné) n'est lu que par les builds de développement de l'application, sans écraser une variable déjà définie, et par `cargo xtask` pour quatre variables de build, `NEXORA_GITHUB_CLIENT_ID` (identifiant public de l'OAuth App), `NEXORA_UPDATE_URL` (adresse publique du serveur de mises à jour), `NEXORA_AI_URL` et `NEXORA_AI_MODEL` (serveur Ollama de l'assistant et modèle). Une version release ne lit jamais `.env`.
 
-Assistant de commit : le seul contenu de dépôt qui quitte la machine est le patch indexé envoyé, à la demande (bouton ✨), au serveur Ollama du propriétaire fixé à la compilation, en HTTPS et sans redirection. Les fichiers qui peuvent contenir des identifiants (`.env`, clés privées, certificats, jetons de gestionnaires de paquets) en sont retirés et le patch est coupé à 24 Kio ; ni le patch ni la réponse ne sont journalisés. Une version compilée sans `NEXORA_AI_URL` n'envoie rien.
+Assistant de commit : le seul contenu de dépôt qui quitte la machine est le patch indexé envoyé, à la demande (bouton ✨), au serveur Ollama du propriétaire fixé à la compilation, en HTTPS et sans redirection. Les fichiers qui peuvent contenir des identifiants (`.env`, clés privées, certificats, jetons de gestionnaires de paquets) en sont retirés et le patch est coupé à 6 Kio ; ni le patch ni la réponse ne sont journalisés. Une version compilée sans `NEXORA_AI_URL` n'envoie rien.
 
 ## Chaîne d'approvisionnement
 

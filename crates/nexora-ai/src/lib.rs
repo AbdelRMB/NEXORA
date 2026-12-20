@@ -13,9 +13,11 @@ use serde::{Deserialize, Serialize};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 /// Model asked when the build names none (`NEXORA_AI_MODEL`).
-pub const DEFAULT_MODEL: &str = "qwen2.5-coder:7b";
-/// Bytes of patch sent at most; the rest is cut, with a note.
-pub const MAX_PATCH: usize = 24 * 1024;
+pub const DEFAULT_MODEL: &str = "qwen2.5-coder:3b";
+/// Bytes of patch sent at most; the rest is cut, with a note. A model on a
+/// CPU reads about 50 tokens a second: 6 KiB keeps the answer under a
+/// minute, below the 100 s a proxy such as Cloudflare waits.
+pub const MAX_PATCH: usize = 6 * 1024;
 /// Characters kept from the title written by the model.
 pub const MAX_TITLE: usize = 100;
 /// Bytes of answer read at most.
