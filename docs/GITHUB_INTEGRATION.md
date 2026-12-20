@@ -95,7 +95,7 @@ Le rafraîchissement est manuel (« Rafraîchir », « Tout rafraîchir ») ou p
 - **Dépôt courant** (GitHub Desktop), affiché en premier sur le dernier dépôt ouvert : sélecteur de dépôt (aussi ceux qui ne sont pas sur GitHub), menus *Dépôt* et *Branche*, sélecteur de branche, et un bouton unique selon l'état (*Publish branch*, *Pull n*, *Push n*, *Fetch origin*). En dessous, la vue Git (Phase 05) et ses ajouts :
   - **Changes** : co-auteurs choisis parmi les collaborateurs (trailer reconnu par GitHub) ; annulation du dernier commit non poussé (`GIT_COMMIT_PUSHED` sinon) ; avertissement si l'e-mail de l'identité Git n'est pas lié au compte, avec l'adresse `noreply` proposée.
   - **Conflits** : garder ma version ou la leur, ouvrir dans l'éditeur, continuer ou abandonner le merge, le rebase, le cherry-pick ou le revert (abandon confirmé).
-  - **Fichiers** : ignorer un fichier ou une extension (`.gitignore`). Annuler des modifications en garde une copie dans `<données>/discarded/`.
+  - **Fichiers** : ouvrir dans l'éditeur, afficher dans l'Explorateur (fichier sélectionné, ou son dossier s'il a été supprimé), copier le chemin complet ou relatif, ignorer un fichier ou une extension (`.gitignore`). Annuler des modifications en garde une copie dans `<données>/discarded/`.
   - **History** : copier le hash, reset ou checkout sur un commit, le monter ou le descendre, squash dans le précédent, modifier son message, le retirer, cherry-pick, revert, nouvelle branche ou tag depuis un commit, voir le commit sur GitHub.
   - **Branches** :
     - merge, squash and merge, rebase de la branche courante, comparaison (commits et fichiers) ;

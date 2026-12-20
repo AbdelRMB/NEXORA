@@ -52,6 +52,11 @@ impl GitView {
         self.web_page.is_some()
     }
 
+    pub(super) fn copy_path(path: String, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(ClipboardItem::new_string(path));
+        Toasts::success(msg!("git-changes-pathCopied"), ToastOptions::default(), cx);
+    }
+
     pub(super) fn copy_hash(hash: &str, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(hash.to_string()));
         Toasts::success(msg!("git-history-hashCopied"), ToastOptions::default(), cx);

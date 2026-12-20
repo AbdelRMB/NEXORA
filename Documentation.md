@@ -498,4 +498,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-20 | 0.1.0-alpha.5 | GitHub : avertissement d’attribution seulement si les adresses du compte ont été lues, compte connecté retiré des co-auteurs proposés |
 | 2026-12-20 | 0.1.0-alpha.5 | Git : push et suppression des tags depuis le menu d’un commit ; avertissement et confirmation avant l’amend d’un commit déjà dans l’upstream ; boutons « … » sans infobulle sur leur menu |
 | 2026-12-20 | 0.1.0-alpha.5 | Git : réordonner, squash, renommer ou retirer un commit depuis l’historique ; historique relu après chaque action ; nom des projets lisible quand les badges manquent de place |
-| 2026-12-20 | 0.1.0-alpha.5 | Un champ d’une ligne défile jusqu’au curseur au lieu de déborder |
+| 2026-12-20 | 0.1.0-alpha.5 | Git : menu d’un fichier modifié (Explorateur, copie du chemin) ; un champ d’une ligne défile jusqu’au curseur au lieu de déborder |

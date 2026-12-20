@@ -266,6 +266,34 @@ impl GitService {
         crate::projects::open_in_editor(&self.inner.settings, std::path::Path::new(&dir), &file, 0, 0)
     }
 
+    /// The full path of a file of a project's repository.
+    ///
+    /// # Errors
+    ///
+    /// `PATH_INVALID` (outside the repository), `NOT_FOUND`, `GIT_*`.
+    pub fn file_path(&self, project_id: &str, path: &str) -> Result<PathBuf, AppError> {
+        let dir = self.dir(project_id)?;
+        let guard = nexora_core::pathguard::Guard::new(&[dir.as_str()])?;
+        guard.join(std::path::Path::new(&dir), path)
+    }
+
+    /// Shows a file of a project in the Explorer, selected; a deleted file
+    /// shows the folder it was in.
+    ///
+    /// # Errors
+    ///
+    /// `PATH_INVALID`, `NOT_FOUND`, `GIT_*`, the errors of the shell.
+    pub fn reveal_file(&self, project_id: &str, path: &str) -> Result<(), AppError> {
+        let file = self.file_path(project_id, path)?;
+        let dir = PathBuf::from(self.dir(project_id)?);
+        let shown = file
+            .ancestors()
+            .find(|p| p.exists())
+            .filter(|p| p.starts_with(&dir))
+            .map_or(dir.clone(), std::path::Path::to_path_buf);
+        nexora_platform::shell::reveal(&shown)
+    }
+
     /// The commit a full reference points to in a project's repository;
     /// empty when it does not exist.
     ///

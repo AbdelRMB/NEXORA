@@ -8,6 +8,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- Menu d’un fichier modifié : l’afficher dans l’Explorateur, copier son chemin complet ou relatif.
 - Réorganiser l’historique depuis le menu d’un commit : le monter ou le descendre, le fusionner par squash dans le précédent, modifier son message, le retirer. Un conflit ne change rien.
 - Avertissement, puis confirmation, avant de modifier (amend) un commit déjà poussé.
 - Pousser ou supprimer (en local et sur le remote) les tags d'un commit, depuis son menu.

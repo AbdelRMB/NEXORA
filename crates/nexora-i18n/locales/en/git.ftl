@@ -454,3 +454,7 @@ git-rewrite-moved = Commit moved
 git-rewrite-squashed = Commits squashed
 git-rewrite-reworded = Message changed
 git-rewrite-dropped = Commit removed
+git-changes-reveal = Show in Explorer
+git-changes-copyPath = Copy the full path
+git-changes-copyRelativePath = Copy the relative path
+git-changes-pathCopied = Path copied

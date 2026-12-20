@@ -324,6 +324,14 @@ impl GitView {
                 MenuEntry::Item(
                     MenuItem::new("editor", msg!("git-changes-openInEditor")).icon(IconName::FileCode2),
                 ),
+                MenuEntry::Item(
+                    MenuItem::new("reveal", msg!("git-changes-reveal")).icon(IconName::FolderOpen),
+                ),
+                MenuEntry::Separator,
+                MenuEntry::Item(MenuItem::new("copyPath", msg!("git-changes-copyPath")).icon(IconName::Copy)),
+                MenuEntry::Item(
+                    MenuItem::new("copyRelative", msg!("git-changes-copyRelativePath")).icon(IconName::Copy),
+                ),
                 MenuEntry::Separator,
                 MenuEntry::Item(
                     MenuItem::new("ignoreFile", msg!("git-changes-ignoreFile")).icon(IconName::EyeOff),
@@ -389,6 +397,33 @@ impl GitView {
                                 cx,
                             );
                         }
+                    },
+                );
+            }
+            (Target::File(path), "reveal") => {
+                self.work(
+                    window,
+                    cx,
+                    move |s, id| s.reveal_file(id, &path),
+                    |_, result, _, cx| {
+                        if let Err(e) = result {
+                            super::notify(Err(e), None, cx);
+                        }
+                    },
+                );
+            }
+            (Target::File(path), "copyRelative") => {
+                // Git writes "/"; Windows tools expect its own separator.
+                Self::copy_path(path.replace('/', std::path::MAIN_SEPARATOR_STR), cx);
+            }
+            (Target::File(path), "copyPath") => {
+                self.work(
+                    window,
+                    cx,
+                    move |s, id| s.file_path(id, &path),
+                    |_, result, _, cx| match result {
+                        Ok(full) => Self::copy_path(full.display().to_string(), cx),
+                        Err(e) => super::notify(Err(e), None, cx),
                     },
                 );
             }
