@@ -224,7 +224,7 @@ impl SideLines<'_> {
         if wanted.is_empty() {
             return None;
         }
-        let at = (self.cursor..self.lines.len().checked_sub(wanted.len())? + 1)
+        let at = (self.cursor..=self.lines.len().checked_sub(wanted.len())?)
             .map(|i| i..i + wanted.len())
             .find(|r| {
                 self.lines[r.clone()] == wanted[..] && self.hunks.iter().any(|(_, new)| touches(new, r))
@@ -503,6 +503,6 @@ mod tests {
             parse_conflicts(plain).unwrap(),
             [ConflictPart::Common(plain.into())]
         );
-        assert!(parse_conflicts("").unwrap().is_empty());
+        assert_eq!(parse_conflicts("").unwrap().len(), 0);
     }
 }

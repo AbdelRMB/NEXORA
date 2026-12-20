@@ -164,6 +164,6 @@ mod tests {
     #[test]
     fn a_list_keeps_each_name_once() {
         assert_eq!(names("a.txt\0b.txt\0a.txt\0\0"), vec!["a.txt", "b.txt"]);
-        assert!(names("").is_empty());
+        assert_eq!(names(""), Vec::<String>::new());
     }
 }

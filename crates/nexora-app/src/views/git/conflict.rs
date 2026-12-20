@@ -230,7 +230,7 @@ impl ConflictView {
             )
         });
         let subscription = cx.subscribe(&result, |this: &mut Self, _, e: &Changed, cx| {
-            this.typed(&e.0, cx)
+            this.typed(&e.0, cx);
         });
         let mut view = Self {
             service,
@@ -692,18 +692,15 @@ fn version(
                 .truncate()
                 .child(title),
         )
-        .child(
-            div().flex_1().min_h_0().child(match note {
-                Some(note) => div()
-                    .p(px(8.0))
-                    .child(faint(t(&note, cx), theme))
-                    .into_any_element(),
-                None => {
-                    let removed = t(&msg!("git-conflicts-noLines"), cx);
-                    version_lines(id, text.unwrap_or_default(), removed, around, color, theme)
-                }
-            }),
-        )
+        .child(div().flex_1().min_h_0().child(if let Some(note) = note {
+            div()
+                .p(px(8.0))
+                .child(faint(t(&note, cx), theme))
+                .into_any_element()
+        } else {
+            let removed = t(&msg!("git-conflicts-noLines"), cx);
+            version_lines(id, text.unwrap_or_default(), removed, around, color, theme)
+        }))
         .into_any_element()
 }
 

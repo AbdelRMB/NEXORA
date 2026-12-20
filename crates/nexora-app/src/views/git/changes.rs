@@ -260,7 +260,7 @@ impl GitView {
                 Ok(false) => {}
                 Err(e) => {
                     // The file may have changed on the disk.
-                    view.update(cx, |v, cx| v.refresh(cx));
+                    view.update(cx, ConflictView::refresh);
                     notify(Err(e), None, cx);
                 }
             }

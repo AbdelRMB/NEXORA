@@ -66,6 +66,7 @@ fn mode(squash: bool, no_ff: bool) -> MergeMode {
 }
 
 /// The dialog that merges a branch into the current one.
+#[allow(clippy::struct_excessive_bools, reason = "states of the dialog")]
 pub struct MergeDialog {
     service: GitService,
     project: String,
@@ -169,12 +170,11 @@ impl MergeDialog {
             s.set_options(options, cx);
             s.set_value(value, cx);
         });
-        match first {
-            Some(branch) => self.choose(branch, cx),
-            None => {
-                self.none = true;
-                cx.notify();
-            }
+        if let Some(branch) = first {
+            self.choose(branch, cx);
+        } else {
+            self.none = true;
+            cx.notify();
         }
     }
 
