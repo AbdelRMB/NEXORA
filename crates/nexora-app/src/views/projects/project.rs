@@ -595,6 +595,8 @@ impl ProjectView {
                             IconName::MoreHorizontal,
                             msg!("projects-actions", name = p.title().to_string()),
                         )
+                        // The menu opens where the tooltip would show: its name stays for screen readers.
+                        .no_tooltip()
                         .size(ButtonSize::Xs)
                         .on_click(cx.listener(|this, _, window, cx| {
                             let Loaded::Ready(p) = &this.loaded else {

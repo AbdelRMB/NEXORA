@@ -576,6 +576,8 @@ impl GitView {
                                 IconName::MoreHorizontal,
                                 msg!("git-changes-actions", path = item.path.clone()),
                             )
+                            // The menu opens where the tooltip would show: its name stays for screen readers.
+                            .no_tooltip()
                             .size(ButtonSize::Xs)
                             .variant(ButtonVariant::Ghost)
                             .on_click(cx.listener(move |this, _, window, cx| {

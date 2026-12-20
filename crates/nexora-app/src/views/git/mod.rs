@@ -731,6 +731,8 @@ impl GitView {
                     IconName::MoreHorizontal,
                     msg!("git-header-pushOptions"),
                 )
+                // The menu opens where the tooltip would show: its name stays for screen readers.
+                .no_tooltip()
                 .size(ButtonSize::Sm)
                 .variant(ButtonVariant::Ghost)
                 .disabled(!can_push || !published || busy.is_some())

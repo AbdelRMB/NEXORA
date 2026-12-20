@@ -292,6 +292,8 @@ fn actions_button(item: &Item, view: &WeakEntity<ProjectsView>) -> AnyElement {
         IconName::MoreHorizontal,
         label,
     )
+    // The menu opens where the tooltip would show: its name stays for screen readers.
+    .no_tooltip()
     .size(ButtonSize::Xs)
     .on_click(move |_, window, cx| {
         cx.stop_propagation();
