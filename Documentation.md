@@ -400,7 +400,7 @@ Méthodes et résultats : [docs/TESTING.md](./docs/TESTING.md), [docs/PERFORMANC
 
 ### Site public
 
-`site/` contient le site de NEXORA (React, TypeScript, Tailwind CSS, Vite), en français et en anglais, servi sur <https://updatenexora.abdelrahimriche.com>. La version affichée, les liens de téléchargement et les nouveautés viennent du manifeste `/beta.json` : publier une version met le site à jour sans le redéployer.
+`site/` contient le site de NEXORA (React, TypeScript, Tailwind CSS, Vite), en français et en anglais, servi sur <https://nexora.abdelrahimriche.com>. La version affichée, les liens de téléchargement et les nouveautés viennent du manifeste `/beta.json` : publier une version met le site à jour sans le redéployer.
 
 - Développement : `npm ci`, puis `npm run dev` dans `site/` (Node.js 24) ; `npm run build` vérifie les types et produit `site/dist`. L'application, elle, n'a pas besoin de Node.js.
 - Déploiement : chaque push sur `main` qui touche `site/` lance `site/Jenkinsfile`. Jenkins dépose les sources du commit dans sa boîte ; sur le serveur, `nexora-site-deploy` (systemd) contrôle le paquet, construit le site dans un conteneur Node.js sans privilège, publie les fichiers, vérifie que la page est servie et remet la version précédente sinon. Installation, une fois : `sudo sh site/deploy/install.sh`. Modifier `site/deploy` n'a d'effet sur le serveur qu'après une nouvelle installation.
