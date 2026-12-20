@@ -25,6 +25,7 @@ use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
 use super::diff::{self, Layout, Prepared};
+use super::lines::Picked;
 use super::model::{ChangeItem, LetterTone, Section, TreeRow, items_of, split_path, tone_of, tree_rows};
 use super::{GitView, Loaded, faint};
 use crate::git::{Details, GitService, is_image};
@@ -35,9 +36,10 @@ type Images = (Option<Arc<Image>>, Option<Arc<Image>>);
 /// The diff shown.
 pub(super) struct Shown {
     key: String,
-    path: String,
+    pub(super) path: String,
+    pub(super) section: Section,
     full: bool,
-    diff: Loaded<(Rc<Prepared>, Option<usize>)>,
+    pub(super) diff: Loaded<(Rc<Prepared>, Option<usize>)>,
     images: Option<Loaded<Images>>,
 }
 
@@ -48,9 +50,10 @@ pub(super) struct State {
     tree: bool,
     collapsed: HashSet<String>,
     active: Option<String>,
-    shown: Option<Shown>,
+    pub(super) shown: Option<Shown>,
+    pub(super) picked: Picked,
     layout: Layout,
-    ignore_whitespace: bool,
+    pub(super) ignore_whitespace: bool,
 }
 
 impl State {
@@ -72,6 +75,7 @@ impl State {
             collapsed: HashSet::new(),
             active: None,
             shown: None,
+            picked: Picked::default(),
             layout: Layout::Unified,
             ignore_whitespace: false,
         }
@@ -98,7 +102,7 @@ const DISCARD_SHOWN: usize = 8;
 /// Height of a row of the list.
 const ROW: f32 = 26.0;
 
-fn side_of(section: Section) -> DiffSide {
+pub(super) fn side_of(section: Section) -> DiffSide {
     match section {
         Section::Staged => DiffSide::Staged,
         Section::Untracked => DiffSide::Untracked,
@@ -118,6 +122,36 @@ fn image(bytes: Option<Vec<u8>>, path: &str) -> Option<Arc<Image>> {
         _ => return None,
     };
     bytes.map(|b| Arc::new(Image::from_bytes(format, b)))
+}
+
+/// The question asked before `items` lose their changes.
+fn discard_question(items: &[ChangeItem]) -> Option<Confirmation> {
+    if items.is_empty() {
+        return None;
+    }
+    let count = i64::try_from(items.len()).unwrap_or(i64::MAX);
+    let mut spec = Confirmation::new(
+        msg!("git-discard-title", count = count),
+        msg!("git-discard-confirm"),
+    );
+    spec.description = Some(msg!("git-discard-description").into());
+    spec.consequences = items
+        .iter()
+        .take(DISCARD_SHOWN)
+        .map(|i| {
+            if i.section == Section::Untracked {
+                msg!("git-discard-untracked", path = i.path.clone()).into()
+            } else {
+                msg!("git-discard-tracked", path = i.path.clone()).into()
+            }
+        })
+        .collect();
+    if items.len() > DISCARD_SHOWN {
+        let more = i64::try_from(items.len() - DISCARD_SHOWN).unwrap_or(i64::MAX);
+        spec.consequences
+            .push(msg!("git-discard-more", count = more).into());
+    }
+    Some(spec)
 }
 
 impl GitView {
@@ -143,6 +177,7 @@ impl GitView {
 
     fn select(&mut self, item: &ChangeItem, cx: &mut Context<Self>) {
         self.changes.active = Some(item.key.clone());
+        self.changes.picked = Picked::default();
         self.load_diff(item, false, true, cx);
         cx.notify();
     }
@@ -159,6 +194,7 @@ impl GitView {
         self.changes.shown = Some(Shown {
             key: item.key.clone(),
             path: item.path.clone(),
+            section: item.section,
             full,
             diff,
             images,
@@ -189,6 +225,12 @@ impl GitView {
                 };
                 shown.diff = match diff {
                     Ok(d) => {
+                        // The lines chosen are those of the diff that was shown.
+                        let same = matches!(&shown.diff, Loaded::Ready((p, _))
+                            if p.files().first().is_some_and(|f| f.hunks == d.file.hunks));
+                        if !same {
+                            this.changes.picked = Picked::default();
+                        }
                         let too_large = d.too_large.then_some(d.size);
                         Loaded::Ready((Rc::new(diff::prepare(vec![d.file], false)), too_large))
                     }
@@ -206,7 +248,17 @@ impl GitView {
         .detach();
     }
 
-    fn reload_shown(&mut self, full: bool, cx: &mut Context<Self>) {
+    pub(super) fn reload_shown(&mut self, full: bool, cx: &mut Context<Self>) {
+        self.read_shown(full, true, cx);
+    }
+
+    /// Reads the diff shown again, which stays on screen meanwhile.
+    pub(super) fn refresh_shown(&mut self, cx: &mut Context<Self>) {
+        let full = self.changes.shown.as_ref().is_some_and(|s| s.full);
+        self.read_shown(full, false, cx);
+    }
+
+    fn read_shown(&mut self, full: bool, fresh: bool, cx: &mut Context<Self>) {
         let Some(details) = self.details.ready().cloned() else {
             return;
         };
@@ -214,7 +266,7 @@ impl GitView {
             return;
         };
         if let Some(item) = self.items(&details).into_iter().find(|i| i.key == active) {
-            self.load_diff(&item, full, true, cx);
+            self.load_diff(&item, full, fresh, cx);
         }
     }
 
@@ -226,42 +278,28 @@ impl GitView {
         self.act(window, cx, move |s, id| s.unstage(id, &paths), None);
     }
 
-    /// Asks before throwing changes away: tracked files lose them (a copy
-    /// is kept), untracked files go to the recycle bin.
-    /// Gives up every change, after the confirmation.
+    /// Gives up every change but the conflicts, staged or not and whatever
+    /// the filter shows, after the confirmation.
     pub(super) fn ask_discard_all(&mut self, details: &Details, window: &mut Window, cx: &mut Context<Self>) {
-        let items = self.items(details);
-        self.ask_discard(&items, window, cx);
+        let mut items = items_of(&details.status.entries, "");
+        items.retain(|i| i.section != Section::Conflicts);
+        let mut seen = HashSet::new();
+        items.retain(|i| seen.insert(i.path.clone()));
+        if let Some(spec) = discard_question(&items) {
+            self.confirm(spec, window, cx, |this, _, window, cx| {
+                this.act(window, cx, GitService::discard_all, None);
+            });
+        }
     }
 
+    /// Asks before throwing changes away: tracked files lose them (a copy
+    /// is kept), untracked files go to the recycle bin.
     fn ask_discard(&mut self, items: &[ChangeItem], window: &mut Window, cx: &mut Context<Self>) {
-        if items.is_empty() {
+        let Some(spec) = discard_question(items) else {
             return;
-        }
-        let count = i64::try_from(items.len()).unwrap_or(i64::MAX);
+        };
         let (untracked, tracked): (Vec<&ChangeItem>, Vec<&ChangeItem>) =
             items.iter().partition(|i| i.section == Section::Untracked);
-        let mut spec = Confirmation::new(
-            msg!("git-discard-title", count = count),
-            msg!("git-discard-confirm"),
-        );
-        spec.description = Some(msg!("git-discard-description").into());
-        spec.consequences = items
-            .iter()
-            .take(DISCARD_SHOWN)
-            .map(|i| {
-                if i.section == Section::Untracked {
-                    msg!("git-discard-untracked", path = i.path.clone()).into()
-                } else {
-                    msg!("git-discard-tracked", path = i.path.clone()).into()
-                }
-            })
-            .collect();
-        if items.len() > DISCARD_SHOWN {
-            let more = i64::try_from(items.len() - DISCARD_SHOWN).unwrap_or(i64::MAX);
-            spec.consequences
-                .push(msg!("git-discard-more", count = more).into());
-        }
         let tracked: Vec<String> = tracked.iter().map(|i| i.path.clone()).collect();
         let untracked: Vec<String> = untracked.iter().map(|i| i.path.clone()).collect();
         self.confirm(spec, window, cx, move |this, _, window, cx| {
@@ -772,9 +810,13 @@ impl GitView {
                     )
                     .into_any_element()
             }
-            Loaded::Ready((prepared, None)) => {
-                diff::render("git-diff-lines", prepared, self.changes.layout, theme)
-            }
+            Loaded::Ready((prepared, None)) => diff::render_with(
+                "git-diff-lines",
+                prepared,
+                self.changes.layout,
+                self.picking(cx),
+                theme,
+            ),
         };
         div()
             .flex()
@@ -785,7 +827,17 @@ impl GitView {
             .when_some(shown.images.as_ref(), |d, images| {
                 d.child(Self::images(images, theme, cx))
             })
-            .child(div().flex().flex_col().flex_1().min_h_0().child(body))
+            .child(
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .child(body)
+                    // Over the diff: choosing a line moves no other line.
+                    .children(self.lines_bar(theme, cx)),
+            )
             .into_any_element()
     }
 

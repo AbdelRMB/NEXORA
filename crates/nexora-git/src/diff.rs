@@ -78,6 +78,21 @@ fn plain(path: &str) -> FileDiff {
 }
 
 impl Git {
+    /// The command that prints the diff of one changed file.
+    pub(crate) fn diff_command(dir: &str, o: &DiffOptions) -> Command {
+        let mut c = Command::new(OpKind::Read, Some(dir), DIFF_ARGS);
+        if o.ignore_whitespace {
+            c = c.arg("--ignore-all-space");
+        }
+        let rel = o.path.replace('\\', "/");
+        match o.side {
+            // "git diff --no-index" exits with 1 when the files differ.
+            DiffSide::Untracked => c.arg("--no-index").exit_ok(&[1]).paths(&[NULL_FILE, &rel]),
+            DiffSide::Staged => c.arg("--cached").paths(&[&o.path]),
+            DiffSide::Unstaged => c.paths(&[&o.path]),
+        }
+    }
+
     /// Reads the diff of one changed file.
     ///
     /// # Errors
@@ -85,17 +100,7 @@ impl Git {
     /// `PATH_INVALID`, and the `GIT_*` codes.
     pub fn file_diff(&self, dir: &str, o: &DiffOptions, cancel: &CancelToken) -> Result<Diff, AppError> {
         check_relative(&o.path)?;
-        let mut c = Command::new(OpKind::Read, Some(dir), DIFF_ARGS).max_output(MAX_DIFF);
-        if o.ignore_whitespace {
-            c = c.arg("--ignore-all-space");
-        }
-        let rel = o.path.replace('\\', "/");
-        c = match o.side {
-            // "git diff --no-index" exits with 1 when the files differ.
-            DiffSide::Untracked => c.arg("--no-index").exit_ok(&[1]).paths(&[NULL_FILE, &rel]),
-            DiffSide::Staged => c.arg("--cached").paths(&[&o.path]),
-            DiffSide::Unstaged => c.paths(&[&o.path]),
-        };
+        let c = Self::diff_command(dir, o).max_output(MAX_DIFF);
         let text = self.run(&c, cancel)?.stdout_text();
         let mut d = Diff {
             size: text.len(),

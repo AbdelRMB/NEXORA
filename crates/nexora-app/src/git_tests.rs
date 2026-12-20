@@ -199,3 +199,32 @@ fn requests_are_checked() {
     let job = service.refresh().unwrap();
     assert_eq!(service.refresh().unwrap(), job);
 }
+
+#[test]
+fn discarding_everything_covers_staged_changes() {
+    let Some((f, id)) = open() else {
+        return;
+    };
+    let service = &f.services.git;
+    let identity = Identity {
+        name: "Test".into(),
+        email: "test@example.com".into(),
+    };
+    service.set_identity(&id, &identity, false).unwrap();
+    let path = |name: &str| f.repo.path().join(name);
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        std::fs::write(path(name), "one\n").unwrap();
+    }
+    service.stage_all(&id).unwrap();
+    service.commit(&id, "first", false).unwrap();
+    std::fs::write(path("a.txt"), "staged\n").unwrap();
+    std::fs::remove_file(path("b.txt")).unwrap();
+    service.stage_all(&id).unwrap();
+    std::fs::write(path("c.txt"), "not staged\n").unwrap();
+
+    service.discard_all(&id).unwrap();
+    assert!(service.status(&id).unwrap().is_clean());
+    let kept = f.services.paths.data.join("discarded");
+    let folder = std::fs::read_dir(&kept).unwrap().next().unwrap().unwrap().path();
+    assert_eq!(std::fs::read_to_string(folder.join("a.txt")).unwrap(), "staged\n");
+}

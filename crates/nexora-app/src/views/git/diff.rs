@@ -2,20 +2,23 @@
 //! changed inside a line highlighted. Used for a changed file, a commit
 //! and a stash entry.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, FontWeight, HighlightStyle, Hsla, IntoElement, ParentElement, SharedString, Styled,
-    StyledText, Window, div, prelude::FluentBuilder, uniform_list,
+    AnyElement, App, Div, FontWeight, HighlightStyle, Hsla, InteractiveElement, IntoElement, ParentElement,
+    Role, SharedString, StatefulInteractiveElement, Styled, StyledText, Toggled, Window, div,
+    prelude::FluentBuilder, uniform_list,
 };
-use nexora_git::{FileDiff, FileStatus, LineKind};
+use nexora_git::{DiffLine, FileDiff, FileStatus, LineAction, LineAt, LineKind};
 use nexora_i18n::{Msg, msg};
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::scroll::Scrollable as _;
+use nexora_widgets::{Button, ButtonSize, ButtonVariant};
 
 use super::model::{SplitRow, intra_line, line_pairs, split_rows};
 
@@ -140,6 +143,77 @@ pub fn prepare(files: Vec<FileDiff>, headers: bool) -> Prepared {
     }
 }
 
+/// Called with a line, whether Shift is held.
+type OnLine = Rc<dyn Fn(LineAt, bool, &mut Window, &mut App)>;
+
+/// Called with a hunk and what to do with it.
+type OnHunk = Rc<dyn Fn(usize, LineAction, &mut Window, &mut App)>;
+
+/// Lets the changed lines of the only file of a diff be chosen.
+#[derive(Clone)]
+pub struct Picking {
+    /// The lines chosen.
+    pub lines: Rc<HashSet<LineAt>>,
+    /// What can be done with them.
+    pub actions: &'static [LineAction],
+    /// A line is clicked.
+    pub on_line: OnLine,
+    /// An action of a hunk is clicked.
+    pub on_hunk: OnHunk,
+}
+
+impl std::fmt::Debug for Picking {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Picking")
+            .field("lines", &self.lines)
+            .field("actions", &self.actions)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Picking {
+    /// The buttons of the header of a hunk.
+    fn hunk_buttons(&self, hunk: usize) -> impl Iterator<Item = Button> + '_ {
+        self.actions.iter().map(move |&action| {
+            let (id, label) = match action {
+                LineAction::Stage => ("stage", msg!("git-lines-stageHunk")),
+                LineAction::Unstage => ("unstage", msg!("git-lines-unstageHunk")),
+                LineAction::Discard => ("discard", msg!("git-lines-discardHunk")),
+            };
+            let run = self.on_hunk.clone();
+            Button::new(SharedString::from(format!("git-hunk-{id}-{hunk}")), label)
+                .size(ButtonSize::Xs)
+                .variant(ButtonVariant::Ghost)
+                .on_click(move |_, window, cx| run(hunk, action, window, cx))
+        })
+    }
+
+    /// Makes `row` a line that can be chosen.
+    fn line(&self, row: Div, at: LineAt, line: &DiffLine, colors: &Colors, cx: &App) -> AnyElement {
+        let chosen = self.lines.contains(&at);
+        let number = i64::from(line.old.max(line.new));
+        let name = if line.kind == LineKind::Added {
+            msg!("git-lines-added", line = number)
+        } else {
+            msg!("git-lines-deleted", line = number)
+        };
+        let run = self.on_line.clone();
+        row.id(SharedString::from(format!("git-line-{}-{}", at.0, at.1)))
+            .accessible(Role::CheckBox, t(&name, cx))
+            .aria_toggled(if chosen { Toggled::True } else { Toggled::False })
+            .cursor_pointer()
+            .border_l_2()
+            .border_color(if chosen {
+                colors.accent
+            } else {
+                gpui::transparent_black()
+            })
+            .when(chosen, |d| d.bg(colors.chosen))
+            .on_click(move |event, window, cx| run(at, event.modifiers().shift, window, cx))
+            .into_any_element()
+    }
+}
+
 /// Height of a row.
 const ROW: f32 = 20.0;
 /// Width of a line number.
@@ -158,6 +232,8 @@ struct Colors {
     border: Hsla,
     added: Hsla,
     deleted: Hsla,
+    accent: Hsla,
+    chosen: Hsla,
 }
 
 impl Colors {
@@ -176,6 +252,8 @@ impl Colors {
             border: p.border.into(),
             added: p.git_added.into(),
             deleted: p.git_deleted.into(),
+            accent: p.info.into(),
+            chosen: p.info.alpha(0.25).into(),
         }
     }
 }
@@ -255,6 +333,7 @@ fn cell(
     file: usize,
     at: Option<(usize, usize)>,
     unified: bool,
+    picking: Option<&Picking>,
     colors: &Colors,
     cx: &App,
 ) -> AnyElement {
@@ -289,34 +368,44 @@ fn cell(
         };
         row = row.child(number(n, colors));
     }
-    row.child(
-        div()
-            .w(px(14.0))
-            .flex_none()
-            .text_color(sign_color)
-            .child(sign_of(line.kind)),
-    )
-    .child(
-        div()
-            .flex_1()
-            .min_w_0()
-            .whitespace_nowrap()
-            .overflow_hidden()
-            .text_color(colors.text)
-            .child(line_text(&line.text, prepared.words.get(&(file, h, i)), word_bg)),
-    )
-    .when(line.no_newline, |d| {
-        d.child(
+    let row = row
+        .child(
             div()
-                .px(px(6.0))
-                .text_color(colors.faint)
-                .child(t(&msg!("git-diff-noNewline"), cx)),
+                .w(px(14.0))
+                .flex_none()
+                .text_color(sign_color)
+                .child(sign_of(line.kind)),
         )
-    })
-    .into_any_element()
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .whitespace_nowrap()
+                .overflow_hidden()
+                .text_color(colors.text)
+                .child(line_text(&line.text, prepared.words.get(&(file, h, i)), word_bg)),
+        )
+        .when(line.no_newline, |d| {
+            d.child(
+                div()
+                    .px(px(6.0))
+                    .text_color(colors.faint)
+                    .child(t(&msg!("git-diff-noNewline"), cx)),
+            )
+        });
+    match picking {
+        Some(p) if line.kind != LineKind::Context => p.line(row, (h, i), line, colors, cx),
+        _ => row.into_any_element(),
+    }
 }
 
-fn row_element(prepared: &Prepared, row: &Row, colors: &Colors, cx: &App) -> AnyElement {
+fn row_element(
+    prepared: &Prepared,
+    row: &Row,
+    picking: Option<&Picking>,
+    colors: &Colors,
+    cx: &App,
+) -> AnyElement {
     let base = div()
         .h(px(ROW))
         .w_full()
@@ -343,15 +432,22 @@ fn row_element(prepared: &Prepared, row: &Row, colors: &Colors, cx: &App) -> Any
             .text_color(colors.muted)
             .whitespace_nowrap()
             .overflow_hidden()
-            .child(prepared.files[f].hunks[h].header.clone())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(prepared.files[f].hunks[h].header.clone()),
+            )
+            .children(picking.into_iter().flat_map(|p| p.hunk_buttons(h)))
             .into_any_element(),
         Row::Line(f, h, i) => base
-            .child(cell(prepared, f, Some((h, i)), true, colors, cx))
+            .child(cell(prepared, f, Some((h, i)), true, picking, colors, cx))
             .into_any_element(),
         Row::Pair { file, left, right } => base
-            .child(cell(prepared, file, left, false, colors, cx))
+            .child(cell(prepared, file, left, false, picking, colors, cx))
             .child(div().w(px(1.0)).h_full().bg(colors.border))
-            .child(cell(prepared, file, right, false, colors, cx))
+            .child(cell(prepared, file, right, false, picking, colors, cx))
             .into_any_element(),
     }
 }
@@ -361,6 +457,17 @@ pub fn render(
     id: impl Into<SharedString>,
     prepared: &Rc<Prepared>,
     layout: Layout,
+    theme: &Theme,
+) -> AnyElement {
+    render_with(id, prepared, layout, None, theme)
+}
+
+/// The diff as a scrolling list whose lines can be chosen.
+pub fn render_with(
+    id: impl Into<SharedString>,
+    prepared: &Rc<Prepared>,
+    layout: Layout,
+    picking: Option<Picking>,
     theme: &Theme,
 ) -> AnyElement {
     let count = match layout {
@@ -376,7 +483,7 @@ pub fn render(
             Layout::Split => &prepared.split,
         };
         range
-            .map(|i| row_element(&prepared, &rows[i], &colors, cx))
+            .map(|i| row_element(&prepared, &rows[i], picking.as_ref(), &colors, cx))
             .collect::<Vec<_>>()
     })
     .font(font)

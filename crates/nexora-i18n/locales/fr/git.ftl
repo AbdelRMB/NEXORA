@@ -382,3 +382,24 @@ git-desktop-fetchTitle = Chercher des nouveautés sur GitHub
 git-desktop-fetchDescription = Votre branche est à jour par rapport au dernier fetch. Lancez un fetch d'origin pour vérifier s'il y a de nouveaux commits.
 git-desktop-fetchButton = Fetch origin
 git-desktop-pullRequests = Pull requests
+git-lines-added = Ligne ajoutée { $line }
+git-lines-clear = Effacer la sélection
+git-lines-count =
+    { $count ->
+        [one] { $count } ligne sélectionnée
+       *[other] { $count } lignes sélectionnées
+    }
+git-lines-deleted = Ligne supprimée { $line }
+git-lines-discard = Annuler…
+git-lines-discardDescription = Le reste de { $path } ne change pas. Une copie du fichier est gardée dans le dossier de données de NEXORA.
+git-lines-discardHunk = Annuler…
+git-lines-discardTitle =
+    { $count ->
+        [one] Annuler { $count } ligne modifiée ?
+       *[other] Annuler { $count } lignes modifiées ?
+    }
+git-lines-refused = Ces lignes ne peuvent pas être prises sans leurs voisines, ou le fichier a changé entre-temps. Rien n'a été modifié.
+git-lines-stage = Stage des lignes
+git-lines-stageHunk = Stage de ce bloc
+git-lines-unstage = Unstage des lignes
+git-lines-unstageHunk = Unstage de ce bloc

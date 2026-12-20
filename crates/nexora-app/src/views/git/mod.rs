@@ -10,6 +10,7 @@ mod desktop;
 mod desktop_layout;
 pub mod diff;
 mod history;
+mod lines;
 pub mod model;
 pub mod picker;
 pub mod repositories;

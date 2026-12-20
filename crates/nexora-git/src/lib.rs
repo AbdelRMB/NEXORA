@@ -15,6 +15,7 @@ mod exec;
 mod lock;
 mod log;
 mod ops;
+mod partial;
 mod patch;
 mod paths;
 mod queue;
@@ -33,6 +34,7 @@ pub use diff::{Diff, DiffOptions, DiffSide, LARGE_DIFF, MAX_FILE_VERSION, Versio
 pub use exec::{Git, Info, PROCESS_CATEGORY, Progress, redact};
 pub use log::{Commit, LogOptions, MAX_LOG_PAGE, is_hash, parse_log};
 pub use ops::{MAX_MESSAGE, PullStrategy, PushOptions};
+pub use partial::{LineAction, LineAt};
 pub use patch::{DiffLine, FileDiff, FileStatus, Hunk, LineKind, parse_patch, unquote};
 pub use paths::{MAX_PATHS, check_relative, repo_file};
 pub use queue::{Priority, Queue};

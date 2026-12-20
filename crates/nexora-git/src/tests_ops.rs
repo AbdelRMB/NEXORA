@@ -14,9 +14,9 @@ use proptest::prelude::*;
 
 use crate::testgit::{Repo, never, real_git};
 use crate::{
-    DiffOptions, DiffSide, FileStatus, Git, Identity, LogOptions, Operation, Progress, PullStrategy,
-    PushOptions, StashOptions, WarningReason, backup, likely_secret, parse_branches, parse_patch,
-    parse_remotes, parse_stashes, without_secret_files,
+    DiffOptions, DiffSide, FileStatus, Git, Identity, LineAction, LineAt, LogOptions, Operation, Progress,
+    PullStrategy, PushOptions, StashOptions, WarningReason, backup, likely_secret, parse_branches,
+    parse_patch, parse_remotes, parse_stashes, without_secret_files,
 };
 
 macro_rules! git_or_skip {
@@ -567,4 +567,166 @@ fn secret_sections_are_cut_from_a_patch() {
         without_secret_files(patch),
         "diff --git a/x.rs b/x.rs\n+code\ndiff --git a/.env.example b/.env.example\n+A=\n"
     );
+}
+
+/// Applies `action` to the lines of `path` whose text is in `texts`.
+fn lines(
+    git: &Git,
+    repo: &Repo,
+    path: &str,
+    side: DiffSide,
+    texts: &[&str],
+    action: LineAction,
+) -> Result<(), AppError> {
+    let o = DiffOptions {
+        path: path.into(),
+        side,
+        ..DiffOptions::default()
+    };
+    let file = git.file_diff(&repo.dir, &o, &never()).unwrap().file;
+    let picked: std::collections::HashSet<LineAt> = file
+        .hunks
+        .iter()
+        .enumerate()
+        .flat_map(|(h, hunk)| hunk.lines.iter().enumerate().map(move |(i, l)| ((h, i), l)))
+        .filter(|(_, l)| l.kind != crate::LineKind::Context && texts.contains(&l.text.as_str()))
+        .map(|(at, _)| at)
+        .collect();
+    git.apply_lines(&repo.dir, &o, &file, &picked, action, &never())
+}
+
+#[test]
+fn some_lines_are_staged_unstaged_and_discarded() {
+    let git = git_or_skip!();
+    for (autocrlf, eol) in [("false", "\n"), ("false", "\r\n"), ("true", "\r\n")] {
+        let repo = Repo::new();
+        repo.git(&["config", "core.autocrlf", autocrlf]);
+        let file = Path::new(&repo.dir).join("été à.txt");
+        let write = |lines: &[&str]| std::fs::write(&file, lines.join(eol)).unwrap();
+        // What the index holds: normalized with autocrlf.
+        let stored = if autocrlf == "true" { "\n" } else { eol };
+        let index = || {
+            let out = repo.git(&["show", ":été à.txt"]);
+            out.split(stored.trim_end_matches('\n')).collect::<String>()
+        };
+        write(&["1", "2", "3", "4", "5", "6", "7", "8", "9", ""]);
+        repo.git(&["add", "-A"]);
+        repo.git(&["commit", "-qm", "first"]);
+        write(&["1", "two", "3", "new", "4", "5", "6", "7", "8", "nine", ""]);
+
+        lines(
+            &git,
+            &repo,
+            "été à.txt",
+            DiffSide::Unstaged,
+            &["new", "9", "nine"],
+            LineAction::Stage,
+        )
+        .unwrap();
+        assert_eq!(index(), "1\n2\n3\nnew\n4\n5\n6\n7\n8\nnine", "{autocrlf} {eol:?}");
+        lines(
+            &git,
+            &repo,
+            "été à.txt",
+            DiffSide::Staged,
+            &["new"],
+            LineAction::Unstage,
+        )
+        .unwrap();
+        assert_eq!(index(), "1\n2\n3\n4\n5\n6\n7\n8\nnine");
+        lines(
+            &git,
+            &repo,
+            "été à.txt",
+            DiffSide::Unstaged,
+            &["two", "2"],
+            LineAction::Discard,
+        )
+        .unwrap();
+        let disk = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(
+            disk,
+            ["1", "2", "3", "new", "4", "5", "6", "7", "8", "nine", ""].join(eol)
+        );
+    }
+}
+
+#[test]
+fn new_and_deleted_files_are_taken_in_part() {
+    let git = git_or_skip!();
+    let repo = Repo::new();
+    let path = |name: &str| Path::new(&repo.dir).join(name);
+    std::fs::write(path("gone.txt"), "a\nb\n").unwrap();
+    std::fs::write(path("end.txt"), "a").unwrap();
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-qm", "first"]);
+
+    std::fs::write(path("new file.txt"), "x\ny\nz\n").unwrap();
+    lines(
+        &git,
+        &repo,
+        "new file.txt",
+        DiffSide::Untracked,
+        &["x", "z"],
+        LineAction::Stage,
+    )
+    .unwrap();
+    assert_eq!(repo.git(&["show", ":new file.txt"]), "x\nz");
+    lines(
+        &git,
+        &repo,
+        "new file.txt",
+        DiffSide::Staged,
+        &["z"],
+        LineAction::Unstage,
+    )
+    .unwrap();
+    assert_eq!(repo.git(&["show", ":new file.txt"]), "x");
+
+    std::fs::remove_file(path("gone.txt")).unwrap();
+    lines(
+        &git,
+        &repo,
+        "gone.txt",
+        DiffSide::Unstaged,
+        &["b"],
+        LineAction::Stage,
+    )
+    .unwrap();
+    assert_eq!(repo.git(&["show", ":gone.txt"]), "a");
+    lines(
+        &git,
+        &repo,
+        "gone.txt",
+        DiffSide::Unstaged,
+        &["a"],
+        LineAction::Discard,
+    )
+    .unwrap();
+    assert_eq!(std::fs::read_to_string(path("gone.txt")).unwrap(), "a\n");
+
+    // "b" alone would be joined to the last line, which has no line break.
+    std::fs::write(path("end.txt"), "a\nb").unwrap();
+    let refused = lines(
+        &git,
+        &repo,
+        "end.txt",
+        DiffSide::Unstaged,
+        &["b"],
+        LineAction::Stage,
+    );
+    assert_eq!(code(refused), ErrorCode::InvalidArgument);
+    assert_eq!(repo.git(&["show", ":end.txt"]), "a");
+
+    // The file changed since its diff was shown: nothing is applied.
+    let o = DiffOptions {
+        path: "end.txt".into(),
+        ..DiffOptions::default()
+    };
+    let shown = git.file_diff(&repo.dir, &o, &never()).unwrap().file;
+    std::fs::write(path("end.txt"), "other").unwrap();
+    let all = (0..4).map(|i| (0, i)).collect();
+    let stale = git.apply_lines(&repo.dir, &o, &shown, &all, LineAction::Discard, &never());
+    assert_eq!(code(stale), ErrorCode::InvalidArgument);
+    assert_eq!(std::fs::read_to_string(path("end.txt")).unwrap(), "other");
 }

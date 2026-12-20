@@ -362,6 +362,64 @@ fn the_git_tab_shows_the_changes_and_stages_them(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn one_line_of_a_file_is_staged_from_its_diff(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let repo = tempfile::tempdir().unwrap();
+    let dir = repo.path();
+    git(dir, &["init", "-q", "-b", "main"]);
+    git(dir, &["config", "user.name", "Test"]);
+    git(dir, &["config", "user.email", "test@example.com"]);
+    git(dir, &["config", "core.autocrlf", "false"]);
+    std::fs::write(dir.join("a.txt"), "one\n").unwrap();
+    git(dir, &["add", "a.txt"]);
+    git(dir, &["commit", "-q", "-m", "first"]);
+    std::fs::write(dir.join("a.txt"), "one\ntwo\nthree\n").unwrap();
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+    let uuid = uuid::Uuid::parse_str(&id).unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Git), window, cx);
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+    };
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::ListItem, "a.txt"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::CheckBox, "Added line 3"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Stage the lines"));
+    settle(f.cx);
+    let staged = nexora_git::DiffOptions {
+        path: "a.txt".into(),
+        side: nexora_git::DiffSide::Staged,
+        ..Default::default()
+    };
+    let lines = |o| {
+        let file = f.services.git.diff(&id, o).unwrap().file;
+        let added = file.hunks.into_iter().flat_map(|h| h.lines);
+        added
+            .filter(|l| l.kind == nexora_git::LineKind::Added)
+            .map(|l| l.text)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(lines(&staged), ["three"]);
+    // The rest goes with the button of the block.
+    assert!(testing::click(f.cx, Role::Button, "Stage this block"));
+    settle(f.cx);
+    assert_eq!(lines(&staged), ["two", "three"]);
+}
+
+#[gpui::test]
 fn the_repositories_table_lists_the_repositories(cx: &mut TestAppContext) {
     if nexora_process::Runner::new().look_path("git").is_err() {
         return;

@@ -34,6 +34,7 @@ Onglet *Git* de la vue projet :
 | En-tête | Branche (ouvre le sélecteur), upstream, avance et retard, date du dernier fetch, dernier commit (auteur, date relative), boutons Fetch, Pull, Push ou Publish |
 | Bannières | Opération en cours (merge, rebase, cherry-pick, revert, bisect), gros dépôt (50 000 fichiers suivis ou 2 Go d'objets), liste tronquée |
 | *Changes* | Sections Conflits, Indexés, Modifications, Non suivis avec compteurs ; liste ou arborescence ; renommages `ancien → nouveau` ; filtre ; sélection multiple (Ctrl, Maj) ; `Espace` (stage ou unstage), `Suppr` (annuler, confirmé) ; glisser vers « Indexés » ; menu contextuel (historique du fichier) |
+| Stage partiel | Lignes choisies dans le diff (clic, Maj+clic pour une plage) ou bloc entier : stage, unstage, annulation confirmée (copie du fichier gardée). Le patch de git est réduit aux lignes choisies et appliqué par `git apply` ; rien n’est fait si le fichier a changé depuis son affichage |
 | Diff | Unifié ou côte à côte, coloration syntaxique selon l'extension, numéros de ligne, option « ignorer les espaces », renommages et changements de mode affichés, aperçu avant et après des images, diff de plus de 1 Mo chargé à la demande |
 | Commit | Titre (compteur 50/72), description, auteur effectif, case *amend*, bouton « Commit sur `<branche>` », `Ctrl+Entrée`, brouillon gardé par projet (`nexora.git.drafts`), bouton ✨ qui fait rédiger le titre et la description par l'assistant si la version en a un (patch indexé sans les fichiers sensibles envoyé au serveur Ollama de `NEXORA_AI_URL` ; en cas d'échec, rien ne change) |
 | *History* | Historique paginé (500 commits par page, liste virtualisée), branche courante ou toutes, recherche (message, auteur, hash), historique d'un fichier (`--follow`), détail d'un commit (fichiers et diff) |
@@ -66,7 +67,7 @@ Les opérations écrivent dans le dépôt, puis publient `git.operationCompleted
 
 ## Limites actuelles
 
-Stage par bloc ou par ligne, amend avec contrôle du push, merge, rebase, assistant de conflits, comparaison de branches, tags, reset, `git init`, clonage, graphe des branches et blame arriveront en Bêta. En cas de conflit, la bannière l'indique et les fichiers apparaissent dans la section Conflits ; la résolution se fait dans l'éditeur, puis par un stage de chaque fichier résolu.
+Amend avec contrôle du push, merge, rebase, assistant de conflits, comparaison de branches, tags, reset, `git init`, clonage, graphe des branches et blame arriveront en Bêta. En cas de conflit, la bannière l'indique et les fichiers apparaissent dans la section Conflits ; la résolution se fait dans l'éditeur, puis par un stage de chaque fichier résolu.
 
 ## Implémentation (`nexora-git`)
 

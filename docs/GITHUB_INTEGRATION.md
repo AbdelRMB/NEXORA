@@ -127,7 +127,7 @@ Ouverts par le menu *Dépôt › Détails du dépôt* de l'onglet Dépôt couran
 ## Ce qui reste à faire
 
 - **Bêta** : Pull Requests, issues, Actions, releases, notifications, commits distants et timeline.
-- **Parité GitHub Desktop** : stage et annulation par bloc ou par ligne, réordonner ou fusionner des commits par glisser-déposer, créer une branche depuis une PR.
+- **Parité GitHub Desktop** : réordonner ou fusionner des commits par glisser-déposer, créer une branche depuis une PR.
 - **Page globale** : colonne du dernier commit distant, liste des dépôts sans remote GitHub (comptés seulement), vue de comparaison des clones.
 - **Autres** : taille maximale configurable du cache ; demande automatique d'un scope au premier usage d'une fonctionnalité.
 

@@ -3,7 +3,7 @@
 //! and cancellable background jobs, and the background work (status queue,
 //! automatic fetch).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -16,9 +16,9 @@ use nexora_core::{AppError, Bus, CancelToken, ErrorCode, EventName, Id, SystemCl
 use nexora_db::Db;
 use nexora_discovery::events::{REPOSITORY_CHANGED, RepositoryChanged};
 use nexora_git::{
-    Branch, Commit, Diff, DiffOptions, FileDiff, Git, GitRemote, Identity, LogOptions, Operation, Priority,
-    Progress, PullStrategy, PushOptions, Queue, Size, Stash, StashOptions, Status, Statuses, Version,
-    Versions, Warning,
+    Branch, Commit, Diff, DiffOptions, DiffSide, EntryKind, FileDiff, Git, GitRemote, Identity, LineAction,
+    LineAt, LogOptions, Operation, Priority, Progress, PullStrategy, PushOptions, Queue, Size, Stash,
+    StashOptions, Status, Statuses, Version, Versions, Warning,
 };
 use nexora_jobs::{Manager, PRIORITY_HIGH, PRIORITY_LOW, PRIORITY_NORMAL, Scheduler, Spec, Task};
 use nexora_projects::Repository;
@@ -589,6 +589,77 @@ impl GitService {
                 nexora_git::backup(dir, tracked, &target)?;
             }
             g.discard(dir, tracked, untracked, permanent, c)
+        })
+    }
+
+    /// Throws away every change, staged or not, but the conflicts; copies
+    /// are kept and untracked files go to the recycle bin, as in
+    /// [`Self::discard`]. The view asks for a confirmation first.
+    ///
+    /// # Errors
+    ///
+    /// `PATH_INVALID`, `TRASH_FAILED`, `GIT_*`.
+    pub fn discard_all(&self, project_id: &str) -> Result<(), AppError> {
+        let target = self.inner.discarded.join(backup_folder(SystemTime::now()));
+        self.change(project_id, "discard", |g, dir, c| {
+            let staged: Vec<String> = g
+                .status(dir, c)?
+                .entries
+                .into_iter()
+                .filter(|e| e.kind != EntryKind::Unmerged && e.staged())
+                .flat_map(|e| [e.path, e.orig_path])
+                .filter(|p| !p.is_empty())
+                .collect();
+            if !staged.is_empty() {
+                g.unstage(dir, &staged, c)?;
+            }
+            let (mut tracked, mut untracked) = (Vec::new(), Vec::new());
+            for e in g.status(dir, c)?.entries {
+                match e.kind {
+                    EntryKind::Untracked => untracked.push(e.path),
+                    EntryKind::Unmerged | EntryKind::Ignored => {}
+                    _ => tracked.push(e.path),
+                }
+            }
+            if !tracked.is_empty() {
+                nexora_git::backup(dir, &tracked, &target)?;
+            }
+            g.discard(dir, &tracked, &untracked, false, c)
+        })
+    }
+
+    /// Stages, unstages or discards some lines of the diff `shown` of a
+    /// file (a copy of the file is kept before lines are discarded).
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` when the lines cannot be taken alone or the file
+    /// changed since, `PATH_INVALID`, `GIT_*`.
+    pub fn apply_lines(
+        &self,
+        project_id: &str,
+        path: &str,
+        side: DiffSide,
+        shown: &FileDiff,
+        lines: &HashSet<LineAt>,
+        action: LineAction,
+    ) -> Result<(), AppError> {
+        let target = self.inner.discarded.join(backup_folder(SystemTime::now()));
+        let options = DiffOptions {
+            path: path.to_string(),
+            side,
+            ..DiffOptions::default()
+        };
+        let operation = match action {
+            LineAction::Stage => "stage",
+            LineAction::Unstage => "unstage",
+            LineAction::Discard => "discard",
+        };
+        self.change(project_id, operation, |g, dir, c| {
+            if action == LineAction::Discard {
+                nexora_git::backup(dir, std::slice::from_ref(&options.path), &target)?;
+            }
+            g.apply_lines(dir, &options, shown, lines, action, c)
         })
     }
 

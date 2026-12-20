@@ -6,6 +6,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Stage, unstage ou annulation de quelques lignes ou d'un bloc d'un fichier, choisis dans son diff (clic, Maj+clic pour une plage).
+
+### Corrigé
+
+- « Annuler toutes les modifications » laissait les fichiers déjà indexés et ne prenait que les fichiers affichés par le filtre.
+
 ## [0.1.0-alpha.4] - 2026-12-20
 
 ### Ajouté
