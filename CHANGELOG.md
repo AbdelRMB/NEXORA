@@ -8,6 +8,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- Checkout d’une pull request depuis son détail, y compris depuis un fork, pour y pousser des commits.
 - Menu d’un fichier modifié : l’afficher dans l’Explorateur, copier son chemin complet ou relatif.
 - Réorganiser l’historique depuis le menu d’un commit : le monter ou le descendre, le fusionner par squash dans le précédent, modifier son message, le retirer. Un conflit ne change rien.
 - Avertissement, puis confirmation, avant de modifier (amend) un commit déjà poussé.

@@ -27,7 +27,7 @@ use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize};
 
 use super::new_pull::{NewPullClosed, NewPullDialog};
-use super::pulls::{NewPullRequested, PullList, PullSelected, PullView};
+use super::pulls::{CheckoutPullRequested, NewPullRequested, PullList, PullSelected, PullView};
 use super::repo_picker::{RepoPicked, RepoPicker};
 use super::repository::{CloseInfo, RepositoryInfo};
 use crate::git::{Details, GitService};
@@ -241,6 +241,15 @@ impl CurrentRepository {
             }),
         ];
         self.list = Some(list.clone());
+        self.pulls.push(cx.subscribe_in(
+            &detail,
+            window,
+            |this, _, e: &CheckoutPullRequested, window, cx| {
+                if let Some(view) = &this.view {
+                    view.update(cx, |v, cx| v.checkout_pull(e.0.clone(), window, cx));
+                }
+            },
+        ));
         let web_page = self
             .repos
             .iter()

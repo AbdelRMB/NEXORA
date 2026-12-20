@@ -132,7 +132,12 @@ impl Git {
         Ok(self.run(&c, cancel)?.stdout_text().trim().to_string())
     }
 
-    fn branch_exists(&self, dir: &str, name: &str, cancel: &CancelToken) -> Result<bool, AppError> {
+    pub(crate) fn branch_exists(
+        &self,
+        dir: &str,
+        name: &str,
+        cancel: &CancelToken,
+    ) -> Result<bool, AppError> {
         let c = Command::new(OpKind::Read, Some(dir), &["rev-parse", "--verify", "-q"])
             .arg(format!("refs/heads/{name}"))
             .exit_ok(&[1]);
@@ -165,15 +170,7 @@ impl Git {
         cancel: &CancelToken,
     ) -> Result<String, AppError> {
         let (_, local) = split_remote(remote_branch)?;
-        if self.branch_exists(dir, local, cancel)? {
-            self.switch(dir, local, cancel)?;
-        } else {
-            let c = Command::new(OpKind::Write, Some(dir), &["switch", "--create"])
-                .arg(local)
-                .arg("--track")
-                .arg(format!("refs/remotes/{remote_branch}"));
-            self.write(&c, cancel)?;
-        }
+        self.switch_tracking(dir, local, remote_branch, cancel)?;
         Ok(local.to_string())
     }
 

@@ -675,6 +675,19 @@ impl GitService {
         })
     }
 
+    /// Fetches the branch of a pull request and checks it out in a local
+    /// branch that tracks it (`pr/<number>` for a fork, whose remote is
+    /// added first).
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GIT_*` (`GIT_DIRTY`), `CANCELLED`.
+    pub fn checkout_pull(&self, project_id: &str, pull: nexora_git::PullCheckout) -> Result<(), AppError> {
+        self.network(project_id, "fetch", move |g, dir, p, c| {
+            g.checkout_pull(dir, &pull, Some(p), c).map(drop)
+        })
+    }
+
     /// Moves the current branch back to `hash`. A hard reset keeps a copy
     /// of the changed files first, like a discard.
     ///

@@ -443,3 +443,75 @@ fn a_reworded_commit_keeps_its_description() {
             .is_err()
     );
 }
+
+#[test]
+fn a_pull_request_is_checked_out_from_its_repository() {
+    use crate::PullCheckout;
+    let git = git_or_skip!();
+    let n = never();
+    let parent = tempfile::tempdir().unwrap();
+    let top = Repo::at(&parent.path().display().to_string());
+    // The base repository, with a pull request branch, and a fork.
+    let base = parent.path().join("base.git").display().to_string();
+    let fork = parent.path().join("fork.git").display().to_string();
+    let author = Repo::new();
+    author.commit("one", &[("a.txt", "1\n")]);
+    author.git(&["switch", "-q", "-c", "feature"]);
+    author.commit("two", &[("b.txt", "2\n")]);
+    for remote in [&base, &fork] {
+        top.git(&["init", "-q", "--bare", "--initial-branch=main", remote]);
+        author.git(&["push", "-q", remote, "main", "feature"]);
+    }
+    author.git(&["push", "-q", &fork, "feature:main"]);
+    let r = Repo::new();
+    r.git(&["remote", "add", "origin", &base]);
+    r.git(&["fetch", "-q", "origin"]);
+    r.git(&["switch", "-q", "-c", "main", "--track", "origin/main"]);
+    // The fork is reached through its GitHub URL.
+    r.git(&[
+        "config",
+        &format!("url.{fork}.insteadOf"),
+        "https://github.com/eve/app.git",
+    ]);
+    let pull = |branch: &str, head: &str| PullCheckout {
+        number: 7,
+        branch: branch.into(),
+        base: "acme/app".into(),
+        head: head.into(),
+    };
+
+    let local = git
+        .checkout_pull(&r.dir, &pull("feature", "acme/app"), None, &n)
+        .unwrap();
+    assert_eq!(local, "feature");
+    assert_eq!(
+        r.git(&["rev-parse", "--abbrev-ref", "@{upstream}"]).trim(),
+        "origin/feature"
+    );
+
+    // The fork's "main" does not replace the local main.
+    let local = git
+        .checkout_pull(&r.dir, &pull("main", "eve/app"), None, &n)
+        .unwrap();
+    assert_eq!(local, "pr/7");
+    assert_eq!(
+        r.git(&["rev-parse", "--abbrev-ref", "@{upstream}"]).trim(),
+        "eve/main"
+    );
+    assert_eq!(read(&r.dir, "b.txt"), "2\n");
+    assert_eq!(
+        r.git(&["rev-parse", "main"]),
+        r.git(&["rev-parse", "origin/main"])
+    );
+    // Again: the local branch is checked out as it is.
+    r.git(&["switch", "-q", "main"]);
+    assert_eq!(
+        git.checkout_pull(&r.dir, &pull("main", "eve/app"), None, &n)
+            .unwrap(),
+        "pr/7"
+    );
+    assert_eq!(r.git(&["remote"]).lines().filter(|l| *l == "eve").count(), 1);
+
+    let bad = pull("--upload-pack=x", "acme/app");
+    assert!(git.checkout_pull(&r.dir, &bad, None, &n).is_err());
+}

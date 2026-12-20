@@ -52,6 +52,17 @@ impl GitView {
         self.web_page.is_some()
     }
 
+    /// Checks the branch of a pull request out.
+    pub fn checkout_pull(
+        &mut self,
+        pull: nexora_git::PullCheckout,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let done = msg!("github-pulls-checkedOut", branch = pull.local_branch());
+        self.act(window, cx, move |s, id| s.checkout_pull(id, pull), Some(done));
+    }
+
     pub(super) fn copy_path(path: String, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(path));
         Toasts::success(msg!("git-changes-pathCopied"), ToastOptions::default(), cx);

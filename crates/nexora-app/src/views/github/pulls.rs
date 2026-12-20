@@ -43,6 +43,10 @@ enum Loading<T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PullSelected(pub u64);
 
+/// The branch of the pull request shown is to be checked out.
+#[derive(Clone, Debug)]
+pub struct CheckoutPullRequested(pub nexora_git::PullCheckout);
+
 /// The button that opens a new pull request was pressed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NewPullRequested;
@@ -436,6 +440,8 @@ pub struct PullView {
     shown: Loading<Shown>,
 }
 
+impl EventEmitter<CheckoutPullRequested> for PullView {}
+
 impl std::fmt::Debug for PullView {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PullView")
@@ -598,6 +604,26 @@ impl PullView {
         cx.notify();
     }
 
+    /// Checks the branch out; none when the fork was deleted.
+    fn checkout_button(pull: &PullRequest, cx: &mut Context<Self>) -> Option<Button> {
+        let (head, base) = pull.head.repo.as_ref().zip(pull.base.repo.as_ref())?;
+        let checkout = nexora_git::PullCheckout {
+            number: pull.number,
+            branch: pull.head.branch.clone(),
+            base: base.full_name.clone(),
+            head: head.full_name.clone(),
+        };
+        Some(
+            Button::new("github-pull-checkout", msg!("github-pulls-checkout"))
+                .icon(IconName::GitBranch)
+                .size(ButtonSize::Sm)
+                .variant(ButtonVariant::Secondary)
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.emit(CheckoutPullRequested(checkout.clone()));
+                })),
+        )
+    }
+
     fn header(shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let pull = &shown.detail.pull;
         let status = pull.status();
@@ -637,6 +663,7 @@ impl PullView {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(format!("{} #{}", pull.title, pull.number)),
                     )
+                    .children(Self::checkout_button(pull, cx))
                     .child(
                         Button::new("github-pull-open", msg!("github-pulls-openOnGitHub"))
                             .icon(IconName::ExternalLink)

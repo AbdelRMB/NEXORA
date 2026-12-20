@@ -326,3 +326,5 @@ github-menu-viewBranch = View the branch on GitHub
 github-menu-createPull = Create a pull request…
 github-toolbar-publishRepository = Publish repository
 github-toolbar-publishRepositoryHint = Only on this computer
+github-pulls-checkout = Check out
+github-pulls-checkedOut = { $branch } checked out

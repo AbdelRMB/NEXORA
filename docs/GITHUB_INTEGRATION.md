@@ -97,6 +97,7 @@ Le rafraîchissement est manuel (« Rafraîchir », « Tout rafraîchir ») ou p
   - **Conflits** : garder ma version ou la leur, ouvrir dans l'éditeur, continuer ou abandonner le merge, le rebase, le cherry-pick ou le revert (abandon confirmé).
   - **Fichiers** : ouvrir dans l'éditeur, afficher dans l'Explorateur (fichier sélectionné, ou son dossier s'il a été supprimé), copier le chemin complet ou relatif, ignorer un fichier ou une extension (`.gitignore`). Annuler des modifications en garde une copie dans `<données>/discarded/`.
   - **History** : copier le hash, reset ou checkout sur un commit, le monter ou le descendre, squash dans le précédent, modifier son message, le retirer, cherry-pick, revert, nouvelle branche ou tag depuis un commit, voir le commit sur GitHub.
+  - **Pull requests** : checkout de la branche d'une PR, y compris depuis un fork (remote ajouté, branche locale `pr/<numéro>` qui suit la sienne), pour y pousser des commits.
   - **Branches** :
     - merge, squash and merge, rebase de la branche courante, comparaison (commits et fichiers) ;
     - suppression d'une branche distante après saisie de son nom ;
