@@ -17,6 +17,7 @@ use nexora_i18n::{Msg, msg};
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, text};
+use nexora_widgets::choice::{Choice, SegmentedControl};
 use nexora_widgets::data::RelativeTime;
 use nexora_widgets::dialog::{self, Confirmation, Dialog, DialogSize};
 use nexora_widgets::feedback::{ErrorState, Skeleton};
@@ -716,6 +717,9 @@ pub struct CompareDialog {
     head: String,
     layout: Layout,
     result: Loaded<(BranchComparison, Rc<Prepared>)>,
+    /// The commits shown are those of the base (only on the current
+    /// branch), not those of the branch compared.
+    base_side: bool,
     close: FocusHandle,
     closed: bool,
 }
@@ -762,6 +766,7 @@ impl CompareDialog {
             head,
             layout,
             result: Loaded::Loading,
+            base_side: false,
             close,
             closed: false,
         }
@@ -782,11 +787,15 @@ impl CompareDialog {
             Loaded::Failed(e) => return ErrorState::new("git-compare-error", e).into_any_element(),
             Loaded::Ready((c, p)) => (c, p),
         };
-        let commits: Vec<AnyElement> = if comparison.commits.is_empty() {
+        let shown = if self.base_side {
+            &comparison.base_commits
+        } else {
+            &comparison.commits
+        };
+        let commits: Vec<AnyElement> = if shown.is_empty() {
             vec![faint(t(&msg!("git-compare-noCommit"), cx), theme).into_any_element()]
         } else {
-            comparison
-                .commits
+            shown
                 .iter()
                 .map(|c| {
                     div()
@@ -814,34 +823,85 @@ impl CompareDialog {
             .flex()
             .flex_col()
             .gap(px(12.0))
-            .child(
-                div()
-                    .text_size(text_px(text::XS.size))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(theme.palette.text_muted)
-                    .child(t(&msg!("git-compare-commits"), cx)),
-            )
+            .child(self.sides(comparison, cx))
             .child(
                 div()
                     .id("git-compare-commits")
                     .flex()
                     .flex_col()
                     .gap(px(2.0))
-                    .max_h(px(128.0))
+                    // The same height for both sides: the dialog does not jump.
+                    .h(px(128.0))
+                    .pr(px(12.0))
                     .overflow_y_scroll()
                     .children(commits)
                     .scrollbar(),
             )
-            .child(
+            .when(comparison.changed_files > 0, |d| {
+                d.child(
+                    div()
+                        .text_size(text_px(text::XS.size))
+                        .text_color(theme.palette.text_muted)
+                        .child(t(
+                            &msg!(
+                                "git-compare-stats",
+                                files = i64::from(comparison.changed_files),
+                                additions = i64::from(comparison.additions),
+                                deletions = i64::from(comparison.deletions)
+                            ),
+                            cx,
+                        )),
+                )
+            })
+            .child(if comparison.changed_files == 0 {
+                faint(t(&msg!("git-compare-noDifference"), cx), theme).into_any_element()
+            } else {
                 div()
                     .h(px(320.0))
                     .flex()
                     .flex_col()
                     .border_1()
                     .border_color(theme.palette.border)
-                    .child(diff::render("git-compare-diff", prepared, self.layout, theme)),
-            )
+                    .child(diff::render("git-compare-diff", prepared, self.layout, theme))
+                    .into_any_element()
+            })
             .into_any_element()
+    }
+}
+
+impl CompareDialog {
+    /// The choice of the commits shown: those of each side only.
+    fn sides(&self, comparison: &BranchComparison, cx: &mut Context<Self>) -> SegmentedControl {
+        let this = cx.entity().downgrade();
+        SegmentedControl::new(
+            "git-compare-side",
+            msg!("git-compare-commits"),
+            vec![
+                Choice::new(
+                    "head",
+                    msg!(
+                        "git-compare-onlyOn",
+                        branch = self.head.clone(),
+                        count = i64::from(comparison.ahead)
+                    ),
+                ),
+                Choice::new(
+                    "base",
+                    msg!(
+                        "git-compare-onlyOn",
+                        branch = self.base.clone(),
+                        count = i64::from(comparison.behind)
+                    ),
+                ),
+            ],
+            if self.base_side { "base" } else { "head" },
+        )
+        .on_change(move |value, _, cx| {
+            let _ = this.update(cx, |this, cx| {
+                this.base_side = value.as_ref() == "base";
+                cx.notify();
+            });
+        })
     }
 }
 

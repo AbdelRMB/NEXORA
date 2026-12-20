@@ -471,3 +471,10 @@ git-tags-localOnly = non poussé
 git-tags-empty = Aucun tag
 git-tags-emptyDescription = Taguez le commit courant avec « Nouveau tag », ou n’importe quel commit depuis son menu dans l’historique.
 git-tags-noMatch = Aucun tag ne correspond.
+git-compare-onlyOn = Seulement sur { $branch } ({ $count })
+git-compare-stats = { $files ->
+    [0] Aucun fichier modifié
+    [one] 1 fichier modifié
+   *[other] { $files } fichiers modifiés
+  }, +{ $additions } −{ $deletions } (depuis leur séparation)
+git-compare-noDifference = Les deux branches ont les mêmes fichiers.

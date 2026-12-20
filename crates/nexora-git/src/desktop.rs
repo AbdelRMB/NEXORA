@@ -116,6 +116,14 @@ pub struct BranchComparison {
     pub behind: u32,
     /// Commits of `head` not in `base`, 100 at most.
     pub commits: Vec<Commit>,
+    /// Commits of `base` not in `head`, 100 at most.
+    pub base_commits: Vec<Commit>,
+    /// Files changed between the merge base and `head`.
+    pub changed_files: u32,
+    /// Lines added (binary files count none).
+    pub additions: u32,
+    /// Lines removed.
+    pub deletions: u32,
     /// Files changed between the merge base and `head` (no lines when the
     /// diff is very large).
     pub files: Vec<FileDiff>,
@@ -128,6 +136,19 @@ pub enum Side {
     Ours,
     /// The branch being merged or applied.
     Theirs,
+}
+
+/// Files, lines added and lines removed in the output of `diff --numstat`
+/// (a binary file counts as a file, without lines).
+fn numstat(out: &str) -> (u32, u32, u32) {
+    out.lines()
+        .filter(|l| !l.trim().is_empty())
+        .fold((0, 0, 0), |(f, a, d), line| {
+            let mut parts = line.split('\t');
+            let added = parts.next().and_then(|n| n.parse::<u32>().ok()).unwrap_or(0);
+            let removed = parts.next().and_then(|n| n.parse::<u32>().ok()).unwrap_or(0);
+            (f + 1, a.saturating_add(added), d.saturating_add(removed))
+        })
 }
 
 impl Git {
@@ -554,6 +575,15 @@ impl Git {
             .arg(format!("{base}..{head}"));
         out.commits =
             crate::log::parse_log(&self.run(&c, cancel)?.stdout_text()).map_err(AppError::internal)?;
+        let c = Command::new(OpKind::Read, Some(dir), &["log", "-z", LOG_FORMAT])
+            .arg(format!("--max-count={MAX_COMPARE_COMMITS}"))
+            .arg(format!("{head}..{base}"));
+        out.base_commits =
+            crate::log::parse_log(&self.run(&c, cancel)?.stdout_text()).map_err(AppError::internal)?;
+        let c = Command::new(OpKind::Read, Some(dir), &["diff", "--numstat", "--no-renames"])
+            .arg(format!("{base}...{head}"))
+            .max_output(MAX_COMPARE_DIFF);
+        (out.changed_files, out.additions, out.deletions) = numstat(&self.run(&c, cancel)?.stdout_text());
         let mut c =
             Command::new(OpKind::Read, Some(dir), crate::diff::DIFF_ARGS).max_output(MAX_COMPARE_DIFF);
         c = c.arg(format!("{base}...{head}"));
@@ -653,5 +683,16 @@ impl Git {
         data.push_str(pattern);
         data.push('\n');
         std::fs::write(&path, data).map_err(denied)
+    }
+}
+
+#[cfg(test)]
+mod numstat_tests {
+    use super::numstat;
+
+    #[test]
+    fn the_statistics_of_a_diff_are_summed() {
+        assert_eq!(numstat("3\t1\ta.rs\n-\t-\timage.png\n10\t0\tb.rs\n"), (3, 13, 1));
+        assert_eq!(numstat(""), (0, 0, 0));
     }
 }

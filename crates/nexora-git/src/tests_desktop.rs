@@ -176,6 +176,25 @@ fn merge_conflicts_rebase_and_compare() {
     r.commit("main", &[("a.txt", "main\n")]);
 
     let cmp = git.compare_branches(&r.dir, "main", "topic", &n).unwrap();
+    assert_eq!(
+        u32::try_from(cmp.base_commits.len()).unwrap(),
+        cmp.behind,
+        "{cmp:?}"
+    );
+    assert_eq!(
+        usize::try_from(cmp.changed_files).unwrap(),
+        cmp.files.len(),
+        "{cmp:?}"
+    );
+    assert!(cmp.additions + cmp.deletions > 0, "{cmp:?}");
+    // A branch only behind: nothing of its own, no file.
+    r.git(&["branch", "behind", "main~1"]);
+    let old = git.compare_branches(&r.dir, "main", "behind", &n).unwrap();
+    assert_eq!(
+        (old.ahead, old.changed_files, old.files.len()),
+        (0, 0, 0),
+        "{old:?}"
+    );
     assert_eq!((cmp.ahead, cmp.behind), (1, 1));
     assert_eq!(cmp.commits.len(), 1);
     assert_eq!(cmp.files.len(), 2);

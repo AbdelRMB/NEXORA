@@ -470,3 +470,10 @@ git-tags-localOnly = not pushed
 git-tags-empty = No tag
 git-tags-emptyDescription = Tag the current commit with “New tag”, or any commit from its menu in the history.
 git-tags-noMatch = No tag matches.
+git-compare-onlyOn = Only on { $branch } ({ $count })
+git-compare-stats = { $files ->
+    [0] No file changed
+    [one] 1 file changed
+   *[other] { $files } files changed
+  }, +{ $additions } −{ $deletions } (since they diverged)
+git-compare-noDifference = The two branches have the same files.
