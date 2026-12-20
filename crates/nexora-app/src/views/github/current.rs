@@ -13,10 +13,12 @@ use gpui::{
     Window, canvas, div, point, prelude::FluentBuilder,
 };
 use nexora_core::ErrorCode;
+use nexora_github::ACCOUNT_CHANGED;
 use nexora_i18n::{Msg, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{Format, t};
 use nexora_ui::scale::{px, text_px};
+use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::feedback::{EmptyState, Spinner};
 use nexora_widgets::toast::{ToastOptions, Toasts};
@@ -26,7 +28,7 @@ use super::new_pull::{NewPullClosed, NewPullDialog};
 use super::pulls::{NewPullRequested, PullList, PullSelected, PullView};
 use super::repo_picker::{RepoPicked, RepoPicker};
 use crate::git::{Details, GitService};
-use crate::github::{GitHubService, Repo};
+use crate::github::{GitHubService, REPOSITORIES_CHANGED, Repo};
 use crate::views::git::{GitView, SyncStep, next_step};
 
 /// Height of the toolbar, as in GitHub Desktop.
@@ -61,7 +63,8 @@ impl std::fmt::Debug for CurrentRepository {
 }
 
 impl CurrentRepository {
-    /// The view; the first repository is shown once they are read.
+    /// The view; the repository of the last commit is shown once they are
+    /// read.
     pub fn new(
         github: GitHubService,
         git: GitService,
@@ -85,7 +88,28 @@ impl CurrentRepository {
             drafting: false,
         };
         this.load(window, cx);
+        observe_events(
+            cx,
+            &[ACCOUNT_CHANGED, REPOSITORIES_CHANGED],
+            |this: &mut Self, _, cx| this.reload(cx),
+        );
         this
+    }
+
+    /// Reads the repositories again: what GitHub says of them changes with
+    /// the account.
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        let github = self.github.clone();
+        let task = cx.background_spawn(async move { github.repositories() });
+        cx.spawn(async move |this, cx| {
+            if let Ok(repos) = task.await {
+                let _ = this.update(cx, |this, cx| {
+                    this.repos = repos.items;
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -97,7 +121,11 @@ impl CurrentRepository {
             };
             let _ = this.update_in(cx, |this, window, cx| {
                 this.repos = repos.items;
-                if let Some(first) = this.repos.first().map(|r| r.project_id.clone())
+                if let Some(first) = this
+                    .repos
+                    .iter()
+                    .max_by_key(|r| r.last_commit_at)
+                    .map(|r| r.project_id.clone())
                     && this.project.is_none()
                 {
                     this.show(first, window, cx);
@@ -120,7 +148,7 @@ impl CurrentRepository {
             project.clone(),
         );
         let list = cx.new(|cx| PullList::new(github.clone(), id.clone(), window, cx));
-        let detail = cx.new(|_| PullView::new(github.clone(), id.clone()));
+        let detail = cx.new(|cx| PullView::new(github.clone(), id.clone(), cx));
         self.pulls = vec![
             cx.subscribe(&list, {
                 let detail = detail.clone();
@@ -443,7 +471,7 @@ impl Render for CurrentRepository {
             Some(d) if d.status.head.detached => t(&msg!("github-table-detached"), cx).to_string(),
             Some(d) if d.status.head.branch.is_empty() => t(&msg!("git-header-noBranch"), cx).to_string(),
             Some(d) => d.status.head.branch.clone(),
-            None => String::new(),
+            None => "–".into(),
         };
         let toolbar = div()
             .flex()

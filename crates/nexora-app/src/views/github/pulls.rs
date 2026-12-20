@@ -12,10 +12,11 @@ use gpui::{
 };
 use nexora_core::AppError;
 use nexora_git::{FileDiff, parse_patch};
-use nexora_github::{CheckState, PullFilter, PullRequest, PullState, PullStatus};
+use nexora_github::{ACCOUNT_CHANGED, CheckState, PullFilter, PullRequest, PullState, PullStatus};
 use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
+use nexora_ui::state::observe_events;
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::choice::{Choice, SegmentedControl};
@@ -24,6 +25,7 @@ use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner, Tone};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::markdown::Markdown;
 use nexora_widgets::navigation::{TabItem, Tabs};
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
 use crate::github::{GitHubService, PullDetail};
@@ -119,6 +121,12 @@ impl PullList {
             this.text = e.0.trim().to_string();
             cx.notify();
         })];
+        // Connected or disconnected meanwhile: the list shown is out of date.
+        observe_events(cx, &[ACCOUNT_CHANGED], |this: &mut Self, _, cx| {
+            if !matches!(this.pulls, Loading::Idle) {
+                this.load(false, cx);
+            }
+        });
         Self {
             github,
             project,
@@ -329,6 +337,7 @@ impl Render for PullList {
                         .min_h_0()
                         .overflow_y_scroll()
                         .children(rows)
+                        .scrollbar()
                         .into_any_element()
                 }
             }
@@ -511,8 +520,10 @@ fn markdown(text: &str, cx: &mut Context<PullView>) -> Option<Entity<Markdown>> 
 
 impl PullView {
     /// Nothing chosen yet.
-    #[must_use]
-    pub fn new(github: GitHubService, project: String) -> Self {
+    pub fn new(github: GitHubService, project: String, cx: &mut Context<Self>) -> Self {
+        observe_events(cx, &[ACCOUNT_CHANGED], |this: &mut Self, _, cx| {
+            this.load(false, cx);
+        });
         Self {
             github,
             project,
@@ -831,6 +842,7 @@ impl PullView {
                         .children(merge.map(|(m, tone)| Badge::new(m).tone(tone))),
                 )
             })
+            .scrollbar()
             .into_any_element()
     }
 
@@ -880,6 +892,7 @@ impl PullView {
                             .child(c.sha.chars().take(7).collect::<String>()),
                     )
             }))
+            .scrollbar()
             .into_any_element()
     }
 
@@ -963,6 +976,7 @@ impl PullView {
                         )
                     })
             }))
+            .scrollbar()
             .into_any_element()
     }
 }
@@ -1023,10 +1037,45 @@ impl PullView {
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestAppContext;
     use nexora_git::FileStatus;
     use nexora_github::PullFile;
 
-    use super::{file_diffs, quote_path};
+    use super::{ACCOUNT_CHANGED, Loading, PullList, file_diffs, quote_path};
+
+    #[gpui::test]
+    fn the_list_is_read_again_when_the_account_changes(cx: &mut TestAppContext) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_string_lossy().into_owned();
+        let paths =
+            nexora_platform::paths::AppPaths::resolve(|key| (key == "NEXORA_DATA_DIR").then(|| root.clone()))
+                .unwrap();
+        let services = crate::startup::start(paths).unwrap();
+        cx.update(|cx| {
+            cx.set_global(nexora_ui::theme::Theme::default());
+            nexora_ui::state::BusBridge::install(&services.bus, cx);
+        });
+        let github = services.github.clone();
+        let (list, cx) = cx.add_window_view(move |window, cx| {
+            PullList::new(github, uuid::Uuid::nil().to_string(), window, cx)
+        });
+        let publish = || {
+            services.bus.publish(
+                ACCOUNT_CHANGED,
+                nexora_github::AccountChanged {
+                    connected: false,
+                    status: String::new(),
+                },
+            );
+        };
+        cx.run_until_parked();
+        // Shown with an account, then disconnected.
+        list.update(cx, |l, _| l.pulls = Loading::Ready(Vec::new()));
+        publish();
+        cx.executor().advance_clock(std::time::Duration::from_millis(50));
+        cx.run_until_parked();
+        assert!(list.read_with(cx, |l, _| matches!(l.pulls, Loading::Failed(_))));
+    }
 
     fn file(name: &str, status: &str, previous: Option<&str>, patch: Option<&str>) -> PullFile {
         PullFile {

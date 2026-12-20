@@ -8,15 +8,17 @@ use gpui::{
     AnyElement, AppContext, Context, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder,
 };
 use nexora_git::Identity;
+use nexora_github::ACCOUNT_CHANGED;
 use nexora_i18n::msg;
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
+use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::Checkbox;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize};
 
 use super::{GitView, faint, notify};
-use crate::github::{Attribution, CoAuthor, GitHubService, Level};
+use crate::github::{Attribution, CoAuthor, GitHubService, Level, REPOSITORIES_CHANGED};
 
 /// The Git trailer GitHub reads to credit the co-authors of a commit.
 const CO_AUTHOR_TRAILER: &str = "Co-authored-by";
@@ -58,6 +60,12 @@ impl GitView {
             chosen: BTreeSet::new(),
             attribution: None,
         });
+        // A repository is accessible once verified, after the connection.
+        observe_events(
+            cx,
+            &[ACCOUNT_CHANGED, REPOSITORIES_CHANGED],
+            |this: &mut Self, _, cx| this.load_extras(cx),
+        );
         self.load_extras(cx);
     }
 
