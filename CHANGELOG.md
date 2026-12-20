@@ -6,6 +6,20 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.3] - 2026-12-20
+
+### Ajouté
+
+- Onglet *Dépôt courant* de la section GitHub disposé comme GitHub Desktop : barre d'outils « Dépôt courant », « Branche courante » et Fetch/Pull/Push origin, listes déroulantes des dépôts et des branches, onglets *Modifications* et *Historique* dans la colonne de gauche, écran « Aucune modification locale » avec l'action suggérée.
+- Pull requests du dépôt, en lecture : liste par état (ouvertes, fermées, toutes), les miennes ou celles dont ma revue est demandée, recherche ; détail avec la conversation, les revues, les commits, les fichiers modifiés et les checks.
+- Message de commit rédigé par l'assistant (bouton ✨ du formulaire de commit).
+- Zoom de toute l'interface au clavier : Ctrl+Plus, Ctrl+Moins, Ctrl+0 (entre 80 et 150 %), terminal compris.
+- Réglages d'apparence : échelle de l'interface, taille du texte, densité des listes, transparence Mica sur Windows 11.
+
+### Modifié
+
+- L'assistant de commit répond plus vite : il lit les 6 premiers Kio des modifications indexées.
+
 ## [0.1.0-alpha.2] - 2026-12-18
 
 ### Modifié
