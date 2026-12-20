@@ -10,6 +10,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 - Choisir les relecteurs, les assignés, les labels et le jalon d’une pull request depuis son détail.
 
+### Corrigé
+
+- Mises à jour : la phrase d’état passe à la ligne au lieu de sortir du cadre, et le titre « Nouveautés » n’apparaît plus deux fois.
+
 ## [0.1.0-alpha.7] - 2026-12-20
 
 ### Ajouté

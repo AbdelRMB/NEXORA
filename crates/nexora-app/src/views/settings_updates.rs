@@ -106,7 +106,7 @@ impl UpdateSettings {
         let text = self
             .status
             .release()
-            .map(|r| r.notes.get(lang).to_string())
+            .map(|r| without_title(r.notes.get(lang)).to_string())
             .filter(|n| !n.trim().is_empty());
         match text {
             Some(text) if self.notes.as_ref().is_none_or(|(t, _)| *t != text) => {
@@ -187,7 +187,8 @@ impl UpdateSettings {
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .child(t(&state_label(&self.status), cx))
+                // A long sentence wraps inside the card.
+                .child(div().flex_1().min_w_0().child(t(&state_label(&self.status), cx)))
                 .when(matches!(self.status.state, UpdateState::Failed(_)), |d| {
                     d.text_color(theme.palette.danger)
                 }),
@@ -331,4 +332,27 @@ fn set(settings: &nexora_settings::Registry, key: &str, value: serde_json::Value
         Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
     }
     cx.refresh_windows();
+}
+
+/// The notes without their own first heading ("What's new"): the page
+/// already names them.
+fn without_title(notes: &str) -> &str {
+    let text = notes.trim_start();
+    match text.split_once('\n') {
+        Some((first, rest)) if first.starts_with('#') => rest.trim_start(),
+        None if text.starts_with('#') => "",
+        _ => text,
+    }
+}
+
+#[cfg(test)]
+mod notes_tests {
+    use super::without_title;
+
+    #[test]
+    fn the_heading_of_the_notes_is_not_shown_twice() {
+        assert_eq!(without_title("## What's new\n\n- **A.** b"), "- **A.** b");
+        assert_eq!(without_title("- no heading"), "- no heading");
+        assert_eq!(without_title("# Only"), "");
+    }
 }
