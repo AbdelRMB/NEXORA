@@ -12,15 +12,18 @@ use gpui::{
     ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
     Window, canvas, div, point, prelude::FluentBuilder,
 };
+use nexora_core::ErrorCode;
 use nexora_i18n::{Msg, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{Format, t};
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::feedback::{EmptyState, Spinner};
+use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Icon, IconName, IconSize};
 
-use super::pulls::{PullList, PullSelected, PullView};
+use super::new_pull::{NewPullClosed, NewPullDialog};
+use super::pulls::{NewPullRequested, PullList, PullSelected, PullView};
 use super::repo_picker::{RepoPicked, RepoPicker};
 use crate::git::{Details, GitService};
 use crate::github::{GitHubService, Repo};
@@ -44,7 +47,9 @@ pub struct CurrentRepository {
     repo_slot: Slot,
     branch_slot: Slot,
     observe: Option<Subscription>,
-    pulls: Option<Subscription>,
+    pulls: Vec<Subscription>,
+    new_pull: Option<(Entity<NewPullDialog>, Subscription)>,
+    drafting: bool,
 }
 
 impl std::fmt::Debug for CurrentRepository {
@@ -75,7 +80,9 @@ impl CurrentRepository {
             repo_slot: Rc::new(Cell::new(None)),
             branch_slot: Rc::new(Cell::new(None)),
             observe: None,
-            pulls: None,
+            pulls: Vec::new(),
+            new_pull: None,
+            drafting: false,
         };
         this.load(window, cx);
         this
@@ -114,12 +121,17 @@ impl CurrentRepository {
         );
         let list = cx.new(|cx| PullList::new(github.clone(), id.clone(), window, cx));
         let detail = cx.new(|_| PullView::new(github.clone(), id.clone()));
-        self.pulls = Some(cx.subscribe(&list, {
-            let detail = detail.clone();
-            move |_, _, picked: &PullSelected, cx| {
-                detail.update(cx, |d, cx| d.show(picked.0, cx));
-            }
-        }));
+        self.pulls = vec![
+            cx.subscribe(&list, {
+                let detail = detail.clone();
+                move |_, _, picked: &PullSelected, cx| {
+                    detail.update(cx, |d, cx| d.show(picked.0, cx));
+                }
+            }),
+            cx.subscribe_in(&list, window, |this, list, _: &NewPullRequested, window, cx| {
+                this.open_new_pull(list.clone(), window, cx);
+            }),
+        ];
         let view = cx.new(|cx| {
             let mut view = GitView::new(id, git, &data, window, cx);
             view.with_github(github, cx);
@@ -155,6 +167,55 @@ impl CurrentRepository {
         );
         self.repo_picker = Some((picker, done));
         cx.notify();
+    }
+
+    /// Reads what the pull request starts with, then opens its form.
+    fn open_new_pull(&mut self, list: Entity<PullList>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = self.project.clone() else {
+            return;
+        };
+        if self.drafting || self.new_pull.is_some() {
+            return;
+        }
+        self.drafting = true;
+        let (github, id) = (self.github.clone(), project.clone());
+        let task = cx.background_spawn(async move { github.pull_draft(&id) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.drafting = false;
+                // Another repository was chosen meanwhile.
+                if this.project.as_ref() != Some(&project) {
+                    return;
+                }
+                let draft = match result {
+                    Ok(draft) => draft,
+                    Err(e) => {
+                        let message = if e.code() == ErrorCode::InvalidArgument {
+                            msg!("github-newPull-noBranch")
+                        } else {
+                            Msg::error(&e)
+                        };
+                        Toasts::error(message, ToastOptions::default(), cx);
+                        return;
+                    }
+                };
+                let github = this.github.clone();
+                let dialog = cx.new(|cx| NewPullDialog::new(github, project, draft, window, cx));
+                let done = cx.subscribe(&dialog, move |this: &mut Self, _, closed: &NewPullClosed, cx| {
+                    this.new_pull = None;
+                    if let Some(number) = closed.0 {
+                        let done = msg!("github-newPull-created", number = number.to_string());
+                        Toasts::success(done, ToastOptions::default(), cx);
+                        list.update(cx, |l, cx| l.show_created(number, cx));
+                    }
+                    cx.notify();
+                });
+                this.new_pull = Some((dialog, done));
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn open_branches(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -421,6 +482,10 @@ impl Render for CurrentRepository {
             .child(div().flex().flex_col().flex_1().min_h_0().child(view))
             .when_some(
                 self.repo_picker.as_ref().map(|(p, _)| p.clone()),
+                ParentElement::child,
+            )
+            .when_some(
+                self.new_pull.as_ref().map(|(d, _)| d.clone()),
                 ParentElement::child,
             )
             .into_any_element()

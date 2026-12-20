@@ -41,6 +41,10 @@ enum Loading<T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PullSelected(pub u64);
 
+/// The button that opens a new pull request was pressed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NewPullRequested;
+
 /// Which pull requests of the list are shown, beyond their state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Quick {
@@ -98,6 +102,7 @@ impl std::fmt::Debug for PullList {
 }
 
 impl EventEmitter<PullSelected> for PullList {}
+impl EventEmitter<NewPullRequested> for PullList {}
 
 impl PullList {
     /// The pull requests of `project`; read when first shown.
@@ -151,6 +156,14 @@ impl PullList {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Shows the pull request just opened, in a list read again.
+    pub fn show_created(&mut self, number: u64, cx: &mut Context<Self>) {
+        self.state = PullState::Open;
+        self.quick = Quick::All;
+        self.load(true, cx);
+        self.select(number, cx);
     }
 
     fn filter(&self) -> PullFilter {
@@ -351,7 +364,13 @@ impl Render for PullList {
                             ),
                     )
                     .child(state)
-                    .child(quick),
+                    .child(quick)
+                    .child(
+                        Button::new("github-pulls-new", msg!("github-newPull-button"))
+                            .icon(IconName::Plus)
+                            .size(ButtonSize::Sm)
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(NewPullRequested))),
+                    ),
             )
             .child(body)
     }

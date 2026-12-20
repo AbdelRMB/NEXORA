@@ -256,3 +256,153 @@ fn repositories_are_created_and_checked_before_github_is_called() {
         "not on GitHub"
     );
 }
+
+/// The requests received: `METHOD path`, body.
+type Requests = Arc<Mutex<Vec<(String, String)>>>;
+
+/// Answers the few requests a new pull request needs, and records them
+/// (`METHOD path`, body).
+fn pull_api() -> (String, Requests) {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            let _ = reader.read_line(&mut first);
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':')
+                    && name.eq_ignore_ascii_case("content-length")
+                {
+                    length = value.trim().parse().unwrap_or(0);
+                }
+            }
+            let mut body = vec![0; length];
+            let _ = reader.read_exact(&mut body);
+            let request = first.rsplit_once(' ').map_or("", |(r, _)| r).to_string();
+            let (status, answer) = match request.as_str() {
+                "GET /user" => ("200 OK", r#"{"id": 1, "login": "octo"}"#),
+                "GET /repos/octo/demo" => (
+                    "200 OK",
+                    r#"{"id": 2, "name": "demo", "full_name": "octo/demo", "default_branch": "main", "owner": {"login": "octo"}}"#,
+                ),
+                "POST /repos/octo/demo/pulls" => ("201 Created", r#"{"number": 7, "state": "open"}"#),
+                _ => ("404 Not Found", r#"{"message": "Not Found"}"#),
+            };
+            log.lock()
+                .unwrap()
+                .push((request, String::from_utf8_lossy(&body).into_owned()));
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                answer.len()
+            );
+        }
+    });
+    (url, seen)
+}
+
+#[test]
+fn a_pull_request_is_opened_after_the_push_of_its_branch() {
+    if Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().to_string_lossy().into_owned();
+    let paths = AppPaths::resolve(|key| (key == "NEXORA_DATA_DIR").then(|| root.clone())).unwrap();
+    let services = crate::startup::start(paths).unwrap();
+    let (url, seen) = pull_api();
+    let gh = GitHubService::new(Deps {
+        db: services.db.clone(),
+        bus: services.bus.clone(),
+        settings: services.settings.clone(),
+        jobs: services.jobs.clone(),
+        store: Arc::new(Store::memory()),
+        git: services.git.clone(),
+        discovery: services.discovery.service().clone(),
+        api_url: Some(url),
+    });
+    gh.inner.auth.login_with_token("test-token").unwrap();
+
+    // `origin` is on GitHub; the pushes go to a local bare repository.
+    let (repo, bare) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (dir, target) = (repo.path(), bare.path().display().to_string());
+    git(bare.path(), &["init", "-q", "--bare", "-b", "main"]);
+    git(dir, &["init", "-q", "-b", "main"]);
+    git(dir, &["config", "user.name", "Test"]);
+    git(dir, &["config", "user.email", "test@example.com"]);
+    git(dir, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    git(
+        dir,
+        &["remote", "add", "origin", "https://github.com/octo/demo.git"],
+    );
+    git(dir, &["config", "remote.origin.pushurl", &target]);
+    git(dir, &["push", "-q", "origin", "main"]);
+    git(dir, &["switch", "-q", "-c", "feat/zoom"]);
+    std::fs::write(dir.join("pull_request_template.md"), "## Why\n").unwrap();
+    git(dir, &["add", "."]);
+    git(dir, &["commit", "-q", "-m", "feat: zoom"]);
+    let id = services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+
+    let draft = gh.pull_draft(&id).unwrap();
+    assert_eq!(draft.repository, "octo/demo");
+    assert_eq!((draft.head.as_str(), draft.base.as_str()), ("feat/zoom", "main"));
+    assert_eq!(draft.bases, ["main"]);
+    assert_eq!(
+        (draft.title.as_str(), draft.body.as_str()),
+        ("feat: zoom", "## Why\n")
+    );
+    assert_eq!(draft.push, PushFirst::Publish);
+    let posts = || {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .filter(|(r, _)| r.starts_with("POST"))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert!(posts().is_empty(), "the draft sends nothing");
+
+    let new = nexora_github::NewPull {
+        base: draft.base.clone(),
+        head: draft.head.clone(),
+        title: draft.title.clone(),
+        body: draft.body.clone(),
+        draft: false,
+    };
+    // Another branch was checked out since the form was opened.
+    git(dir, &["switch", "-q", "main"]);
+    assert_eq!(
+        gh.create_pull_request(&id, &draft, &new).unwrap_err().code(),
+        ErrorCode::InvalidArgument
+    );
+    git(dir, &["switch", "-q", "feat/zoom"]);
+    // A push that fails opens nothing.
+    git(
+        dir,
+        &["config", "remote.origin.pushurl", &format!("{target}-missing")],
+    );
+    assert!(gh.create_pull_request(&id, &draft, &new).is_err());
+    assert_eq!(posts().len(), 0, "nothing is opened");
+
+    git(dir, &["config", "remote.origin.pushurl", &target]);
+    let pull = gh.create_pull_request(&id, &draft, &new).unwrap();
+    assert_eq!(pull.number, 7);
+    git(bare.path(), &["rev-parse", "--verify", "refs/heads/feat/zoom"]);
+    let sent = posts();
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].1.contains(r#""head":"feat/zoom""#), "{}", sent[0].1);
+}

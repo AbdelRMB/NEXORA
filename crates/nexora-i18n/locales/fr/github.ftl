@@ -280,3 +280,28 @@ github-pulls-checks-pending = Des checks sont encore en cours
 github-pulls-checks-failure = Des checks ont échoué
 github-pulls-noChecks = Aucun check sur le dernier commit.
 github-pulls-withoutDiff = GitHub ne fournit pas de diff pour : { $files }
+github-newPull-button = Nouvelle pull request
+github-newPull-dialogTitle = Nouvelle pull request
+github-newPull-confirmTitle = Ouvrir cette pull request ?
+github-newPull-base = Vers (branche de base)
+github-newPull-from = Depuis { $branch }, la branche courante.
+github-newPull-sameBranch = La base est la branche courante : choisissez-en une autre, ou passez sur la branche à proposer.
+github-newPull-title = Titre
+github-newPull-body = Description
+github-newPull-bodyHint = Markdown, facultative
+github-newPull-draft = Ouvrir en brouillon
+github-newPull-willPublish = La branche { $branch } n'est pas encore sur GitHub : elle sera d'abord publiée sur { $remote }.
+github-newPull-willPush =
+    { $count ->
+        [one] { $count } commit de { $branch } sera d'abord poussé sur { $remote }.
+       *[other] { $count } commits de { $branch } seront d'abord poussés sur { $remote }.
+    }
+github-newPull-willOpen = Une pull request sera ouverte sur { $repository }, de { $head } vers { $base }.
+github-newPull-willOpenDraft = Une pull request en brouillon sera ouverte sur { $repository }, de { $head } vers { $base }.
+github-newPull-visible = Toutes les personnes qui voient le dépôt la verront, et GitHub peut envoyer des notifications.
+github-newPull-back = Retour
+github-newPull-review = Continuer
+github-newPull-create = Créer la pull request
+github-newPull-pushAndCreate = Pousser et créer la pull request
+github-newPull-created = Pull request #{ $number } ouverte
+github-newPull-noBranch = Cette branche ne peut pas être proposée : passez sur une branche qui a des commits et ne suit pas un autre dépôt distant.

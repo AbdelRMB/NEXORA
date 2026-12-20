@@ -6,6 +6,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Création d'une pull request depuis la branche courante : formulaire prérempli (titre, modèle du dépôt, branche de base), brouillon, push de la branche si nécessaire, récapitulatif à confirmer avant l'envoi.
+
 ## [0.1.0-alpha.3] - 2026-12-20
 
 ### Ajouté

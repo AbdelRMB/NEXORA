@@ -829,3 +829,38 @@ fn terminals_split_zoom_close_and_change_tabs(cx: &mut TestAppContext) {
     assert!(Tree::capture(f.cx).find(Role::Button, "Show them here").is_some());
     f.services.terminals.close_all();
 }
+
+#[gpui::test]
+fn a_new_pull_request_is_summed_up_before_it_is_sent(cx: &mut TestAppContext) {
+    use crate::github::{PullDraft, PushFirst};
+    use crate::views::github::new_pull::NewPullDialog;
+    let f = open(cx);
+    let github = f.services.github.clone();
+    let from = PullDraft {
+        repository: "octo/demo".into(),
+        remote: "origin".into(),
+        head: "feat/zoom".into(),
+        base: "main".into(),
+        bases: vec!["main".into(), "dev".into()],
+        title: "feat: zoom".into(),
+        body: String::new(),
+        push: PushFirst::Commits(2),
+    };
+    let (_dialog, cx) =
+        f.cx.add_window_view(move |window, cx| NewPullDialog::new(github, "p".into(), from, window, cx));
+    cx.run_until_parked();
+    let tree = Tree::capture(cx);
+    assert!(tree.find(Role::Dialog, "New pull request").is_some());
+    assert!(
+        tree.find(Role::Button, "Push and create pull request").is_none(),
+        "the form alone sends nothing"
+    );
+    assert!(testing::click(cx, Role::Button, "Continue"));
+    cx.run_until_parked();
+    let tree = Tree::capture(cx);
+    assert!(tree.find(Role::Dialog, "Open this pull request?").is_some());
+    assert!(tree.find(Role::Button, "Push and create pull request").is_some());
+    assert!(testing::click(cx, Role::Button, "Back"));
+    cx.run_until_parked();
+    assert!(Tree::capture(cx).find(Role::Dialog, "New pull request").is_some());
+}

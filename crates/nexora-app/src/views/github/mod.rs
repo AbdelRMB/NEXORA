@@ -7,6 +7,7 @@ pub mod create;
 pub mod current;
 pub mod dialogs;
 pub mod external;
+pub mod new_pull;
 pub mod page;
 pub mod project;
 pub mod pulls;

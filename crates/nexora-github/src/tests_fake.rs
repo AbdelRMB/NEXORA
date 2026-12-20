@@ -296,3 +296,56 @@ fn pull_requests_are_listed_by_state_and_read_with_their_details() {
     let err = f.client.pull(p, "octo", "repo-1", 99, true).unwrap_err();
     assert_eq!(err.code(), ErrorCode::GitHubNotFound);
 }
+
+#[test]
+fn a_pull_request_is_created_once_and_checked_before_it_is_sent() {
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let new = NewPull {
+        base: "main".into(),
+        head: "feat/zoom".into(),
+        title: "  feat: zoom ".into(),
+        body: "Text".into(),
+        draft: true,
+    };
+    for (field, wrong) in [
+        (
+            "head",
+            NewPull {
+                head: "main".into(),
+                ..new.clone()
+            },
+        ),
+        (
+            "base",
+            NewPull {
+                base: "--x".into(),
+                ..new.clone()
+            },
+        ),
+        (
+            "title",
+            NewPull {
+                title: " ".into(),
+                ..new.clone()
+            },
+        ),
+    ] {
+        let err = f.client.create_pull("octo", "repo-1", &wrong).unwrap_err();
+        assert_eq!(err.code(), ErrorCode::InvalidArgument, "{field}");
+    }
+    let list = || {
+        f.client
+            .pulls(Priority::View, "octo", "repo-1", PullState::All, true)
+            .unwrap()
+    };
+    let pull = f.client.create_pull("octo", "repo-1", &new).unwrap();
+    assert_eq!((pull.number, pull.title.as_str()), (1, "feat: zoom"));
+    assert_eq!(pull.status(), PullStatus::Draft);
+    assert_eq!(list().len(), 1);
+    // GitHub's refusal comes back, and nothing is sent twice.
+    let err = f.client.create_pull("octo", "repo-1", &new).unwrap_err();
+    assert_eq!(err.code(), ErrorCode::GitHubValidation);
+    assert_eq!(list().len(), 1);
+}

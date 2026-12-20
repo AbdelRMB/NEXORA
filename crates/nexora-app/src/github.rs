@@ -1025,6 +1025,10 @@ impl GitHubService {
 mod desktop;
 pub use desktop::{CreateRequest, PublishRequest};
 
+#[path = "github_pulls.rs"]
+mod new_pull;
+pub use new_pull::{PullDraft, PushFirst};
+
 #[cfg(test)]
 #[path = "github_tests.rs"]
 mod tests;

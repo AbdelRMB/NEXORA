@@ -280,3 +280,28 @@ github-pulls-checks-pending = Some checks are still running
 github-pulls-checks-failure = Some checks were not successful
 github-pulls-noChecks = No check on the last commit.
 github-pulls-withoutDiff = No diff shown by GitHub for: { $files }
+github-newPull-button = New pull request
+github-newPull-dialogTitle = New pull request
+github-newPull-confirmTitle = Open this pull request?
+github-newPull-base = Into (base branch)
+github-newPull-from = From { $branch }, the current branch.
+github-newPull-sameBranch = The base is the current branch: choose another one, or switch to the branch to propose.
+github-newPull-title = Title
+github-newPull-body = Description
+github-newPull-bodyHint = Markdown, optional
+github-newPull-draft = Open as a draft
+github-newPull-willPublish = The branch { $branch } is not on GitHub yet: it will be published to { $remote } first.
+github-newPull-willPush =
+    { $count ->
+        [one] { $count } commit of { $branch } will be pushed to { $remote } first.
+       *[other] { $count } commits of { $branch } will be pushed to { $remote } first.
+    }
+github-newPull-willOpen = A pull request will be opened on { $repository }, from { $head } into { $base }.
+github-newPull-willOpenDraft = A draft pull request will be opened on { $repository }, from { $head } into { $base }.
+github-newPull-visible = Everyone who can see the repository will see it, and GitHub may notify people.
+github-newPull-back = Back
+github-newPull-review = Continue
+github-newPull-create = Create pull request
+github-newPull-pushAndCreate = Push and create pull request
+github-newPull-created = Pull request #{ $number } opened
+github-newPull-noBranch = This branch cannot be proposed: switch to a branch that has commits and does not follow another remote.

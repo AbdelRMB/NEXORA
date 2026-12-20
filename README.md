@@ -171,7 +171,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Git | Status, diff, stage, commit, push, pull, fetch, branches, stash, historique | ✅ | MVP | Essentielle |
 | Git | Merge, rebase, assistant de conflits, comparaison de branches | 📋 | Beta | Importante |
 | GitHub | Connexion (Device Flow), page GitHub globale, état de synchronisation | ✅ | MVP | Essentielle |
-| GitHub | Pull Requests : liste et détail (conversation, commits, fichiers modifiés, checks) | 🚧 | Beta | Importante |
+| GitHub | Pull Requests : liste, détail (conversation, commits, fichiers modifiés, checks), création après confirmation | 🚧 | Beta | Importante |
 | GitHub | Commits distants, actions sur les Pull Requests, Issues, Actions | 📋 | Beta | Importante |
 | Terminaux | Terminaux multiples, onglets, splits, profils, terminaux par projet | ✅ | Prototype → MVP | Essentielle |
 | Dashboard | Widgets (récents, favoris, Git, terminaux, raccourcis, découverte), personnalisation | ✅ | MVP | Importante |

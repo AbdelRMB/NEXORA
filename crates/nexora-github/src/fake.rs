@@ -278,6 +278,7 @@ fn cached(req: &Request, body: &str) -> Reply {
     Reply::json(200, body).header("ETag", &tag)
 }
 
+#[allow(clippy::too_many_lines, reason = "one arm per route")]
 fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) -> Reply {
     let segments: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     match (req.method.as_str(), segments.as_slice()) {
@@ -331,6 +332,39 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
             repo["description"] = body["description"].clone();
             s.repos.push(repo.clone());
             Reply::json(201, &repo.to_string())
+        }
+        ("POST", ["repos", _, _, "pulls"]) => {
+            let Ok(body) = serde_json::from_str::<Value>(&req.body) else {
+                return error(400, "Problems parsing JSON");
+            };
+            let list = s
+                .routes
+                .entry(path.to_string())
+                .or_insert_with(|| Value::Array(Vec::new()));
+            let Some(items) = list.as_array_mut() else {
+                return error(404, "Not Found");
+            };
+            if items
+                .iter()
+                .any(|i| i["state"] == "open" && i["head"]["ref"] == body["head"])
+            {
+                return Reply::json(
+                    422,
+                    &json!({"message": "Validation Failed", "errors": [{"message": "A pull request already exists"}]})
+                        .to_string(),
+                );
+            }
+            let pull = json!({
+                "number": items.len() + 1,
+                "state": "open",
+                "title": body["title"],
+                "body": body["body"],
+                "draft": body["draft"],
+                "head": {"ref": body["head"]},
+                "base": {"ref": body["base"]},
+            });
+            items.push(pull.clone());
+            Reply::json(201, &pull.to_string())
         }
         ("GET", _) => match s.routes.get(path).cloned() {
             Some(Value::Array(items)) => {

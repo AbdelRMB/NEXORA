@@ -462,6 +462,65 @@ fn merge_checks(runs: Vec<CheckRun>, statuses: Vec<Status>) -> Checks {
     Checks { items, state }
 }
 
+/// A pull request to open.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NewPull {
+    /// Branch it goes into.
+    pub base: String,
+    /// Branch it comes from.
+    pub head: String,
+    /// Title.
+    pub title: String,
+    /// Description (Markdown), may be empty.
+    pub body: String,
+    /// Opened as a draft.
+    pub draft: bool,
+}
+
+/// Longest title GitHub keeps.
+const MAX_TITLE: usize = 256;
+/// Longest description GitHub accepts.
+const MAX_BODY: usize = 65_536;
+
+impl NewPull {
+    /// Checks the fields before anything is sent.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (parameter `field`).
+    pub fn validate(&self) -> Result<(), AppError> {
+        let bad = |field: &str| Err(AppError::new(ErrorCode::InvalidArgument).param("field", field));
+        let branch = |b: &str| {
+            !b.is_empty()
+                && b.len() <= 255
+                && !b.starts_with('-')
+                && !b.chars().any(|c| {
+                    c.is_control()
+                        || c.is_whitespace()
+                        || matches!(c, '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+                })
+                && !b.contains("..")
+        };
+        if !branch(&self.base) {
+            return bad("base");
+        }
+        if !branch(&self.head) {
+            return bad("head");
+        }
+        if self.base == self.head {
+            return bad("head");
+        }
+        let title = self.title.trim();
+        if title.is_empty() || title.chars().count() > MAX_TITLE || title.chars().any(char::is_control) {
+            return bad("title");
+        }
+        if self.body.chars().count() > MAX_BODY {
+            return bad("body");
+        }
+        Ok(())
+    }
+}
+
 /// Unix milliseconds of a time sent by GitHub (RFC 3339, UTC); 0 when it
 /// cannot be read.
 #[must_use]
@@ -498,6 +557,26 @@ impl Client {
         );
         self.get_pages(p, &path, TTL_LIST, force, MAX_PULL_PAGES)
             .map(|(list, _)| list)
+    }
+
+    /// Opens a pull request between two branches of the repository.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (parameter `field`), `GITHUB_VALIDATION` (no
+    /// commit between the branches, already open…), `GITHUB_*`.
+    pub fn create_pull(&self, owner: &str, name: &str, new: &NewPull) -> Result<PullRequest, AppError> {
+        new.validate()?;
+        let path = format!("{}/pulls", repo_path(owner, name)?);
+        let body = serde_json::json!({
+            "title": new.title.trim(),
+            "head": new.head,
+            "base": new.base,
+            "body": new.body,
+            "draft": new.draft,
+        });
+        self.write("POST", &path, Some(&body))?
+            .ok_or_else(|| AppError::new(ErrorCode::GitHubUnavailable))
     }
 
     /// A pull request, with its counts and whether it can be merged.
