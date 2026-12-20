@@ -201,6 +201,11 @@ impl GitView {
         let hash = commit.hash.clone();
         let short: String = commit.hash.chars().take(7).collect();
         let (menu_hash, subject) = (commit.hash.clone(), commit.subject.clone());
+        let tags: Vec<String> = commit
+            .refs
+            .iter()
+            .filter_map(|r| r.strip_prefix("tag: ").map(str::to_string))
+            .collect();
         div()
             .id(SharedString::from(format!("git-commit-{}", commit.hash)))
             .h(px(ROW))
@@ -246,11 +251,13 @@ impl GitView {
                             IconName::MoreHorizontal,
                             msg!("git-history-actions", hash = short),
                         )
+                        // The menu opens where the tooltip would show: its name stays for screen readers.
+                        .no_tooltip()
                         .size(ButtonSize::Xs)
                         .variant(ButtonVariant::Ghost)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
-                            this.open_commit_menu(&menu_hash, &subject, window, cx);
+                            this.open_commit_menu(&menu_hash, &subject, &tags, window, cx);
                         })),
                     ),
             )

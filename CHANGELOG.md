@@ -8,11 +8,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- Avertissement, puis confirmation, avant de modifier (amend) un commit déjà poussé.
+- Pousser ou supprimer (en local et sur le remote) les tags d'un commit, depuis son menu.
 - Menu d'un commit de l'historique : copier le hash, reset de la branche sur ce commit (en gardant ou en annulant les modifications), checkout du commit, le voir sur GitHub.
 
 ### Corrigé
 
 - L’avertissement « commits non liés à votre compte GitHub » s’affichait quand les adresses du compte n’avaient pas pu être lues ; votre propre compte était proposé comme co-auteur ; le bouton de l’adresse privée débordait.
+- L’infobulle des boutons « … » masquait la première ligne de leur menu.
 - Les phrases longues des confirmations et des cases à cocher sortaient de la fenêtre au lieu de passer à la ligne.
 
 ## [0.1.0-alpha.5] - 2026-12-20

@@ -385,6 +385,42 @@ impl Git {
         }
     }
 
+    /// Deletes a local tag.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_REF_INVALID`, `GIT_*`.
+    pub fn delete_tag(&self, dir: &str, name: &str, cancel: &CancelToken) -> Result<(), AppError> {
+        validate_ref(name)?;
+        let c = Command::new(OpKind::Write, Some(dir), &["tag", "-d"]).arg(name);
+        self.write(&c, cancel).map(drop)
+    }
+
+    /// Sends a tag to `remote`, or deletes it there.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_REF_INVALID`, `GIT_*`.
+    pub fn push_tag(
+        &self,
+        dir: &str,
+        remote: &str,
+        name: &str,
+        delete: bool,
+        progress: Option<&Progress>,
+        cancel: &CancelToken,
+    ) -> Result<(), AppError> {
+        validate_ref(remote)?;
+        validate_ref(name)?;
+        let mut c = Command::new(OpKind::Network, Some(dir), &["push", "--progress"])
+            .progress(progress)
+            .arg(remote);
+        if delete {
+            c = c.arg("--delete");
+        }
+        self.write(&c.arg(format!("refs/tags/{name}")), cancel).map(drop)
+    }
+
     /// Tags a commit; with a message, the tag is annotated.
     ///
     /// # Errors

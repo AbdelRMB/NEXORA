@@ -628,6 +628,25 @@ impl GitService {
         })
     }
 
+    /// Sends a tag to the remote of the repository (`origin`, else the
+    /// first one), or deletes it there.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_REF_INVALID`, `GIT_NO_UPSTREAM` (no remote), `GIT_*`.
+    pub fn push_tag(&self, project_id: &str, name: &str, delete: bool) -> Result<(), AppError> {
+        let name = name.to_string();
+        self.network(project_id, "push", move |g, dir, p, c| {
+            let remotes = g.remotes(dir, c)?;
+            let remote = remotes
+                .iter()
+                .find(|r| r.name == "origin")
+                .or_else(|| remotes.first())
+                .ok_or_else(|| AppError::new(ErrorCode::GitNoUpstream))?;
+            g.push_tag(dir, &remote.name, &name, delete, Some(p), c)
+        })
+    }
+
     /// Moves the current branch back to `hash`. A hard reset keeps a copy
     /// of the changed files first, like a discard.
     ///

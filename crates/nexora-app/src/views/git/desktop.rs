@@ -25,6 +25,7 @@ use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize};
 
 use super::branches::MAX_NAME;
+use super::commit_actions::{DELETE_TAG, PUSH_TAG, tag_entries};
 use super::diff::{self, Layout, Prepared};
 use super::{GitView, Loaded, Tab, faint};
 use crate::git::{Details, GitService};
@@ -217,6 +218,7 @@ impl GitView {
         &mut self,
         hash: &str,
         subject: &str,
+        tags: &[String],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -236,6 +238,7 @@ impl GitView {
             ),
             MenuEntry::Item(MenuItem::new("tag", msg!("git-history-tagHere")).icon(IconName::Tag)),
         ];
+        entries.extend(tag_entries(tags));
         if self.has_web_page() {
             entries.push(MenuEntry::Separator);
             entries.push(MenuEntry::Item(
@@ -344,6 +347,12 @@ impl GitView {
             return;
         };
         match (target, action) {
+            (Target::Commit { .. }, a) if a.starts_with(PUSH_TAG) => {
+                self.push_tag(a[PUSH_TAG.len()..].to_string(), window, cx);
+            }
+            (Target::Commit { .. }, a) if a.starts_with(DELETE_TAG) => {
+                self.ask_delete_tag(a[DELETE_TAG.len()..].to_string(), window, cx);
+            }
             (Target::Commit { hash, .. }, "copy") => Self::copy_hash(&hash, cx),
             (Target::Commit { hash, .. }, "reset") => self.ask_reset(hash, window, cx),
             (Target::Commit { hash, .. }, "checkout") => self.ask_checkout_commit(hash, window, cx),

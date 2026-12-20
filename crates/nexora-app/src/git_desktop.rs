@@ -58,6 +58,15 @@ impl GitService {
         })
     }
 
+    /// Deletes a local tag.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_REF_INVALID`, `GIT_*`.
+    pub fn delete_tag(&self, project_id: &str, name: &str) -> Result<(), AppError> {
+        self.change(project_id, "tag", |g, dir, c| g.delete_tag(dir, name, c))
+    }
+
     /// Tags a commit; annotated when `message` is not empty.
     ///
     /// # Errors

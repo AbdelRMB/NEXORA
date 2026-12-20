@@ -7,8 +7,38 @@ use nexora_i18n::msg;
 use nexora_widgets::dialog::Confirmation;
 use nexora_widgets::toast::{ToastOptions, Toasts};
 
+use nexora_widgets::IconName;
+use nexora_widgets::menu::{MenuEntry, MenuItem};
+
 use super::GitView;
 use super::desktop::short;
+
+/// Menu ids of the tags of a commit: the prefix, then the tag.
+pub(super) const PUSH_TAG: &str = "pushTag:";
+pub(super) const DELETE_TAG: &str = "deleteTag:";
+
+/// The entries of the tags of a commit: push it, delete it.
+pub(super) fn tag_entries(tags: &[String]) -> Vec<MenuEntry> {
+    let mut entries = Vec::new();
+    for tag in tags {
+        entries.push(MenuEntry::Separator);
+        entries.push(MenuEntry::Item(
+            MenuItem::new(
+                format!("{PUSH_TAG}{tag}"),
+                msg!("git-tags-push", tag = tag.clone()),
+            )
+            .icon(IconName::Upload),
+        ));
+        let mut delete = MenuItem::new(
+            format!("{DELETE_TAG}{tag}"),
+            msg!("git-tags-delete", tag = tag.clone()),
+        )
+        .icon(IconName::Trash2);
+        delete.danger = true;
+        entries.push(MenuEntry::Item(delete));
+    }
+    entries
+}
 use crate::views::github::external;
 
 impl GitView {
@@ -32,6 +62,37 @@ impl GitView {
         if let Some(page) = &self.web_page {
             external::open(&format!("{}/commit/{hash}", page.trim_end_matches('/')), cx);
         }
+    }
+
+    pub(super) fn push_tag(&mut self, tag: String, window: &mut Window, cx: &mut Context<Self>) {
+        let t = tag.clone();
+        self.act(
+            window,
+            cx,
+            move |s, id| s.push_tag(id, &t, false),
+            Some(msg!("git-tags-pushed", tag = tag)),
+        );
+    }
+
+    pub(super) fn ask_delete_tag(&mut self, tag: String, window: &mut Window, cx: &mut Context<Self>) {
+        let mut spec = Confirmation::new(
+            msg!("git-tags-deleteTitle", tag = tag.clone()),
+            msg!("git-tags-deleteConfirm"),
+        );
+        spec.consequences = vec![msg!("git-tags-deleteWhat").into()];
+        spec.option = Some((msg!("git-tags-deleteRemote").into(), false));
+        self.confirm(spec, window, cx, move |this, remote, window, cx| {
+            let t = tag.clone();
+            this.act(
+                window,
+                cx,
+                move |s, id| {
+                    s.delete_tag(id, &t)?;
+                    if remote { s.push_tag(id, &t, true) } else { Ok(()) }
+                },
+                Some(msg!("git-tags-deleted", tag = tag)),
+            );
+        });
     }
 
     pub(super) fn ask_checkout_commit(&mut self, hash: String, window: &mut Window, cx: &mut Context<Self>) {

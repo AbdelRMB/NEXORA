@@ -278,3 +278,39 @@ fn reset_and_checkout_of_a_commit() {
     assert!(git.status(&r.dir, &n).unwrap().head.detached);
     assert!(git.checkout_commit(&r.dir, "main", &n).is_err());
 }
+
+#[test]
+fn tags_are_pushed_and_deleted() {
+    let git = git_or_skip!();
+    let n = never();
+    let parent = tempfile::tempdir().unwrap();
+    let top = Repo::at(&parent.path().display().to_string());
+    let remote = parent.path().join("remote.git").display().to_string();
+    top.git(&["init", "-q", "--bare", "--initial-branch=main", &remote]);
+    let r = Repo::new();
+    r.commit("one", &[("a.txt", "1\n")]);
+    r.git(&["remote", "add", "origin", &remote]);
+    git.create_tag(&r.dir, "v1", &r.head(), "", &n).unwrap();
+    git.push_tag(&r.dir, "origin", "v1", false, None, &n).unwrap();
+    let on_remote = |name: &str| {
+        !top.git(&["--git-dir", &remote, "tag", "-l", name])
+            .trim()
+            .is_empty()
+    };
+    assert!(on_remote("v1"));
+    git.delete_tag(&r.dir, "v1", &n).unwrap();
+    assert_eq!(r.git(&["tag", "-l", "v1"]).trim(), "");
+    git.push_tag(&r.dir, "origin", "v1", true, None, &n).unwrap();
+    assert!(!on_remote("v1"));
+    for bad in ["-d", "a b", ""] {
+        assert!(git.delete_tag(&r.dir, bad, &n).is_err(), "{bad:?}");
+        assert!(
+            git.push_tag(&r.dir, "origin", bad, false, None, &n).is_err(),
+            "{bad:?}"
+        );
+    }
+    assert!(
+        git.push_tag(&r.dir, "--upload-pack=x", "v1", false, None, &n)
+            .is_err()
+    );
+}
