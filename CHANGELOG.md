@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.5] - 2026-12-20
+
 ### Ajouté
 
 - Stage, unstage ou annulation de quelques lignes ou d'un bloc d'un fichier, choisis dans son diff (clic, Maj+clic pour une plage).
