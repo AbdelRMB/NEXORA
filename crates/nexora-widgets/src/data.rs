@@ -280,6 +280,8 @@ pub struct DataList<T: 'static> {
     group_by: Option<GroupFn<T>>,
     row_key: Option<RowKeyFn<T>>,
     empty: Option<Text>,
+    /// Groups in the order of their first row, not by name.
+    groups_in_order: bool,
     multi: bool,
     /// Indices into `rows`, sorted and grouped.
     order: Vec<usize>,
@@ -324,6 +326,7 @@ impl<T: 'static> DataList<T> {
             group_by: None,
             row_key: None,
             empty: None,
+            groups_in_order: false,
             multi: true,
             order: Vec::new(),
             lines: Vec::new(),
@@ -369,6 +372,13 @@ impl<T: 'static> DataList<T> {
     #[must_use]
     pub fn grouped_by(mut self, group: impl Fn(&T) -> SharedString + 'static) -> Self {
         self.group_by = Some(Rc::new(group));
+        self
+    }
+
+    /// Groups follow the order of their first row instead of their name.
+    #[must_use]
+    pub fn groups_in_order(mut self) -> Self {
+        self.groups_in_order = true;
         self
     }
 
@@ -464,7 +474,16 @@ impl<T: 'static> DataList<T> {
         let mut lines = Vec::with_capacity(order.len());
         if let Some(group) = &self.group_by {
             let names: Vec<SharedString> = self.rows.iter().map(|r| group(r)).collect();
-            order.sort_by(|&a, &b| natural_cmp(&names[a], &names[b]));
+            if self.groups_in_order {
+                let mut first: HashMap<&SharedString, usize> = HashMap::new();
+                for &i in &order {
+                    let next = first.len();
+                    first.entry(&names[i]).or_insert(next);
+                }
+                order.sort_by_key(|&i| first[&names[i]]);
+            } else {
+                order.sort_by(|&a, &b| natural_cmp(&names[a], &names[b]));
+            }
             let mut start = 0;
             while start < order.len() {
                 let name = names[order[start]].clone();

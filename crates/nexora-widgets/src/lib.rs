@@ -12,6 +12,7 @@ pub mod button;
 pub mod choice;
 pub mod code;
 pub mod data;
+pub mod date;
 pub mod dialog;
 pub mod feedback;
 pub mod field;

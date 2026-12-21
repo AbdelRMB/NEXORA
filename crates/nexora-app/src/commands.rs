@@ -39,6 +39,8 @@ pub enum Action {
     Terminal(TerminalCommand),
     /// Runs a saved command (after approval) in the project shown.
     RunSaved(uuid::Uuid),
+    /// Opens the quick entry of a task.
+    NewTask,
     /// Opens "Go to a project".
     GoToProject,
     /// Searches the computer for projects again.
@@ -294,6 +296,17 @@ pub fn all() -> Vec<Command> {
         )
         .keys("Mod+P")
         .keywords(&["project", "open", "switch"]),
+    );
+    list.push(
+        Command::new(
+            "tasks.new",
+            msg!("commands-tasks-new"),
+            msg!("commands-groups-tasks"),
+            IconName::ListTodo,
+            Action::NewTask,
+        )
+        .keys("Mod+Shift+N")
+        .keywords(&["task", "todo", "add", "create"]),
     );
     list.push(
         Command::new(

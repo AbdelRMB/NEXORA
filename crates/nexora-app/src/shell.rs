@@ -162,6 +162,7 @@ pub(crate) enum OverlayKind {
     Shortcuts,
     CustomizeSidebar,
     GoToProject,
+    NewTask,
 }
 
 pub(crate) struct Overlay {
@@ -584,6 +585,15 @@ impl Shell {
                     let dialog =
                         cx.new(|cx| crate::views::projects::go_to::GoToProject::new(services, window, cx));
                     self.show_overlay(OverlayKind::GoToProject, dialog, window, cx);
+                }
+            }
+            Action::NewTask => {
+                if self.overlay_kind() == Some(OverlayKind::NewTask) {
+                    self.close_overlay(window, cx);
+                } else {
+                    let tasks = self.services.tasks.clone();
+                    let dialog = cx.new(|cx| crate::views::tasks::quick::QuickAdd::new(tasks, window, cx));
+                    self.show_overlay(OverlayKind::NewTask, dialog, window, cx);
                 }
             }
             Action::RefreshProjects => {

@@ -149,6 +149,16 @@ impl Tasks {
         self.create(&new)
     }
 
+    /// Creates a tag, or takes the one with this name; returns its
+    /// identifier.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, database errors.
+    pub fn create_tag(&self, name: &str) -> Result<String, AppError> {
+        Ok(self.projects.create_tag(name, &[])?.id)
+    }
+
     /// Changes tasks, all or none.
     ///
     /// # Errors

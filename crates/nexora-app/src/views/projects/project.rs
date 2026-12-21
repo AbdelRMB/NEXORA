@@ -113,6 +113,7 @@ pub struct ProjectView {
     naming: Option<Entity<NameDialog>>,
     git: Option<Entity<crate::views::git::GitView>>,
     terminals: Option<Entity<crate::views::terminal::project::ProjectTerminals>>,
+    tasks: Option<Entity<crate::views::tasks::TasksView>>,
     terminal: crate::terminals::TerminalService,
     /// The saved commands with a launch button: identifier and name.
     launchers: Vec<(String, String)>,
@@ -213,6 +214,7 @@ impl ProjectView {
             naming: None,
             git: None,
             terminals: None,
+            tasks: None,
             terminal: services.terminal.clone(),
             launchers: Vec::new(),
             subscriptions,
@@ -230,6 +232,10 @@ impl ProjectView {
             view.terminals = Some(cx.new(|cx| {
                 crate::views::terminal::project::ProjectTerminals::new(&services, uuid, window, cx)
             }));
+        }
+        if tab == ProjectTab::Tasks {
+            let id = Some(view.id.clone());
+            view.tasks = Some(cx.new(|cx| crate::views::tasks::TasksView::new(id, &services, window, cx)));
         }
         view
     }
@@ -1185,7 +1191,6 @@ impl ProjectView {
         let state = match self.tab {
             ProjectTab::Files => state.description(msg!("views-project-soon-files")),
             ProjectTab::Git => state.description(msg!("views-project-soon-git")),
-            ProjectTab::Tasks => state.description(msg!("views-project-soon-tasks")),
             ProjectTab::Notes => state.description(msg!("views-project-soon-notes")),
             _ => state,
         };
@@ -1243,10 +1248,15 @@ impl Render for ProjectView {
                 }
                 None => self.coming_soon(cx).into_any_element(),
             },
+            ProjectTab::Tasks => match &self.tasks {
+                Some(tasks) => tasks.clone().into_any_element(),
+                None => self.coming_soon(cx).into_any_element(),
+            },
             _ => self.coming_soon(cx).into_any_element(),
         };
         let full = (self.tab == ProjectTab::Git && self.git.is_some())
-            || (self.tab == ProjectTab::Terminals && self.terminals.is_some());
+            || (self.tab == ProjectTab::Terminals && self.terminals.is_some())
+            || (self.tab == ProjectTab::Tasks && self.tasks.is_some());
         div()
             .id("project-view")
             .flex()

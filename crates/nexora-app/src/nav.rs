@@ -111,7 +111,7 @@ impl Page {
     pub const fn available(self) -> bool {
         matches!(
             self,
-            Page::Dashboard | Page::Projects | Page::GitHub | Page::Terminals | Page::Settings
+            Page::Dashboard | Page::Projects | Page::GitHub | Page::Terminals | Page::Tasks | Page::Settings
         )
     }
 
@@ -271,7 +271,7 @@ impl ProjectTab {
     /// Whether its module exists.
     #[must_use]
     pub const fn available(self) -> bool {
-        !matches!(self, ProjectTab::Files | ProjectTab::Tasks | ProjectTab::Notes)
+        !matches!(self, ProjectTab::Files | ProjectTab::Notes)
     }
 
     /// The tab of an identifier.

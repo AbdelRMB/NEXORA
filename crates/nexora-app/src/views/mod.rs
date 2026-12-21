@@ -13,6 +13,7 @@ pub mod settings_projects;
 pub mod settings_tags;
 pub mod settings_terminal;
 pub mod settings_updates;
+pub mod tasks;
 pub mod terminal;
 pub mod update_status;
 
@@ -68,6 +69,9 @@ pub fn build(
             cx.new(|cx| terminal::page::TerminalsPage::new(services, window, cx))
                 .into()
         }
+        Route::Page(Page::Tasks) => cx
+            .new(|cx| tasks::TasksView::new(None, services, window, cx))
+            .into(),
         other @ Route::Page(_) => cx.new(|_| module::ModuleView::new(other.page())).into(),
     }
 }

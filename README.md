@@ -133,7 +133,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 ### Fonctionnalités implémentées
 
-> Le socle de l'application, la découverte et la gestion des projets, Git, GitHub et les terminaux sont en place ; les autres modules (tâches, notes, snippets, environnements, workspaces…) ne sont pas encore disponibles.
+> Le socle de l'application, la découverte et la gestion des projets, Git, GitHub et les terminaux sont en place ; la liste des tâches est disponible ; les autres modules (notes, snippets, environnements, workspaces…) ne sont pas encore disponibles.
 
 | Module | Fonctionnalité | Statut |
 |---|---|---|
@@ -182,7 +182,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Terminaux | Terminaux multiples, onglets, splits, profils, terminaux par projet | ✅ | Prototype → MVP | Essentielle |
 | Dashboard | Widgets (récents, favoris, Git, terminaux, raccourcis, découverte), personnalisation | ✅ | MVP | Importante |
 | Dashboard | Galerie de widgets, préréglages, widgets tâches, notes, notifications, statistiques | 📋 | Beta → RC | Importante |
-| Tâches | CRUD, Kanban, liste, calendrier, sous-tâches, récurrence | 📋 | Beta | Importante |
+| Tâches | Liste, détail, sous-tâches, récurrence, étiquettes, corbeille, vues enregistrées, création rapide ✅ ; Kanban, calendrier, rappels 📋 | 🚧 | Beta | Importante |
 | Notes | Markdown, aperçu, dossiers, liens, historique | 📋 | Beta | Importante |
 | Snippets | Bibliothèque, coloration, import/export | 📋 | Beta | Secondaire |
 | Environnements | Détection d'outils, versions, variables par projet | 📋 | Beta | Secondaire |

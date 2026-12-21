@@ -148,7 +148,6 @@ views-project-settings-tags = Tags
 views-project-soon-files = Browse and preview the files of the project, then open them in your editor.
 views-project-soon-git = Changes, commits, branches and history of the repository, without leaving NEXORA.
 views-project-soon-notes = Notes in Markdown linked to the project.
-views-project-soon-tasks = The tasks of the project, as a list or a board.
 views-project-soonTitle = { $module }: coming soon
 views-project-tabs-files = Files
 views-project-tabs-git = Git

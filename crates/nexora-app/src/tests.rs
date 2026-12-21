@@ -1197,3 +1197,47 @@ fn the_gemini_key_is_saved_tested_and_removed(cx: &mut TestAppContext) {
             .is_none()
     );
 }
+
+#[gpui::test]
+fn a_task_is_typed_opened_finished_and_restored(cx: &mut TestAppContext) {
+    use nexora_tasks::{Priority, Status};
+    let f = open(cx);
+    // From anywhere: the quick entry.
+    testing::keys(f.cx, "ctrl-shift-n");
+    assert!(Tree::capture(f.cx).find(Role::Dialog, "New task").is_some());
+    f.cx.simulate_input("Write the guide !high #docs tomorrow");
+    testing::keys(f.cx, "enter");
+    f.cx.run_until_parked();
+    assert!(Tree::capture(f.cx).find(Role::Dialog, "New task").is_none());
+    let read = || f.services.tasks.catalogue().unwrap().tasks;
+    let task = read().remove(0);
+    assert_eq!(
+        (task.title.as_str(), task.priority),
+        ("Write the guide", Priority::High)
+    );
+    assert_eq!(task.due, Some(crate::tasks::today().plus(1)));
+    assert_eq!(task.tags[0].name, "docs");
+    // The list changes it in place.
+    assert!(testing::click(f.cx, Role::Link, "Tasks"));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Button, "Priority: High"));
+    assert!(testing::click(f.cx, Role::MenuItem, "Low"));
+    f.cx.run_until_parked();
+    assert_eq!(read()[0].priority, Priority::Low);
+    assert!(testing::click(
+        f.cx,
+        Role::Button,
+        "Mark “Write the guide” as done"
+    ));
+    f.cx.run_until_parked();
+    assert_eq!(read()[0].status, Status::Done);
+    // Finished: hidden until asked for, then deleted and taken back.
+    assert!(testing::click(f.cx, Role::Button, "Show done"));
+    f.cx.run_until_parked();
+    f.services.tasks.delete(&[task.id]).unwrap();
+    assert!(testing::click(f.cx, Role::Button, "Trash"));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Button, "Restore"));
+    f.cx.run_until_parked();
+    assert_eq!(read().len(), 1);
+}
