@@ -18,6 +18,7 @@ mod repos;
 mod runs;
 mod slots;
 mod wire;
+mod workflows;
 
 #[cfg(test)]
 mod fake;
@@ -49,3 +50,4 @@ pub use repos::{
     valid_name,
 };
 pub use runs::{Job, JobLog, Run, RunFilter, RunState, RunStatusFilter, Step};
+pub use workflows::{InputKind, Workflow, WorkflowInput, dispatch_inputs};

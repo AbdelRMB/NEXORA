@@ -366,6 +366,9 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
             items.push(pull.clone());
             Reply::json(201, &pull.to_string())
         }
+        ("POST", ["repos", _, _, "actions", "workflows", _, "dispatches"])
+        | ("PUT", ["repos", _, _, "actions", "workflows", _, "enable" | "disable"]) => Reply::json(204, ""),
+        ("POST", ["repos", _, _, "actions", "runs", _, "cancel"]) => Reply::json(202, "{}"),
         ("POST", ["repos", _, _, "actions", "runs", _, "rerun" | "rerun-failed-jobs"]) => {
             Reply::json(201, "{}")
         }

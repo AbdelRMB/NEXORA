@@ -22,11 +22,13 @@ use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::{ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
+use self::start::{StartClosed, StartDialog};
 use super::conversation::Loading;
 use crate::git::{OPERATION_COMPLETED, OperationCompleted};
 use crate::github::{FOLLOW_EVERY, GitHubService, WORKFLOW_COMPLETED, WorkflowCompleted};
 
 pub mod log;
+pub mod start;
 pub mod view;
 
 /// After a push, the list is read again this many times even if nothing
@@ -91,8 +93,9 @@ pub struct RunList {
     /// Raised by each read: an older one that ends later is ignored.
     reading: u64,
     selected: Option<u64>,
-    /// Reads left after a push.
+    /// Reads left after a push, or a workflow started here.
     expecting: u8,
+    start: Option<(Entity<StartDialog>, Subscription)>,
     /// The next read of runs that move; none while the list is not shown.
     next: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
@@ -187,6 +190,7 @@ impl RunList {
             reading: 0,
             selected: None,
             expecting: 0,
+            start: None,
             next: None,
             _subscriptions: subscriptions,
         }
@@ -210,6 +214,7 @@ impl RunList {
             && done.project_id == self.project
         {
             self.expecting = READS_AFTER_PUSH;
+            self.next = None;
             cx.notify();
         }
     }
@@ -260,11 +265,11 @@ impl RunList {
         if self.next.is_some() || !(moving || self.expecting > 0) {
             return;
         }
-        // Sooner right after a push.
-        let wait = if moving {
-            FOLLOW_EVERY
-        } else {
+        // Sooner right after a push or a start.
+        let wait = if self.expecting > 0 {
             Duration::from_secs(8)
+        } else {
+            FOLLOW_EVERY
         };
         self.next = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(wait).await;
@@ -273,6 +278,25 @@ impl RunList {
                 this.load(true, cx);
             });
         }));
+    }
+
+    /// Opens the dialog that starts a workflow.
+    fn open_start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.start.is_some() {
+            return;
+        }
+        let (github, project) = (self.github.clone(), self.project.clone());
+        let dialog = cx.new(|cx| StartDialog::new(github, project, window, cx));
+        let closed = cx.subscribe(&dialog, |this: &mut Self, _, closed: &StartClosed, cx| {
+            this.start = None;
+            if closed.0 {
+                this.expecting = READS_AFTER_PUSH;
+                this.next = None;
+            }
+            cx.notify();
+        });
+        self.start = Some((dialog, closed));
+        cx.notify();
     }
 
     fn select(&mut self, run: Run, cx: &mut Context<Self>) {
@@ -441,6 +465,16 @@ impl Render for RunList {
                             .child(div().flex_1().child(self.status_control(cx)))
                             .child(
                                 IconButton::new(
+                                    "github-actions-start",
+                                    IconName::Play,
+                                    msg!("github-actions-start"),
+                                )
+                                .size(ButtonSize::Sm)
+                                .variant(ButtonVariant::Ghost)
+                                .on_click(cx.listener(|this, _, window, cx| this.open_start(window, cx))),
+                            )
+                            .child(
+                                IconButton::new(
                                     "github-actions-refresh",
                                     IconName::RefreshCw,
                                     msg!("github-pulls-refresh"),
@@ -454,6 +488,7 @@ impl Render for RunList {
                     .child(self.branches.clone()),
             )
             .child(body)
+            .children(self.start.as_ref().map(|(d, _)| d.clone()))
     }
 }
 

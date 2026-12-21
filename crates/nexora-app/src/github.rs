@@ -1084,7 +1084,7 @@ pub use new_pull::{PullChoices, PullDraft, PushFirst};
 
 #[path = "github_actions.rs"]
 mod actions;
-pub use actions::{FOLLOW_EVERY, LogView, RunDetail, WORKFLOW_COMPLETED, WorkflowCompleted};
+pub use actions::{FOLLOW_EVERY, LogView, RunDetail, WORKFLOW_COMPLETED, WorkflowChoices, WorkflowCompleted};
 
 #[path = "github_issues.rs"]
 mod issues;

@@ -2,11 +2,11 @@
 //! log of a job, running again; and, after a push, the runs it started
 //! followed until they end ([`WORKFLOW_COMPLETED`]).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 use nexora_core::{AppError, CancelToken, EventName};
-use nexora_github::{Job, LogLine, Priority, Run, RunState, log_lines};
+use nexora_github::{Job, LogLine, Priority, Run, RunState, Workflow, WorkflowInput, log_lines};
 use nexora_jobs::{Scheduler, Task};
 
 use super::GitHubService;
@@ -59,6 +59,17 @@ pub struct LogView {
     pub end_missing: bool,
     /// Its first lines are left out.
     pub start_missing: bool,
+}
+
+/// What can be started by hand in a repository.
+#[derive(Clone, Debug, Default)]
+pub struct WorkflowChoices {
+    /// Its workflows, by name; GitHub's own are left out.
+    pub workflows: Vec<Workflow>,
+    /// Its branches on GitHub.
+    pub branches: Vec<String>,
+    /// The branch to start with: the current one when GitHub has it.
+    pub branch: String,
 }
 
 /// A push whose runs are followed.
@@ -168,6 +179,97 @@ impl GitHubService {
     pub fn rerun(&self, project_id: &str, run: u64, failed_only: bool) -> Result<(), AppError> {
         let item = self.project(project_id)?;
         self.inner.client.rerun(&item.owner, &item.name, run, failed_only)
+    }
+
+    /// Cancels a run.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GITHUB_FORBIDDEN`, `GITHUB_*`.
+    pub fn cancel_run(&self, project_id: &str, run: u64) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        self.inner.client.cancel_run(&item.owner, &item.name, run)
+    }
+
+    /// The workflows and branches of a project's repository.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GITHUB_*`.
+    pub fn workflow_choices(&self, project_id: &str) -> Result<WorkflowChoices, AppError> {
+        let item = self.project(project_id)?;
+        let (owner, name, c, p) = (&item.owner, &item.name, &self.inner.client, Priority::User);
+        let (workflows, branches) = std::thread::scope(|s| {
+            let branches = s.spawn(|| c.branches(p, owner, name));
+            (c.workflows(p, owner, name, true), joined(branches))
+        });
+        let (mut workflows, mut branches) = (workflows?, branches?);
+        workflows.retain(Workflow::has_file);
+        workflows.sort_by_key(|w| w.name.to_lowercase());
+        // The default branch may be past the first hundred.
+        let default = item.default_branch;
+        if !default.is_empty() && !branches.contains(&default) {
+            branches.insert(0, default.clone());
+        }
+        let branch = [item.branch, default]
+            .into_iter()
+            .find(|b| branches.contains(b))
+            .or_else(|| branches.first().cloned())
+            .unwrap_or_default();
+        Ok(WorkflowChoices {
+            workflows,
+            branches,
+            branch,
+        })
+    }
+
+    /// The inputs of a workflow on a branch; `None`: not started by hand.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GITHUB_NOT_FOUND` (not on this branch), `GITHUB_*`.
+    pub fn workflow_inputs(
+        &self,
+        project_id: &str,
+        workflow: &Workflow,
+        branch: &str,
+    ) -> Result<Option<Vec<WorkflowInput>>, AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .workflow_inputs(Priority::User, &item.owner, &item.name, workflow, branch)
+    }
+
+    /// Starts a workflow on a branch, and follows it until it ends.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GITHUB_FORBIDDEN`, `GITHUB_VALIDATION`, `GITHUB_*`.
+    pub fn start_workflow(
+        &self,
+        project_id: &str,
+        workflow: u64,
+        branch: &str,
+        inputs: &BTreeMap<String, String>,
+    ) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .dispatch(&item.owner, &item.name, workflow, branch, inputs)?;
+        self.follow_push(project_id);
+        Ok(())
+    }
+
+    /// Turns a workflow on or off.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GITHUB_FORBIDDEN`, `GITHUB_*`.
+    pub fn enable_workflow(&self, project_id: &str, workflow: u64, on: bool) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .enable_workflow(&item.owner, &item.name, workflow, on)
     }
 
     /// Follows the runs a push just made may start.

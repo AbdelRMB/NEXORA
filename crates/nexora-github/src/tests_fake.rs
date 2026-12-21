@@ -706,3 +706,54 @@ fn a_log_is_downloaded_from_its_temporary_address_without_the_token() {
         .unwrap();
     assert_eq!((start.as_slice(), cut), (b"0123".as_slice(), true));
 }
+
+#[test]
+fn a_workflow_is_read_started_and_stopped() {
+    use crate::{InputKind, Workflow};
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    // on:\n  workflow_dispatch:\n    inputs:\n      dry:\n        type: boolean\n
+    let file = "b246CiAgd29ya2Zsb3dfZGlzcGF0Y2g6CiAgICBpbnB1dHM6CiAgICAgIGRyeToK\nICAgICAgICB0eXBlOiBib29sZWFuCg==\n";
+    gh.with(|s| {
+        s.routes.insert(
+            "/repos/octo/repo-1/actions/workflows".into(),
+            serde_json::json!({"workflows": [
+                {"id": 5, "name": "CI", "path": ".github/workflows/ci.yml", "state": "active"},
+                {"id": 6, "name": "Pages", "path": "dynamic/pages", "state": "disabled_manually"},
+            ]}),
+        );
+        s.routes.insert(
+            "/repos/octo/repo-1/contents/.github/workflows/ci.yml".into(),
+            serde_json::json!({"encoding": "base64", "content": file}),
+        );
+    });
+    let (c, p) = (&f.client, Priority::View);
+    let list = c.workflows(p, "octo", "repo-1", true).unwrap();
+    assert!(list[0].enabled() && list[0].has_file());
+    assert!(!list[1].enabled() && !list[1].has_file());
+    let inputs = c
+        .workflow_inputs(p, "octo", "repo-1", &list[0], "feat/x")
+        .unwrap();
+    assert_eq!(inputs.unwrap()[0].kind, InputKind::Boolean);
+    assert!(c.workflow_inputs(p, "octo", "repo-1", &list[1], "main").is_err());
+    let outside = Workflow {
+        path: ".github/workflows/../../x".into(),
+        ..Workflow::default()
+    };
+    assert!(c.workflow_inputs(p, "octo", "repo-1", &outside, "main").is_err());
+
+    let values = [("dry".to_string(), "true".to_string())].into();
+    c.dispatch("octo", "repo-1", 5, "main", &values).unwrap();
+    assert!(c.dispatch("octo", "repo-1", 5, "a..b", &values).is_err());
+    c.enable_workflow("octo", "repo-1", 5, false).unwrap();
+    c.enable_workflow("octo", "repo-1", 5, true).unwrap();
+    c.cancel_run("octo", "repo-1", 7).unwrap();
+    for (path, times) in [
+        ("workflows/5/dispatches", 1),
+        ("workflows/5/disable", 1),
+        ("runs/7/cancel", 1),
+    ] {
+        assert_eq!(gh.count(&format!("/repos/octo/repo-1/actions/{path}")), times);
+    }
+}

@@ -163,3 +163,47 @@ pub(crate) fn scopes(reply: &Reply) -> Option<Vec<String>> {
             .collect(),
     )
 }
+
+/// Decodes standard base64, line breaks ignored; `None` when it is not.
+pub(crate) fn base64(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len() / 4 * 3);
+    let (mut bits, mut count, mut padding) = (0u32, 0u8, false);
+    for b in text.bytes().filter(|b| !b.is_ascii_whitespace()) {
+        let value = match b {
+            b'=' => {
+                padding = true;
+                continue;
+            }
+            _ if padding => return None,
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        bits = (bits << 6) | u32::from(value);
+        count += 6;
+        if count >= 8 {
+            count -= 8;
+            out.push(u8::try_from((bits >> count) & 0xff).unwrap_or_default());
+        }
+    }
+    // A single character left says nothing.
+    (count < 6).then_some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::base64;
+
+    #[test]
+    fn base64_is_decoded_or_refused() {
+        assert_eq!(base64("b246\nIHB1c2g=\n").unwrap(), b"on: push");
+        assert_eq!(base64("/+8=").unwrap(), [0xff, 0xef]);
+        assert_eq!(base64("").unwrap(), b"");
+        for wrong in ["a", "a*b=", "aa=a"] {
+            assert_eq!(base64(wrong), None, "{wrong}");
+        }
+    }
+}
