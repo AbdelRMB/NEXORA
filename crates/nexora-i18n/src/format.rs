@@ -75,11 +75,14 @@ pub fn bytes(bytes: u64, lang: Lang) -> String {
         unit += 1;
     }
     let max_fraction = usize::from(unit != 0);
+    // `1 byte`, `2 bytes`; the other units do not change.
+    let plural = unit == 0 && lang.base() != Lang::Fr && !is_singular(value, lang);
     format!(
-        "{}{}{}",
+        "{}{}{}{}",
         number_with(value, lang, max_fraction),
         unit_space(lang),
-        units[unit]
+        units[unit],
+        if plural { "s" } else { "" }
     )
 }
 
@@ -355,7 +358,8 @@ mod tests {
 
     #[test]
     fn sizes_use_base_1024_and_the_units_of_the_language() {
-        assert_eq!(bytes(512, EN), "512 byte");
+        assert_eq!(bytes(512, EN), "512 bytes");
+        assert_eq!(bytes(1, EN), "1 byte");
         assert_eq!(bytes(512, FR), "512\u{a0}o");
         assert_eq!(bytes(1536, EN), "1.5 kB");
         assert_eq!(bytes(1536, FR), "1,5\u{a0}ko");
