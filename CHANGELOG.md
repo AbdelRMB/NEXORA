@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.14] - 2026-12-21
+
 ### Ajouté
 
 - Notes : page « Notes » et onglet du même nom dans chaque projet. Dossiers, étiquettes, favoris, notes épinglées, recherche et corbeille de 30 jours. L’éditeur colore le Markdown et s’enregistre tout seul ; l’aperçu s’affiche seul ou à côté du texte, avec des cases à cocher cliquables.
