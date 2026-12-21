@@ -23,7 +23,7 @@ use nexora_jobs::{Manager, PRIORITY_LOW, Scheduler, Spec, Task};
 use nexora_secrets::Store;
 use nexora_settings::{Registry, definitions as keys};
 
-use crate::git::GitService;
+use crate::git::{GitService, joined};
 
 /// OAuth App client ID of this build (`NEXORA_GITHUB_CLIENT_ID` when it
 /// was compiled); empty disables the Device Flow.
@@ -810,26 +810,44 @@ impl GitHubService {
     ///
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*` (for the pull request,
     /// its commits and its files).
-    pub fn pull_request(&self, project_id: &str, number: u64, force: bool) -> Result<PullDetail, AppError> {
+    ///
+    /// `head` is its last commit when the caller knows it: the checks are
+    /// then read with the rest.
+    pub fn pull_request(
+        &self,
+        project_id: &str,
+        number: u64,
+        head: Option<&str>,
+        force: bool,
+    ) -> Result<PullDetail, AppError> {
         let item = self.project(project_id)?;
         let (owner, name, c, p) = (&item.owner, &item.name, &self.inner.client, Priority::View);
-        let pull = c.pull(p, owner, name, number, force)?;
-        let commits = c.pull_commits(p, owner, name, number, force)?;
-        let files = c.pull_files(p, owner, name, number, force)?;
-        let comments = c
-            .issue_comments(p, owner, name, number, force)
-            .unwrap_or_default();
-        let reviews = c.pull_reviews(p, owner, name, number, force).unwrap_or_default();
-        let checks = c
-            .checks(p, owner, name, &pull.head.sha, force)
-            .unwrap_or_default();
-        Ok(PullDetail {
-            pull,
-            commits,
-            files,
-            comments,
-            reviews,
-            checks,
+        let checks_of = |sha: &str| c.checks(p, owner, name, sha, force).unwrap_or_default();
+        // Side by side: one after the other, the answers add up to seconds.
+        std::thread::scope(|s| {
+            let commits = s.spawn(|| c.pull_commits(p, owner, name, number, force));
+            let files = s.spawn(|| c.pull_files(p, owner, name, number, force));
+            let comments = s.spawn(|| {
+                c.issue_comments(p, owner, name, number, force)
+                    .unwrap_or_default()
+            });
+            let reviews = s.spawn(|| c.pull_reviews(p, owner, name, number, force).unwrap_or_default());
+            let early = head.map(|sha| (sha, s.spawn(move || checks_of(sha))));
+            let pull = c.pull(p, owner, name, number, force)?;
+            let early = early.map(|(sha, checks)| (sha, joined(checks)));
+            let checks = match early {
+                Some((sha, checks)) if sha == pull.head.sha => checks,
+                // Commits were pushed since.
+                _ => checks_of(&pull.head.sha),
+            };
+            Ok(PullDetail {
+                pull,
+                commits: joined(commits)?,
+                files: joined(files)?,
+                comments: joined(comments),
+                reviews: joined(reviews),
+                checks,
+            })
         })
     }
 

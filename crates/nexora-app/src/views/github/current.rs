@@ -240,7 +240,7 @@ impl CurrentRepository {
             cx.subscribe(&list, {
                 let detail = detail.clone();
                 move |_, _, picked: &PullSelected, cx| {
-                    detail.update(cx, |d, cx| d.show(picked.0, cx));
+                    detail.update(cx, |d, cx| d.show(picked.number, picked.known.clone(), cx));
                 }
             }),
             cx.subscribe_in(&list, window, |this, list, _: &NewPullRequested, window, cx| {

@@ -20,6 +20,8 @@ pub(crate) fn agent(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
         .http_status_as_error(false)
+        // Connections kept open: a new one costs a whole TLS handshake.
+        .max_idle_connections_per_host(crate::client::MAX_REQUESTS)
         .redirect_auth_headers(RedirectAuthHeaders::SameHost)
         .tls_config(
             TlsConfig::builder()

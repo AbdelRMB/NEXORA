@@ -1056,15 +1056,21 @@ impl Client {
             return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "sha"));
         }
         let repo = repo_path(owner, name)?;
-        let (runs, _): (CheckRuns, _) = self.get(
-            p,
-            &format!("{repo}/commits/{sha}/check-runs?per_page=100"),
-            TTL_BRANCH,
-            force,
-        )?;
-        let (status, _): (CombinedStatus, _) =
-            self.get(p, &format!("{repo}/commits/{sha}/status"), TTL_BRANCH, force)?;
-        Ok(merge_checks(runs.check_runs, status.statuses))
+        std::thread::scope(|s| {
+            let status = s.spawn(|| {
+                self.get::<CombinedStatus>(p, &format!("{repo}/commits/{sha}/status"), TTL_BRANCH, force)
+            });
+            let (runs, _): (CheckRuns, _) = self.get(
+                p,
+                &format!("{repo}/commits/{sha}/check-runs?per_page=100"),
+                TTL_BRANCH,
+                force,
+            )?;
+            let (status, _) = status
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
+            Ok(merge_checks(runs.check_runs, status.statuses))
+        })
     }
 }
 

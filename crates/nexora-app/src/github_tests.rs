@@ -416,3 +416,104 @@ fn a_pull_request_is_opened_after_the_push_of_its_branch() {
     assert_eq!(sent.len(), 1);
     assert!(sent[0].1.contains(r#""head":"feat/zoom""#), "{}", sent[0].1);
 }
+
+/// A GitHub that takes its time over the pull request 7 of `octo/demo`;
+/// gives the most requests it had at once.
+fn slow_pull_api() -> (String, Arc<Mutex<(usize, usize)>>) {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let load = Arc::new(Mutex::new((0, 0)));
+    let shared = load.clone();
+    let sha = "a".repeat(40);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let (load, sha) = (shared.clone(), sha.clone());
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut first = String::new();
+                let _ = reader.read_line(&mut first);
+                let mut line = String::new();
+                while reader.read_line(&mut line).unwrap_or(0) > 0 && !line.trim().is_empty() {
+                    line.clear();
+                }
+                {
+                    let mut l = load.lock().unwrap();
+                    l.0 += 1;
+                    l.1 = l.1.max(l.0);
+                }
+                std::thread::sleep(Duration::from_millis(200));
+                load.lock().unwrap().0 -= 1;
+                let path = first.split(' ').nth(1).unwrap_or_default();
+                let path = path.split('?').next().unwrap_or_default();
+                let answer = match path.strip_prefix("/repos/octo/demo").unwrap_or(path) {
+                    "/user" => r#"{"id": 1, "login": "octo"}"#.to_string(),
+                    "/pulls/7" => format!(r#"{{"number": 7, "state": "open", "head": {{"sha": "{sha}"}}}}"#),
+                    p if p == format!("/commits/{sha}/check-runs") => {
+                        r#"{"check_runs": [{"name": "build", "status": "completed", "conclusion": "success"}]}"#
+                            .to_string()
+                    }
+                    p if p.ends_with("/check-runs") => r#"{"check_runs": []}"#.to_string(),
+                    p if p.ends_with("/status") => r#"{"statuses": []}"#.to_string(),
+                    _ => "[]".to_string(),
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                    answer.len()
+                );
+            });
+        }
+    });
+    (url, load)
+}
+
+#[test]
+fn a_pull_request_is_read_side_by_side() {
+    if Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().to_string_lossy().into_owned();
+    let paths = AppPaths::resolve(|key| (key == "NEXORA_DATA_DIR").then(|| root.clone())).unwrap();
+    let services = crate::startup::start(paths).unwrap();
+    let (url, load) = slow_pull_api();
+    let gh = GitHubService::new(Deps {
+        db: services.db.clone(),
+        bus: services.bus.clone(),
+        settings: services.settings.clone(),
+        jobs: services.jobs.clone(),
+        store: Arc::new(Store::memory()),
+        git: services.git.clone(),
+        discovery: services.discovery.service().clone(),
+        api_url: Some(url),
+    });
+    gh.inner.auth.login_with_token("test-token").unwrap();
+    let repo = tempfile::tempdir().unwrap();
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    git(
+        repo.path(),
+        &["remote", "add", "origin", "https://github.com/octo/demo.git"],
+    );
+    let id = services
+        .discovery
+        .service()
+        .add_project(&repo.path().display().to_string())
+        .unwrap();
+
+    // The commit known by the list may be an old one: its checks are not shown.
+    for head in [None, Some("b".repeat(40)), Some("a".repeat(40))] {
+        let detail = gh.pull_request(&id, 7, head.as_deref(), true).unwrap();
+        assert_eq!(detail.pull.number, 7);
+        assert_eq!(
+            detail.checks.items.len(),
+            1,
+            "checks of the last commit ({head:?})"
+        );
+    }
+    assert!(
+        load.lock().unwrap().1 >= 4,
+        "the requests do not wait for each other"
+    );
+}

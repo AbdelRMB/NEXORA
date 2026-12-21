@@ -44,8 +44,13 @@ enum Loading<T> {
 }
 
 /// A pull request was chosen in the list.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PullSelected(pub u64);
+#[derive(Clone, Debug)]
+pub struct PullSelected {
+    /// Its number.
+    pub number: u64,
+    /// What the list knows of it, shown while the rest is read.
+    pub known: Option<PullRequest>,
+}
 
 /// The pull request shown changed on GitHub (commented, closed, merged…).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,7 +210,11 @@ impl PullList {
 
     fn select(&mut self, number: u64, cx: &mut Context<Self>) {
         self.selected = Some(number);
-        cx.emit(PullSelected(number));
+        let known = match &self.pulls {
+            Loading::Ready(list) => list.iter().find(|p| p.number == number).cloned(),
+            _ => None,
+        };
+        cx.emit(PullSelected { number, known });
         cx.notify();
     }
 
@@ -429,8 +438,20 @@ struct Entry {
     body: Option<Entity<Markdown>>,
 }
 
+/// How much of the pull request shown was read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    /// Only what the list knew: the rest is being read.
+    Preview,
+    /// Everything, being read again.
+    Updating,
+    /// Everything.
+    Complete,
+}
+
 /// Rendered once per pull request read.
 struct Shown {
+    stage: Stage,
     detail: PullDetail,
     description: Option<Entity<Markdown>>,
     conversation: Vec<Entry>,
@@ -446,6 +467,8 @@ pub struct PullView {
     number: Option<u64>,
     part: Part,
     shown: Loading<Shown>,
+    /// Raised by each read: an older one that ends later is ignored.
+    reading: u64,
     actions: actions::Actions,
 }
 
@@ -540,11 +563,18 @@ impl PullView {
     /// Nothing chosen yet.
     pub fn new(github: GitHubService, project: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         observe_events(cx, &[ACCOUNT_CHANGED], |this: &mut Self, _, cx| {
+            // Nothing of the previous account stays on screen.
+            this.shown = if this.number.is_some() {
+                Loading::Busy
+            } else {
+                Loading::Idle
+            };
             this.load(false, cx);
         });
         Self {
             github,
             project,
+            reading: 0,
             number: None,
             part: Part::Conversation,
             shown: Loading::Idle,
@@ -552,8 +582,25 @@ impl PullView {
         }
     }
 
-    /// Shows the pull request `number`.
-    pub fn show(&mut self, number: u64, cx: &mut Context<Self>) {
+    /// Shows the pull request `number`: at once what is `known` of it, then
+    /// everything.
+    pub fn show(&mut self, number: u64, known: Option<PullRequest>, cx: &mut Context<Self>) {
+        if self.number != Some(number) || !matches!(self.shown, Loading::Ready(_)) {
+            self.shown = match known {
+                Some(pull) => Loading::Ready(Shown {
+                    stage: Stage::Preview,
+                    description: markdown(pull.body.as_deref().unwrap_or_default(), cx),
+                    detail: PullDetail {
+                        pull,
+                        ..PullDetail::default()
+                    },
+                    conversation: Vec::new(),
+                    diff: Rc::new(diff::prepare(Vec::new(), true)),
+                    without_diff: Vec::new(),
+                }),
+                None => Loading::Busy,
+            };
+        }
         self.number = Some(number);
         self.load(false, cx);
     }
@@ -562,23 +609,41 @@ impl PullView {
         let Some(number) = self.number else {
             return;
         };
-        self.shown = Loading::Busy;
+        let head = if let Loading::Ready(shown) = &mut self.shown {
+            if shown.stage == Stage::Complete {
+                shown.stage = Stage::Updating;
+            }
+            Some(shown.detail.pull.head.sha.clone())
+        } else {
+            self.shown = Loading::Busy;
+            None
+        };
+        self.reading += 1;
+        let reading = self.reading;
         let (github, project) = (self.github.clone(), self.project.clone());
         let task = cx.background_spawn(async move {
-            github.pull_request(&project, number, force).map(|detail| {
-                let (files, without) = file_diffs(&detail.files);
-                (detail, diff::prepare(files, true), without)
-            })
+            github
+                .pull_request(&project, number, head.as_deref(), force)
+                .map(|detail| {
+                    let (files, without) = file_diffs(&detail.files);
+                    (detail, diff::prepare(files, true), without)
+                })
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
-                if this.number != Some(number) {
+                if this.reading != reading {
                     return;
                 }
                 this.shown = match result {
                     Ok((detail, prepared, without_diff)) => {
-                        let description = markdown(detail.pull.body.as_deref().unwrap_or_default(), cx);
+                        let description = match &this.shown {
+                            // Kept when it did not change: no blink.
+                            Loading::Ready(s) if s.detail.pull.body == detail.pull.body => {
+                                s.description.clone()
+                            }
+                            _ => markdown(detail.pull.body.as_deref().unwrap_or_default(), cx),
+                        };
                         let mut conversation: Vec<Entry> = detail
                             .comments
                             .iter()
@@ -599,6 +664,7 @@ impl PullView {
                         ));
                         conversation.sort_by_key(|e| e.at);
                         Loading::Ready(Shown {
+                            stage: Stage::Complete,
                             detail,
                             description,
                             conversation,
@@ -638,6 +704,10 @@ impl PullView {
     fn header(shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let pull = &shown.detail.pull;
         let status = pull.status();
+        // The list knows neither the commits nor the lines of a pull request.
+        let counted = shown.stage != Stage::Preview;
+        // A form opened on an old value would send it back.
+        let ready = shown.stage == Stage::Complete;
         let (icon, color) = status_look(status, theme);
         let tone = match status {
             PullStatus::Open => Tone::Success,
@@ -680,6 +750,7 @@ impl PullView {
                             .icon(IconName::Pencil)
                             .size(ButtonSize::Sm)
                             .variant(ButtonVariant::Ghost)
+                            .disabled(!ready)
                             .on_click(cx.listener(|this, _, window, cx| this.open_edit(window, cx))),
                     )
                     .child(
@@ -705,25 +776,28 @@ impl PullView {
                             .child(Icon::new(icon).size(IconSize::Sm).color(color))
                             .child(Badge::new(status_label(status)).tone(tone)),
                     )
-                    .child(t(&wants, cx))
-                    .child(
-                        div()
-                            .text_color(theme.palette.success)
-                            .child(format!("+{}", pull.additions)),
-                    )
-                    .child(
-                        div()
-                            .text_color(theme.palette.danger)
-                            .child(format!("\u{2212}{}", pull.deletions)),
-                    ),
+                    .when(counted, |d| {
+                        d.child(t(&wants, cx))
+                            .child(
+                                div()
+                                    .text_color(theme.palette.success)
+                                    .child(format!("+{}", pull.additions)),
+                            )
+                            .child(
+                                div()
+                                    .text_color(theme.palette.danger)
+                                    .child(format!("\u{2212}{}", pull.deletions)),
+                            )
+                    })
+                    .when(!counted, |d| d.child(pull.head.label.clone())),
             )
-            .child(Self::meta_line(pull, theme, cx))
+            .child(Self::meta_line(pull, ready, theme, cx))
             .into_any_element()
     }
 
     /// Reviewers, assignees, milestone and labels, and the button that
     /// changes them.
-    fn meta_line(pull: &PullRequest, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn meta_line(pull: &PullRequest, ready: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let names = |list: &[nexora_github::Actor]| {
             list.iter()
                 .map(|a| a.login.as_str())
@@ -779,6 +853,7 @@ impl PullView {
                     .icon(IconName::Tag)
                     .size(ButtonSize::Sm)
                     .variant(ButtonVariant::Ghost)
+                    .disabled(!ready)
                     .on_click(cx.listener(|this, _, window, cx| this.open_meta(window, cx))),
             )
             .into_any_element()
@@ -786,28 +861,26 @@ impl PullView {
 
     fn tabs(&self, shown: &Shown, cx: &mut Context<Self>) -> AnyElement {
         let d = &shown.detail;
+        let count = |n: usize| {
+            if shown.stage == Stage::Preview {
+                "\u{2026}".to_string()
+            } else {
+                n.to_string()
+            }
+        };
         let items = Part::ALL
             .iter()
             .map(|part| {
                 let label = match part {
                     Part::Conversation => msg!(
                         "github-pulls-tab-conversation",
-                        count = i64::try_from(shown.conversation.len()).unwrap_or(0)
+                        count = count(shown.conversation.len())
                     ),
-                    Part::Commits => msg!(
-                        "github-pulls-tab-commits",
-                        count = i64::try_from(d.commits.len()).unwrap_or(0)
-                    ),
+                    Part::Commits => msg!("github-pulls-tab-commits", count = count(d.commits.len())),
                     Part::Files => {
-                        msg!(
-                            "github-pulls-tab-files",
-                            count = i64::try_from(d.files.len()).unwrap_or(0)
-                        )
+                        msg!("github-pulls-tab-files", count = count(d.files.len()))
                     }
-                    Part::Checks => msg!(
-                        "github-pulls-tab-checks",
-                        count = i64::try_from(d.checks.items.len()).unwrap_or(0)
-                    ),
+                    Part::Checks => msg!("github-pulls-tab-checks", count = count(d.checks.items.len())),
                 };
                 TabItem::new(part.id(), label)
             })
@@ -934,6 +1007,7 @@ impl PullView {
             .min_h_0()
             .overflow_y_scroll()
             .children(children)
+            .when(shown.stage == Stage::Preview, |d| d.child(Spinner::new()))
             .when(checks_line.is_some() || merge.is_some(), |d| {
                 d.child(
                     div()
@@ -1125,6 +1199,7 @@ impl PullView {
                 .child(Self::conversation(&shown, theme, cx))
                 .child(self.actions_footer(&shown, theme, cx))
                 .into_any_element(),
+            _ if shown.stage == Stage::Preview => div().p(px(16.0)).child(Spinner::new()).into_any_element(),
             Part::Commits => Self::commits(&shown, theme),
             Part::Files => Self::files(&shown, theme, cx),
             Part::Checks => Self::checks(&shown, theme),

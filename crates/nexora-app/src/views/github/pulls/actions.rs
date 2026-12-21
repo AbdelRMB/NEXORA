@@ -332,7 +332,8 @@ impl PullView {
     pub(super) fn actions_footer(&self, shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let pull = &shown.detail.pull;
         let status = pull.status();
-        let sending = self.actions.sending;
+        // Nothing is sent from a state that may be out of date.
+        let sending = self.actions.sending || shown.stage != super::Stage::Complete;
         let empty = self.actions.comment.read(cx).text(cx).trim().is_empty();
         let open = matches!(status, PullStatus::Open | PullStatus::Draft);
         let set_open = match status {

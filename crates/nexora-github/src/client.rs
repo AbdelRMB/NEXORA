@@ -33,6 +33,9 @@ pub const MAX_PAGES: usize = 10;
 /// Cached responses expired for longer are purged.
 const PURGE_AFTER: Duration = Duration::from_hours(720);
 
+/// Requests in flight: what a pull request shows is read at once.
+pub(crate) const MAX_REQUESTS: usize = 8;
+
 /// How long a repository is trusted.
 pub const TTL_REPOSITORY: Duration = Duration::from_secs(3600);
 /// How long a branch head is trusted.
@@ -232,7 +235,7 @@ impl Client {
                 clock: cfg.clock,
                 retry_delay: cfg.retry_delay,
                 tokens: OnceLock::new(),
-                slots: Slots::new(4),
+                slots: Slots::new(MAX_REQUESTS),
                 writes: Mutex::new(()),
                 flights: Mutex::new(HashMap::new()),
                 state: Mutex::new(State::default()),
