@@ -200,7 +200,8 @@ pub(crate) fn git_cell(project: &Project, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn github_cell(project: &Project, cx: &App) -> AnyElement {
+fn github_cell(item: &Item, cx: &App) -> AnyElement {
+    let project = &item.project;
     let palette = &cx.global::<Theme>().palette;
     match project.remote.as_ref().filter(|r| r.is_github()) {
         Some(remote) => div()
@@ -218,6 +219,13 @@ fn github_cell(project: &Project, cx: &App) -> AnyElement {
                     .truncate()
                     .child(format!("{}/{}", remote.owner, remote.repo)),
             )
+            .when_some(item.ci, |d, state| {
+                d.child(crate::views::github::badges::ci(
+                    gpui::ElementId::Name(format!("project-ci-{}", item.id).into()),
+                    state,
+                    cx,
+                ))
+            })
             .when(remote.clones > 1, |d| {
                 d.child(Badge::new(msg!("projects-clones", count = remote.clones)))
             })
@@ -381,7 +389,7 @@ pub(crate) fn columns(view: &WeakEntity<ProjectsView>) -> Vec<Column<Item>> {
             "github",
             msg!("projects-columns-github"),
             180.0,
-            |item: &Item, _, cx| github_cell(&item.project, cx),
+            |item: &Item, _, cx| github_cell(item, cx),
         ),
         Column::new(
             "tags",
@@ -502,7 +510,7 @@ pub(crate) fn card(
                 .child(language_cell(&item.project.language, cx))
                 .child(git_cell(&item.project, cx)),
         )
-        .child(github_cell(&item.project, cx))
+        .child(github_cell(item, cx))
         .into_any_element()
 }
 

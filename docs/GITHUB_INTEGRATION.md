@@ -130,6 +130,10 @@ Ouverts par le menu *Dépôt › Détails du dépôt* de l'onglet Dépôt couran
 - Un lien vers github.com ne s'ouvre qu'après une confirmation qui montre l'adresse (https et domaines GitHub uniquement).
 - Les avatars sont chargés depuis `avatars.githubusercontent.com`, seul domaine externe autorisé par la politique de contenu (CSP).
 
+## Indicateur GitHub Actions
+
+La liste des projets et la page des dépôts montrent une icône pour le dernier commit de la branche courante qui a des exécutions, tous workflows réunis : un échec l'emporte, puis ce qui est encore en cours. Les exécutions venues d'un fork ne comptent pas. L'état est lu pendant la vérification des dépôts (un appel de plus par dépôt), à l'ouverture de l'onglet Actions et pendant le suivi d'un push ; il est gardé dans `github_ci` et effacé à la déconnexion.
+
 ## Ce qui reste à faire
 
 - **Bêta** : releases, notifications, commits distants et timeline ; Actions : artefacts, dernier état dans la liste des dépôts ; verrouiller, épingler, transférer et supprimer une issue.

@@ -657,6 +657,13 @@ fn runs_and_their_jobs_are_read_and_run_again() {
     let runs = c.runs(p, "octo", "repo-1", true).unwrap();
     assert_eq!((runs[0].id, runs[0].state()), (7, RunState::Failure));
     assert_eq!(runs[0].branch(), "");
+    assert_eq!(
+        c.branch_runs(p, "octo", "repo-1", "feat/a&b", true)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(c.branch_runs(p, "octo", "repo-1", "--x", true).is_err());
     let jobs = c.jobs(p, "octo", "repo-1", 7, true).unwrap();
     assert_eq!(jobs[0].steps[0].state(), RunState::Success);
     assert!(c.jobs(p, "octo", "repo-1", 0, true).is_err());

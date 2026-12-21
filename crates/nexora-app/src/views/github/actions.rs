@@ -40,7 +40,7 @@ const READS_AFTER_PUSH: u8 = 4;
 pub struct RunSelected(pub Run);
 
 /// The icon and colour of a state.
-fn state_look(state: RunState, theme: &Theme) -> (IconName, gpui::Hsla) {
+pub(crate) fn state_look(state: RunState, theme: &Theme) -> (IconName, gpui::Hsla) {
     let p = &theme.palette;
     match state {
         RunState::Success => (IconName::CircleCheck, p.success.into()),
@@ -62,7 +62,7 @@ const fn state_tone(state: RunState) -> Tone {
     }
 }
 
-fn state_label(state: RunState) -> Msg {
+pub(crate) fn state_label(state: RunState) -> Msg {
     match state {
         RunState::Success => msg!("github-actions-state-success"),
         RunState::Failure => msg!("github-actions-state-failure"),

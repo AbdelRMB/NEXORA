@@ -215,7 +215,7 @@ fn errors_are_converted() {
 fn every_query_prepares_on_a_migrated_database() {
     let (_dir, db) = migrated();
     let all = queries::all();
-    assert_eq!(all.len(), 126);
+    assert_eq!(all.len(), 130);
     db.with_writer(|c| {
         for (name, sql) in &all {
             if let Err(e) = c.prepare(sql) {
@@ -298,4 +298,25 @@ fn fts5_and_json_are_available() {
         Ok(())
     })
     .unwrap();
+}
+
+#[test]
+fn the_ci_of_a_branch_is_replaced_and_forgotten() {
+    use crate::queries::github as q;
+    let (_dir, db) = migrated();
+    let ci = |state: &str| q::GithubCi {
+        repo_key: "github.com/octo/demo".into(),
+        branch: "main".into(),
+        state: state.into(),
+    };
+    db.write(|tx| {
+        q::set_github_ci(tx, &ci("running"), 1).db()?;
+        q::set_github_ci(tx, &ci("success"), 2).db()
+    })
+    .unwrap();
+    assert_eq!(db.read(|c| q::list_github_ci(c).db()).unwrap(), [ci("success")]);
+    assert!(db.write(|tx| q::set_github_ci(tx, &ci("weird"), 3).db()).is_err());
+    db.write(|tx| q::delete_github_ci(tx, "github.com/octo/demo", "main").db())
+        .unwrap();
+    assert_eq!(db.read(|c| q::list_github_ci(c).db()).unwrap(), []);
 }

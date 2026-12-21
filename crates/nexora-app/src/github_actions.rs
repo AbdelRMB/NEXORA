@@ -6,10 +6,14 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 use nexora_core::{AppError, CancelToken, EventName};
-use nexora_github::{Job, LogLine, Priority, Run, RunState, Workflow, WorkflowInput, log_lines};
+use nexora_db::DbResultExt as _;
+use nexora_db::queries::github as q;
+use nexora_github::{
+    Job, LogLine, Priority, Run, RunState, Workflow, WorkflowInput, branch_state, key, log_lines,
+};
 use nexora_jobs::{Scheduler, Task};
 
-use super::GitHubService;
+use super::{GitHubService, REPOSITORIES_CHANGED, Repo, RepositoriesChanged};
 use crate::git::joined;
 use crate::github::lock;
 
@@ -129,9 +133,72 @@ impl GitHubService {
     /// `NOT_FOUND` (not a GitHub repository), `GITHUB_*`.
     pub fn runs(&self, project_id: &str, force: bool) -> Result<Vec<Run>, AppError> {
         let item = self.project(project_id)?;
-        self.inner
+        let runs = self
+            .inner
             .client
-            .runs(Priority::View, &item.owner, &item.name, force)
+            .runs(Priority::View, &item.owner, &item.name, force)?;
+        // Without a run of the branch among them, nothing is known.
+        if let Some(state) = branch_state(&runs, &item.branch) {
+            self.keep_ci(&item, Some(state), true);
+        }
+        Ok(runs)
+    }
+
+    /// Reads where the runs of the current branch of `item` stand. A
+    /// repository without Actions, or whose runs are refused, is left alone.
+    pub(super) fn read_ci(&self, p: Priority, item: &Repo, force: bool) {
+        if item.detached || item.branch.is_empty() {
+            return;
+        }
+        match self
+            .inner
+            .client
+            .branch_runs(p, &item.owner, &item.name, &item.branch, force)
+        {
+            Ok(runs) => self.keep_ci(item, branch_state(&runs, &item.branch), false),
+            Err(e) => tracing::debug!(project = %item.project_id, error = %e, "runs not read"),
+        }
+    }
+
+    /// Keeps where the runs of the current branch of `item` stand; tells
+    /// the views when it changed and `announce` is set.
+    fn keep_ci(&self, item: &Repo, state: Option<RunState>, announce: bool) {
+        if state == item.ci || item.detached {
+            return;
+        }
+        let ci = q::GithubCi {
+            repo_key: key(&item.owner, &item.name),
+            branch: item.branch.clone(),
+            state: state.map_or_default(|s| s.as_str().to_string()),
+        };
+        let now = self.now();
+        let kept = self.inner.db.write(|tx| match state {
+            Some(_) => q::set_github_ci(tx, &ci, now).db(),
+            None => q::delete_github_ci(tx, &ci.repo_key, &ci.branch).db(),
+        });
+        match kept {
+            Ok(()) if announce => self.inner.bus.publish(
+                REPOSITORIES_CHANGED,
+                RepositoriesChanged {
+                    project_ids: vec![item.project_id.clone()],
+                },
+            ),
+            Ok(()) => {}
+            Err(e) => tracing::warn!(error = %e, "state of the runs not kept"),
+        }
+    }
+
+    /// Where the runs of the current branch of each project stand.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn ci_states(&self) -> Result<HashMap<String, RunState>, AppError> {
+        Ok(self
+            .items()?
+            .into_iter()
+            .filter_map(|i| Some((i.project_id, i.ci?)))
+            .collect())
     }
 
     /// A run and its jobs.
@@ -290,9 +357,14 @@ impl GitHubService {
                 break;
             }
             let runs = self.project(&project).and_then(|item| {
-                self.inner
+                let runs = self
+                    .inner
                     .client
-                    .runs(Priority::Background, &item.owner, &item.name, true)
+                    .runs(Priority::Background, &item.owner, &item.name, true)?;
+                if let Some(state) = branch_state(&runs, &item.branch) {
+                    self.keep_ci(&item, Some(state), true);
+                }
+                Ok(runs)
             });
             // Without an answer, the age of the push still ends the wait.
             let runs = runs.unwrap_or_else(|e| {

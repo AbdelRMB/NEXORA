@@ -6,9 +6,10 @@ use std::time::Duration;
 use nexora_core::AppError;
 use serde::Deserialize;
 
-use crate::client::{Client, Priority};
-use crate::pulls::{Actor, bad, time_millis};
+use crate::client::{Client, Priority, TTL_BRANCH};
+use crate::pulls::{Actor, bad, time_millis, valid_branch};
 use crate::repos::repo_path;
+use crate::wire;
 
 /// How long runs and jobs are trusted: they move while they are watched.
 const TTL_RUNS: Duration = Duration::from_secs(30);
@@ -48,6 +49,36 @@ impl RunState {
             ("in_progress", _) => Self::Running,
             _ => Self::Queued,
         }
+    }
+
+    /// The code kept in the database.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Queued => "queued",
+            Self::Running => "running",
+            Self::Success => "success",
+            Self::Failure => "failure",
+            Self::Cancelled => "cancelled",
+            Self::Skipped => "skipped",
+            Self::ActionRequired => "action_required",
+        }
+    }
+
+    /// The state of a code.
+    #[must_use]
+    pub fn parse(code: &str) -> Option<Self> {
+        [
+            Self::Queued,
+            Self::Running,
+            Self::Success,
+            Self::Failure,
+            Self::Cancelled,
+            Self::Skipped,
+            Self::ActionRequired,
+        ]
+        .into_iter()
+        .find(|s| s.as_str() == code)
     }
 
     /// Whether it may still change by itself.
@@ -115,9 +146,30 @@ pub struct Run {
     /// Page on GitHub.
     #[serde(default)]
     pub html_url: String,
+    /// The repository it runs in.
+    #[serde(default)]
+    pub repository: Option<RunRepository>,
+    /// The repository its commit comes from (a fork, for a pull request).
+    #[serde(default)]
+    pub head_repository: Option<RunRepository>,
+}
+
+/// A repository named by a run.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct RunRepository {
+    /// Identifier.
+    #[serde(default)]
+    pub id: u64,
 }
 
 impl Run {
+    /// Whether its commit comes from a fork: its branch is not one of the
+    /// repository.
+    #[must_use]
+    pub fn from_fork(&self) -> bool {
+        matches!((&self.repository, &self.head_repository), (Some(a), Some(b)) if a.id != b.id)
+    }
+
     /// Where it stands.
     #[must_use]
     pub fn state(&self) -> RunState {
@@ -247,6 +299,30 @@ pub struct RunFilter {
     pub status: RunStatusFilter,
 }
 
+/// Where the last commit of `branch` with runs stands, all its workflows
+/// together: a failure first, then what still runs. `runs` are the most
+/// recent first; `None` without any.
+#[must_use]
+pub fn branch_state(runs: &[Run], branch: &str) -> Option<RunState> {
+    let last = runs.iter().find(|r| r.branch() == branch && !r.from_fork())?;
+    let states: Vec<RunState> = runs
+        .iter()
+        .filter(|r| r.branch() == branch && r.head_sha == last.head_sha && !r.from_fork())
+        .map(Run::state)
+        .collect();
+    [
+        RunState::Failure,
+        RunState::ActionRequired,
+        RunState::Running,
+        RunState::Queued,
+        RunState::Success,
+        RunState::Cancelled,
+    ]
+    .into_iter()
+    .find(|s| states.contains(s))
+    .or(Some(RunState::Skipped))
+}
+
 /// Which runs are shown.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RunStatusFilter {
@@ -310,6 +386,31 @@ impl Client {
     pub fn runs(&self, p: Priority, owner: &str, name: &str, force: bool) -> Result<Vec<Run>, AppError> {
         let path = format!("{}/actions/runs?per_page=100", repo_path(owner, name)?);
         let (runs, _): (Runs, _) = self.get(p, &path, TTL_RUNS, force)?;
+        Ok(runs.workflow_runs)
+    }
+
+    /// The last runs of a branch (30 at most), most recent first.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn branch_runs(
+        &self,
+        p: Priority,
+        owner: &str,
+        name: &str,
+        branch: &str,
+        force: bool,
+    ) -> Result<Vec<Run>, AppError> {
+        if !valid_branch(branch) {
+            return Err(bad("branch"));
+        }
+        let path = format!(
+            "{}/actions/runs?per_page=30&branch={}",
+            repo_path(owner, name)?,
+            wire::form_value(branch)
+        );
+        let (runs, _): (Runs, _) = self.get(p, &path, TTL_BRANCH, force)?;
         Ok(runs.workflow_runs)
     }
 
@@ -378,6 +479,38 @@ mod tests {
 
     fn run(json: serde_json::Value) -> Run {
         serde_json::from_value(json).unwrap()
+    }
+
+    #[test]
+    fn a_branch_stands_where_its_last_commit_does() {
+        let of = |branch: &str, sha: &str, status: &str, conclusion: Option<&str>| {
+            run(serde_json::json!({
+                "id": 1, "head_branch": branch, "head_sha": sha, "status": status, "conclusion": conclusion,
+            }))
+        };
+        let mut runs = vec![
+            of("dev", "c", "completed", Some("failure")),
+            of("main", "b", "completed", Some("success")),
+            of("main", "b", "in_progress", None),
+            of("main", "a", "completed", Some("failure")),
+        ];
+        assert_eq!(branch_state(&runs, "main"), Some(RunState::Running));
+        assert_eq!(branch_state(&runs, "dev"), Some(RunState::Failure));
+        assert_eq!(branch_state(&runs, "other"), None);
+        // The branch of a fork may have the same name.
+        runs.insert(
+            0,
+            run(serde_json::json!({
+                "id": 2, "head_branch": "main", "head_sha": "f", "status": "completed", "conclusion": "failure",
+                "repository": { "id": 1 }, "head_repository": { "id": 2 },
+            })),
+        );
+        assert_eq!(branch_state(&runs, "main"), Some(RunState::Running));
+        runs.push(of("main", "b", "completed", Some("timed_out")));
+        assert_eq!(branch_state(&runs, "main"), Some(RunState::Failure));
+        for s in [RunState::Queued, RunState::ActionRequired, RunState::Skipped] {
+            assert_eq!(RunState::parse(s.as_str()), Some(s));
+        }
     }
 
     #[test]

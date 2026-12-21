@@ -520,3 +520,4 @@ github-actions-turnOff = Turn off
 github-actions-turnOffAsk = Turn off…
 github-actions-turnOffTitle = Turn off this workflow?
 github-actions-turnOffWhat = { $workflow } will no longer run on GitHub, for anyone, until it is turned on again.
+github-ci-label = GitHub Actions: { $state }

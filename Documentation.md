@@ -296,6 +296,7 @@ Fichiers JSON du dossier `data`, écrits peu après chaque changement ; un fichi
 | `00009_git_last_commit.sql` | `git_repositories.last_commit_at`, `last_commit_subject`, `last_commit_author` |
 | `00008_project_notes.sql` | `projects.short_notes` (notes courtes) |
 | `00007_project_modules.sql` | `projects.workspace_kind` ; `project_modules` (modules d'un monorepo, chemins relatifs) |
+| `00013_github_ci.sql` | `github_ci` (dépôt, branche, état des dernières exécutions GitHub Actions, date de lecture) |
 | `00012_notifications.sql` | `notifications` (catégorie, gravité, clé du message et paramètres JSON, événement source, cible de l'action, nombre d'événements regroupés, lue, date) ; index par date |
 | `00011_terminal.sql` | `terminal_profiles` (projet ou global, nom, type, shell, arguments, mode et valeur du dossier, variables JSON, commande de démarrage et empreinte approuvée, icône, couleur, position) ; `saved_commands` (projet ou global, commande, sous-dossier, profil, favori, bouton, empreinte approuvée, exécutions) ; `command_history` (commande, projet, date, code de sortie ou `NULL`) ; `terminal_sessions` (terminaux à restaurer : titre, shell, profil, projet, dossier, contenu sérialisé optionnel) ; `terminal_layout` (disposition JSON, ligne unique) |
 
@@ -523,3 +524,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-21 | 0.1.0-alpha.12 | Terminal : la molette fait seulement défiler l'historique du terminal ; elle n'envoie plus de flèches au programme, même plein écran |
 | 2026-12-21 | 0.1.0-alpha.12 | Client GitHub : une écriture sans corps envoie `Content-Length: 0` au lieu d'un corps en morceaux |
 | 2026-12-21 | 0.1.0-alpha.12 | GitHub (GITHUB-150) : lancer un workflow avec ses entrées, l'activer ou le désactiver, annuler une exécution ; module `workflows` de `nexora-github` |
+| 2026-12-21 | 0.1.0-alpha.12 | GitHub (GITHUB-085) : état de GitHub Actions pour la branche courante dans la liste des projets et la page des dépôts ; migration `00013_github_ci.sql` |
