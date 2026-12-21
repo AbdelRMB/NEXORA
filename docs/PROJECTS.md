@@ -71,7 +71,7 @@ Le script `code.cmd` n'est jamais utilisé : un fichier batch passe par `cmd.exe
 | Onglet | Contenu |
 |---|---|
 | *Overview* | Description, technologies et langage, monorepo, état Git (branche, avance, retard), dépôt GitHub (lien), activité récente |
-| *Files* | Arbre du projet avec l'état Git, recherche, favoris, aperçu des fichiers ; rien n'y est modifié |
+| *Files* | Arbre du projet avec l'état Git, recherche, favoris, aperçu des fichiers ; un fichier texte se modifie dans l'éditeur intégré et s'enregistre avec `Ctrl+S`, rien d'autre n'est écrit |
 | *Git*, *Tasks*, *Notes* | Les pages de ces modules, pour ce seul projet |
 | *Terminals* | Ouvre le terminal dans le dossier du projet |
 | *Settings* | Nom affiché (le dossier reste la référence), description, éditeur, couleur ; tags ; statut (actif, archivé, masqué) ; retrait. Profils de terminal, commandes et variables d'environnement : à venir |

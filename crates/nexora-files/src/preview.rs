@@ -127,6 +127,16 @@ const HIGH: [char; 32] = [
     '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
 ];
 
+/// The byte of `c` in Windows-1252, if it has one.
+pub(crate) fn windows_1252_byte(c: char) -> Option<u8> {
+    if let Some(i) = HIGH.iter().position(|h| *h == c) {
+        return u8::try_from(0x80 + i).ok();
+    }
+    u8::try_from(u32::from(c))
+        .ok()
+        .filter(|b| !(0x80..=0x9f).contains(b))
+}
+
 fn windows_1252(bytes: &[u8]) -> String {
     bytes
         .iter()

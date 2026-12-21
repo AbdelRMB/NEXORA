@@ -14,6 +14,7 @@ workspace = true
 nexora-core.workspace = true
 nexora-i18n.workspace = true
 nexora-ui.workspace = true
+nexora-editor.workspace = true
 gpui.workspace = true
 tracing.workspace = true
 syntect.workspace = true

@@ -53,3 +53,20 @@ files-runTitle = Run “{ $name }”?
 files-run = Run
 files-runDescription = This file is a program or a script: opening it runs it on your computer. Continue only if you trust it.
 files-noProject = Open a project to search its files.
+files-unsaved = Unsaved changes
+files-save = Save
+files-indentTabs = Tabs: { $size }
+files-indentSpaces = Spaces: { $size }
+files-position = Ln { $line }, Col { $column }
+files-cursors = { $count } cursors
+files-readOnly = Read-only
+files-changedOnDisk = This file changed on the disk while you were editing it.
+files-takeDisk = Use the disk version
+files-keepMine = Keep my changes
+files-discardTitle = Discard the changes to { $name }?
+files-discard = Discard
+files-discardDescription = They are not saved. Cancel, then press Ctrl+S to keep them.
+files-quitUnsaved = { $count ->
+    [one] 1 file has unsaved changes
+   *[other] { $count } files have unsaved changes
+}

@@ -1477,6 +1477,7 @@ fn a_snippet_is_written_found_and_copied(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+#[allow(clippy::too_many_lines)]
 fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
     if nexora_process::Runner::new().look_path("git").is_err() {
         return;
@@ -1543,6 +1544,22 @@ fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
     settle(f.cx);
     assert_eq!(f.services.files.favorites(&id).unwrap(), ["src/ui/button.rs"]);
     assert_eq!(rows(f.cx)[..2], ["Favorites", "button.rs"]);
+    // Typed in the editor, written by Ctrl+S.
+    assert!(testing::click(
+        f.cx,
+        Role::MultilineTextInput,
+        "Content of the file"
+    ));
+    f.cx.simulate_keystrokes("ctrl-home");
+    f.cx.simulate_input("// x\n");
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Save"));
+    settle(f.cx);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("src/ui/button.rs")).unwrap(),
+        "// x\nfn draw() { again() }\n"
+    );
+    assert!(!testing::click(f.cx, Role::Button, "Save"));
     // Ctrl+P, a part of the name, Enter.
     f.cx.simulate_keystrokes("ctrl-p");
     settle(f.cx);

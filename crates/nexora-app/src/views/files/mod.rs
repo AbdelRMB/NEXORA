@@ -22,7 +22,7 @@ use nexora_ui::scale::px;
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::{Changed, Submitted};
 use nexora_ui::theme::Theme;
-use nexora_widgets::dialog::ConfirmDialog;
+use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::feedback::{EmptyState, ErrorState, Spinner};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::menu::Menu;
@@ -35,6 +35,7 @@ use self::state::{FilesState, Marks, Node, Shown, WIDTH, favorites_id, find, fla
 use super::tasks::{detail::failed, run};
 use crate::files::{FILES_CHANGED, Files, FilesChanged, Folder};
 use crate::startup::Services;
+use crate::views::git::model::split_path;
 
 /// Below this width of the window, a file takes the whole place.
 const NARROW: f32 = 960.0;
@@ -94,6 +95,8 @@ pub struct FilesView {
     /// The path the menu acts on.
     target: String,
     dialog: Option<(Entity<ConfirmDialog>, Subscription)>,
+    /// The row of the tree of the file shown.
+    row: Option<SharedString>,
     _watcher: Option<Watcher>,
     _subscriptions: Vec<Subscription>,
 }
@@ -110,6 +113,7 @@ impl EventEmitter<FilesEvent> for FilesView {}
 
 impl FilesView {
     /// The files of the project `project`.
+    #[allow(clippy::too_many_lines, reason = "the parts of the view and their events")]
     pub fn new(
         project: String,
         services: &Arc<Services>,
@@ -127,18 +131,26 @@ impl FilesView {
         let options = cx.new(|cx| Menu::new(msg!("files-options"), Vec::new(), cx));
         let subscriptions = vec![
             cx.subscribe(&search, |this: &mut Self, _, _: &Changed, cx| this.look(cx)),
-            cx.subscribe(&search, |this: &mut Self, _, _: &Submitted, cx| {
-                if let Some(first) = this.results.as_ref().and_then(|r| r.first().cloned()) {
-                    this.show(&first, cx);
-                }
-            }),
-            cx.subscribe(&tree, |this: &mut Self, _, e: &TreeSelected, cx| {
-                if let Node::Path(path) = Node::parse(&e.0)
-                    && !this.is_folder(&path)
-                {
-                    this.show(&path, cx);
-                }
-            }),
+            cx.subscribe_in(
+                &search,
+                window,
+                |this: &mut Self, _, _: &Submitted, window, cx| {
+                    if let Some(first) = this.results.as_ref().and_then(|r| r.first().cloned()) {
+                        this.choose(&first, None, window, cx);
+                    }
+                },
+            ),
+            cx.subscribe_in(
+                &tree,
+                window,
+                |this: &mut Self, _, e: &TreeSelected, window, cx| {
+                    if let Node::Path(path) = Node::parse(&e.0)
+                        && !this.is_folder(&path)
+                    {
+                        this.choose(&path, Some(e.0.clone()), window, cx);
+                    }
+                },
+            ),
             cx.subscribe(&tree, |this: &mut Self, _, e: &TreeActivated, cx| {
                 if let Node::Path(path) = Node::parse(&e.0)
                     && !this.is_folder(&path)
@@ -204,6 +216,7 @@ impl FilesView {
             options,
             target: String::new(),
             dialog: None,
+            row: None,
             _watcher: None,
             _subscriptions: subscriptions,
         };
@@ -487,6 +500,46 @@ impl FilesView {
     pub fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let focus = self.search.focus_handle(cx);
         window.focus(&focus, cx);
+    }
+
+    /// Shows a file chosen, once the changes of the one shown are saved or
+    /// given up.
+    fn choose(&mut self, path: &str, row: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
+        let shown = self.preview.read(cx).path().to_string();
+        let modified = self.preview.read(cx).is_modified(cx);
+        if shown == path && modified {
+            return;
+        }
+        if !modified {
+            self.row = row;
+            self.show(path, cx);
+            return;
+        }
+        let name = split_path(&shown).1.to_string();
+        let mut spec = Confirmation::new(msg!("files-discardTitle", name = name), msg!("files-discard"));
+        spec.description = Some(msg!("files-discardDescription").into());
+        let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
+        let path = path.to_string();
+        let done = cx.subscribe(
+            &dialog,
+            move |this: &mut Self, _, outcome: &ConfirmOutcome, cx| {
+                this.dialog = None;
+                if *outcome == ConfirmOutcome::Confirmed {
+                    this.row.clone_from(&row);
+                    this.show(&path, cx);
+                } else {
+                    // The tree shows the file still open.
+                    let id = this
+                        .row
+                        .clone()
+                        .or_else(|| Some(SharedString::from(shown.clone())));
+                    this.tree.update(cx, |t, cx| t.set_selected(id, cx));
+                }
+                cx.notify();
+            },
+        );
+        self.dialog = Some((dialog, done));
+        cx.notify();
     }
 
     /// Shows a file.

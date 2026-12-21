@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use nexora_core::{AppError, Bus, CancelToken, ErrorCode, EventName, SystemClock};
 use nexora_db::Db;
-use nexora_files::{Entry, Favorites, Preview, Root, WATCH_DEBOUNCE, Watcher, is_heavy, is_program};
+use nexora_files::{
+    Encoding, Entry, Favorites, Opened, Preview, Root, Stamp, WATCH_DEBOUNCE, Watcher, is_heavy, is_program,
+};
 use nexora_git::Status;
 
 use crate::git::GitService;
@@ -139,6 +141,50 @@ impl Files {
     /// `INVALID_ARGUMENT`, `NOT_FOUND`, the `PATH_*` codes.
     pub fn preview(&self, project: &str, path: &str) -> Result<Preview, AppError> {
         self.root(project)?.preview(path)
+    }
+
+    /// The whole text of a file, to edit it.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::preview`].
+    pub fn open(&self, project: &str, path: &str) -> Result<Opened, AppError> {
+        self.root(project)?.open(path)
+    }
+
+    /// Writes a file edited, in its encoding; `expected`: its state when
+    /// read (`None`: written over a change made meanwhile).
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::preview`], `CONFLICT`, `INVALID_ARGUMENT`
+    /// (`encoding`).
+    pub fn save(
+        &self,
+        project: &str,
+        path: &str,
+        text: &str,
+        encoding: Encoding,
+        expected: Option<Stamp>,
+    ) -> Result<Stamp, AppError> {
+        self.root(project)?.save(path, text, encoding, expected)
+    }
+
+    /// How a file is to be laid out, from the `.editorconfig` of its folders.
+    #[must_use]
+    pub fn format(&self, project: &str, path: &str) -> nexora_editor::Format {
+        match self.root(project) {
+            Ok(root) => nexora_editor::format_for(path, |folder| root.editorconfig(folder)),
+            Err(_) => nexora_editor::Format::default(),
+        }
+    }
+
+    /// The text of a file at the last commit, if it was in it as UTF-8.
+    #[must_use]
+    pub fn committed(&self, project: &str, path: &str) -> Option<String> {
+        let bytes = self.git.committed(project, path)?;
+        let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+        String::from_utf8(bytes.to_vec()).ok()
     }
 
     /// The full path of a file or a folder.

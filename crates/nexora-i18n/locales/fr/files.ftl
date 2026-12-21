@@ -53,3 +53,20 @@ files-runTitle = Exécuter « { $name } » ?
 files-run = Exécuter
 files-runDescription = Ce fichier est un programme ou un script : l'ouvrir l'exécute sur votre ordinateur. Continuez seulement si vous lui faites confiance.
 files-noProject = Ouvrez un projet pour chercher dans ses fichiers.
+files-unsaved = Modifications non enregistrées
+files-save = Enregistrer
+files-indentTabs = Tabulations : { $size }
+files-indentSpaces = Espaces : { $size }
+files-position = Ln { $line }, col { $column }
+files-cursors = { $count } curseurs
+files-readOnly = Lecture seule
+files-changedOnDisk = Ce fichier a changé sur le disque pendant que vous le modifiiez.
+files-takeDisk = Prendre la version du disque
+files-keepMine = Garder mes modifications
+files-discardTitle = Abandonner les modifications de { $name } ?
+files-discard = Abandonner
+files-discardDescription = Elles ne sont pas enregistrées. Annulez, puis appuyez sur Ctrl+S pour les garder.
+files-quitUnsaved = { $count ->
+    [one] 1 fichier a des modifications non enregistrées
+   *[other] { $count } fichiers ont des modifications non enregistrées
+}

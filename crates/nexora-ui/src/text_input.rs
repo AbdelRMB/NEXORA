@@ -57,6 +57,14 @@ pub fn text_field_focused(window: &Window, cx: &App) -> bool {
     })
 }
 
+/// Counts `focus` as a text field: while it has the focus, the shortcuts of
+/// one key leave the keys to it (an editor drawn without [`TextInput`]).
+pub fn count_as_field(focus: &FocusHandle, cx: &mut App) {
+    let fields = cx.default_global::<TextFields>();
+    fields.0.retain(|h| h.upgrade().is_some());
+    fields.0.push(focus.downgrade());
+}
+
 /// Whether a field uses a key itself, asked before the shortcuts of the
 /// window.
 type TakesKey = Rc<dyn Fn(&gpui::Keystroke, &App) -> bool>;

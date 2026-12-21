@@ -6,6 +6,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Fichiers : un fichier texte s’ouvre dans un éditeur et se modifie sur place. Coloration, numéros de ligne, curseurs multiples (`Ctrl+D`, `Alt`+clic), commenter, déplacer ou dupliquer des lignes, rechercher et remplacer (`Ctrl+F`, `Ctrl+H`, expressions régulières), aller à une ligne (`Ctrl+G`). `Ctrl+S` enregistre en gardant l’encodage et les fins de ligne du fichier, et suit le `.editorconfig` du projet. La marge montre les lignes modifiées depuis le dernier commit. Si le fichier change sur le disque pendant la modification, vous choisissez quelle version garder ; changer de fichier ou quitter NEXORA avec des modifications non enregistrées demande une confirmation.
+
+### Corrigé
+
+- Les tailles en anglais s’écrivent au pluriel (« 512 bytes »).
+
 ## [0.1.0-alpha.14] - 2026-12-21
 
 ### Ajouté

@@ -334,3 +334,98 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_file_is_opened_and_saved_as_it_was_written() {
+    let p = project();
+    let encodings = [
+        (b"caf\xc3\xa9\n".to_vec(), Encoding::Utf8),
+        (b"\xef\xbb\xbfcaf\xc3\xa9\n".to_vec(), Encoding::Utf8Bom),
+        (b"\xff\xfec\0a\0f\0\xe9\0".to_vec(), Encoding::Utf16Le),
+        (b"\xfe\xff\0c\0a\0f\0\xe9".to_vec(), Encoding::Utf16Be),
+        (b"caf\xe9 \x80\r\n".to_vec(), Encoding::Windows1252),
+    ];
+    for (bytes, encoding) in encodings {
+        p.write("x.txt", &bytes);
+        let opened = p.root.open("x.txt").unwrap();
+        assert_eq!(opened.encoding, encoding);
+        assert!(!opened.read_only);
+        let stamp = p
+            .root
+            .save("x.txt", &opened.text, encoding, Some(opened.stamp))
+            .unwrap();
+        assert_eq!(
+            fs::read(p.root.path().join("x.txt")).unwrap(),
+            bytes,
+            "{encoding:?}"
+        );
+        assert_eq!(stamp, p.root.stamp("x.txt").unwrap());
+    }
+    // Windows-1252 cannot write every character.
+    let bad = p
+        .root
+        .save("x.txt", "日本", Encoding::Windows1252, None)
+        .unwrap_err();
+    assert_eq!(bad.params()["field"], "encoding");
+    assert_eq!(encode("€", Encoding::Windows1252), Some(vec![0x80]));
+    // Changed meanwhile: nothing is written.
+    let opened = p.root.open("README.md").unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    p.write("README.md", "# Other\n");
+    let conflict = p
+        .root
+        .save("README.md", "mine", Encoding::Utf8, Some(opened.stamp))
+        .unwrap_err();
+    assert_eq!(conflict.code(), ErrorCode::Conflict);
+    assert_eq!(
+        fs::read_to_string(p.root.path().join("README.md")).unwrap(),
+        "# Other\n"
+    );
+    // Nothing is left beside the file.
+    assert_eq!(p.names(""), ["node_modules", "src", ".env", "README.md", "x.txt"]);
+}
+
+#[test]
+fn the_editorconfig_of_a_folder_is_read() {
+    let p = project();
+    p.write(".editorconfig", "root = true\n");
+    p.write("src/.editorconfig", "[*.rs]\nindent_size = 4\n");
+    assert_eq!(p.root.editorconfig("").as_deref(), Some("root = true\n"));
+    assert!(
+        p.root
+            .editorconfig("src/")
+            .is_some_and(|t| t.contains("indent_size"))
+    );
+    assert_eq!(p.root.editorconfig("node_modules"), None);
+    assert_eq!(p.root.editorconfig(".."), None);
+}
+
+#[test]
+fn what_cannot_be_edited_is_refused() {
+    let p = project();
+    p.write("bin.dat", [0u8, 1, 2]);
+    assert_eq!(p.root.open("bin.dat").unwrap_err().params()["field"], "binary");
+    assert_eq!(p.root.open("src").unwrap_err().code(), ErrorCode::PathInvalid);
+    for path in ["../outside/secret.txt", "src/../../outside/secret.txt"] {
+        assert!(p.root.open(path).is_err());
+        assert!(p.root.save(path, "x", Encoding::Utf8, None).is_err());
+    }
+    assert_eq!(
+        fs::read_to_string(p.dir.path().join("outside/secret.txt")).unwrap(),
+        "secret"
+    );
+    let locked = p.root.path().join("locked.txt");
+    write(&locked, "x");
+    let mut perms = fs::metadata(&locked).unwrap().permissions();
+    perms.set_readonly(true);
+    fs::set_permissions(&locked, perms.clone()).unwrap();
+    assert!(p.root.open("locked.txt").unwrap().read_only);
+    let denied = p.root.save("locked.txt", "y", Encoding::Utf8, None).unwrap_err();
+    assert_eq!(denied.code(), ErrorCode::PathAccessDenied);
+    #[allow(
+        clippy::permissions_set_readonly_false,
+        reason = "the test folder is removed after"
+    )]
+    perms.set_readonly(false);
+    fs::set_permissions(&locked, perms).unwrap();
+}

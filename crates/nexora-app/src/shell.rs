@@ -134,9 +134,14 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
             }
             let quitting = weak.upgrade().is_some_and(|s| s.read(cx).quit.confirmed);
             let busy = if quitting { 0 } else { busy_terminals(&services) };
-            if busy > 0 {
+            let unsaved = if quitting {
+                0
+            } else {
+                nexora_widgets::editor::unsaved(cx)
+            };
+            if busy > 0 || unsaved > 0 {
                 let file = state_file.clone();
-                let _ = weak.update(cx, |s, cx| s.ask_quit(busy, file, window, cx));
+                let _ = weak.update(cx, |s, cx| s.ask_quit((busy, unsaved), file, window, cx));
                 return false;
             }
             placement::save_state(window, &state_file);
@@ -955,12 +960,27 @@ impl Shell {
         window.remove_window();
     }
 
-    fn ask_quit(&mut self, busy: usize, state_file: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    /// Asks before quitting with `busy` terminals running and `unsaved`
+    /// files changed.
+    fn ask_quit(
+        &mut self,
+        (busy, unsaved): (usize, usize),
+        state_file: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.quit.dialog.is_some() {
             return;
         }
         let mut spec = Confirmation::new(msg!("terminal-close-appTitle"), msg!("terminal-close-quit"));
-        spec.consequences = vec![msg!("terminal-close-appBusy", count = busy).into()];
+        if busy > 0 {
+            spec.consequences
+                .push(msg!("terminal-close-appBusy", count = busy).into());
+        }
+        if unsaved > 0 {
+            spec.consequences
+                .push(msg!("files-quitUnsaved", count = unsaved).into());
+        }
         let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
         let done = cx.subscribe_in(
             &dialog,

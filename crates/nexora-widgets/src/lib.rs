@@ -15,6 +15,7 @@ pub mod code_view;
 pub mod data;
 pub mod date;
 pub mod dialog;
+pub mod editor;
 pub mod feedback;
 pub mod field;
 pub mod icon;

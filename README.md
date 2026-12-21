@@ -64,7 +64,7 @@ NEXORA se place **au-dessus** de ces outils et sert de **centre de contrôle** :
 - il permet d'**agir** directement : commit, push, terminal ouvert dans le bon dossier, création d'issue, etc. ;
 - il **relie** les informations entre elles : une tâche liée à un projet, une note liée à un commit, un terminal lié à un workspace.
 
-NEXORA **n'est pas un IDE**. Il ne remplace pas l'éditeur de code, il l'ouvre au bon endroit.
+NEXORA **n'est pas un IDE**. Son éditeur intégré suffit pour retoucher un fichier sans quitter l'application ; pour le reste, il ouvre l'éditeur de code habituel au bon endroit.
 
 ## 2. Vision
 
@@ -186,6 +186,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Snippets | Bibliothèque, coloration, langage deviné, catégories, copie depuis la palette, import/export ✅ ; variables 📋 | 🚧 | Beta | Secondaire |
 | Environnements | Détection d'outils, versions, variables par projet | 📋 | Beta | Secondaire |
 | Fichiers | Arborescence, aperçu, état Git, recherche, favoris | ✅ | Beta | Importante |
+| Éditeur | Modification des fichiers texte, coloration, curseurs multiples, rechercher et remplacer, `.editorconfig`, marge Git ✅ ; onglets, splits, LSP, `tree-sitter` 📋 | 🚧 | Beta | Importante |
 | Recherche | Palette multi-sources : commandes, commandes enregistrées, projets, snippets | ✅ | MVP | Importante |
 | Recherche | Fichiers, tâches, notes, commits, branches, paramètres, page de recherche | 📋 | Beta | Importante |
 | Workspaces | Espaces de travail, sauvegarde et restauration de disposition | 📋 | Beta | Importante |
@@ -290,7 +291,7 @@ Détection en lecture seule de Node.js, npm, pnpm, yarn, Go, Rust, Cargo, Python
 
 ### 6.10 File Explorer
 
-Arborescence du projet (chargement paresseux, liste virtualisée), recherche et filtrage, fichiers cachés en option, aperçu (texte, code coloré, Markdown, images), ouverture dans l'éditeur externe, copie de chemin, fichiers favoris, **indicateurs d'état Git** sur chaque fichier. Lecture seule : ce n'est pas un IDE.
+Arborescence du projet (chargement paresseux, liste virtualisée), recherche et filtrage, fichiers cachés en option, aperçu (texte, code coloré, Markdown, images), ouverture dans l'éditeur externe, copie de chemin, fichiers favoris, **indicateurs d'état Git** sur chaque fichier. Un fichier texte se modifie dans l'éditeur intégré ; rien d'autre n'est écrit dans le projet.
 
 ### 6.11 Recherche globale
 

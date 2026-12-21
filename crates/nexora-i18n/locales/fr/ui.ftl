@@ -42,3 +42,22 @@ ui-editor-list = Liste
 ui-editor-tasks = Liste à cocher
 ui-editor-quote = Citation
 ui-editor-suggestions = Notes portant ce titre
+ui-textEditor-find = Rechercher
+ui-textEditor-replace = Remplacer
+ui-textEditor-goTo = Aller à la ligne
+ui-textEditor-goToHint = Ligne, ou ligne:colonne
+ui-textEditor-lines = { $count ->
+    [one] 1 ligne
+   *[other] { $count } lignes
+}
+ui-textEditor-close = Fermer
+ui-textEditor-invalid = Expression invalide
+ui-textEditor-none = Aucun résultat
+ui-textEditor-count = { $at } sur { $count }
+ui-textEditor-case = Respecter la casse
+ui-textEditor-word = Mot entier
+ui-textEditor-regex = Expression régulière
+ui-textEditor-previous = Résultat précédent
+ui-textEditor-next = Résultat suivant
+ui-textEditor-replaceOne = Remplacer
+ui-textEditor-replaceAll = Tout remplacer

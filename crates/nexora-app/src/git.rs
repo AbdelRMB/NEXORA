@@ -549,6 +549,17 @@ impl GitService {
         self.git().file_versions(&dir, path, staged, &CancelToken::new())
     }
 
+    /// A file as of the last commit; `None` without a repository or when
+    /// the file is not in it.
+    #[must_use]
+    pub fn committed(&self, project_id: &str, path: &str) -> Option<Vec<u8>> {
+        let dir = self.dir(project_id).ok()?;
+        self.git()
+            .file_versions(&dir, path, true, &CancelToken::new())
+            .ok()?
+            .0
+    }
+
     /// Runs a change, announces its end and reads the status again.
     fn change<T>(
         &self,
