@@ -596,7 +596,8 @@ impl Shell {
                     self.show_overlay(OverlayKind::NewTask, dialog, window, cx);
                 }
             }
-            Action::NewNote => self.new_note(window, cx),
+            Action::NewNote => self.with_notes(crate::views::notes::NotesView::create, window, cx),
+            Action::TodayNote => self.with_notes(crate::views::notes::NotesView::today, window, cx),
             Action::RefreshProjects => {
                 if let Err(e) = self.services.discovery.start() {
                     Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
@@ -753,11 +754,16 @@ impl Shell {
         }
     }
 
-    /// Opens the notes on a new one.
-    fn new_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Opens the notes, and acts there.
+    fn with_notes(
+        &mut self,
+        act: fn(&mut crate::views::notes::NotesView, &mut Context<crate::views::notes::NotesView>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.navigate(Route::of(Page::Notes), window, cx);
         if let Ok(view) = self.view.clone().downcast::<crate::views::notes::NotesView>() {
-            view.update(cx, crate::views::notes::NotesView::create);
+            view.update(cx, act);
         }
     }
 

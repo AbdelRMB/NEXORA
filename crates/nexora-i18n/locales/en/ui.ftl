@@ -41,3 +41,4 @@ ui-editor-code = Code
 ui-editor-list = List
 ui-editor-tasks = Checklist
 ui-editor-quote = Quote
+ui-editor-suggestions = Notes with this title

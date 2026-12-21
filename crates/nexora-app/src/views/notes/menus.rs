@@ -11,7 +11,7 @@ use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 
 use super::state::{Place, paths, within};
-use super::{NotesView, Pick, failed, run};
+use super::{Focus, NotesView, Pick, failed, run};
 use crate::views::projects::name_dialog::{NameDialog, NameSpec, Named};
 
 /// Longest name of a folder, in characters.
@@ -111,6 +111,7 @@ impl NotesView {
             item("pin", pin, IconName::Pin).into(),
             item("move", msg!("notes-move"), IconName::Folder).into(),
             item("link", msg!("notes-copyLink"), IconName::Link).into(),
+            item("history", msg!("notes-history"), IconName::History).into(),
             MenuEntry::Separator,
             item("delete", msg!("notes-delete"), IconName::Trash2)
                 .danger()
@@ -142,6 +143,10 @@ impl NotesView {
                 let link = format!("[[{}]]", note.title);
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
                 Toasts::success(msg!("notes-linkCopied"), ToastOptions::default(), cx);
+                return;
+            }
+            "history" => {
+                self.open(&id, Focus::History, window, cx);
                 return;
             }
             "move" => {

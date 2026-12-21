@@ -30,6 +30,7 @@ use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::toast::{ToastAction, ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
+use super::history::{Closed, History};
 use super::state::{Mode, paths};
 use crate::notes::{Catalogue, Links, Notes};
 use crate::views::projects::name_dialog::{NameDialog, NameSpec, Named};
@@ -88,6 +89,7 @@ pub(crate) struct NoteEditor {
     tag_menu: Entity<Menu>,
     all_tags: Vec<TagInfo>,
     naming: Option<(Entity<NameDialog>, Subscription)>,
+    history: Option<(Entity<History>, Subscription)>,
     links: Links,
     /// What links look for: the titles of the notes.
     titles: Rc<HashSet<String>>,
@@ -134,6 +136,17 @@ fn titles_of(catalogue: &Catalogue) -> Rc<HashSet<String>> {
     Rc::new(catalogue.notes.iter().map(|n| key(&n.title)).collect())
 }
 
+/// The titles a link can have, in the order of the notes.
+fn names_of(catalogue: &Catalogue, note: &Note) -> Vec<SharedString> {
+    // Not the note itself.
+    let mut seen = HashSet::from([key(&note.title)]);
+    let titles = catalogue.notes.iter().map(|n| &n.title);
+    titles
+        .filter(|t| nexora_notes::links::linkable(t) && seen.insert(key(t)))
+        .map(|t| SharedString::from(t.clone()))
+        .collect()
+}
+
 impl NoteEditor {
     /// Opens `note`, read with its whole text. In the tab of a project, its
     /// project is not shown.
@@ -149,7 +162,10 @@ impl NoteEditor {
         let title = cx.new(|cx| TextField::growing(msg!("notes-title"), msg!("notes-title"), 3, window, cx));
         title.update(cx, |f, cx| f.load_text(&note.title, window, cx));
         let body = cx.new(|cx| MarkdownEditor::new(msg!("notes-text"), msg!("notes-textHint"), cx));
-        body.update(cx, |b, cx| b.load_text(&note.body, window, cx));
+        body.update(cx, |b, cx| {
+            b.load_text(&note.body, window, cx);
+            b.suggest(names_of(catalogue, &note));
+        });
         let project = (!in_project).then(|| {
             let value = note.project_id.clone().unwrap_or_default();
             cx.new(|cx| {
@@ -224,6 +240,7 @@ impl NoteEditor {
             tag_menu,
             all_tags: catalogue.tags.clone(),
             naming: None,
+            history: None,
             links: Links::default(),
             titles: titles_of(catalogue),
             status: Status::Saved,
@@ -261,6 +278,20 @@ impl NoteEditor {
         cx.notify();
     }
 
+    /// Shows the earlier texts in place of the text.
+    pub(crate) fn show_history(&mut self, cx: &mut Context<Self>) {
+        self.save(cx);
+        let (notes, id) = (self.notes.clone(), self.note.id.clone());
+        let now = self.body.read(cx).text(cx).to_string();
+        let history = cx.new(|cx| History::new(notes, id, now, cx));
+        let closed = cx.subscribe(&history, |this: &mut Self, _, _: &Closed, cx| {
+            this.history = None;
+            cx.notify();
+        });
+        self.history = Some((history, closed));
+        cx.notify();
+    }
+
     pub(crate) fn set_alone(&mut self, alone: bool, cx: &mut Context<Self>) {
         if self.alone != alone {
             self.alone = alone;
@@ -279,6 +310,8 @@ impl NoteEditor {
         let titles = titles_of(catalogue);
         if titles != self.titles {
             self.titles = titles;
+            let names = names_of(catalogue, now);
+            self.body.update(cx, |b, _| b.suggest(names));
             self.preview_now(cx);
         }
         let folder = now.folder_id.clone().unwrap_or_default();
@@ -519,7 +552,8 @@ impl NoteEditor {
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| match result {
-                Ok(links) => {
+                Ok(mut links) => {
+                    links.back.retain(|b| b.id != this.note.id);
                     this.links = links;
                     cx.notify();
                 }
@@ -744,6 +778,8 @@ impl NoteEditor {
             .child(
                 IconButton::new("note-more", IconName::MoreHorizontal, msg!("notes-actions"))
                     .size(ButtonSize::Sm)
+                    // It would cover the menu.
+                    .no_tooltip()
                     .on_click(cx.listener(|_, _, window, cx| {
                         cx.emit(NoteEvent::Menu(window.mouse_position()));
                     })),
@@ -997,9 +1033,17 @@ impl Render for NoteEditor {
             .py(px(8.0))
             .border_b_1()
             .border_color(theme.palette.border)
-            .child(self.head(&theme, cx))
-            .child(self.filing(cx))
-            .child(self.bar(&theme, cx));
+            .child(self.head(&theme, cx));
+        if let Some((history, _)) = &self.history {
+            return div()
+                .id("note")
+                .flex()
+                .flex_col()
+                .size_full()
+                .child(head)
+                .child(div().flex_1().min_h_0().child(history.clone()));
+        }
+        let head = head.child(self.filing(cx)).child(self.bar(&theme, cx));
         div()
             .id("note")
             .flex()

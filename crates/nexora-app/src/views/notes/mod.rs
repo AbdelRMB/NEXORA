@@ -2,6 +2,7 @@
 //! the place chosen, and the note open beside it.
 
 mod editor;
+mod history;
 mod list;
 mod menus;
 mod state;
@@ -62,6 +63,15 @@ enum Focus {
     Text,
     /// Its title, selected to be typed.
     Title,
+    /// Its earlier texts are shown.
+    History,
+}
+
+/// What to do once the notes are read.
+#[derive(Clone, Debug)]
+enum Wish {
+    Create,
+    Follow(String),
 }
 
 #[derive(Debug)]
@@ -114,6 +124,7 @@ pub struct NotesView {
     menu_at: gpui::Point<gpui::Pixels>,
     /// The note to open once the notes are read.
     wanted: Option<(String, Focus)>,
+    wish: Option<Wish>,
     /// The note being read.
     opening: Option<String>,
     editor: Option<(Entity<NoteEditor>, Subscription)>,
@@ -188,6 +199,7 @@ impl NotesView {
             target: String::new(),
             menu_at: gpui::Point::default(),
             wanted: None,
+            wish: None,
             opening: None,
             editor: None,
             dialog: None,
@@ -422,6 +434,11 @@ impl NotesView {
         if !matches!(self.loaded, Loaded::Ready) {
             return;
         }
+        match self.wish.take() {
+            Some(Wish::Create) => self.create(cx),
+            Some(Wish::Follow(title)) => self.follow(&title, cx),
+            None => {}
+        }
         if let Some((id, focus)) = self.wanted.take() {
             let (window, view) = (self.window, cx.entity());
             cx.defer(move |cx| {
@@ -438,7 +455,10 @@ impl NotesView {
 
     /// Opens a note.
     fn open(&mut self, id: &str, focus: Focus, window: &mut Window, cx: &mut Context<Self>) {
-        if self.opened(cx).as_deref() == Some(id) {
+        if let Some((editor, _)) = self.editor.as_ref().filter(|(e, _)| e.read(cx).note().id == id) {
+            if focus == Focus::History {
+                editor.update(cx, NoteEditor::show_history);
+            }
             return;
         }
         // The note left is written before this one is read.
@@ -474,7 +494,7 @@ impl NotesView {
                     cx.notify();
                 }
                 NoteEvent::Open(id) => this.open(id, Focus::Text, window, cx),
-                NoteEvent::Follow(title) => this.follow(title, window, cx),
+                NoteEvent::Follow(title) => this.follow(title, cx),
                 NoteEvent::Mode(mode) => {
                     this.state.mode = *mode;
                     this.save_state();
@@ -490,6 +510,7 @@ impl NotesView {
             Focus::Stay => {}
             Focus::Text => e.focus_text(window, cx),
             Focus::Title => e.name_it(window, cx),
+            Focus::History => e.show_history(cx),
         });
         self.editor = Some((editor, events));
         cx.notify();
@@ -497,6 +518,11 @@ impl NotesView {
 
     /// Creates a note where one is looking, and opens it.
     pub(crate) fn create(&mut self, cx: &mut Context<Self>) {
+        if !matches!(self.loaded, Loaded::Ready) {
+            // Its title depends on the others.
+            self.wish = Some(Wish::Create);
+            return;
+        }
         let title = t(&msg!("notes-untitled"), cx).to_string();
         let title = free_title(&title, &self.catalogue.notes);
         self.create_named(title, Focus::Title, cx);
@@ -530,7 +556,11 @@ impl NotesView {
     }
 
     /// Opens the note with this title, or creates it.
-    fn follow(&mut self, title: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn follow(&mut self, title: &str, cx: &mut Context<Self>) {
+        if !matches!(self.loaded, Loaded::Ready) {
+            self.wish = Some(Wish::Follow(title.to_string()));
+            return;
+        }
         let wanted = key(title);
         // The oldest one, as the links are resolved.
         let found = self
@@ -541,9 +571,17 @@ impl NotesView {
             .min_by_key(|n| (n.created_at, n.id.clone()))
             .map(|n| n.id.clone());
         match found {
-            Some(id) => self.open(&id, Focus::Text, window, cx),
+            Some(id) => {
+                self.wanted = Some((id, Focus::Text));
+                self.open_wanted(cx);
+            }
             None => self.create_named(title.to_string(), Focus::Text, cx),
         }
+    }
+
+    /// Opens the note of the day, named by its date.
+    pub(crate) fn today(&mut self, cx: &mut Context<Self>) {
+        self.follow(&crate::tasks::today().iso(), cx);
     }
 
     /// Puts notes in the trash; the toast takes them out again.

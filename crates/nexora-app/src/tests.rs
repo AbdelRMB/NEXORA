@@ -1372,4 +1372,26 @@ fn a_note_is_written_linked_and_put_away(cx: &mut TestAppContext) {
     assert!(testing::click(f.cx, Role::Link, "Dashboard"));
     f.cx.run_until_parked();
     assert_eq!(notes.get(&plan.id).unwrap().body, "Other [[Budget]]!?");
+    // An earlier text is compared, then comes back.
+    notes.save_over(&plan.id, "Plan", "Lost").unwrap();
+    assert!(testing::click(f.cx, Role::Link, "Notes"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::ListBoxOption, "Plan"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Actions"));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::MenuItem, "History"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Restore this version"));
+    settle(f.cx);
+    assert_eq!(notes.get(&plan.id).unwrap().body, "Other [[Budget]]!?");
+    // The note of the day is the same one all day.
+    for _ in 0..2 {
+        f.shell.update_in(f.cx, |s, window, cx| {
+            s.run(crate::commands::Action::TodayNote, window, cx);
+        });
+        settle(f.cx);
+    }
+    let today = crate::tasks::today().iso();
+    assert_eq!(titles().iter().filter(|t| **t == today).count(), 1);
 }

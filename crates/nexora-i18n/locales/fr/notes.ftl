@@ -89,3 +89,15 @@ notes-linksToOldTitle =
        *[other] { $count } notes mènent encore à l’ancien titre.
     }
 notes-updateLinks = Mettre à jour les liens
+notes-history = Historique
+notes-historySince = Ce qui a changé depuis cette version
+notes-historyRestore = Restaurer cette version
+notes-historyClose = Fermer l’historique
+notes-historySame = Même texte que maintenant.
+notes-historyMore =
+    { $count ->
+        [one] Encore une ligne.
+       *[other] Encore { $count } lignes.
+    }
+notes-historyEmpty = Aucune version antérieure
+notes-historyEmptyDescription = Une version est gardée au plus toutes les 5 minutes pendant l’écriture.

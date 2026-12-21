@@ -10,11 +10,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 - Notes : page « Notes » et onglet du même nom dans chaque projet. Dossiers, étiquettes, favoris, notes épinglées, recherche et corbeille de 30 jours. L’éditeur colore le Markdown et s’enregistre tout seul ; l’aperçu s’affiche seul ou à côté du texte, avec des cases à cocher cliquables.
 - Notes : `[[Titre]]` mène à une autre note, créée si elle n’existe pas ; chaque note montre celles qui la citent.
-- Notes : nouvelle note partout avec Ctrl+Alt+N.
+- Notes : nouvelle note partout avec Ctrl+Alt+N, et « Note du jour » dans la palette.
+- Notes : les titres sont proposés après `[[`.
+- Notes : l’historique d’une note montre ce qui a changé depuis chaque version et permet d’y revenir.
 
 ### Modifié
 
 - Projets : les notes courtes d’un projet deviennent une note épinglée de ce projet ; le champ disparaît de ses paramètres.
+
+### Corrigé
+
+- Projets : dans « Dépôts Git », le nom et le chemin des dépôts ne sont plus coupés.
 
 ### Supprimé
 

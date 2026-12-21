@@ -43,6 +43,8 @@ pub enum Action {
     NewTask,
     /// Creates a note and opens it.
     NewNote,
+    /// Opens the note of the day.
+    TodayNote,
     /// Opens "Go to a project".
     GoToProject,
     /// Searches the computer for projects again.
@@ -320,6 +322,16 @@ pub fn all() -> Vec<Command> {
         )
         .keys("Mod+Alt+N")
         .keywords(&["note", "write", "add", "create", "quick"]),
+    );
+    list.push(
+        Command::new(
+            "notes.today",
+            msg!("commands-notes-today"),
+            msg!("commands-groups-notes"),
+            IconName::Calendar,
+            Action::TodayNote,
+        )
+        .keywords(&["note", "today", "daily", "journal", "day"]),
     );
     list.push(
         Command::new(

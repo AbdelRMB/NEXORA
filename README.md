@@ -182,7 +182,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Dashboard | Widgets (récents, favoris, Git, terminaux, raccourcis, découverte), personnalisation | ✅ | MVP | Importante |
 | Dashboard | Galerie de widgets, préréglages, widgets tâches, notes, notifications, statistiques | 📋 | Beta → RC | Importante |
 | Tâches | Liste, Kanban, calendrier, détail, sous-tâches, récurrence, étiquettes, corbeille, vues enregistrées, création rapide, rappels ✅ ; liens 📋 | 🚧 | Beta | Importante |
-| Notes | Markdown, aperçu, dossiers, liens, historique | 🚧 | Beta | Importante |
+| Notes | Markdown, aperçu, dossiers, liens entre notes, historique, corbeille ✅ ; liens vers les tâches et les commits, export 📋 | 🚧 | Beta | Importante |
 | Snippets | Bibliothèque, coloration, import/export | 📋 | Beta | Secondaire |
 | Environnements | Détection d'outils, versions, variables par projet | 📋 | Beta | Secondaire |
 | Fichiers | Arborescence, aperçu, état Git, favoris | 📋 | Beta | Importante |
