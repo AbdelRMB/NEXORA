@@ -30,7 +30,7 @@ fn the_go_database_only_gets_the_migrations_of_the_rust_version() {
     let result = migrate::migrate(&db, &dir.path().join("backups"), now).unwrap();
     // 11 is the last migration of the Go version; the ones after it are
     // new tables only, applied after a backup.
-    assert_eq!((result.from, result.to), (11, 13));
+    assert_eq!((result.from, result.to), (11, 14));
     assert!(result.backup.is_some(), "a backup before changing the database");
 }
 

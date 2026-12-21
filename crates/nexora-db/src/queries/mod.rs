@@ -9,6 +9,7 @@ pub mod models;
 pub mod notifications;
 pub mod projects;
 pub mod settings;
+pub mod tasks;
 pub mod terminal;
 
 /// Every query, by name, for the test that prepares them.
@@ -22,6 +23,7 @@ pub(crate) fn all() -> Vec<(&'static str, &'static str)> {
         notifications::ALL,
         projects::ALL,
         settings::ALL,
+        tasks::ALL,
         terminal::ALL,
     ]
     .concat()

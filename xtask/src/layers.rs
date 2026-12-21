@@ -86,6 +86,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
     ),
     ("nexora-updates", &["nexora-core"]),
     ("nexora-ai", &["nexora-core"]),
+    ("nexora-tasks", &["nexora-core", "nexora-db"]),
     // Interface
     ("nexora-ui", &["nexora-core", "nexora-platform", "nexora-i18n"]),
     ("nexora-widgets", &["nexora-core", "nexora-i18n", "nexora-ui"]),
@@ -104,6 +105,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "nexora-i18n",
             "nexora-discovery",
             "nexora-projects",
+            "nexora-tasks",
             "nexora-git",
             "nexora-github",
             "nexora-terminal",

@@ -48,6 +48,8 @@ pub struct DatabaseDamaged {
 
 /// Background jobs run at once.
 const JOB_SLOTS: usize = 2;
+/// How often the tasks deleted long ago are removed for good.
+const TRASH_CHECK: Duration = Duration::from_hours(12);
 /// How often the scheduler looks at its tasks.
 const SCHEDULER_TICK: Duration = Duration::from_secs(5);
 /// How often the daily backup is checked, and the wait before the first check.
@@ -79,6 +81,8 @@ pub struct Services {
     pub discovery: Arc<Discovery>,
     /// The actions on projects.
     pub projects: crate::projects::Projects,
+    /// Tasks.
+    pub tasks: crate::tasks::Tasks,
     /// Git.
     pub git: crate::git::GitService,
     /// GitHub.
@@ -183,9 +187,11 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     );
     terminal.follow(&bus);
     let updates = updates_service(&paths, &db, &bus, &settings, &jobs);
+    let tasks = crate::tasks::Tasks::new(db.clone(), projects.clone(), bus.clone());
     Ok(Services {
         assistant,
         updates,
+        tasks,
         terminals,
         terminal,
         git,
@@ -332,6 +338,12 @@ impl Services {
                 INTEGRITY_FIRST
             }),
         );
+        let tasks = self.tasks.clone();
+        self.scheduler.add(Task::new(
+            "tasks.trash",
+            || TRASH_CHECK,
+            move |_| tasks.purge().map(|_| ()),
+        ));
         self.start_discovery();
         self.git.start_background(&self.scheduler);
         self.github.start_background(&self.scheduler);
