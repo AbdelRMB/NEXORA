@@ -6,7 +6,8 @@
 //! - Git: fetch, pull, push and commit done (discreet, grouped) or failed
 //!   (persistent); conflicts appearing in a repository (persistent).
 //! - GitHub: the connection expired (persistent); the request quota is low
-//!   (once per hour).
+//!   (once per hour); a workflow started by a push ended (persistent when
+//!   it failed).
 //! - Terminals: a command started by NEXORA failed, or ran more than
 //!   30 seconds and ended.
 //! - Discovery: new projects found, many folders refused, search failed.
@@ -46,6 +47,7 @@ pub const RULE_EVENTS: &[EventName] = &[
     nexora_git::CONFLICT_DETECTED,
     nexora_github::ACCOUNT_CHANGED,
     nexora_github::RATE_LIMITED,
+    crate::github::WORKFLOW_COMPLETED,
     nexora_terminal::manager::SESSION_EXITED,
     nexora_discovery::events::COMPLETED,
     nexora_discovery::events::FAILED,
@@ -110,6 +112,8 @@ pub enum Target {
     Projects,
     /// Settings › GitHub.
     GitHubSettings,
+    /// The workflow runs of a project.
+    Actions(String),
 }
 
 impl Target {
@@ -119,6 +123,7 @@ impl Target {
             Target::Terminal(id) => format!("terminal:{id}"),
             Target::Projects => "projects".into(),
             Target::GitHubSettings => "settings:github".into(),
+            Target::Actions(id) => format!("project:{id}:actions"),
         }
     }
 }
@@ -215,6 +220,8 @@ pub fn draft_of(event: &Event, now: i64, lookup: &dyn Lookup) -> Option<Draft> {
             persistent: false,
             source: name,
         })
+    } else if name == crate::github::WORKFLOW_COMPLETED {
+        workflow_completed(event.payload()?, lookup)
     } else if name == nexora_terminal::manager::SESSION_EXITED {
         terminal_exit(event.payload()?, now, lookup)
     } else if name == nexora_discovery::events::COMPLETED {
@@ -252,6 +259,52 @@ fn conflict_detected(detected: &nexora_git::ConflictDetected, lookup: &dyn Looku
         persistent: true,
         source: nexora_git::CONFLICT_DETECTED,
     }
+}
+
+fn workflow_completed(done: &crate::github::WorkflowCompleted, lookup: &dyn Lookup) -> Option<Draft> {
+    use nexora_github::RunState;
+    let project = lookup.project_title(&done.project_id).unwrap_or_default();
+    let workflow = done.workflow.clone();
+    let (severity, message) = match done.state {
+        RunState::Success => (
+            Severity::Success,
+            msg!(
+                "notifications-github-runPassed",
+                workflow = workflow,
+                project = project
+            ),
+        ),
+        RunState::Failure => (
+            Severity::Error,
+            msg!(
+                "notifications-github-runFailed",
+                workflow = workflow,
+                project = project
+            ),
+        ),
+        RunState::ActionRequired => (
+            Severity::Warning,
+            msg!(
+                "notifications-github-runWaits",
+                workflow = workflow,
+                project = project
+            ),
+        ),
+        // Cancelled by someone, or nothing to run.
+        _ => return None,
+    };
+    Some(Draft {
+        key: format!("github.run.{}", done.run),
+        category: Category::GitHub,
+        severity,
+        message,
+        many: None,
+        description: (!done.branch.is_empty())
+            .then(|| msg!("notifications-github-runBranch", branch = done.branch.clone())),
+        target: Some(Target::Actions(done.project_id.clone())),
+        persistent: severity != Severity::Success,
+        source: crate::github::WORKFLOW_COMPLETED,
+    })
 }
 
 fn error_message(code: ErrorCode) -> Msg {

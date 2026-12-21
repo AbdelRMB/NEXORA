@@ -26,6 +26,8 @@ use nexora_widgets::menu::{Menu, MenuChosen};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize};
 
+use super::actions::view::{RunChanged, RunView};
+use super::actions::{RunList, RunSelected};
 use super::issues::form::{IssueDialog, IssueFormClosed};
 use super::issues::view::{IssueChanged, IssueView};
 use super::issues::{IssueList, IssueSelected, NewIssueRequested};
@@ -269,6 +271,7 @@ impl CurrentRepository {
             },
         ));
         let (issues, issue) = self.issue_views(&id, window, cx);
+        let (runs, run) = self.action_views(&id, window, cx);
         self.project = Some(project);
         // A repository just cloned or created is not in the list yet.
         if self.current_repo().is_none() {
@@ -282,6 +285,7 @@ impl CurrentRepository {
             view.with_web_page(web_page);
             view.with_pull_requests(list.clone().into(), detail.into(), cx);
             view.with_issues(issues.into(), issue.into(), cx);
+            view.with_actions(runs.into(), run.into(), cx);
             view
         });
         // The toolbar follows the status and the operations of the view.
@@ -319,6 +323,35 @@ impl CurrentRepository {
         }));
         self.issues = Some(list.clone());
         (list, detail)
+    }
+
+    /// The list and the detail of the workflow runs of `project`.
+    fn action_views(
+        &mut self,
+        project: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<RunList>, Entity<RunView>) {
+        let (github, id) = (self.github.clone(), project.to_string());
+        let list = cx.new(|cx| RunList::new(github.clone(), id.clone(), cx));
+        let detail = cx.new(|cx| RunView::new(github, id, window, cx));
+        self.pulls.push(cx.subscribe(&list, {
+            let detail = detail.clone();
+            move |_, _, picked: &RunSelected, cx| detail.update(cx, |d, cx| d.show(picked.0.clone(), cx))
+        }));
+        self.pulls.push(cx.subscribe(&detail, {
+            let list = list.clone();
+            move |_, _, _: &RunChanged, cx| list.update(cx, |l, cx| l.load(true, cx))
+        }));
+        (list, detail)
+    }
+
+    /// Shows the workflow runs of `project`.
+    pub fn show_actions(&mut self, project: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.show(project, window, cx);
+        if let Some(view) = &self.view {
+            view.update(cx, |v, cx| v.show(Tab::Actions, window, cx));
+        }
     }
 
     /// Reads the templates of the repository, then opens the form of a new

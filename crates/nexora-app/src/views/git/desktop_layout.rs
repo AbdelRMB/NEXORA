@@ -20,7 +20,7 @@ use nexora_widgets::{Button, ButtonVariant, Icon, IconName, IconSize};
 use super::{GitView, Tab, faint};
 use crate::git::Details;
 
-/// Width of the left column: its four tabs fit, in French too.
+/// Width of the left column: its five tabs fit, in French too.
 const SIDEBAR_WIDTH: f32 = 360.0;
 
 /// What the branch needs next: the button of the toolbar, and the
@@ -73,6 +73,12 @@ impl GitView {
     /// Adds the Issues tab, laid out the same way.
     pub fn with_issues(&mut self, list: gpui::AnyView, detail: gpui::AnyView, cx: &mut Context<Self>) {
         self.issues = Some((list, detail));
+        cx.notify();
+    }
+
+    /// Adds the Actions tab, laid out the same way.
+    pub fn with_actions(&mut self, list: gpui::AnyView, detail: gpui::AnyView, cx: &mut Context<Self>) {
+        self.actions = Some((list, detail));
         cx.notify();
     }
 
@@ -175,6 +181,9 @@ impl GitView {
             .when(self.issues.is_some(), |d| {
                 d.child(self.desktop_tab(Tab::Issues, &msg!("git-desktop-issues"), None, theme, cx))
             })
+            .when(self.actions.is_some(), |d| {
+                d.child(self.desktop_tab(Tab::Actions, &msg!("git-desktop-actions"), None, theme, cx))
+            })
             .into_any_element()
     }
 
@@ -235,6 +244,7 @@ impl GitView {
         let given = match self.tab {
             Tab::PullRequests => self.pull_requests.clone(),
             Tab::Issues => self.issues.clone(),
+            Tab::Actions => self.actions.clone(),
             _ => None,
         };
         let main = if let Some((list, detail)) = given {

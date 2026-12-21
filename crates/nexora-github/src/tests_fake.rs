@@ -630,3 +630,62 @@ fn disabled_issues_are_told_from_a_missing_repository() {
         .unwrap_err();
     assert!(!err.params().contains_key("gone"));
 }
+
+#[test]
+fn runs_and_their_jobs_are_read_and_run_again() {
+    use crate::RunState;
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    gh.with(|s| {
+        s.routes.insert(
+            "/repos/octo/repo-1/actions/runs".into(),
+            serde_json::json!({"total_count": 1, "workflow_runs": [
+                {"id": 7, "name": "CI", "status": "completed", "conclusion": "failure", "head_branch": null},
+            ]}),
+        );
+        s.routes.insert(
+            "/repos/octo/repo-1/actions/runs/7/jobs".into(),
+            serde_json::json!({"total_count": 1, "jobs": [
+                {"id": 70, "name": "test", "status": "completed", "conclusion": "failure", "steps": [
+                    {"number": 1, "name": "Checkout", "status": "completed", "conclusion": "success"},
+                ]},
+            ]}),
+        );
+    });
+    let (c, p) = (&f.client, Priority::View);
+    let runs = c.runs(p, "octo", "repo-1", true).unwrap();
+    assert_eq!((runs[0].id, runs[0].state()), (7, RunState::Failure));
+    assert_eq!(runs[0].branch(), "");
+    let jobs = c.jobs(p, "octo", "repo-1", 7, true).unwrap();
+    assert_eq!(jobs[0].steps[0].state(), RunState::Success);
+    assert!(c.jobs(p, "octo", "repo-1", 0, true).is_err());
+    c.rerun("octo", "repo-1", 7, true).unwrap();
+    c.rerun("octo", "repo-1", 7, false).unwrap();
+    assert_eq!(gh.count("/repos/octo/repo-1/actions/runs/7/rerun"), 2);
+}
+
+#[test]
+fn a_log_is_downloaded_from_its_temporary_address_without_the_token() {
+    use crate::test_server::{Reply, Server};
+    let gh = FakeGitHub::start(State::default());
+    let files = Server::start(|_| Reply::json(200, "0123456789"));
+    let address = files.url.replace("127.0.0.1", "localhost");
+    let api = Server::start(move |req| {
+        if req.path.ends_with("/logs") {
+            Reply::json(302, "").header("Location", &format!("{address}/log?sig=x"))
+        } else {
+            Reply::json(200, r#"{"id": 1, "login": "octo"}"#)
+        }
+    });
+    let f = fixture(&api.url, gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let log = f.client.job_log(Priority::User, "octo", "repo-1", 70).unwrap();
+    assert_eq!((log.text.as_str(), log.truncated), ("0123456789", false));
+    assert!(!files.last().headers.contains_key("authorization"));
+    let (start, cut) = f
+        .client
+        .download(Priority::User, "/repos/octo/repo-1/actions/jobs/70/logs", 4)
+        .unwrap();
+    assert_eq!((start.as_slice(), cut), (b"0123".as_slice(), true));
+}

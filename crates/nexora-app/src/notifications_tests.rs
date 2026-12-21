@@ -55,6 +55,31 @@ fn git_operations_notify_success_and_failure() {
 }
 
 #[test]
+fn workflows_that_end_are_announced() {
+    use nexora_github::RunState;
+    let draft = |state| {
+        let done = crate::github::WorkflowCompleted {
+            project_id: "p1".into(),
+            run: 7,
+            workflow: "CI".into(),
+            branch: "main".into(),
+            state,
+        };
+        draft_of(
+            &event(crate::github::WORKFLOW_COMPLETED, done),
+            0,
+            &Fake::default(),
+        )
+    };
+    let ok = draft(RunState::Success).unwrap();
+    assert_eq!((ok.severity, ok.persistent), (Severity::Success, false));
+    assert_eq!(ok.target, Some(Target::Actions("p1".into())));
+    let failed = draft(RunState::Failure).unwrap();
+    assert_eq!((failed.severity, failed.persistent), (Severity::Error, true));
+    assert!(draft(RunState::Cancelled).is_none());
+}
+
+#[test]
 fn conflicts_are_announced() {
     let detected = nexora_git::ConflictDetected {
         project_id: "p1".into(),

@@ -23,7 +23,7 @@ use nexora_jobs::{Manager, PRIORITY_LOW, Scheduler, Spec, Task};
 use nexora_secrets::Store;
 use nexora_settings::{Registry, definitions as keys};
 
-use crate::git::{GitService, joined};
+use crate::git::{GitService, OPERATION_COMPLETED, OperationCompleted, joined};
 
 /// OAuth App client ID of this build (`NEXORA_GITHUB_CLIENT_ID` when it
 /// was compiled); empty disables the Device Flow.
@@ -284,6 +284,11 @@ struct Inner {
     discovery: Arc<nexora_discovery::Service>,
     runner: nexora_process::Runner,
     background: Mutex<Option<(CancelToken, JoinHandle<()>)>>,
+    watches: Mutex<actions::Watches>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The GitHub service of the views. Cheap to clone.
@@ -479,6 +484,7 @@ impl GitHubService {
                 discovery: deps.discovery,
                 runner: nexora_process::Runner::new(),
                 background: Mutex::new(None),
+                watches: Mutex::default(),
             }),
         }
     }
@@ -988,7 +994,8 @@ impl GitHubService {
             )
             .first_delay(Duration::from_mins(2)),
         );
-        self.follow_remotes();
+        self.schedule_runs(scheduler);
+        self.follow_events();
     }
 
     fn resolve_aliases(&self) {
@@ -999,12 +1006,15 @@ impl GitHubService {
         }
     }
 
-    /// A repository whose remotes changed is classified again.
-    fn follow_remotes(&self) {
-        let events = self
-            .inner
-            .bus
-            .subscribe(Some(Box::new(|name| name == REMOTES_CHANGED)), 32);
+    /// A repository whose remotes changed is classified again; the runs a
+    /// push may start are followed.
+    fn follow_events(&self) {
+        let events = self.inner.bus.subscribe(
+            Some(Box::new(|name| {
+                name == REMOTES_CHANGED || name == OPERATION_COMPLETED
+            })),
+            64,
+        );
         let cancel = CancelToken::new();
         let (this, stop) = (self.clone(), cancel.clone());
         let thread = std::thread::Builder::new()
@@ -1014,6 +1024,12 @@ impl GitHubService {
                     let Ok(event) = events.recv_timeout(Duration::from_millis(200)) else {
                         continue;
                     };
+                    if let Some(done) = event.payload::<OperationCompleted>()
+                        && done.operation == "push"
+                        && done.error.is_none()
+                    {
+                        this.follow_push(&done.project_id);
+                    }
                     let Some(change) = event.payload::<RemotesChanged>() else {
                         continue;
                     };
@@ -1065,6 +1081,10 @@ pub use desktop::{CreateRequest, PublishRequest};
 #[path = "github_pulls.rs"]
 mod new_pull;
 pub use new_pull::{PullChoices, PullDraft, PushFirst};
+
+#[path = "github_actions.rs"]
+mod actions;
+pub use actions::{FOLLOW_EVERY, LogView, RunDetail, WORKFLOW_COMPLETED, WorkflowCompleted};
 
 #[path = "github_issues.rs"]
 mod issues;

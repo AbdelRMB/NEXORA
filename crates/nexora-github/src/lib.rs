@@ -12,8 +12,10 @@ mod alias;
 mod auth;
 mod client;
 mod issues;
+mod joblog;
 mod pulls;
 mod repos;
+mod runs;
 mod slots;
 mod wire;
 
@@ -36,6 +38,7 @@ pub use client::{
     RATE_LIMITED, RateLimit, TTL_BRANCH, TTL_LIST, TTL_REPOSITORY, TTL_USER, Tokens,
 };
 pub use issues::{CloseReason, Issue, IssueEdit, IssueEvent, IssueFilter, IssueStatus, NewIssue, Rename};
+pub use joblog::{LogKind, LogLine, LogStyle, log_lines};
 pub use pulls::{
     Actor, Check, CheckState, Checks, Comment, GitAuthor, GitCommit, Label, MergeMethod, Milestone, NewPull,
     PullCommit, PullEdit, PullFile, PullFilter, PullMeta, PullRef, PullRequest, PullState, PullStatus,
@@ -45,3 +48,4 @@ pub use repos::{
     Access, Collaborator, Comparison, Email, NewRepository, Organization, Repository, key, no_reply_email,
     valid_name,
 };
+pub use runs::{Job, JobLog, Run, RunFilter, RunState, RunStatusFilter, Step};

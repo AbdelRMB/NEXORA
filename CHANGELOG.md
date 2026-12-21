@@ -10,10 +10,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 - Issues GitHub, dans un onglet de Dépôt courant : liste avec filtres (état, les miennes, assignées, label, texte), détail avec commentaires et événements, commentaire, modification du titre et de la description, assignés, labels et jalon, fermeture comme terminée ou non planifiée, réouverture.
 - Nouvelle issue depuis l’application : modèles Markdown du dépôt, aperçu, assignés et labels, puis un résumé à confirmer. Le menu Dépôt › Nouvelle issue… ouvre ce formulaire. Les formulaires d’issue YAML ne sont pas pris en charge.
+- GitHub Actions, dans un onglet de Dépôt courant : dernières exécutions avec filtres (statut, workflow, branche), jobs, étapes et durées, log d’un job avec couleurs, recherche et copie, et relance de tous les jobs ou de ceux en échec après confirmation. Les exécutions en cours se mettent à jour seules.
+- Notification à la fin des workflows lancés par un push fait dans NEXORA, avec un lien vers les exécutions.
 
 ### Modifié
 
-- Les labels des pull requests ont leur couleur GitHub, et la colonne de gauche de Dépôt courant est un peu plus large.
+- Les labels des pull requests ont leur couleur GitHub, et la colonne de gauche de Dépôt courant est un peu plus large. L’onglet « Pull requests » s’appelle « PR ».
 
 ## [0.1.0-alpha.10] - 2026-12-21
 

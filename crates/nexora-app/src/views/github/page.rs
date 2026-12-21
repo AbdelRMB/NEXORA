@@ -97,6 +97,14 @@ impl GitHubPage {
         }
     }
 
+    /// Shows the workflow runs of a project.
+    pub fn show_actions(&mut self, project: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_section(true, window, cx);
+        if let Some(current) = &self.current {
+            current.update(cx, |c, cx| c.show_actions(project, window, cx));
+        }
+    }
+
     fn open_project(&self, id: &str, tab: ProjectTab, window: &mut Window, cx: &mut Context<Self>) {
         let Ok(id) = uuid::Uuid::parse_str(id) else {
             return;

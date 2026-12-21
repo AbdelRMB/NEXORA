@@ -366,6 +366,9 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
             items.push(pull.clone());
             Reply::json(201, &pull.to_string())
         }
+        ("POST", ["repos", _, _, "actions", "runs", _, "rerun" | "rerun-failed-jobs"]) => {
+            Reply::json(201, "{}")
+        }
         ("POST", ["repos", _, _, "issues"]) => {
             let Ok(body) = serde_json::from_str::<Value>(&req.body) else {
                 return error(400, "Problems parsing JSON");

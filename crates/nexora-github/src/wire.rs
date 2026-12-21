@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::io::Read as _;
 use std::time::Duration;
 
 use nexora_core::{AppError, ErrorCode};
@@ -47,18 +48,44 @@ impl Reply {
     }
 }
 
-/// Reads an answer, its body bounded to `limit` bytes.
-pub(crate) fn read(mut res: ureq::http::Response<ureq::Body>, limit: u64) -> Result<Reply, AppError> {
-    let status = res.status().as_u16();
-    let headers = res
-        .headers()
+fn headers(res: &ureq::http::Response<ureq::Body>) -> HashMap<String, String> {
+    res.headers()
         .iter()
         .filter_map(|(k, v)| {
             v.to_str()
                 .ok()
                 .map(|v| (k.as_str().to_ascii_lowercase(), v.to_string()))
         })
-        .collect();
+        .collect()
+}
+
+/// Reads the start of an answer, at most `limit` bytes, and whether there
+/// was more.
+pub(crate) fn read_start(
+    mut res: ureq::http::Response<ureq::Body>,
+    limit: u64,
+) -> Result<(Reply, bool), AppError> {
+    let (status, headers) = (res.status().as_u16(), headers(&res));
+    let mut body = Vec::new();
+    res.body_mut()
+        .as_reader()
+        .take(limit + 1)
+        .read_to_end(&mut body)
+        .map_err(|e| AppError::new(ErrorCode::GitHubOffline).with_cause(e.kind().to_string()))?;
+    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+    let more = body.len() > limit;
+    body.truncate(limit);
+    let reply = Reply {
+        status,
+        headers,
+        body,
+    };
+    Ok((reply, more))
+}
+
+/// Reads an answer, its body bounded to `limit` bytes.
+pub(crate) fn read(mut res: ureq::http::Response<ureq::Body>, limit: u64) -> Result<Reply, AppError> {
+    let (status, headers) = (res.status().as_u16(), headers(&res));
     let body = res
         .body_mut()
         .with_config()

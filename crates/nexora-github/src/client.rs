@@ -502,6 +502,21 @@ impl Client {
             .map_err(|e| AppError::new(ErrorCode::GitHubUnavailable).with_cause(e))
     }
 
+    /// Reads a file GitHub redirects to, at most `limit` bytes; says
+    /// whether some are missing. Never cached.
+    pub(crate) fn download(&self, p: Priority, path: &str, limit: u64) -> Result<(Vec<u8>, bool), AppError> {
+        let (_, token) = self.tokens()?.token()?;
+        self.admit(p)?;
+        let _slot = self.inner.slots.acquire(p);
+        let mut cut = false;
+        let reply = self.once_with("GET", path, None, &[], &token, false, |res| {
+            let (reply, more) = wire::read_start(res, limit)?;
+            cut = more;
+            Ok(reply)
+        })?;
+        Ok((reply.body, cut))
+    }
+
     /// Checks whether GitHub is reachable again and refreshes the quota
     /// (`GET /rate_limit` costs nothing).
     ///
@@ -586,6 +601,23 @@ impl Client {
         token: &Secret,
         validating: bool,
     ) -> Result<Reply, AppError> {
+        self.once_with(method, path, payload, headers, token, validating, |res| {
+            wire::read(res, MAX_BODY)
+        })
+    }
+
+    /// One request, its answer read by `read`.
+    #[allow(clippy::too_many_arguments, reason = "internal plumbing")]
+    fn once_with(
+        &self,
+        method: &str,
+        path: &str,
+        payload: Option<&[u8]>,
+        headers: &[(&str, String)],
+        token: &Secret,
+        validating: bool,
+        read: impl FnOnce(ureq::http::Response<ureq::Body>) -> Result<Reply, AppError>,
+    ) -> Result<Reply, AppError> {
         let mut b = ureq::http::Request::builder()
             .method(method)
             .uri(format!("{}{path}", self.inner.base))
@@ -612,10 +644,7 @@ impl Client {
                 .agent
                 .run(b.body(ureq::SendBody::none()).map_err(invalid)?),
         };
-        let reply = match sent
-            .map_err(|e| wire::network(&e))
-            .and_then(|r| wire::read(r, MAX_BODY))
-        {
+        let reply = match sent.map_err(|e| wire::network(&e)).and_then(read) {
             Ok(r) => r,
             Err(e) => {
                 if e.code() == ErrorCode::GitHubOffline {
@@ -675,7 +704,7 @@ impl Client {
                     .param("scopes", reply.header("x-accepted-oauth-scopes")),
             },
             404 => AppError::new(ErrorCode::GitHubNotFound),
-            // A part of the repository that is disabled (its issues).
+            // Disabled (the issues of a repository) or deleted (an old log).
             410 => AppError::new(ErrorCode::GitHubNotFound).param("gone", "true"),
             // 405: a pull request that cannot be merged.
             400 | 405 | 409 | 422 => AppError::new(ErrorCode::GitHubValidation).param("message", msg),

@@ -69,6 +69,8 @@ pub enum Tab {
     PullRequests,
     /// Issues (same layout, when given).
     Issues,
+    /// GitHub Actions (same layout, when given).
+    Actions,
 }
 
 impl Tab {
@@ -83,6 +85,7 @@ impl Tab {
             Tab::Tags => "tags",
             Tab::PullRequests => "pulls",
             Tab::Issues => "issues",
+            Tab::Actions => "actions",
         }
     }
 }
@@ -142,6 +145,8 @@ pub struct GitView {
     pull_requests: Option<(gpui::AnyView, gpui::AnyView)>,
     /// The same for the issues.
     issues: Option<(gpui::AnyView, gpui::AnyView)>,
+    /// The same for GitHub Actions.
+    actions: Option<(gpui::AnyView, gpui::AnyView)>,
     extras: Option<coauthors::Extras>,
     push_menu: Entity<Menu>,
     confirm: Option<Entity<ConfirmDialog>>,
@@ -241,6 +246,7 @@ impl GitView {
             web_page: None,
             pull_requests: None,
             issues: None,
+            actions: None,
             extras: None,
             push_menu,
             confirm: None,
@@ -262,7 +268,7 @@ impl GitView {
             Tab::Branches => self.load_branches(window, cx),
             Tab::Stashes => self.load_stashes(cx),
             Tab::Tags => self.load_tags(cx),
-            Tab::Changes | Tab::PullRequests | Tab::Issues => {}
+            Tab::Changes | Tab::PullRequests | Tab::Issues | Tab::Actions => {}
         }
         cx.notify();
     }
@@ -863,7 +869,9 @@ impl GitView {
                     Tab::Changes => msg!("git-view-changes", count = count),
                     Tab::History => msg!("git-view-history"),
                     Tab::Branches => msg!("git-view-branches"),
-                    Tab::Stashes | Tab::PullRequests | Tab::Issues => msg!("git-view-stashes"),
+                    Tab::Stashes | Tab::PullRequests | Tab::Issues | Tab::Actions => {
+                        msg!("git-view-stashes")
+                    }
                     Tab::Tags => msg!("git-view-tags"),
                 };
                 TabItem::new(tab.id(), label)
@@ -949,7 +957,9 @@ impl Render for GitView {
                 Tab::Changes => self.render_changes(&details, &theme, window, cx),
                 Tab::History => self.render_history(&details, &theme, window, cx),
                 Tab::Branches => self.render_branches(&details, &theme, window, cx),
-                Tab::Stashes | Tab::PullRequests | Tab::Issues => self.render_stashes(&theme, window, cx),
+                Tab::Stashes | Tab::PullRequests | Tab::Issues | Tab::Actions => {
+                    self.render_stashes(&theme, window, cx)
+                }
                 Tab::Tags => self.render_tags(&theme, window, cx),
             };
             root.child(self.header(&details, &theme, cx))

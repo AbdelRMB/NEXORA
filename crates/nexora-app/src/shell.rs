@@ -730,6 +730,18 @@ impl Shell {
         }
     }
 
+    /// Opens the workflow runs of a project in the GitHub section.
+    fn show_actions(&mut self, project: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.navigate(Route::of(Page::GitHub), window, cx);
+        if let Ok(page) = self
+            .view
+            .clone()
+            .downcast::<crate::views::github::page::GitHubPage>()
+        {
+            page.update(cx, |p, cx| p.show_actions(project, window, cx));
+        }
+    }
+
     /// Opens the Terminals tab of a project and runs one of its saved
     /// commands there, after the consent.
     pub(crate) fn run_saved_command(
@@ -1081,6 +1093,7 @@ fn toast(n: &crate::notifications::Notification, shell: gpui::WeakEntity<Shell>,
             Target::Terminal(_) => msg!("notifications-actions-terminal"),
             Target::Projects => msg!("notifications-actions-projects"),
             Target::GitHubSettings => msg!("notifications-actions-github"),
+            Target::Actions(_) => msg!("notifications-actions-runs"),
         };
         let run: nexora_widgets::toast::ToastRun = Rc::new(move |window, cx| {
             let target = target.clone();
@@ -1092,6 +1105,7 @@ fn toast(n: &crate::notifications::Notification, shell: gpui::WeakEntity<Shell>,
                 }
                 Target::Terminal(id) => shell.show_terminal(&id, window, cx),
                 Target::Projects => shell.navigate(Route::of(Page::Projects), window, cx),
+                Target::Actions(id) => shell.show_actions(id, window, cx),
                 Target::GitHubSettings => {
                     shell.navigate(Route::Settings(crate::nav::SettingsSection::GitHub), window, cx);
                 }
