@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.9] - 2026-12-21
+
 ### Ajouté
 
 - Rebase avec aperçu (menu d’une branche, ou Branche › Rebaser la branche courante…) : la branche se choisit dans le dialogue, qui montre avant le rebase les commits rejoués, les nouveaux commits de la branche, le premier commit qui sera en conflit avec ses fichiers (Git 2.40 ou plus récent), et prévient si un push forcé sera nécessaire ou si des commits de merge ne sont pas gardés. Les modifications non commitées sont mises de côté puis remises en place.
