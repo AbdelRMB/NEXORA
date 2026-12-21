@@ -91,13 +91,15 @@ const MAX_SEARCH: usize = 200;
 pub struct LogOptions {
     /// A branch or a commit; empty: `HEAD`.
     pub reference: String,
-    /// Every branch, remote branch and tag.
+    /// Every branch, remote branch and tag; not the stashes.
     pub all: bool,
     /// Only the commits that changed this file (renames followed).
     pub path: String,
     /// Keeps the commits whose message or author contains it (case
     /// ignored); a commit hash finds that commit.
     pub search: String,
+    /// Never a commit before its children, as the graph needs.
+    pub graph: bool,
     /// Commits skipped (pages).
     pub skip: usize,
     /// Commits returned (at most [`MAX_LOG_PAGE`]; 0: the maximum).
@@ -150,10 +152,15 @@ impl Git {
             tail.push("--follow".into());
         }
         if o.all {
+            // The commits git makes for a stash belong to no branch.
+            tail.push("--exclude=refs/stash".into());
             tail.push("--all".into());
         } else if !o.reference.is_empty() {
             crate::refs::validate_ref(&o.reference)?;
             tail.push(o.reference.clone());
+        }
+        if o.graph {
+            tail.push("--date-order".into());
         }
         let base = |extra: &[String]| {
             let mut c = Command::new(OpKind::Read, Some(dir), &["log", "-z", LOG_FORMAT])

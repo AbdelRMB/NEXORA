@@ -11,6 +11,7 @@ mod conflict;
 mod desktop;
 mod desktop_layout;
 pub mod diff;
+mod graph;
 mod history;
 mod init;
 mod lines;

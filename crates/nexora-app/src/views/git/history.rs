@@ -8,7 +8,7 @@ use gpui::{
     ParentElement, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder, uniform_list,
 };
-use nexora_git::{Commit, LogOptions};
+use nexora_git::{Commit, GraphRow, LogOptions};
 use nexora_i18n::{Text, msg};
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
@@ -23,13 +23,17 @@ use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
 use super::diff::{self, Prepared};
-use super::{GitView, Loaded, faint};
+use super::{GitView, Loaded, faint, graph};
 use crate::git::Details;
 
 /// Commits read at a time.
 const PAGE: usize = 100;
 /// Height of a commit row.
 const ROW: f32 = 44.0;
+
+/// Most columns of the graph, in the project view and in the narrower
+/// column of the GitHub section.
+const GRAPH_COLUMNS: (usize, usize) = (10, 6);
 
 /// All branches, the file, the search.
 type Query = (bool, String, String);
@@ -41,6 +45,9 @@ pub(super) struct State {
     all: bool,
     path: String,
     commits: Loaded<Vec<Commit>>,
+    /// The graph beside the commits; empty for a search or one file,
+    /// whose commits do not follow each other.
+    graph: Vec<GraphRow>,
     more: bool,
     /// Number of the last read asked, and what it reads: an older one that
     /// ends later is ignored.
@@ -72,6 +79,7 @@ impl State {
             all: false,
             path: String::new(),
             commits: Loaded::Loading,
+            graph: Vec::new(),
             more: false,
             read: (0, Query::default()),
             loaded_once: false,
@@ -144,10 +152,12 @@ impl GitView {
             all: self.history.all,
             path: self.history.path.clone(),
             search: self.history.text.clone(),
+            graph: self.history.path.is_empty() && self.history.text.is_empty(),
             skip,
             max: PAGE,
             ..LogOptions::default()
         };
+        let graphed = options.graph;
         self.work(
             window,
             cx,
@@ -163,6 +173,10 @@ impl GitView {
                             (Loaded::Ready(c), s) if s > 0 => c.extend(page),
                             (commits, _) => *commits = Loaded::Ready(page),
                         }
+                        this.history.graph = match &this.history.commits {
+                            Loaded::Ready(c) if graphed => nexora_git::graph(c),
+                            _ => Vec::new(),
+                        };
                     }
                     Err(e) => this.history.commits = Loaded::Failed(e),
                 }
@@ -209,7 +223,14 @@ impl GitView {
             .into_any_element()
     }
 
-    fn commit_row(&self, commit: &Commit, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn commit_row(
+        &self,
+        commit: &Commit,
+        graph: Option<AnyElement>,
+        narrow: bool,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let selected = self.history.selected.as_deref() == Some(commit.hash.as_str());
         let hash = commit.hash.clone();
         let short: String = commit.hash.chars().take(7).collect();
@@ -224,54 +245,68 @@ impl GitView {
             .h(px(ROW))
             .w_full()
             .flex()
-            .flex_col()
-            .justify_center()
+            .gap(px(6.0))
             .px(px(10.0))
             .border_b_1()
             .border_color(theme.palette.border)
             .cursor_pointer()
             .hover(|s| s.bg(theme.palette.surface_hover))
             .when(selected, |d| d.bg(theme.accent_subtle()))
+            .children(graph)
             .child(
                 div()
+                    .flex_1()
+                    .min_w_0()
                     .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .text_size(text_px(text::XS.size))
-                    .child(div().flex_1().min_w_0().truncate().child(commit.subject.clone()))
-                    .when(commit.parents.len() > 1, |d| {
-                        d.child(Badge::new(msg!("git-history-merge")))
-                    })
-                    .children(ref_mark(commit, theme)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .text_size(text_px(text::XS2.size))
-                    .text_color(theme.palette.text_faint)
-                    .child(div().min_w_0().truncate().child(commit.author_name.clone()))
-                    .child(RelativeTime::new(
-                        SharedString::from(format!("git-commit-time-{}", commit.hash)),
-                        commit.author_time.saturating_mul(1000),
-                    ))
-                    .child(div().flex_1())
-                    .child(div().font(nexora_ui::fonts::mono()).child(short.clone()))
+                    .flex_col()
+                    .justify_center()
                     .child(
-                        IconButton::new(
-                            SharedString::from(format!("git-commit-actions-{}", commit.hash)),
-                            IconName::MoreHorizontal,
-                            msg!("git-history-actions", hash = short),
-                        )
-                        // The menu opens where the tooltip would show: its name stays for screen readers.
-                        .no_tooltip()
-                        .size(ButtonSize::Xs)
-                        .variant(ButtonVariant::Ghost)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            cx.stop_propagation();
-                            this.open_commit_menu(&menu_hash, &subject, &tags, window, cx);
-                        })),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .text_size(text_px(text::XS.size))
+                            .child(div().flex_1().min_w_0().truncate().child(commit.subject.clone()))
+                            .when(commit.parents.len() > 1, |d| {
+                                d.child(Badge::new(msg!("git-history-merge")))
+                            })
+                            .children(ref_mark(commit, theme)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .text_size(text_px(text::XS2.size))
+                            .text_color(theme.palette.text_faint)
+                            .child(div().min_w_0().truncate().child(commit.author_name.clone()))
+                            .child(RelativeTime::new(
+                                SharedString::from(format!("git-commit-time-{}", commit.hash)),
+                                commit.author_time.saturating_mul(1000),
+                            ))
+                            .child(div().flex_1())
+                            // Beside a wide graph, the author matters more: the hash is
+                            // in the detail.
+                            .when(!narrow, |d| {
+                                d.child(div().font(nexora_ui::fonts::mono()).child(short.clone()))
+                            })
+                            .child(
+                                IconButton::new(
+                                    SharedString::from(format!("git-commit-actions-{}", commit.hash)),
+                                    IconName::MoreHorizontal,
+                                    msg!("git-history-actions", hash = short),
+                                )
+                                // The menu opens where the tooltip would show: its name stays for screen readers.
+                                .no_tooltip()
+                                .size(ButtonSize::Xs)
+                                .variant(ButtonVariant::Ghost)
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
+                                        cx.stop_propagation();
+                                        this.open_commit_menu(&menu_hash, &subject, &tags, window, cx);
+                                    },
+                                )),
+                            ),
                     ),
             )
             .on_click(cx.listener(move |this, _, window, cx| this.select_commit(hash.clone(), window, cx)))
@@ -451,6 +486,13 @@ impl GitView {
             Loaded::Ready(commits) => {
                 let commits = Rc::new(commits.clone());
                 let count = commits.len() + usize::from(self.history.more);
+                let max = if self.desktop_layout {
+                    GRAPH_COLUMNS.1
+                } else {
+                    GRAPH_COLUMNS.0
+                };
+                let columns = graph::columns(&self.history.graph, max);
+                let narrow = self.desktop_layout && columns > 2;
                 // Built on every call: the list calls again to measure a row.
                 uniform_list(
                     "git-history-list",
@@ -459,7 +501,15 @@ impl GitView {
                         let theme = cx.global::<Theme>().clone();
                         range
                             .map(|i| match commits.get(i) {
-                                Some(commit) => this.commit_row(commit, &theme, cx),
+                                Some(commit) => {
+                                    let merge = commit.parents.len() > 1;
+                                    let cell = this
+                                        .history
+                                        .graph
+                                        .get(i)
+                                        .map(|row| graph::cell(row.clone(), columns, merge, &theme));
+                                    this.commit_row(commit, cell, narrow, &theme, cx)
+                                }
                                 None => Self::more_row(cx),
                             })
                             .collect::<Vec<_>>()

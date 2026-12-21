@@ -173,6 +173,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Git | Merge avec aperçu (commits, fichiers, conflits prévus), squash, `--no-ff` | ✅ | Beta | Importante |
 | Git | Rebase avec aperçu (commits rejoués, premier conflit prévu, push forcé), passer un commit | ✅ | Beta | Importante |
 | Git | Reset soft, mixed ou hard avec aperçu (commits retirés, fichiers concernés) | ✅ | Beta | Secondaire |
+| Git | Graphe des branches dans l'historique | ✅ | Beta | Importante |
 | GitHub | Connexion (Device Flow), page GitHub globale, état de synchronisation | ✅ | MVP | Essentielle |
 | GitHub | Pull Requests : liste, détail (conversation, commits, fichiers modifiés, checks), création après confirmation | 🚧 | Beta | Importante |
 | GitHub | Commits distants, actions sur les Pull Requests, Issues, Actions | 📋 | Beta | Importante |

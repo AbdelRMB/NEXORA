@@ -11,6 +11,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Rebase avec aperçu (menu d’une branche, ou Branche › Rebaser la branche courante…) : la branche se choisit dans le dialogue, qui montre avant le rebase les commits rejoués, les nouveaux commits de la branche, le premier commit qui sera en conflit avec ses fichiers (Git 2.40 ou plus récent), et prévient si un push forcé sera nécessaire ou si des commits de merge ne sont pas gardés. Les modifications non commitées sont mises de côté puis remises en place.
 - « Passer ce commit » dans la bannière d’un rebase arrêté sur un conflit, après confirmation.
 - Reset sur un commit : un dialogue montre les commits retirés et les fichiers concernés, avec le choix entre garder les modifications indexées (soft, nouveau), les garder non indexées (mixed) ou ne pas les garder (hard). Un reset hard signale les fichiers non commités qui seront perdus.
+- Historique : graphe des branches à gauche des commits, pour la branche courante ou toutes les branches (sauf dans une recherche ou l’historique d’un fichier).
+
+### Modifié
+
+- « Toutes les branches » ne montre plus les commits internes des stashes, qui ont leur onglet.
 
 ### Corrigé
 

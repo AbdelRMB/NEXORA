@@ -37,7 +37,7 @@ Onglet *Git* de la vue projet :
 | Stage partiel | Lignes choisies dans le diff (clic, Maj+clic pour une plage) ou bloc entier : stage, unstage, annulation confirmée (copie du fichier gardée). Le patch de git est réduit aux lignes choisies et appliqué par `git apply` ; rien n’est fait si le fichier a changé depuis son affichage |
 | Diff | Unifié ou côte à côte, coloration syntaxique selon l'extension, numéros de ligne, option « ignorer les espaces », renommages et changements de mode affichés, aperçu avant et après des images, diff de plus de 1 Mo chargé à la demande |
 | Commit | Titre (compteur 50/72), description, auteur effectif, case *amend*, bouton « Commit sur `<branche>` », `Ctrl+Entrée`, brouillon gardé par projet (`nexora.git.drafts`), bouton ✨ qui fait rédiger le titre et la description par l'assistant si la version en a un (patch indexé sans les fichiers sensibles envoyé au serveur Ollama de `NEXORA_AI_URL` ; en cas d'échec, rien ne change) |
-| *History* | Historique paginé (500 commits par page, liste virtualisée), branche courante ou toutes, recherche (message, auteur, hash), historique d'un fichier (`--follow`), détail d'un commit (fichiers et diff) |
+| *History* | Historique paginé (500 commits par page, liste virtualisée), branche courante ou toutes, recherche (message, auteur, hash), historique d'un fichier (`--follow`), détail d'un commit (fichiers et diff), graphe des branches |
 | *Branches* | Récentes, locales, distantes ; checkout, création (depuis HEAD, une branche), renommage, suppression locale ou distante |
 | *Stashes* | Stash (message, non suivis, seulement l'index), liste, contenu, apply, pop, drop |
 
@@ -65,9 +65,18 @@ Les opérations écrivent dans le dépôt, puis publient `git.operationCompleted
 - Recherche, sélection multiple et « Fetch » de la sélection (tâche `git.fetchMany`, 4 dépôts à la fois).
 - Les 200 premières lignes affichées sont lues en priorité.
 
+## Graphe des branches
+
+L'historique montre à gauche des commits une colonne par ligne de développement : un point par commit, un anneau pour un commit de merge, et une ligne vers chaque parent. Une ligne garde sa colonne et sa couleur jusqu'à sa fin ; rien ne bouge quand la page suivante est chargée.
+
+- Les commits sont lus avec `--date-order` : un commit n'apparaît jamais avant ses enfants.
+- 10 colonnes au plus dans la vue d'un projet, 6 dans la section GitHub, plus étroite : au-delà, les lignes partagent la dernière colonne. Dans la section GitHub, le hash laisse sa place à l'auteur à partir de 3 colonnes ; il reste affiché dans le détail du commit.
+- Pas de graphe pour une recherche ou l'historique d'un fichier, dont les commits ne se suivent pas.
+- *Toutes les branches* laisse de côté les commits internes des stashes.
+
 ## Limites actuelles
 
-Graphe des branches et blame arriveront en Bêta.
+Le blame d'un fichier arrivera en Bêta.
 
 ## Merge
 

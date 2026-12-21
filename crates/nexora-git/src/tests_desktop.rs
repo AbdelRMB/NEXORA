@@ -9,7 +9,7 @@ use std::path::Path;
 use nexora_core::ErrorCode;
 
 use crate::testgit::{Repo, never, real_git};
-use crate::{MergeMode, Operation, OperationStep, RebaseForecast, Side, validate_clone_url};
+use crate::{LogOptions, MergeMode, Operation, OperationStep, RebaseForecast, Side, validate_clone_url};
 
 macro_rules! git_or_skip {
     () => {
@@ -875,4 +875,43 @@ fn a_rebase_leaves_out_merges_and_changes_already_there() {
     r.git(&["checkout", "-q", "-b", "old", "main~1"]);
     let p = git.rebase_preview(&r.dir, "main", &n).unwrap();
     assert_eq!((p.replayed, p.incoming), (0, 1));
+}
+
+#[test]
+fn the_history_of_the_graph_comes_children_first() {
+    let git = git_or_skip!();
+    let n = never();
+    let r = Repo::new();
+    r.commit("init", &[("a.txt", "a\n")]);
+    r.git(&["checkout", "-q", "-b", "topic"]);
+    r.commit("t1", &[("t.txt", "t\n")]);
+    r.git(&["checkout", "-q", "main"]);
+    r.commit("m1", &[("a.txt", "m\n")]);
+    r.git(&["merge", "-q", "--no-ff", "--no-edit", "topic"]);
+    r.write("a.txt", "stashed\n");
+    r.git(&["stash", "-q"]);
+    let options = LogOptions {
+        all: true,
+        graph: true,
+        ..LogOptions::default()
+    };
+    let commits = git.log(&r.dir, &options, &n).unwrap();
+    assert_eq!(commits.len(), 4, "the stash is left out: {commits:?}");
+    for (i, c) in commits.iter().enumerate() {
+        let later = |p: &String| commits[i + 1..].iter().any(|c| &c.hash == p);
+        assert!(c.parents.iter().all(later), "{c:?}");
+    }
+    let rows = crate::graph(&commits);
+    assert_eq!(rows.iter().map(crate::GraphRow::width).max(), Some(2));
+    assert_eq!(rows[3].from_above.len(), 2);
+    // By pages, the same list.
+    let page = |skip| {
+        let o = LogOptions {
+            skip,
+            max: 2,
+            ..options.clone()
+        };
+        git.log(&r.dir, &o, &n).unwrap()
+    };
+    assert_eq!([page(0), page(2)].concat(), commits);
 }
