@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.13] - 2026-12-21
+
 ### Ajouté
 
 - GitHub Actions : lancer un workflow à la main sur une branche, avec ses entrées ; l’activer ou le désactiver ; annuler une exécution en cours.
