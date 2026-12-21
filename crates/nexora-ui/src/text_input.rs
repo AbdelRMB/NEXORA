@@ -75,6 +75,8 @@ pub struct TextInput {
     selecting: bool,
     /// Visible lines of a multi-line field.
     rows: Option<usize>,
+    /// Most lines of a one-line text that wraps: the field grows with it.
+    grows: Option<usize>,
     paragraphs: Vec<Paragraph>,
     line_height: Pixels,
     content_height: Pixels,
@@ -117,6 +119,7 @@ impl TextInput {
             last_bounds: None,
             selecting: false,
             rows: None,
+            grows: None,
             paragraphs: Vec::new(),
             line_height: px(20.0),
             content_height: Pixels::ZERO,
@@ -135,6 +138,15 @@ impl TextInput {
         self
     }
 
+    /// A one-line text (no line break, Enter submits) that wraps at the edge
+    /// of the field, which grows up to `max_rows` lines, then scrolls.
+    #[must_use]
+    pub fn growing(mut self, max_rows: usize) -> Self {
+        self.rows = Some(1);
+        self.grows = Some(max_rows.max(1));
+        self
+    }
+
     /// A secret (a token): one `*` per byte, so every offset of the text
     /// stays valid in the drawing; copy and cut do nothing.
     #[must_use]
@@ -143,7 +155,7 @@ impl TextInput {
         self
     }
 
-    /// Whether it has several lines.
+    /// Whether it is drawn on several lines.
     #[must_use]
     pub fn is_multiline(&self) -> bool {
         self.rows.is_some()
@@ -238,6 +250,8 @@ impl TextInput {
                 self.moved(window, cx);
                 true
             }
+            // Submits, as in a one-line field.
+            ("enter", _, _) if !self.edit.is_multiline() => false,
             ("enter", false, false) => {
                 self.history.record(&self.edit, EditKind::Typing, "\n");
                 self.edit.replace(None, "\n");
@@ -607,9 +621,13 @@ impl Element for TextElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        let rows = self.input.read(cx).rows.unwrap_or(1);
+        let input = self.input.read(cx);
+        let rows = input.rows.unwrap_or(1);
         let mut style = Style::default();
         style.size.width = relative(1.).into();
+        if let Some(max_rows) = input.grows {
+            return (grown_layout(input, max_rows, style, window, cx), ());
+        }
         #[allow(clippy::cast_precision_loss, reason = "a few rows")]
         let height = window.line_height() * rows as f32;
         style.size.height = height.into();
@@ -783,6 +801,43 @@ fn horizontal_scroll(current: Pixels, cursor_x: Pixels, text_width: Pixels, widt
     scroll
 }
 
+/// The layout of a field as high as its wrapped text, `max_rows` lines at
+/// most: measured once its width is known.
+fn grown_layout(input: &TextInput, max_rows: usize, style: Style, window: &mut Window, cx: &App) -> LayoutId {
+    let shown: SharedString = if input.edit.text().is_empty() {
+        crate::i18n::text(&input.placeholder, cx)
+    } else {
+        input.edit.text().to_string().into()
+    };
+    let text_style = window.text_style();
+    let font_size = text_style.font_size.to_pixels(window.rem_size());
+    let line_height = window.line_height();
+    let run = TextRun {
+        len: shown.len(),
+        font: text_style.font(),
+        color: text_style.color,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window.request_measured_layout(style, move |known, available, window, _| {
+        let width = known.width.or(match available.width {
+            gpui::AvailableSpace::Definite(width) => Some(width),
+            _ => None,
+        });
+        let text_height = window
+            .text_system()
+            .shape_text(shown.clone(), font_size, std::slice::from_ref(&run), width, None)
+            .unwrap_or_default()
+            .iter()
+            .map(|line| line.size(line_height).height)
+            .fold(Pixels::ZERO, |sum, height| sum + height);
+        #[allow(clippy::cast_precision_loss, reason = "a few rows")]
+        let most = line_height * max_rows as f32;
+        size(width.unwrap_or_default(), text_height.max(line_height).min(most))
+    })
+}
+
 /// Lays out a multi-line field: wrapped paragraphs, cursor, selection, and
 /// the scroll that keeps the cursor visible after a move or an edit.
 fn multi_prepaint(
@@ -931,7 +986,7 @@ fn multi_paint(
 impl Render for TextInput {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let name = crate::i18n::text(&self.name, cx);
-        let role = if self.is_multiline() {
+        let role = if self.edit.is_multiline() {
             Role::MultilineTextInput
         } else {
             Role::TextInput
@@ -1116,6 +1171,32 @@ mod tests {
         );
         let tree = crate::testing::Tree::capture(cx);
         assert!(tree.find(Role::MultilineTextInput, "Search").is_some());
+    }
+
+    #[gpui::test]
+    fn a_growing_field_wraps_and_enter_still_submits(cx: &mut TestAppContext) {
+        let (view, cx) = form_built(cx, |input| input.growing(3));
+        let height = |view: &Entity<Form>, cx: &mut VisualTestContext| {
+            cx.run_until_parked();
+            let input = view.read_with(cx, |f, _| f.input.clone());
+            input.read_with(cx, |i, _| {
+                (i.last_bounds.unwrap().size.height / i.line_height).round()
+            })
+        };
+        assert!((height(&view, cx) - 1.0).abs() < 0.1, "one line while empty");
+        cx.simulate_input("short");
+        assert!((height(&view, cx) - 1.0).abs() < 0.1);
+        cx.simulate_input(&" and a good deal longer".repeat(12));
+        assert!(height(&view, cx) > 1.5, "it grows with its text");
+        cx.simulate_input(&" and a good deal longer".repeat(60));
+        assert!((height(&view, cx) - 3.0).abs() < 0.1, "three lines at most");
+        assert!(!text(&view, cx).contains('\n'));
+        cx.simulate_keystrokes("enter");
+        assert_eq!(view.read_with(cx, |f, _| f.submitted.len()), 1, "Enter submits");
+        let input = view.read_with(cx, |f, _| f.input.clone());
+        cx.update(|window, cx| input.update(cx, |i, cx| i.set_text("a\nb", window, cx)));
+        assert_eq!(text(&view, cx), "a b", "no line break in the text");
+        assert!((height(&view, cx) - 1.0).abs() < 0.1, "it shrinks again");
     }
 
     #[test]

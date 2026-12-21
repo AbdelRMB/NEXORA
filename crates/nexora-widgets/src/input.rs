@@ -16,6 +16,9 @@ use crate::button::{ButtonSize, IconButton};
 use crate::icon::{Icon, IconSize};
 use crate::style::{text_size, theme};
 
+/// Height of a field of one line.
+const FIELD_HEIGHT: f32 = 28.0;
+
 /// The frame of a field: border, background, focus ring when focused,
 /// red border when invalid.
 fn frame(theme: &Theme, focused: bool, invalid: bool) -> gpui::Div {
@@ -31,7 +34,7 @@ fn frame(theme: &Theme, focused: bool, invalid: bool) -> gpui::Div {
             .flex()
             .items_center()
             .gap(px(6.0))
-            .h(px(28.0))
+            .h(px(FIELD_HEIGHT))
             .px(px(8.0))
             .w_full()
             .rounded(px(radius::MD))
@@ -55,11 +58,22 @@ fn watch_focus<T: 'static>(
     ]
 }
 
+/// How a [`TextField`] shows its text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shape {
+    Line,
+    Masked,
+    /// A text area of that many lines.
+    Area(usize),
+    /// One line of text, wrapped on that many lines at most.
+    Growing(usize),
+}
+
 /// A framed text field, one line or several (a text area).
 pub struct TextField {
     input: Entity<TextInput>,
     invalid: bool,
-    multiline: bool,
+    shape: Shape,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -79,7 +93,25 @@ impl TextField {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self::build(&name.into(), &placeholder.into(), None, false, window, cx)
+        Self::build(&name.into(), &placeholder.into(), Shape::Line, window, cx)
+    }
+
+    /// A one-line text that wraps at the edge of the field, which grows up
+    /// to `max_rows` lines. Enter submits.
+    pub fn growing(
+        name: impl Into<Text>,
+        placeholder: impl Into<Text>,
+        max_rows: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::build(
+            &name.into(),
+            &placeholder.into(),
+            Shape::Growing(max_rows),
+            window,
+            cx,
+        )
     }
 
     /// A text area of `rows` visible lines: Enter breaks the line, Ctrl+Enter
@@ -91,7 +123,7 @@ impl TextField {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self::build(&name.into(), &placeholder.into(), Some(rows), false, window, cx)
+        Self::build(&name.into(), &placeholder.into(), Shape::Area(rows), window, cx)
     }
 
     /// A field for a secret (a token): its text is drawn as `*` and never
@@ -102,23 +134,23 @@ impl TextField {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self::build(&name.into(), &placeholder.into(), None, true, window, cx)
+        Self::build(&name.into(), &placeholder.into(), Shape::Masked, window, cx)
     }
 
     fn build(
         name: &Text,
         placeholder: &Text,
-        rows: Option<usize>,
-        masked: bool,
+        shape: Shape,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let input = cx.new(|cx| {
             let input = TextInput::new(name.clone(), placeholder.clone(), cx);
-            match rows {
-                Some(rows) => input.multiline(rows),
-                None if masked => input.masked(),
-                None => input,
+            match shape {
+                Shape::Line => input,
+                Shape::Masked => input.masked(),
+                Shape::Area(rows) => input.multiline(rows),
+                Shape::Growing(max_rows) => input.growing(max_rows),
             }
         });
         let focus = input.focus_handle(cx);
@@ -128,7 +160,7 @@ impl TextField {
         Self {
             input,
             invalid: false,
-            multiline: rows.is_some(),
+            shape,
             _subscriptions: subscriptions,
         }
     }
@@ -179,7 +211,13 @@ impl Render for TextField {
         let theme = theme(cx);
         let focused = self.input.focus_handle(cx).is_focused(window);
         frame(&theme, focused, self.invalid)
-            .when(self.multiline, |d| d.h_auto().items_start().py(px(4.0)))
+            .when(matches!(self.shape, Shape::Area(_)), |d| {
+                d.h_auto().items_start().py(px(4.0))
+            })
+            // As high as the other fields with one line.
+            .when(matches!(self.shape, Shape::Growing(_)), |d| {
+                d.h_auto().min_h(px(FIELD_HEIGHT)).py(px(4.0))
+            })
             .child(self.input.clone())
     }
 }

@@ -107,6 +107,9 @@ const DISCARD_SHOWN: usize = 8;
 /// Height of a row of the list.
 const ROW: f32 = 26.0;
 
+/// Rows of the list that stay visible above the commit form.
+const MIN_ROWS: f32 = 3.0;
+
 pub(super) fn side_of(section: Section) -> DiffSide {
     match section {
         Section::Staged => DiffSide::Staged,
@@ -724,7 +727,7 @@ impl GitView {
         let count = rows.len();
         let rows = Rc::new(rows);
         // Built on every call: the list calls again to measure a row.
-        uniform_list(
+        let list = uniform_list(
             "git-changes",
             count,
             cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
@@ -737,7 +740,15 @@ impl GitView {
         .flex_1()
         .min_h_0()
         .scrollbar()
-        .into_any_element()
+        .into_any_element();
+        // A long message never hides the files.
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h(px(ROW * MIN_ROWS))
+            .child(list)
+            .into_any_element()
     }
 
     fn toolbar(&self, details: &Details, cx: &mut Context<Self>) -> AnyElement {

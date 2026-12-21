@@ -6,6 +6,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Modifié
+
+- Le résumé du commit passe à la ligne et son champ s’agrandit quand le texte atteint le bord.
+
 ## [0.1.0-alpha.9] - 2026-12-21
 
 ### Ajouté

@@ -7,8 +7,8 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, KeyDownEvent, ParentElement, Render, Styled, Subscription, Window, div,
-    prelude::FluentBuilder,
+    IntoElement, KeyDownEvent, ParentElement, Render, StatefulInteractiveElement, Styled, Subscription,
+    Window, div, prelude::FluentBuilder,
 };
 use nexora_git::{Identity, Warning, WarningReason};
 use nexora_i18n::{Lang, Msg, Text, msg};
@@ -20,13 +20,16 @@ use nexora_widgets::choice::{Checkbox, Switch};
 use nexora_widgets::dialog::{self, Confirmation, Dialog, DialogSize};
 use nexora_widgets::field::Field;
 use nexora_widgets::input::TextField;
-
+use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
 use super::model::{Draft, Drafts, TITLE_MAX, TITLE_SOFT, commit_message, drafts_file};
 use super::{GitView, faint};
 use crate::git::{Details, GitService};
+
+/// Most lines the summary takes before it scrolls.
+const TITLE_ROWS: usize = 6;
 
 /// What the commit form remembers.
 pub(super) struct State {
@@ -54,9 +57,10 @@ impl State {
         let drafts = drafts_file(data);
         let draft = Drafts::load(&drafts).drafts.remove(id).unwrap_or_default();
         let title = cx.new(|cx| {
-            let mut f = TextField::new(
+            let mut f = TextField::growing(
                 msg!("git-commit-title"),
                 msg!("git-commit-titlePlaceholder"),
+                TITLE_ROWS,
                 window,
                 cx,
             );
@@ -387,15 +391,11 @@ impl GitView {
                     .into_any_element()
             })
             .collect();
-        div()
-            .id("git-commit")
-            .on_key_down(cx.listener(Self::on_commit_key))
+        let form = div()
             .flex()
             .flex_col()
             .gap(px(8.0))
             .p(px(8.0))
-            .border_t_1()
-            .border_color(theme.palette.border)
             .child(
                 div().flex().items_center().gap(px(6.0)).child(author).child(
                     Button::new(
@@ -495,7 +495,17 @@ impl GitView {
                             .overflow_hidden()
                             .child(output),
                     )
-            })
+            });
+        // It scrolls when the window is too low for it.
+        div()
+            .id("git-commit")
+            .on_key_down(cx.listener(Self::on_commit_key))
+            .min_h_0()
+            .border_t_1()
+            .border_color(theme.palette.border)
+            .overflow_y_scroll()
+            .child(form)
+            .scrollbar()
             .into_any_element()
     }
 }
