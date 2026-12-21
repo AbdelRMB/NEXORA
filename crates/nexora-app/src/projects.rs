@@ -3,16 +3,18 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use nexora_core::{AppError, Bus, ErrorCode, EventName, Id, SystemClock};
+use nexora_core::{AppError, Bus, ErrorCode, EventName, Id, SystemClock, pathguard};
 use nexora_db::Db;
 use nexora_discovery::Service;
 use nexora_projects::editors::{self, Editor, System, Target};
 use nexora_projects::repository::MAX_BATCH;
 use nexora_projects::{Filter, Metadata, Project, Repository, Status, Tag, TagInfo};
 use nexora_settings::{Registry, definitions as keys};
+
+use crate::discovery::{Discovery, MoveReport};
 
 /// A project was opened in the editor or the file explorer.
 pub const PROJECT_OPENED: EventName = EventName::new("projects.opened");
@@ -98,11 +100,37 @@ pub(crate) fn open_in_editor(
     )
 }
 
+/// The folder of the repositories when the user chose none:
+/// `Nexora\Github` on the system drive.
+#[must_use]
+pub fn default_repositories_folder() -> PathBuf {
+    let root = if cfg!(windows) {
+        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        PathBuf::from(format!("{drive}\\"))
+    } else {
+        PathBuf::from(crate::discovery::home_dir())
+    };
+    root.join("Nexora").join("Github")
+}
+
+/// The folder where repositories are cloned, created and gathered: the
+/// `github.folder` setting when it is a usable path, else the default one.
+/// It may not exist yet.
+#[must_use]
+pub fn repositories_folder(settings: &Registry) -> PathBuf {
+    let chosen = settings.string(keys::GITHUB_FOLDER);
+    if chosen.trim().is_empty() {
+        return default_repositories_folder();
+    }
+    pathguard::clean(chosen.trim()).unwrap_or_else(|_| default_repositories_folder())
+}
+
 /// The actions on projects.
 #[derive(Clone)]
 pub struct Projects {
     repo: Arc<Repository>,
     discovery: Arc<Service>,
+    mover: Arc<Discovery>,
     settings: Arc<Registry>,
     bus: Bus,
 }
@@ -126,10 +154,11 @@ fn check_ids(ids: &[String]) -> Result<(), AppError> {
 impl Projects {
     /// The actions on the catalogue of `db`.
     #[must_use]
-    pub fn new(db: Arc<Db>, discovery: Arc<Service>, settings: Arc<Registry>, bus: Bus) -> Self {
+    pub fn new(db: Arc<Db>, discovery: Arc<Discovery>, settings: Arc<Registry>, bus: Bus) -> Self {
         Self {
             repo: Arc::new(Repository::new(db, Arc::new(SystemClock))),
-            discovery,
+            discovery: discovery.service().clone(),
+            mover: discovery,
             settings,
             bus,
         }
@@ -343,6 +372,24 @@ impl Projects {
         let result = self.discovery.relocate(id, path);
         self.changed();
         result
+    }
+
+    /// The folder of the repositories (see [`repositories_folder`]).
+    #[must_use]
+    pub fn repositories_folder(&self) -> PathBuf {
+        repositories_folder(&self.settings)
+    }
+
+    /// Moves the folders of projects into the folder of the repositories.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`; what happened to each project is in the report.
+    pub fn move_to_folder(&self, ids: &[String]) -> Result<MoveReport, AppError> {
+        check_ids(ids)?;
+        let report = self.mover.move_projects(ids, &self.repositories_folder());
+        self.changed();
+        Ok(report)
     }
 
     /// The editors installed on the computer (detected again at each use:

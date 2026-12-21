@@ -129,6 +129,22 @@ projects-noResult = Aucun projet ne correspond
 projects-noResultDescription = Modifiez la recherche ou les filtres.
 projects-notOnGitHub = Hors GitHub
 projects-open-editor = Ouvrir dans l'éditeur
+projects-move-action = Déplacer dans le dossier des dépôts…
+projects-move-close = Fermez d'abord les terminaux et les programmes qui l'utilisent : Windows refuse de déplacer un dossier en cours d'utilisation.
+projects-move-confirm = Déplacer
+projects-move-done = { $count ->
+    [one] Projet déplacé
+   *[other] { $count } projets déplacés
+}
+projects-move-left = { $count ->
+    [one] La copie est complète, mais l'original n'a pas pu aller à la corbeille : supprimez-le vous-même.
+   *[other] Les copies sont complètes, mais { $count } originaux n'ont pas pu aller à la corbeille : supprimez-les vous-même.
+}
+projects-move-links = Tags, notes et historique dans NEXORA restent liés au projet. Les raccourcis vers l'ancien dossier ne marcheront plus.
+projects-move-otherDrive = Depuis un autre disque, le dossier est copié, puis l'original va à la corbeille.
+projects-move-titleMany = Déplacer { $count } projets ?
+projects-move-titleOne = Déplacer { $name } ?
+projects-move-to = Vers { $folder }
 projects-open-explorer = Afficher dans l'explorateur de fichiers
 projects-refresh = Rafraîchir
 projects-refreshing = Recherche…

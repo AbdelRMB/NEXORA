@@ -17,7 +17,7 @@ use nexora_settings::definitions as keys;
 use nexora_ui::i18n::{Format, t};
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
-use nexora_ui::theme::{Theme, text};
+use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::choice::Checkbox;
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::feedback::{Badge, ErrorState, ProgressBar, Tone};
@@ -28,7 +28,9 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use super::connect::{ConnectClosed, ConnectDialog};
 use crate::github::{GitHubStatus, REPOSITORIES_CHANGED};
+use crate::projects::{default_repositories_folder, repositories_folder};
 use crate::startup::Services;
+use crate::views::projects::actions::choose_folder;
 use crate::views::settings::section;
 
 /// Where the user revokes the authorisation of NEXORA on GitHub.
@@ -103,6 +105,7 @@ impl GitHubSettings {
         observe_events(cx, &[SETTINGS_CHANGED], |this: &mut Self, _, cx| {
             let value = SharedString::from(this.services.settings.string(keys::GITHUB_SYNC_INTERVAL));
             this.interval.update(cx, |s, cx| s.set_value(Some(value), cx));
+            cx.notify();
         });
         let mut this = Self {
             services,
@@ -184,6 +187,78 @@ impl GitHubSettings {
             ),
             Err(e) => Toasts::error(Msg::error(&e), ToastOptions::default(), cx),
         };
+    }
+
+    fn set_folder(&self, path: &str, cx: &mut Context<Self>) {
+        let value = serde_json::json!(path);
+        if let Err(e) = self.services.settings.set(&[(keys::GITHUB_FOLDER, value)]) {
+            Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+        }
+        cx.notify();
+    }
+
+    /// The folder of the repositories, and its buttons.
+    fn folder(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.global::<Theme>().clone();
+        let folder = repositories_folder(&self.services.settings);
+        let modified = folder != default_repositories_folder();
+        let (exists, shown) = (folder.is_dir(), folder.display().to_string());
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .max_w(px(560.0))
+                    .px(px(8.0))
+                    .py(px(6.0))
+                    .rounded(px(radius::MD))
+                    .border_1()
+                    .border_color(theme.palette.border)
+                    .font(nexora_ui::fonts::mono())
+                    .text_size(text_px(text::SM.size))
+                    .child(shown),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(8.0))
+                    .child(
+                        Button::new("github-folder-choose", msg!("settings-github-folderChoose"))
+                            .size(ButtonSize::Sm)
+                            .variant(ButtonVariant::Secondary)
+                            .icon(IconName::FolderOpen)
+                            .on_click(cx.listener(|_, _, _, cx| {
+                                choose_folder(
+                                    &msg!("settings-github-folder"),
+                                    cx,
+                                    |this: &mut Self, path, cx| this.set_folder(&path, cx),
+                                );
+                            })),
+                    )
+                    .when(exists, |d| {
+                        d.child(
+                            Button::new("github-folder-show", msg!("projects-open-explorer"))
+                                .size(ButtonSize::Sm)
+                                .variant(ButtonVariant::Ghost)
+                                .on_click(move |_, _, cx| {
+                                    if let Err(e) = nexora_platform::shell::reveal(&folder) {
+                                        Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                                    }
+                                }),
+                        )
+                    })
+                    .when(modified, |d| {
+                        d.child(
+                            Button::new("github-folder-default", msg!("settings-github-folderDefault"))
+                                .size(ButtonSize::Sm)
+                                .variant(ButtonVariant::Ghost)
+                                .icon(IconName::RotateCcw)
+                                .on_click(cx.listener(|this, _, _, cx| this.set_folder("", cx))),
+                        )
+                    }),
+            )
     }
 
     fn muted(msg: &Msg, faint: bool, cx: &Context<Self>) -> impl IntoElement {
@@ -441,6 +516,7 @@ impl Render for GitHubSettings {
             Some(Err(e)) => ErrorState::new("github-status-error", e).into_any_element(),
             Some(Ok(status)) => self.account(&status.clone(), cx),
         };
+        let folder = self.folder(cx).into_any_element();
         div()
             .flex()
             .flex_col()
@@ -448,6 +524,12 @@ impl Render for GitHubSettings {
                 &msg!("settings-github-account"),
                 Some(&msg!("settings-github-accountDescription")),
                 account,
+                cx,
+            ))
+            .child(section(
+                &msg!("settings-github-folder"),
+                Some(&msg!("settings-github-folderDescription")),
+                folder,
                 cx,
             ))
             .child(section(

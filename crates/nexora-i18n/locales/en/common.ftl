@@ -69,6 +69,16 @@ common-errors-PROJECT_DELETE_REFUSED =
          [link] : it is a link to another folder.
         *[other] .
     }
+common-errors-PROJECT_IN_USE = { $path } is used by another program. Close the terminals, editors and programs that use it, then try again.
+common-errors-PROJECT_MOVE_REFUSED =
+    This folder cannot be moved { $reason ->
+         [volumeRoot] : it is a whole drive.
+         [protectedFolder] : it is your user folder or a folder of NEXORA.
+         [link] : it is a link to another folder.
+         [linked] : it is a worktree or a submodule of another repository.
+         [targetInside] : it contains the repositories folder.
+        *[other] .
+    }
 common-errors-SECRET_NOT_FOUND = The credential was not found. Sign in again.
 common-errors-SECRET_STORE_UNAVAILABLE = The system credential store is not available. Secrets cannot be saved.
 common-errors-SECRET_TOO_LARGE = This value is too large for the system credential store.

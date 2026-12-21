@@ -1,5 +1,5 @@
 //! Junctions (mount points), which Windows lets any user create, unlike
-//! symbolic links. Test support: they reproduce link escapes and loops.
+//! symbolic links: a copied folder link becomes one.
 
 use std::io;
 use std::path::Path;

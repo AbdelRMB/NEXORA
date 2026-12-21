@@ -2,9 +2,10 @@
 //! background work with its toast, confirmations, folder prompts, and the
 //! entries of the project menu.
 
+use std::path::Path;
 use std::rc::Rc;
 
-use gpui::{AppContext, Context, Entity, Subscription, Window};
+use gpui::{App, AppContext, Context, Entity, Subscription, Window};
 use nexora_core::AppError;
 use nexora_i18n::{Msg, Text, msg};
 use nexora_projects::Project;
@@ -13,6 +14,7 @@ use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 
 use super::name_dialog::{NameDialog, NameSpec, Named};
+use crate::discovery::MoveReport;
 use crate::projects::{OpenTarget, Projects, UserStatus};
 
 /// A view that runs project actions.
@@ -211,6 +213,79 @@ pub(crate) fn ask_delete<V: ActionHost>(
     });
 }
 
+/// The confirmation of a move of `projects` (name, folder) to `folder`.
+pub(crate) fn move_confirmation(projects: &[(String, String)], folder: &Path) -> Confirmation {
+    let title = match projects {
+        [(name, _)] => msg!("projects-move-titleOne", name = name.clone()),
+        _ => msg!("projects-move-titleMany", count = projects.len()),
+    };
+    let mut spec = Confirmation::new(title, msg!("projects-move-confirm"));
+    spec.danger = false;
+    let target = match projects {
+        [(_, path)] => folder.join(Path::new(path).file_name().unwrap_or_default()),
+        _ => folder.to_path_buf(),
+    };
+    spec.description = Some(msg!("projects-move-to", folder = target.display().to_string()).into());
+    spec.consequences = vec![
+        msg!("projects-move-links").into(),
+        msg!("projects-move-close").into(),
+        msg!("projects-move-otherDrive").into(),
+    ];
+    spec
+}
+
+/// Says what a move did.
+pub(crate) fn announce_move(result: Result<MoveReport, AppError>, cx: &mut App) {
+    let report = match result {
+        Ok(report) => report,
+        Err(e) => {
+            Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+            return;
+        }
+    };
+    if report.moved > 0 {
+        Toasts::success(
+            msg!("projects-move-done", count = report.moved),
+            ToastOptions::default(),
+            cx,
+        );
+    }
+    if report.left > 0 {
+        Toasts::info(
+            msg!("projects-move-left", count = report.left),
+            ToastOptions::default(),
+            cx,
+        );
+    }
+    if let Some(e) = report.error {
+        Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+    }
+}
+
+/// "Move to the repositories folder", for the projects outside it.
+fn ask_move<V: ActionHost>(view: &mut V, projects: &[Rc<Project>], window: &mut Window, cx: &mut Context<V>) {
+    let folder = view.projects().repositories_folder();
+    let moving: Vec<&Rc<Project>> = projects
+        .iter()
+        .filter(|p| super::menus::outside(&folder, &p.path))
+        .collect();
+    let named: Vec<(String, String)> = moving
+        .iter()
+        .map(|p| (p.title().to_string(), p.path.clone()))
+        .collect();
+    let ids: Vec<String> = moving.iter().map(|p| p.id.clone()).collect();
+    let spec = move_confirmation(&named, &folder);
+    confirm(view, spec, window, cx, move |this, _, cx| {
+        let actions = this.projects().clone();
+        let task = cx.background_spawn(async move { actions.move_to_folder(&ids) });
+        cx.spawn(async move |_, cx| {
+            let result = task.await;
+            cx.update(|cx| announce_move(result, cx));
+        })
+        .detach();
+    });
+}
+
 /// Asks for a folder, then `then` with its path.
 pub(crate) fn choose_folder<V: 'static>(
     prompt: &Msg,
@@ -282,6 +357,7 @@ pub(crate) fn choose<V: ActionHost>(
                 cx,
             );
         }
+        "move" => ask_move(view, targets, window, cx),
         "new-tag" => ask_new_tag(view, targets, window, cx),
         "remove" => ask_remove(view, targets, window, cx),
         "delete" => ask_delete(view, &first, window, cx),

@@ -434,3 +434,128 @@ fn remotes_reported_by_git_are_saved_when_they_change() {
     assert!(!f.service.sync_remotes(&id, &changed).unwrap());
     assert!(!f.service.sync_remotes("unknown", &changed).unwrap());
 }
+
+#[test]
+fn a_project_moves_with_the_projects_it_holds() {
+    let f = open();
+    f.repo("app", "https://github.com/o/app");
+    f.scan();
+    let app = project_id(&f, "app");
+    write(&f.code(), "app/tools/cli/Cargo.toml", "[package]");
+    let cli = f
+        .service
+        .add_project(&f.code().join("app/tools/cli").display().to_string())
+        .unwrap();
+    let parent = f.dir.path().join("repos").join("github");
+    let go = |id: &str| f.service.move_project(id, &parent, &|| Ok(()), &|_, _| ());
+    let moved = go(&app).unwrap();
+    assert!(!moved.original_left);
+    assert!(!f.code().join("app").exists());
+    let folder = f.service.project_folder(&app).unwrap();
+    assert_eq!(folder, moved.path);
+    assert!(folder.join(".git").join("HEAD").is_file());
+    assert_eq!(
+        f.service.project_folder(&cli).unwrap(),
+        folder.join("tools").join("cli")
+    );
+    assert_eq!(status(&f, &app), "active");
+    assert_eq!(go(&app).unwrap().path, folder, "already there: nothing to do");
+
+    // Its place is taken.
+    f.repo("app", "https://github.com/o/app2");
+    let other = f
+        .service
+        .add_project(&f.code().join("app").display().to_string())
+        .unwrap();
+    assert_eq!(go(&other).unwrap_err().code(), ErrorCode::Conflict);
+    assert!(f.code().join("app").exists());
+}
+
+#[test]
+fn a_linked_or_protected_folder_does_not_move() {
+    let f = open();
+    let parent = f.dir.path().join("repos");
+    let refused = |path: &Path| {
+        let id = f.service.add_project(&path.display().to_string()).unwrap();
+        let e = f
+            .service
+            .move_project(&id, &parent, &|| Ok(()), &|_, _| ())
+            .unwrap_err();
+        assert_eq!(e.code(), ErrorCode::ProjectMoveRefused);
+        assert!(path.exists());
+        e.params().get("reason").cloned().unwrap()
+    };
+    write(
+        &f.code(),
+        "tree/.git",
+        "gitdir: C:/elsewhere/.git/worktrees/tree\n",
+    );
+    assert_eq!(refused(&f.code().join("tree")), "linked");
+    let home = f.dir.path().join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    assert_eq!(refused(&home), "protectedFolder");
+    write(f.dir.path(), "outer/Cargo.toml", "[package]");
+    let id = f
+        .service
+        .add_project(&f.dir.path().join("outer").display().to_string())
+        .unwrap();
+    let inside = f.dir.path().join("outer").join("repos");
+    let e = f
+        .service
+        .move_project(&id, &inside, &|| Ok(()), &|_, _| ())
+        .unwrap_err();
+    assert_eq!(e.params().get("reason").map(String::as_str), Some("targetInside"));
+}
+
+#[test]
+fn the_worktrees_of_a_moved_repository_follow() {
+    let f = open();
+    f.repo("app", "https://github.com/o/app");
+    let slashes = |p: &Path| p.display().to_string().replace('\\', "/");
+    let (old, tree) = (f.code().join("app"), f.code().join("tree"));
+    write(
+        &old,
+        ".git/worktrees/tree/gitdir",
+        &format!("{}\n", slashes(&tree.join(".git"))),
+    );
+    write(
+        &tree,
+        ".git",
+        &format!("gitdir: {}\n", slashes(&old.join(".git/worktrees/tree"))),
+    );
+    let id = f.service.add_project(&old.display().to_string()).unwrap();
+    let parent = f.dir.path().join("repos");
+    let moved = f
+        .service
+        .move_project(&id, &parent, &|| Ok(()), &|_, _| ())
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(tree.join(".git")).unwrap(),
+        format!("gitdir: {}\n", slashes(&moved.path.join(".git/worktrees/tree")))
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_folder_in_use_stays_where_it_is() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let f = open();
+    f.repo("app", "https://github.com/o/app");
+    let file = f.code().join("app").join("open.txt");
+    std::fs::write(&file, "x").unwrap();
+    let id = f
+        .service
+        .add_project(&f.code().join("app").display().to_string())
+        .unwrap();
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&file)
+        .unwrap();
+    let parent = f.dir.path().join("repos");
+    let go = || f.service.move_project(&id, &parent, &|| Ok(()), &|_, _| ());
+    assert_eq!(go().unwrap_err().code(), ErrorCode::ProjectInUse);
+    assert!(file.exists());
+    drop(held);
+    assert!(go().is_ok());
+}

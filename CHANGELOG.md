@@ -12,6 +12,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - « Passer ce commit » dans la bannière d’un rebase arrêté sur un conflit, après confirmation.
 - Reset sur un commit : un dialogue montre les commits retirés et les fichiers concernés, avec le choix entre garder les modifications indexées (soft, nouveau), les garder non indexées (mixed) ou ne pas les garder (hard). Un reset hard signale les fichiers non commités qui seront perdus.
 - Historique : graphe des branches à gauche des commits, pour la branche courante ou toutes les branches (sauf dans une recherche ou l’historique d’un fichier).
+- Dossier des dépôts : les dépôts clonés ou créés vont par défaut dans `C:\Nexora\Github`, créé au premier usage. Le dossier se change dans Paramètres › GitHub.
+- « Déplacer dans le dossier des dépôts… » au clic droit sur un projet ou un dépôt GitHub situé ailleurs, y compris sur un autre disque.
 
 ### Modifié
 

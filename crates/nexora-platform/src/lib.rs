@@ -23,8 +23,9 @@ pub mod pty;
 #[cfg(windows)]
 pub mod shell;
 pub mod system;
+pub mod tree;
 
-#[cfg(all(windows, test))]
+#[cfg(windows)]
 mod junction;
 
 #[cfg(all(windows, test))]

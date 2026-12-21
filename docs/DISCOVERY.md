@@ -120,6 +120,17 @@ L'ajout manuel d'un projet accepte n'importe quel dossier (chemin validé par `p
 - seul un projet connu peut être supprimé (identifiant, jamais un chemin libre) ;
 - disponible sous Windows uniquement (`UNSUPPORTED_PLATFORM` ailleurs).
 
+## Déplacement dans le dossier des dépôts
+
+« Déplacer dans le dossier des dépôts… », au clic droit sur un ou plusieurs projets (liste, cartes, vue du projet, tableau GitHub), rassemble leurs dossiers dans celui des paramètres (`github.folder`). L'action n'apparaît que pour un projet présent et situé ailleurs :
+
+- une confirmation montre la destination ; l'opération est une tâche (`projects.move`) ;
+- sur le même disque, le dossier est renommé ; depuis un autre, il est copié sous un nom provisoire, vérifié fichier par fichier (taille), renommé, enregistré, puis l'original part à la **Corbeille** ; si elle le refuse, il reste en place et l'application le dit ;
+- en cas d'échec ou d'annulation, le projet reste où il était ;
+- les liens internes suivent, les projets contenus dans le dossier sont mis à jour et les worktrees du dépôt sont raccordés ;
+- refusé (`PROJECT_MOVE_REFUSED`) pour un disque entier, le dossier utilisateur ou l'un de ses parents, les dossiers de NEXORA, un lien, un worktree ou un sous-module, et un dossier qui contient celui des dépôts ; `CONFLICT` si un dossier du même nom y existe déjà ;
+- `PROJECT_IN_USE` si un terminal ou un programme utilise le dossier ; NEXORA suspend sa propre surveillance pendant le déplacement.
+
 ## Développement
 
 En build de développement, `NEXORA_DISCOVERY_ROOTS` (chemins séparés par le séparateur de liste du système) force le mode `selected_roots` sur ces dossiers.

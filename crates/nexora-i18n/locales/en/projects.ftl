@@ -129,6 +129,22 @@ projects-noResult = No project matches
 projects-noResultDescription = Change the search or the filters.
 projects-notOnGitHub = Not on GitHub
 projects-open-editor = Open in the editor
+projects-move-action = Move to the repositories folder…
+projects-move-close = Close the terminals and programs that use it first: Windows refuses to move a folder in use.
+projects-move-confirm = Move
+projects-move-done = { $count ->
+    [one] Project moved
+   *[other] { $count } projects moved
+}
+projects-move-left = { $count ->
+    [one] The copy is complete, but the original could not go to the Recycle Bin: delete it yourself.
+   *[other] The copies are complete, but { $count } originals could not go to the Recycle Bin: delete them yourself.
+}
+projects-move-links = Tags, notes and history in NEXORA stay with the project. Shortcuts to the old folder stop working.
+projects-move-otherDrive = From another drive, the folder is copied, then the original goes to the Recycle Bin.
+projects-move-titleMany = Move { $count } projects?
+projects-move-titleOne = Move { $name }?
+projects-move-to = To { $folder }
 projects-open-explorer = Show in the file explorer
 projects-refresh = Refresh
 projects-refreshing = Searching…

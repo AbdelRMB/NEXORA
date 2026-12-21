@@ -3,20 +3,34 @@
 //! busy computer), and the periodic work (verification of the known
 //! projects, languages, watch of the repositories, scheduled scan).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use nexora_core::{AppError, Bus, ErrorCode, Id, pathguard};
 use nexora_discovery::events::{Progress, REPOSITORY_CHANGED, RepositoryChanged};
-use nexora_discovery::{Mode, Options, Service, Watcher};
-use nexora_jobs::{Info, Manager, PRIORITY_LOW, Scheduler, Spec, State, Task};
+use nexora_discovery::{Mode, Moved, Options, Service, Watcher};
+use nexora_jobs::{Info, Manager, PRIORITY_HIGH, PRIORITY_LOW, Scheduler, Spec, State, Task};
 use nexora_platform::power::{Activity, CpuSampler, current_activity};
 use nexora_settings::{Registry, definitions as keys};
 
 /// The kind of the background job of a scan.
 pub const JOB_KIND: &str = "discovery.scan";
+
+/// The kind of the background job of a move.
+pub const MOVE_KIND: &str = "projects.move";
+
+/// What became of the projects to move.
+#[derive(Debug, Default)]
+pub struct MoveReport {
+    /// Projects moved.
+    pub moved: usize,
+    /// Of these, how many originals are still on their drive.
+    pub left: usize,
+    /// The first error.
+    pub error: Option<AppError>,
+}
 
 /// Inactivity needed by a scheduled scan.
 const RESCAN_IDLE: Duration = Duration::from_mins(5);
@@ -73,6 +87,8 @@ pub struct Discovery {
     auto_paused: Mutex<Option<Id>>,
     cpu: Mutex<CpuSampler>,
     watcher: Mutex<Option<Watcher>>,
+    /// The folders being moved: watching them would keep them in place.
+    moving: Mutex<Vec<PathBuf>>,
     /// Reads the power source and the inactivity; replaced in tests.
     activity: Box<dyn Fn() -> Activity + Send + Sync>,
 }
@@ -97,6 +113,7 @@ impl Discovery {
             auto_paused: Mutex::new(None),
             cpu: Mutex::new(CpuSampler::default()),
             watcher: Mutex::new(None),
+            moving: Mutex::new(Vec::new()),
             activity: Box::new(current_activity),
         }
     }
@@ -265,7 +282,7 @@ impl Discovery {
     }
 
     /// Watches the favourite and recently opened repositories.
-    fn sync_watch(&self) {
+    pub(crate) fn sync_watch(&self) {
         let mut watcher = self.watcher.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(watcher) = watcher.as_mut() else {
             return;
@@ -274,9 +291,76 @@ impl Discovery {
             .service
             .watch_targets(self.settings.int(keys::DISCOVERY_WATCH_LIMIT))
         {
-            Ok(targets) => watcher.sync(&targets),
+            Ok(mut targets) => {
+                let moving = self.moving.lock().unwrap_or_else(PoisonError::into_inner);
+                targets.retain(|t| !moving.iter().any(|m| pathguard::within(m, Path::new(&t.path))));
+                drop(moving);
+                watcher.sync(&targets);
+            }
             Err(e) => tracing::info!(error = %e, "cannot list the repositories to watch"),
         }
+    }
+
+    /// Folders watched.
+    #[cfg(test)]
+    pub(crate) fn watched(&self) -> usize {
+        let watcher = self.watcher.lock().unwrap_or_else(PoisonError::into_inner);
+        watcher.as_ref().map_or(0, Watcher::watched)
+    }
+
+    /// Moves the folders of projects into `parent` in a background job, one
+    /// after the other: one that cannot move does not stop the others.
+    #[must_use]
+    pub fn move_projects(self: &Arc<Self>, ids: &[String], parent: &Path) -> MoveReport {
+        let mut report = MoveReport::default();
+        for id in ids {
+            match self.move_one(id, parent) {
+                Ok(moved) => {
+                    report.moved += 1;
+                    if moved.original_left {
+                        report.left += 1;
+                    }
+                }
+                Err(e) => {
+                    let cancelled = e.code() == ErrorCode::Cancelled;
+                    report.error.get_or_insert(e);
+                    if cancelled {
+                        break;
+                    }
+                }
+            }
+        }
+        report
+    }
+
+    fn move_one(self: &Arc<Self>, id: &str, parent: &Path) -> Result<Moved, AppError> {
+        let folder = self.service.project_folder(id)?;
+        let name = folder
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (this, id, parent) = (self.clone(), id.to_string(), parent.to_path_buf());
+        self.jobs
+            .submit(Spec::new(MOVE_KIND, name, PRIORITY_HIGH, move |job| {
+                let moving = || this.moving.lock().unwrap_or_else(PoisonError::into_inner);
+                moving().push(folder.clone());
+                this.sync_watch();
+                let result = this
+                    .service
+                    .move_project(&id, &parent, &|| job.checkpoint(), &|done, total| {
+                        job.progress(done, total, "", "");
+                    });
+                moving().retain(|m| *m != folder);
+                this.sync_watch();
+                let _ = tx.send(result);
+                Ok(())
+            }))
+            .and_then(|_| {
+                rx.recv()
+                    .unwrap_or_else(|_| Err(AppError::new(ErrorCode::Cancelled)))
+            })
     }
 
     /// Starts the periodic work: verification, languages, watch of the

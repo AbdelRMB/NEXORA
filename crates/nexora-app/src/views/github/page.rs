@@ -57,7 +57,9 @@ impl GitHubPage {
         cx: &mut Context<Self>,
     ) -> Self {
         let (github, git) = (services.github.clone(), services.git.clone());
-        let table = cx.new(|cx| RepositoriesTable::new(github.clone(), git.clone(), window, cx));
+        let table = cx.new(|cx| {
+            RepositoriesTable::new(github.clone(), git.clone(), services.projects.clone(), window, cx)
+        });
         let subscriptions = vec![
             cx.subscribe_in(
                 &table,

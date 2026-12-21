@@ -2,6 +2,7 @@
 //! actions of projects).
 
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::rc::Rc;
 
 use gpui::{Context, Entity, Pixels, Point, Window};
@@ -31,9 +32,20 @@ fn toggle<T: PartialEq>(list: &mut Vec<T>, value: T) {
     }
 }
 
+/// Whether the project at `path` is not in the folder of the repositories.
+pub(crate) fn outside(folder: &Path, path: &str) -> bool {
+    !nexora_core::pathguard::within(folder, Path::new(path))
+}
+
+/// "Move to the repositories folder" (`move`).
+pub(crate) fn move_entry() -> MenuEntry {
+    MenuEntry::Item(MenuItem::new("move", msg!("projects-move-action")).icon(IconName::FolderGit2))
+}
+
 /// The menu of `projects`: only the actions that apply to all of them.
+/// `folder` is the folder of the repositories.
 #[must_use]
-pub fn project_entries(projects: &[Rc<Project>], tags: &[(String, String)]) -> Vec<MenuEntry> {
+pub fn project_entries(projects: &[Rc<Project>], tags: &[(String, String)], folder: &Path) -> Vec<MenuEntry> {
     let Some(first) = projects.first() else {
         return Vec::new();
     };
@@ -117,6 +129,9 @@ pub fn project_entries(projects: &[Rc<Project>], tags: &[(String, String)]) -> V
         ));
     }
     entries.push(MenuEntry::Separator);
+    if present && projects.iter().any(|p| outside(folder, &p.path)) {
+        entries.push(move_entry());
+    }
     if single && present {
         entries.push(MenuEntry::Item(
             MenuItem::new("exclude", msg!("projects-exclude-action")).icon(IconName::FolderSearch),
@@ -126,11 +141,8 @@ pub fn project_entries(projects: &[Rc<Project>], tags: &[(String, String)]) -> V
         MenuItem::new("remove", msg!("projects-remove-action", count = projects.len())).icon(IconName::Minus),
     ));
     if single && present {
-        entries.push(MenuEntry::Item(
-            MenuItem::new("delete", msg!("projects-delete-action"))
-                .icon(IconName::Trash2)
-                .danger(),
-        ));
+        let delete = MenuItem::new("delete", msg!("projects-delete-action"));
+        entries.push(MenuEntry::Item(delete.icon(IconName::Trash2).danger()));
     }
     let _ = first;
     entries
@@ -359,7 +371,7 @@ impl ProjectsView {
             .iter()
             .map(|t| (t.tag.id.clone(), t.tag.name.clone()))
             .collect();
-        let entries = project_entries(&targets, &tags);
+        let entries = project_entries(&targets, &tags, &self.actions.repositories_folder());
         self.menu_targets = targets;
         self.row_menu.update(cx, |m, cx| {
             m.set_entries(entries, cx);
@@ -428,26 +440,32 @@ mod tests {
 
     #[test]
     fn the_menu_offers_what_applies_to_every_project() {
-        let one = ids(&project_entries(&[project(Status::Active, false)], &[]));
+        let folder = Path::new("C:\\repos");
+        let one = ids(&project_entries(&[project(Status::Active, false)], &[], folder));
         assert_eq!(
             one,
             [
-                "editor", "explorer", "terminal", "favorite", "new-tag", "archive", "hide", "exclude",
-                "remove", "delete"
+                "editor", "explorer", "terminal", "favorite", "new-tag", "archive", "hide", "move",
+                "exclude", "remove", "delete"
             ]
         );
-        let missing = ids(&project_entries(&[project(Status::Missing, false)], &[]));
+        let missing = ids(&project_entries(&[project(Status::Missing, false)], &[], folder));
         assert_eq!(missing, ["locate", "favorite", "new-tag", "remove"]);
         let many = ids(&project_entries(
             &[project(Status::Archived, true), project(Status::Active, true)],
             &[("t1".into(), "work".into())],
+            folder,
         ));
         assert_eq!(
             many,
             [
-                "editor", "explorer", "favorite", "tag:t1", "new-tag", "restore", "hide", "remove"
+                "editor", "explorer", "favorite", "tag:t1", "new-tag", "restore", "hide", "move", "remove"
             ]
         );
-        assert!(project_entries(&[], &[]).is_empty());
+        assert!(project_entries(&[], &[], folder).is_empty());
+        let mut inside = project(Status::Active, false);
+        Rc::get_mut(&mut inside).unwrap().path = folder.join("app").display().to_string();
+        let entries = ids(&project_entries(&[inside], &[], folder));
+        assert!(!entries.contains(&"move".to_string()), "already there");
     }
 }

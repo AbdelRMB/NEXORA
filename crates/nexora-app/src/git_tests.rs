@@ -309,3 +309,81 @@ fn conflicts_are_detected_once_and_resolved() {
     assert_eq!(service.status(&id).unwrap().counts().conflicts, 0);
     assert!(events.try_recv().is_none(), "announced once");
 }
+
+/// A repository watched by NEXORA, with a linked worktree, moves to the
+/// folder of the settings; `target` receives it.
+fn move_to(target: &std::path::Path) {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("data").display().to_string();
+    let getenv = |key: &str| (key == "NEXORA_DATA_DIR").then(|| root.clone());
+    let services = crate::startup::start(AppPaths::resolve(getenv).unwrap()).unwrap();
+    let old = data.path().join("code").join("app");
+    std::fs::create_dir_all(&old).unwrap();
+    git(&old, &["init", "-q", "-b", "main"]);
+    git(&old, &["config", "user.name", "Test"]);
+    git(&old, &["config", "user.email", "test@example.com"]);
+    git(&old, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    git(&old, &["worktree", "add", "-q", "../tree", "-b", "other"]);
+    let id = services
+        .discovery
+        .service()
+        .add_project(&old.display().to_string())
+        .unwrap();
+    let folder = target.join("Nexora").join("Github");
+    services
+        .settings
+        .set(&[(
+            nexora_settings::definitions::GITHUB_FOLDER,
+            serde_json::json!(folder.display().to_string()),
+        )])
+        .unwrap();
+    // The watch holds folders of the repository open.
+    services
+        .projects
+        .set_favorites(std::slice::from_ref(&id), true)
+        .unwrap();
+    services.discovery.start_background(&services.scheduler, true);
+    services.discovery.sync_watch();
+    assert!(services.discovery.watched() > 0, "the repository is watched");
+
+    let report = services
+        .projects
+        .move_to_folder(std::slice::from_ref(&id))
+        .unwrap();
+    assert!(report.error.is_none(), "{:?}", report.error);
+    assert_eq!(report.moved, 1);
+    let new = folder.join("app");
+    assert!(new.join(".git").join("HEAD").is_file());
+    assert_eq!(
+        services.projects.repository().get(&id).unwrap().path,
+        new.display().to_string()
+    );
+    assert_eq!(services.git.status(&id).unwrap().head.branch, "main");
+    // The worktree still knows its repository.
+    git(&data.path().join("code").join("tree"), &["status", "--porcelain"]);
+    git(&new, &["fsck", "--strict"]);
+    services.discovery.sync_watch();
+    assert!(services.discovery.watched() > 0, "watched again in its new place");
+    if report.left == 0 {
+        assert!(!old.exists());
+    }
+}
+
+#[test]
+fn a_watched_repository_moves_to_the_repositories_folder() {
+    if Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let target = tempfile::tempdir().unwrap();
+    move_to(target.path());
+}
+
+/// Needs a folder on another drive: `NEXORA_TEST_OTHER_DRIVE`. It sends
+/// the original to the Recycle Bin.
+#[test]
+#[ignore = "needs a second drive"]
+fn a_repository_moves_to_another_drive() {
+    let drive = std::env::var("NEXORA_TEST_OTHER_DRIVE").unwrap();
+    let target = tempfile::tempdir_in(drive).unwrap();
+    move_to(target.path());
+}

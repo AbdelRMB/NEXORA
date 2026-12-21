@@ -81,6 +81,8 @@ pub const GIT_AUTO_FETCH_INTERVAL: &str = "git.autoFetchInterval";
 pub const GIT_PROTECTED_BRANCHES: &str = "git.protectedBranches";
 /// Minutes between GitHub synchronisations (`off`, `15`, `60`, `360`).
 pub const GITHUB_SYNC_INTERVAL: &str = "github.syncInterval";
+/// Folder of the repositories cloned and created (empty: the default one).
+pub const GITHUB_FOLDER: &str = "github.folder";
 
 /// Look for updates at start and every day.
 pub const UPDATES_AUTO_CHECK: &str = "updates.autoCheck";
@@ -233,6 +235,7 @@ pub fn all() -> Vec<Definition> {
         boolean(GIT_AUTO_FETCH, false, "git"),
         int(GIT_AUTO_FETCH_INTERVAL, 15, 5, 1440, "git"),
         text(GIT_PROTECTED_BRANCHES, "main, master", 512, "git"),
+        text(GITHUB_FOLDER, "", 1024, "github"),
         choice(GITHUB_SYNC_INTERVAL, "60", &["off", "15", "60", "360"], "github"),
         // Terminal.
         text(TERMINAL_CUSTOM_SHELL_PATH, "", 1024, "terminal"),

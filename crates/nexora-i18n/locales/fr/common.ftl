@@ -69,6 +69,16 @@ common-errors-PROJECT_DELETE_REFUSED =
          [link] : c'est un lien vers un autre dossier.
         *[other] .
     }
+common-errors-PROJECT_IN_USE = { $path } est utilisé par un autre programme. Fermez les terminaux, éditeurs et programmes qui l'utilisent, puis réessayez.
+common-errors-PROJECT_MOVE_REFUSED =
+    Ce dossier ne peut pas être déplacé { $reason ->
+         [volumeRoot] : c'est un disque entier.
+         [protectedFolder] : c'est votre dossier utilisateur ou un dossier de NEXORA.
+         [link] : c'est un lien vers un autre dossier.
+         [linked] : c'est un worktree ou un sous-module d'un autre dépôt.
+         [targetInside] : il contient le dossier des dépôts.
+        *[other] .
+    }
 common-errors-SECRET_NOT_FOUND = L'identifiant est introuvable. Reconnectez-vous.
 common-errors-SECRET_STORE_UNAVAILABLE = Le coffre d'identifiants du système n'est pas disponible. Les secrets ne peuvent pas être enregistrés.
 common-errors-SECRET_TOO_LARGE = Cette valeur est trop grande pour le coffre d'identifiants du système.

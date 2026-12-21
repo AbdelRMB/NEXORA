@@ -607,7 +607,11 @@ impl ProjectView {
                                 .iter()
                                 .map(|t| (t.tag.id.clone(), t.tag.name.clone()))
                                 .collect();
-                            let entries = project_entries(std::slice::from_ref(p), &tags);
+                            let entries = project_entries(
+                                std::slice::from_ref(p),
+                                &tags,
+                                &this.projects().repositories_folder(),
+                            );
                             let position = window.mouse_position();
                             this.menu.update(cx, |m, cx| {
                                 m.set_entries(entries, cx);

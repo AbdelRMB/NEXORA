@@ -22,6 +22,7 @@ use nexora_ui::theme::{Theme, text};
 use nexora_widgets::data::{
     Column, DataList, GroupFn, RelativeTime, RowActivated, RowMenu, SelectionChanged, SortKey, now_millis,
 };
+use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome};
 use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner, StatusText, Tone};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
@@ -33,7 +34,10 @@ use super::badges;
 use super::connect::{ConnectClosed, ConnectDialog};
 use crate::git::GitService;
 use crate::github::{GitHubService, Level, REPOSITORIES_CHANGED, Repo, Repositories, SyncState};
+use crate::projects::{CATALOGUE_CHANGED, Projects};
+use crate::views::projects::actions::{announce_move, move_confirmation};
 use crate::views::projects::catalog::short_path;
+use crate::views::projects::menus::{move_entry, outside};
 
 /// A filter of the table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,6 +176,8 @@ pub struct OpenHere(pub String);
 pub struct RepositoriesTable {
     github: GitHubService,
     git: GitService,
+    projects: Projects,
+    confirm: Option<Entity<ConfirmDialog>>,
     data: Option<Result<Repositories, AppError>>,
     online: bool,
     filter: RepoFilter,
@@ -383,10 +389,10 @@ fn columns_for(connected: bool) -> Vec<Column<Rc<Repo>>> {
         .collect()
 }
 
-fn row_entries(connected: bool) -> Vec<MenuEntry> {
+fn row_entries(connected: bool, movable: bool) -> Vec<MenuEntry> {
     let mut refresh = MenuItem::new("refresh", msg!("github-table-refresh")).icon(IconName::RefreshCw);
     refresh.disabled = !connected;
-    vec![
+    let mut entries = vec![
         MenuEntry::Item(
             MenuItem::new("current", msg!("github-table-openHere")).icon(IconName::GitPullRequest),
         ),
@@ -400,7 +406,11 @@ fn row_entries(connected: bool) -> Vec<MenuEntry> {
         MenuEntry::Item(MenuItem::new("push", msg!("github-table-push"))),
         MenuEntry::Separator,
         MenuEntry::Item(refresh),
-    ]
+    ];
+    if movable {
+        entries.push(move_entry());
+    }
+    entries
 }
 
 impl RepositoriesTable {
@@ -441,7 +451,13 @@ impl RepositoriesTable {
     }
 
     /// The table, reloaded when GitHub, the account or a status changes.
-    pub fn new(github: GitHubService, git: GitService, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        github: GitHubService,
+        git: GitService,
+        projects: Projects,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let search = cx.new(|cx| {
             SearchInput::new(
                 msg!("github-table-search"),
@@ -499,11 +515,7 @@ impl RepositoriesTable {
             cx.subscribe_in(&list, window, |this: &mut Self, _, e: &RowMenu, window, cx| {
                 this.open_row_menu(&e.id, e.position, window, cx);
             }),
-            cx.subscribe(&row_menu, |this: &mut Self, _, e: &MenuChosen, cx| {
-                if let Some(target) = this.menu_target.take() {
-                    this.choose(&e.0, &target, cx);
-                }
-            }),
+            cx.subscribe_in(&row_menu, window, Self::on_row_menu),
         ];
         observe_events(
             cx,
@@ -512,12 +524,15 @@ impl RepositoriesTable {
                 ACCOUNT_CHANGED,
                 CONNECTION_CHANGED,
                 STATUS_CHANGED,
+                CATALOGUE_CHANGED,
             ],
             |this: &mut Self, _, cx| this.load(cx),
         );
         let mut this = Self {
             github,
             git,
+            projects,
+            confirm: None,
             data: None,
             online: true,
             filter: RepoFilter::All,
@@ -587,12 +602,57 @@ impl RepositoriesTable {
         let Some(repo) = data.items.iter().find(|r| r.project_id == id.as_ref()) else {
             return;
         };
-        let entries = row_entries(data.connected);
+        let present = !matches!(repo.project_status.as_str(), "missing" | "volume_unavailable");
+        let movable = present && outside(&self.projects.repositories_folder(), &repo.path);
+        let entries = row_entries(data.connected, movable);
         self.menu_target = Some(Rc::new(repo.clone()));
         self.row_menu.update(cx, |m, cx| {
             m.set_entries(entries, cx);
             m.open_at(at, window, cx);
         });
+    }
+
+    fn on_row_menu(
+        &mut self,
+        _: &Entity<Menu>,
+        chosen: &MenuChosen,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(target) = self.menu_target.take() else {
+            return;
+        };
+        if chosen.0.as_ref() == "move" {
+            self.ask_move(&target, window, cx);
+        } else {
+            self.choose(&chosen.0, &target, cx);
+        }
+    }
+
+    /// "Move to the repositories folder", after a confirmation.
+    fn ask_move(&mut self, r: &Repo, window: &mut Window, cx: &mut Context<Self>) {
+        let named = [(r.title.clone(), r.path.clone())];
+        let spec = move_confirmation(&named, &self.projects.repositories_folder());
+        let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
+        let ids = [r.project_id.clone()];
+        self.subscriptions.push(cx.subscribe(
+            &dialog,
+            move |this: &mut Self, _, outcome: &ConfirmOutcome, cx| {
+                this.confirm = None;
+                if *outcome == ConfirmOutcome::Confirmed {
+                    let (projects, ids) = (this.projects.clone(), ids.clone());
+                    let task = cx.background_spawn(async move { projects.move_to_folder(&ids) });
+                    cx.spawn(async move |_, cx| {
+                        let result = task.await;
+                        cx.update(|cx| announce_move(result, cx));
+                    })
+                    .detach();
+                }
+                cx.notify();
+            },
+        ));
+        self.confirm = Some(dialog);
+        cx.notify();
     }
 
     fn choose(&mut self, id: &str, r: &Repo, cx: &mut Context<Self>) {
@@ -815,6 +875,7 @@ impl Render for RepositoriesTable {
             .child(body)
             .child(self.row_menu.clone())
             .children(self.connect.clone())
+            .children(self.confirm.clone())
     }
 }
 

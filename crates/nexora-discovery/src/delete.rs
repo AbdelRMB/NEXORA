@@ -42,13 +42,25 @@ impl Service {
     }
 
     fn check_deletable(&self, path: &Path, require_repository: bool) -> Result<(), AppError> {
-        if path.parent().is_none() {
-            return Err(refuse(REFUSE_VOLUME_ROOT, path));
+        if let Some(reason) = self.protection(path)? {
+            return Err(refuse(reason, path));
         }
-        // The user profile itself and its parents are never deleted;
+        if require_repository && std::fs::symlink_metadata(path.join(".git")).is_err() {
+            return Err(refuse(REFUSE_NOT_REPOSITORY, path));
+        }
+        Ok(())
+    }
+
+    /// Why the folder `path` is neither deleted nor moved, if there is a
+    /// reason.
+    pub(crate) fn protection(&self, path: &Path) -> Result<Option<&'static str>, AppError> {
+        if path.parent().is_none() {
+            return Ok(Some(REFUSE_VOLUME_ROOT));
+        }
+        // The user profile itself and its parents are never touched;
         // projects inside it can be.
         if !self.cfg.home.is_empty() && pathguard::within(path, Path::new(&self.cfg.home)) {
-            return Err(refuse(REFUSE_PROTECTED_FOLDER, path));
+            return Ok(Some(REFUSE_PROTECTED_FOLDER));
         }
         // NEXORA's own folders: neither them, their parents nor their content.
         let protected = self.cfg.app_dirs.iter().filter(|d| !d.is_empty()).any(|d| {
@@ -56,22 +68,19 @@ impl Service {
             pathguard::within(path, dir) || pathguard::within(dir, path)
         });
         if protected {
-            return Err(refuse(REFUSE_PROTECTED_FOLDER, path));
+            return Ok(Some(REFUSE_PROTECTED_FOLDER));
         }
         let not_found = || AppError::new(ErrorCode::PathNotFound).param("path", path.display().to_string());
         let meta = std::fs::symlink_metadata(path).map_err(|e| not_found().with_cause(e))?;
         if meta.file_type().is_symlink() {
-            return Err(refuse(REFUSE_LINK, path));
+            return Ok(Some(REFUSE_LINK));
         }
         if !meta.is_dir() {
             return Err(not_found());
         }
         if files::attributes(path).is_ok_and(|a| a.reparse_point) {
-            return Err(refuse(REFUSE_LINK, path));
+            return Ok(Some(REFUSE_LINK));
         }
-        if require_repository && std::fs::symlink_metadata(path.join(".git")).is_err() {
-            return Err(refuse(REFUSE_NOT_REPOSITORY, path));
-        }
-        Ok(())
+        Ok(None)
     }
 }

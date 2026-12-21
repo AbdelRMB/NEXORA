@@ -84,6 +84,10 @@ error_codes! {
     DiscoveryNoRoots = "DISCOVERY_NO_ROOTS",
     /// Parameter `reason`: `volumeRoot`, `protectedFolder`, `notRepository`, `link`.
     ProjectDeleteRefused = "PROJECT_DELETE_REFUSED",
+    /// Parameters `reason` and `path`.
+    ProjectMoveRefused = "PROJECT_MOVE_REFUSED",
+    /// Parameter `path`: another program uses the folder.
+    ProjectInUse = "PROJECT_IN_USE",
     TrashFailed = "TRASH_FAILED",
     /// Parameter `name`.
     TagNameTaken = "TAG_NAME_TAKEN",

@@ -214,6 +214,7 @@ impl CloneDialog {
         };
         dialog::open(vec![first.clone(), cancel.clone(), confirm.clone()], window, cx);
         window.focus(&first, cx);
+        let parent = github.repositories_folder().display().to_string();
         let mut this = Self {
             github,
             connected,
@@ -225,7 +226,7 @@ impl CloneDialog {
             url: String::new(),
             name_field,
             name: String::new(),
-            parent: String::new(),
+            parent,
             busy: false,
             error: None,
             cancel,
@@ -553,10 +554,11 @@ impl CreateDialog {
         let first = fields.name.focus_handle(cx);
         dialog::open(vec![first.clone(), cancel.clone(), confirm.clone()], window, cx);
         window.focus(&first, cx);
+        let parent = github.repositories_folder().display().to_string();
         Self {
             github,
             connected,
-            parent: String::new(),
+            parent,
             fields,
             gitignore,
             gitignore_value: NONE.into(),

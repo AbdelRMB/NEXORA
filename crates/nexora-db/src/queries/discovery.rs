@@ -737,6 +737,31 @@ pub struct ListProjectsToVerifyRow {
     pub status: String,
 }
 
+/// Row of [`list_project_paths`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ListProjectPathsRow {
+    pub id: String,
+    pub path: String,
+}
+
+const LIST_PROJECT_PATHS: &str = r"SELECT id, path FROM projects ORDER BY path_key";
+
+/// `ListProjectPaths` (`:many`): every project, whatever its status.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn list_project_paths(conn: &Connection) -> rusqlite::Result<Vec<ListProjectPathsRow>> {
+    let mut stmt = conn.prepare_cached(LIST_PROJECT_PATHS)?;
+    stmt.query_map(rusqlite::params![], |r| {
+        Ok(ListProjectPathsRow {
+            id: r.get(0)?,
+            path: r.get(1)?,
+        })
+    })?
+    .collect()
+}
+
 const LIST_PROJECTS_TO_VERIFY: &str = r"SELECT id, path, path_key, source, status FROM projects
 WHERE status IN ('active', 'missing', 'volume_unavailable') ORDER BY path_key";
 

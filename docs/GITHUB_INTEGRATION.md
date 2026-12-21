@@ -104,7 +104,8 @@ Le rafraîchissement est manuel (« Rafraîchir », « Tout rafraîchir ») ou p
     - merge, squash and merge, rebase de la branche courante avec aperçu, comparaison (commits présents d’un seul côté, au choix, `A..B` et `B..A` ; fichiers modifiés et lignes ajoutées ou retirées depuis la séparation, `diff --numstat A...B` ; différence globale) ;
     - suppression d'une branche distante après saisie de son nom ;
     - changement de branche avec des modifications : « Les laisser sur la branche » (stash rattaché, proposé au retour) ou « Les emporter ».
-- **Cloner** : depuis les dépôts du compte et des organisations (recherche), ou depuis une URL HTTPS ou SSH, dans un dossier choisi. Le dépôt rejoint *Projects*.
+- **Cloner** : depuis les dépôts du compte et des organisations (recherche), ou depuis une URL HTTPS ou SSH. Le dossier proposé est le **dossier des dépôts** (`C:\Nexora\Github` par défaut, créé au premier clone, modifiable dans Paramètres › GitHub) ; un autre dossier peut être choisi. Le dépôt rejoint *Projects*. « Nouveau dépôt » propose le même dossier.
+- **Déplacer dans le dossier des dépôts…** : au clic droit sur un dépôt qui n'y est pas ([détails](./DISCOVERY.md#déplacement-dans-le-dossier-des-dépôts)).
 - **Nouveau dépôt** :
   - nom, description, README, `.gitignore` et licence tirés des modèles de GitHub ;
   - premier commit ;

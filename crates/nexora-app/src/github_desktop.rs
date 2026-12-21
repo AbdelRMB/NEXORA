@@ -5,7 +5,7 @@ use nexora_core::clock::{civil_from_days, unix_millis};
 use nexora_core::{AppError, ErrorCode, Id};
 use nexora_git::PushOptions;
 use nexora_github::{NewRepository, Priority, valid_name};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::{GitHubService, REPOSITORIES_CHANGED, Repo, RepositoriesChanged};
 
@@ -100,6 +100,22 @@ impl GitHubService {
         );
     }
 
+    /// The folder of the repositories, proposed for a clone.
+    #[must_use]
+    pub fn repositories_folder(&self) -> PathBuf {
+        crate::projects::repositories_folder(&self.inner.settings)
+    }
+
+    /// Creates the folder of the repositories the first time it is used;
+    /// any other folder must exist.
+    fn ensure_folder(&self, parent: &str) -> Result<(), AppError> {
+        let folder = self.repositories_folder();
+        if Path::new(parent) != folder {
+            return Ok(());
+        }
+        std::fs::create_dir_all(&folder).map_err(|e| nexora_platform::files::path_error(e, &folder))
+    }
+
     /// Clones a repository into `parent/name`, adds it to the projects and
     /// returns the project's ID.
     ///
@@ -107,6 +123,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT`, `PATH_*`, `CONFLICT`, `GIT_*`, `CANCELLED`.
     pub fn clone_repository(&self, url: &str, parent: &str, name: &str) -> Result<String, AppError> {
+        self.ensure_folder(parent)?;
         let dir = self.inner.git.clone_repository(url, parent, name)?;
         self.inner.discovery.add_project(&dir)
     }
@@ -123,6 +140,7 @@ impl GitHubService {
         valid_name(&req.name)?;
         check_description(&req.description)?;
         let files = self.templates(req)?;
+        self.ensure_folder(&req.parent)?;
         let dir = self.inner.git.init(&req.parent, &req.name)?;
         for (file, content) in &files {
             let path = Path::new(&dir).join(file);

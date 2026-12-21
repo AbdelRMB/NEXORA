@@ -140,12 +140,8 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         settings.clone(),
         bus.clone(),
     ));
-    let projects = crate::projects::Projects::new(
-        db.clone(),
-        discovery.service().clone(),
-        settings.clone(),
-        bus.clone(),
-    );
+    let projects =
+        crate::projects::Projects::new(db.clone(), discovery.clone(), settings.clone(), bus.clone());
     let git = crate::git::GitService::new(crate::git::Deps {
         db: db.clone(),
         bus: bus.clone(),
