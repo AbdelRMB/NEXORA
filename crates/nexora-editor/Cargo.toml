@@ -1,0 +1,17 @@
+[package]
+name = "nexora-editor"
+description = "Text being edited: lines, cursors, commands, history, find and replace, editorconfig"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+regex.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

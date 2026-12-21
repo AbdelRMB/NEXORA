@@ -23,6 +23,7 @@ nexora-projects = { path = "crates/nexora-projects" }
 nexora-tasks = { path = "crates/nexora-tasks" }
 nexora-notes = { path = "crates/nexora-notes" }
 nexora-snippets = { path = "crates/nexora-snippets" }
+nexora-editor = { path = "crates/nexora-editor" }
 nexora-files = { path = "crates/nexora-files" }
 nexora-discovery = { path = "crates/nexora-discovery" }
 nexora-settings = { path = "crates/nexora-settings" }
