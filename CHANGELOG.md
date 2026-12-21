@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.11] - 2026-12-21
+
 ### Ajouté
 
 - Issues GitHub, dans un onglet de Dépôt courant : liste avec filtres (état, les miennes, assignées, label, texte), détail avec commentaires et événements, commentaire, modification du titre et de la description, assignés, labels et jalon, fermeture comme terminée ou non planifiée, réouverture.
