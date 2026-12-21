@@ -33,7 +33,7 @@ use super::repo_settings::{RepoSettingsClosed, RepoSettingsDialog};
 use super::repository::{CloseInfo, RepositoryInfo};
 use crate::git::{Details, GitService};
 use crate::github::{GitHubService, REPOSITORIES_CHANGED, Repo};
-use crate::projects::Projects;
+use crate::projects::{CATALOGUE_CHANGED, Projects};
 use crate::views::git::{GitView, SyncStep, next_step};
 
 /// Height of the toolbar, as in GitHub Desktop.
@@ -161,7 +161,7 @@ impl CurrentRepository {
         this.load(window, cx);
         observe_events(
             cx,
-            &[ACCOUNT_CHANGED, REPOSITORIES_CHANGED],
+            &[ACCOUNT_CHANGED, REPOSITORIES_CHANGED, CATALOGUE_CHANGED],
             |this: &mut Self, _, cx| this.reload(cx),
         );
         this
@@ -176,6 +176,10 @@ impl CurrentRepository {
             if let Ok(repos) = task.await {
                 let _ = this.update(cx, |this, cx| {
                     this.repos = repos;
+                    let page = this.web_page();
+                    if let Some(view) = &this.view {
+                        view.update(cx, |v, _| v.with_web_page(page));
+                    }
                     cx.notify();
                 });
             }
@@ -257,11 +261,12 @@ impl CurrentRepository {
                 }
             },
         ));
-        let web_page = self
-            .repos
-            .iter()
-            .find(|r| r.project_id == project && !r.owner.is_empty())
-            .map(super::menus::page_of);
+        self.project = Some(project);
+        // A repository just cloned or created is not in the list yet.
+        if self.current_repo().is_none() {
+            self.reload(cx);
+        }
+        let web_page = self.web_page();
         let view = cx.new(|cx| {
             let mut view = GitView::new(id, git, &data, window, cx);
             view.with_github(github, cx);
@@ -273,7 +278,6 @@ impl CurrentRepository {
         // The toolbar follows the status and the operations of the view.
         self.observe = Some(cx.observe(&view, |_, _, cx| cx.notify()));
         self.view = Some(view);
-        self.project = Some(project);
         cx.notify();
     }
 
@@ -282,6 +286,13 @@ impl CurrentRepository {
         self.repos
             .iter()
             .find(|r| Some(&r.project_id) == self.project.as_ref())
+    }
+
+    /// Its page on GitHub.
+    fn web_page(&self) -> Option<String> {
+        self.current_repo()
+            .filter(|r| !r.owner.is_empty())
+            .map(super::menus::page_of)
     }
 
     /// What its view read last.

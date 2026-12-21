@@ -24,6 +24,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Historique : une recherche tapée rapidement ne reste plus bloquée sur le chargement.
 - Dialogues de merge et de rebase : la touche Tab atteint aussi le choix de la méthode et le bouton de confirmation.
 
+- GitHub : le nom d’un dépôt qui vient d’être cloné ou créé s’affiche aussitôt dans « Dépôt courant ».
 ## [0.1.0-alpha.8] - 2026-12-20
 
 ### Ajouté
