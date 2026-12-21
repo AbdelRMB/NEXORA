@@ -2,12 +2,38 @@
 //! the text), order, grouping and saved views. A missing or damaged file
 //! gives the defaults; an unknown code is ignored.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use nexora_tasks::{Day, Due, Filter, Priority, Sort, Status, Task};
 
 /// Longest name of a saved view, in characters.
 pub(crate) const MAX_VIEW_NAME: usize = 60;
+
+/// How the tasks are shown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Mode {
+    #[default]
+    List,
+    Board,
+    Calendar,
+}
+
+impl Mode {
+    pub(crate) const ALL: [Self; 3] = [Self::List, Self::Board, Self::Calendar];
+
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::List => "list",
+            Self::Board => "board",
+            Self::Calendar => "calendar",
+        }
+    }
+
+    pub(crate) fn parse(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.as_str() == code)
+    }
+}
 
 /// How the list is grouped.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -101,6 +127,9 @@ pub(crate) struct SavedView {
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 struct Saved {
+    mode: String,
+    week: bool,
+    limits: BTreeMap<String, usize>,
     filter: SavedFilter,
     sort: String,
     group: String,
@@ -111,6 +140,11 @@ struct Saved {
 /// The state of the tasks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct TasksState {
+    pub(crate) mode: Mode,
+    /// The calendar shows a week instead of a month.
+    pub(crate) week: bool,
+    /// Cards wanted at most in a column of the board, by status.
+    limits: BTreeMap<String, usize>,
     pub(crate) filter: Filter,
     pub(crate) sort: Sort,
     pub(crate) group: Group,
@@ -136,6 +170,9 @@ impl TasksState {
             .and_then(|data| serde_json::from_slice(&data).ok())
             .unwrap_or_default();
         Self {
+            mode: Mode::parse(&saved.mode).unwrap_or_default(),
+            week: saved.week,
+            limits: saved.limits,
             filter: saved.filter.filter(),
             sort: Sort::parse(&saved.sort).unwrap_or_default(),
             group: Group::parse(&saved.group).unwrap_or_default(),
@@ -147,6 +184,9 @@ impl TasksState {
     /// Writes the state atomically; the text searched is not kept.
     pub(crate) fn save(&self, path: &Path) -> std::io::Result<()> {
         let data = serde_json::to_vec_pretty(&Saved {
+            mode: self.mode.as_str().into(),
+            week: self.week,
+            limits: self.limits.clone(),
             filter: SavedFilter::of(&self.filter),
             sort: self.sort.as_str().into(),
             group: self.group.as_str().into(),
@@ -158,6 +198,20 @@ impl TasksState {
         std::fs::rename(&tmp, path).inspect_err(|_| {
             let _ = std::fs::remove_file(&tmp);
         })
+    }
+
+    /// The limit of a column of the board; 0: none.
+    pub(crate) fn limit(&self, status: Status) -> usize {
+        self.limits.get(status.as_str()).copied().unwrap_or_default()
+    }
+
+    /// Changes the limit of a column; 0 takes it away.
+    pub(crate) fn set_limit(&mut self, status: Status, limit: usize) {
+        if limit == 0 {
+            self.limits.remove(status.as_str());
+        } else {
+            self.limits.insert(status.as_str().into(), limit);
+        }
     }
 
     /// Replaces the filters, keeping the text.
@@ -213,14 +267,20 @@ mod tests {
             },
             sort: Sort::Due,
             group: Group::Project,
+            mode: Mode::Board,
             ..TasksState::default()
         };
+        state.set_limit(Status::InProgress, 3);
+        state.set_limit(Status::Review, 2);
+        state.set_limit(Status::Review, 0);
         state.save_view(" Semaine ", "v1".into());
         state.set_filter(Filter::default());
         assert_eq!(state.filter.text, "abc");
         state.save(&file).unwrap();
         let mut read = TasksState::load(&file);
         assert_eq!((read.sort, read.group), (Sort::Due, Group::Project));
+        assert_eq!((read.mode, read.limit(Status::InProgress)), (Mode::Board, 3));
+        assert_eq!(read.limit(Status::Review), 0);
         assert_eq!((read.filter.count(), read.filter.text.as_str()), (0, ""));
         read.apply_view("v1");
         assert_eq!(read.filter.due, Due::Week);

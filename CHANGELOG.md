@@ -11,6 +11,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - GitHub Actions : lancer un workflow à la main sur une branche, avec ses entrées ; l’activer ou le désactiver ; annuler une exécution en cours.
 - GitHub Actions : l’état de la branche courante est visible dans la liste des projets et la page des dépôts.
 - Tâches : page « Tâches » et onglet du même nom dans chaque projet. Liste groupée (statut, projet, priorité, échéance), triée et filtrée, vues enregistrées, sélection multiple ; statut, priorité et échéance se changent depuis la liste. Un panneau montre une tâche : description Markdown, dates, répétition, étiquettes, sous-tâches et historique. Les tâches supprimées restent 30 jours dans la corbeille.
+- Tâches : tableau Kanban (une colonne par statut, cartes glissées d’une colonne à l’autre ou réordonnées, limite de tâches au choix par colonne) et calendrier par mois ou par semaine (glisser une tâche change son échéance ; les tâches sans échéance sont sur le côté).
 - Tâches : création rapide partout avec Ctrl+Maj+N, sur une seule ligne (`!haute #étiquette @projet demain`).
 
 ## [0.1.0-alpha.12] - 2026-12-21

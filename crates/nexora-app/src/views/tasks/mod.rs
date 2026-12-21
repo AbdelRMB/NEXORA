@@ -1,6 +1,8 @@
 //! The tasks: all of them, or those of a project. Searched, filtered,
 //! sorted and grouped in memory; one task opens in a panel beside them.
 
+mod board;
+mod calendar;
 pub(crate) mod detail;
 mod list;
 pub(crate) mod look;
@@ -27,6 +29,7 @@ use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::{Changed, Submitted};
 use nexora_ui::theme::{Theme, text};
+use nexora_widgets::choice::{Choice, SegmentedControl};
 use nexora_widgets::data::{
     DataList, GroupFn, RelativeTime, RowActivated, RowMenu, SelectionChanged, now_millis,
 };
@@ -38,10 +41,10 @@ use nexora_widgets::navigation::ViewHeader;
 use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::toast::{ToastAction, ToastOptions, Toasts};
-use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
+use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
 use self::detail::{DetailEvent, TaskDetail};
-use self::state::{Group, TasksState, due_bucket};
+use self::state::{Group, Mode, TasksState, due_bucket};
 use super::projects::name_dialog::NameDialog;
 use crate::startup::Services;
 use crate::tasks::{Catalogue, TASKS_CHANGED, Tasks, today};
@@ -59,6 +62,8 @@ pub(crate) enum Pick {
     Status,
     Priority,
     Due,
+    /// The limit of a column of the board.
+    Limit(Status),
 }
 
 /// A task shown.
@@ -125,6 +130,10 @@ pub struct TasksView {
     targets: Vec<String>,
     menu_at: gpui::Point<gpui::Pixels>,
     selection: HashSet<SharedString>,
+    /// The day the calendar is on.
+    day: Day,
+    /// Cards drawn in a column of the board.
+    cards: usize,
     detail: Option<(Entity<TaskDetail>, Subscription)>,
     dialog: Option<(Entity<ConfirmDialog>, Subscription)>,
     naming: Option<(Entity<NameDialog>, Subscription)>,
@@ -275,6 +284,8 @@ impl TasksView {
             targets: Vec::new(),
             menu_at: gpui::Point::default(),
             selection: HashSet::new(),
+            day: today(),
+            cards: board::CARDS,
             detail: None,
             dialog: None,
             naming: None,
@@ -363,13 +374,26 @@ impl TasksView {
     }
 
     fn shows(&self, task: &Task, filter: &Filter, today: Day) -> bool {
-        (self.state.done || filter.statuses.contains(&Status::Done) || !task.is_done())
-            && (self.filtering() || task.parent_id.is_none())
+        let mode = self.state.mode;
+        // The board has a column for them.
+        let done = self.state.done || mode == Mode::Board || filter.statuses.contains(&Status::Done);
+        // A subtask with a day of its own has its place in the calendar.
+        let dated = mode == Mode::Calendar && task.due.is_some();
+        (done || !task.is_done())
+            && (self.filtering() || dated || task.parent_id.is_none())
             && filter.matches(task, today)
     }
 
+    /// Only the list has groups.
+    fn grouping(&self) -> Group {
+        match self.state.mode {
+            Mode::List => self.state.group,
+            Mode::Board | Mode::Calendar => Group::None,
+        }
+    }
+
     fn group_of(&self, task: &Task, today: Day, cx: &App) -> (usize, SharedString) {
-        match self.state.group {
+        match self.grouping() {
             Group::None => (0, SharedString::default()),
             Group::Status => {
                 // What is being done first, what waits last.
@@ -440,7 +464,7 @@ impl TasksView {
         shown.sort_by(|(ra, a), (rb, b)| ra.cmp(rb).then_with(|| sort.compare(&a.task, &b.task)));
         self.items = shown.into_iter().map(|(_, item)| item).collect();
         let items = self.items.clone();
-        let grouped = self.state.group != Group::None;
+        let grouped = self.grouping() != Group::None;
         self.list.update(cx, |list, cx| {
             let group = grouped.then(|| Rc::new(|item: &Item| item.group.clone()) as GroupFn<Item>);
             list.set_group_by(group, cx);
@@ -583,7 +607,11 @@ impl TasksView {
                 .filter(|s| *s != Status::Done)
                 .unwrap_or_default(),
             priority: only(&filter.priorities).unwrap_or_default(),
-            due: matches!(filter.due, Due::Today | Due::Week).then(today),
+            due: if self.state.mode == Mode::Calendar {
+                Some(self.day)
+            } else {
+                matches!(filter.due, Due::Today | Due::Week).then(today)
+            },
             tags: only(&filter.tags).into_iter().collect(),
             ..NewTask::default()
         }
@@ -656,8 +684,10 @@ impl TasksView {
     fn toolbar(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let filters = self.state.filter.count();
         let done = self.state.done;
+        let mode = self.state.mode;
         bar(theme)
-            .child(div().w(px(220.0)).child(self.search.clone()))
+            .child(self.modes(cx))
+            .child(div().w(px(200.0)).child(self.search.clone()))
             .child(
                 div()
                     .child(
@@ -692,31 +722,28 @@ impl TasksView {
                         .on_click(cx.listener(|this, _, window, cx| this.clear_filters(window, cx))),
                 )
             })
-            .child(
-                Button::new(
-                    "tasks-show-done",
-                    if done {
-                        msg!("tasks-hideDone")
-                    } else {
-                        msg!("tasks-showDone")
-                    },
-                )
-                .size(ButtonSize::Sm)
-                .variant(ButtonVariant::Ghost)
-                .icon(if done { IconName::EyeOff } else { IconName::Eye })
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.state.done = !this.state.done;
-                    this.changed(cx);
-                })),
-            )
-            .child(div().flex_1())
-            .child(div().w(px(150.0)).child(self.sort.clone()))
-            .child(div().w(px(150.0)).child(self.group.clone()))
-            .child(
-                Button::new("tasks-trash", msg!("tasks-trash"))
+            .when(mode != Mode::Board, |d| {
+                d.child(
+                    IconButton::new(
+                        "tasks-show-done",
+                        if done { IconName::EyeOff } else { IconName::Eye },
+                        if done {
+                            msg!("tasks-hideDone")
+                        } else {
+                            msg!("tasks-showDone")
+                        },
+                    )
                     .size(ButtonSize::Sm)
-                    .variant(ButtonVariant::Ghost)
-                    .icon(IconName::Trash2)
+                    .pressed(done)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.state.done = !this.state.done;
+                        this.changed(cx);
+                    })),
+                )
+            })
+            .child(
+                IconButton::new("tasks-trash", IconName::Trash2, msg!("tasks-trash"))
+                    .size(ButtonSize::Sm)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.detail = None;
                         this.trash = Some(Vec::new());
@@ -724,11 +751,46 @@ impl TasksView {
                         cx.notify();
                     })),
             )
+            .child(div().flex_1())
+            .when(mode != Mode::Calendar, |d| {
+                d.child(div().w(px(150.0)).child(self.sort.clone()))
+            })
+            .when(mode == Mode::List, |d| {
+                d.child(div().w(px(140.0)).child(self.group.clone()))
+            })
+    }
+
+    /// List, board or calendar.
+    fn modes(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let this = cx.entity().downgrade();
+        let choices = Mode::ALL
+            .into_iter()
+            .map(|m| {
+                let label = Msg::dynamic(nexora_i18n::msg_prefix!("tasks-mode-"), m.as_str());
+                Choice::new(m.as_str(), label)
+            })
+            .collect();
+        SegmentedControl::new(
+            "tasks-mode",
+            msg!("tasks-mode"),
+            choices,
+            self.state.mode.as_str(),
+        )
+        .on_change(move |value, _, cx| {
+            let _ = this.update(cx, |this, cx| {
+                this.state.mode = Mode::parse(&value).unwrap_or_default();
+                this.clear_selection(cx);
+                this.changed(cx);
+            });
+        })
     }
 
     fn entry_row(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let typed = self.entry.read(cx).text(cx);
-        let entry = nexora_tasks::quick::parse(typed, today());
+        let mut entry = nexora_tasks::quick::parse(typed, today());
+        if self.state.mode == Mode::Calendar && !entry.title.is_empty() {
+            entry.due = entry.due.or(Some(self.day));
+        }
         let read = quick::reading(&entry, &self.projects, cx);
         div()
             .flex()
@@ -896,10 +958,11 @@ impl TasksView {
         if let Some(trash) = &self.trash {
             return Self::trash_view(trash, theme, cx).into_any_element();
         }
-        let content = if self.items.is_empty() {
-            self.empty(cx)
-        } else {
-            self.list.clone().into_any_element()
+        let content = match self.state.mode {
+            Mode::Calendar => self.calendar(theme, window, cx),
+            _ if self.items.is_empty() => self.empty(cx),
+            Mode::Board => self.board(theme, cx),
+            Mode::List => self.list.clone().into_any_element(),
         };
         let detail = self.detail.as_ref().map(|(panel, _)| panel.clone());
         let narrow = nexora_ui::scale::logical(window.viewport_size().width) < NARROW;

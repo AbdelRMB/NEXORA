@@ -157,3 +157,18 @@ tasks-emptyTrashDescription =
         [one] { $count } task is deleted for good.
        *[other] { $count } tasks are deleted for good.
     }
+
+tasks-mode = Display
+tasks-mode-list = List
+tasks-mode-board = Board
+tasks-mode-calendar = Calendar
+tasks-more = { $count } more
+tasks-limit = Tasks in this column
+tasks-limitOf = Limit of “{ $name }”
+tasks-limit-none = No limit
+tasks-limit-count = At most { $count }
+tasks-previous = Previous
+tasks-next = Next
+tasks-span = Period
+tasks-span-month = Month
+tasks-span-week = Week

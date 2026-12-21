@@ -1241,3 +1241,76 @@ fn a_task_is_typed_opened_finished_and_restored(cx: &mut TestAppContext) {
     f.cx.run_until_parked();
     assert_eq!(read().len(), 1);
 }
+
+/// Drags what is at the centre of `from` to the centre of `to`.
+fn drag(cx: &mut VisualTestContext, from: gpui::Bounds<gpui::Pixels>, to: gpui::Bounds<gpui::Pixels>) {
+    use gpui::{Modifiers, MouseButton, point, px};
+    let (from, to) = (from.center(), to.center());
+    let none = Modifiers::default();
+    cx.simulate_mouse_down(from, MouseButton::Left, none);
+    cx.simulate_mouse_move(from + point(px(20.0), px(6.0)), Some(MouseButton::Left), none);
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), none);
+    cx.simulate_mouse_up(to, MouseButton::Left, none);
+    cx.run_until_parked();
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn tasks_are_dragged_on_the_board_and_the_calendar(cx: &mut TestAppContext) {
+    use nexora_tasks::{NewTask, Status};
+    let f = open(cx);
+    // The view follows the events of the changes.
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(900.0)));
+    let tasks = f.services.tasks.clone();
+    for title in ["First", "Second"] {
+        let new = NewTask {
+            title: title.into(),
+            status: Status::Todo,
+            ..NewTask::default()
+        };
+        tasks.create(&new).unwrap();
+    }
+    let read = |title: &str| {
+        let all = tasks.catalogue().unwrap().tasks;
+        all.into_iter().find(|t| t.title == title).unwrap()
+    };
+    assert!(testing::click(f.cx, Role::Link, "Tasks"));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::RadioButton, "Board"));
+    f.cx.run_until_parked();
+    let at = |cx: &mut VisualTestContext, role, name: &str| {
+        testing::bounds(cx, role, name).unwrap_or_else(|| panic!("{name} not shown"))
+    };
+    // Before another card of the same column, then to another column.
+    let first = at(f.cx, Role::Button, "First");
+    let second = at(f.cx, Role::Button, "Second");
+    let (from, to) = if first.top() < second.top() {
+        (second, first)
+    } else {
+        (first, second)
+    };
+    let before = read("First").sort_key < read("Second").sort_key;
+    drag(f.cx, from, to);
+    assert_eq!(read("First").sort_key < read("Second").sort_key, !before);
+    let card = at(f.cx, Role::Button, "First");
+    let column = at(f.cx, Role::Group, "In progress");
+    drag(f.cx, card, column);
+    assert_eq!(read("First").status, Status::InProgress);
+    // From the side of the calendar to today, and back.
+    assert!(testing::click(f.cx, Role::RadioButton, "Calendar"));
+    f.cx.run_until_parked();
+    let today = crate::tasks::today();
+    let name = nexora_i18n::format::day(today.0, Lang::En);
+    let (chip, day) = (at(f.cx, Role::Button, "First"), at(f.cx, Role::Group, &name));
+    drag(f.cx, chip, day);
+    assert_eq!(read("First").due, Some(today));
+    let (chip, side) = (
+        at(f.cx, Role::Button, "First"),
+        at(f.cx, Role::Group, "No due date"),
+    );
+    drag(f.cx, chip, side);
+    assert_eq!(read("First").due, None);
+}

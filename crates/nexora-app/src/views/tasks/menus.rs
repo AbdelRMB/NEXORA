@@ -327,6 +327,7 @@ impl TasksView {
                     item(p.as_str(), look::priority_label(p), checked)
                 })
                 .collect(),
+            Pick::Limit(_) => Vec::new(),
             Pick::Due => {
                 let due = one.as_ref().and_then(|t| t.due);
                 let mut days: Vec<MenuEntry> = DAYS
@@ -363,6 +364,11 @@ impl TasksView {
         cx: &mut Context<Self>,
     ) {
         let code = chosen.0.as_ref();
+        if let Pick::Limit(status) = self.pick {
+            self.state.set_limit(status, code.parse().unwrap_or_default());
+            self.changed(cx);
+            return;
+        }
         let targets = self.targets.clone();
         let change = match self.pick {
             Pick::Status => Status::parse(code).map(Change::Status),
@@ -374,6 +380,7 @@ impl TasksView {
                 }
                 None
             }
+            Pick::Limit(_) => None,
             Pick::Due => {
                 let day = DAYS.into_iter().find(|(c, _)| *c == code);
                 Some(Change::Due(day.map(|(_, after)| today().plus(after))))

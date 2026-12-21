@@ -157,3 +157,18 @@ tasks-emptyTrashDescription =
         [one] { $count } tâche est supprimée définitivement.
        *[other] { $count } tâches sont supprimées définitivement.
     }
+
+tasks-mode = Affichage
+tasks-mode-list = Liste
+tasks-mode-board = Tableau
+tasks-mode-calendar = Calendrier
+tasks-more = { $count } de plus
+tasks-limit = Tâches dans cette colonne
+tasks-limitOf = Limite de « { $name } »
+tasks-limit-none = Sans limite
+tasks-limit-count = { $count } au plus
+tasks-previous = Précédent
+tasks-next = Suivant
+tasks-span = Période
+tasks-span-month = Mois
+tasks-span-week = Semaine
