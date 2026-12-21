@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.12] - 2026-12-21
+
 ### Corrigé
 
 - Terminal : la molette fait défiler la sortie du terminal et ne rappelle plus les commandes déjà envoyées, qui restent sur les flèches du clavier.
