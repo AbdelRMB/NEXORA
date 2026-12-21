@@ -817,6 +817,64 @@ fn a_branch_is_rebased_and_the_commit_in_conflict_skipped(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+fn a_soft_reset_keeps_the_changes_staged(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let repo = tempfile::tempdir().unwrap();
+    let dir = repo.path();
+    git(dir, &["init", "-q", "-b", "main"]);
+    git(dir, &["config", "user.name", "Test"]);
+    git(dir, &["config", "user.email", "test@example.com"]);
+    for (file, message) in [("a.txt", "first"), ("b.txt", "second")] {
+        std::fs::write(dir.join(file), "x\n").unwrap();
+        git(dir, &["add", file]);
+        git(dir, &["commit", "-q", "-m", message]);
+    }
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+    let uuid = uuid::Uuid::parse_str(&id).unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Git), window, cx);
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+    };
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Tab, "History"));
+    settle(f.cx);
+    // The oldest commit is the last of the list.
+    let first = Tree::capture(f.cx)
+        .names(Role::Button)
+        .into_iter()
+        .rfind(|n| n.starts_with("Actions of "))
+        .unwrap();
+    assert!(testing::click(f.cx, Role::Button, &first));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::MenuItem, "Reset to this commit…"));
+    settle(f.cx);
+    // By keyboard: from Cancel back to the modes, to the soft one, then
+    // to the confirmation.
+    testing::keys(f.cx, "shift-tab");
+    testing::keys(f.cx, "left");
+    testing::keys(f.cx, "tab");
+    testing::keys(f.cx, "tab");
+    testing::press(f.cx, "enter");
+    settle(f.cx);
+    let service = &f.services.git;
+    let details = service.details(&id).unwrap();
+    assert_eq!(details.status.counts().staged, 1, "b.txt is staged");
+    assert!(dir.join("b.txt").exists());
+}
+
+#[gpui::test]
 fn the_current_repository_offers_the_next_step_of_its_branch(cx: &mut TestAppContext) {
     if nexora_process::Runner::new().look_path("git").is_err() {
         return;

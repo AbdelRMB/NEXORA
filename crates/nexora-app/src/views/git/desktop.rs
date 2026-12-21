@@ -29,6 +29,7 @@ use super::commit_actions::{DELETE_TAG, PUSH_TAG, tag_entries};
 use super::diff::{self, Layout, Prepared};
 use super::merge::{MergeDialog, MergeOutcome};
 use super::rebase::{RebaseDialog, RebaseOutcome};
+use super::reset::ResetDialog;
 use super::{GitView, Loaded, Tab, faint};
 use crate::git::{Details, GitService};
 use crate::views::projects::name_dialog::NameSpec;
@@ -80,6 +81,7 @@ pub(super) struct State {
     pub(super) compare: Option<Entity<CompareDialog>>,
     pub(super) merge: Option<Entity<MergeDialog>>,
     pub(super) rebase: Option<Entity<RebaseDialog>>,
+    pub(super) reset: Option<Entity<ResetDialog>>,
 }
 
 impl State {
@@ -102,6 +104,7 @@ impl State {
             compare: None,
             merge: None,
             rebase: None,
+            reset: None,
         }
     }
 }

@@ -21,7 +21,7 @@ pub(crate) const MAX_PREVIEW_COMMITS: usize = 100;
 /// Most files listed by a preview.
 pub const MAX_PREVIEW_FILES: usize = 500;
 /// Most bytes read from the list of files.
-const MAX_PREVIEW_OUTPUT: usize = 8 << 20;
+pub(crate) const MAX_PREVIEW_OUTPUT: usize = 8 << 20;
 
 /// How a branch is merged.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

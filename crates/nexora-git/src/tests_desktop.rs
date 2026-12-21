@@ -299,12 +299,24 @@ fn reset_and_checkout_of_a_commit() {
             "{bad}"
         );
     }
+    let p = git.reset_preview(&r.dir, &one, &n).unwrap();
+    assert_eq!((p.plan.commits, p.commits.len()), (2, 2), "{p:?}");
+    assert_eq!((p.files, p.local), (vec!["a.txt".to_string()], vec![]));
+    // Soft: the changes are staged.
+    git.reset_to(&r.dir, &one, crate::ResetMode::Soft, &n).unwrap();
+    assert_eq!(r.head(), one);
+    assert_eq!(git.status(&r.dir, &n).unwrap().counts().staged, 1);
+    assert_eq!(read(&r.dir, "a.txt"), "3\n");
+    r.git(&["reset", "-q", "--hard", &three]);
     // Mixed: the changes stay; hard: they are gone.
     git.reset_to(&r.dir, &one, crate::ResetMode::Mixed, &n).unwrap();
+    assert_eq!(git.status(&r.dir, &n).unwrap().counts().staged, 0);
     assert_eq!(r.head(), one);
     assert_eq!(read(&r.dir, "a.txt"), "3\n");
     r.git(&["reset", "-q", "--hard", &three]);
     std::fs::write(Path::new(&r.dir).join("a.txt"), "dirty\n").unwrap();
+    let p = git.reset_preview(&r.dir, &one, &n).unwrap();
+    assert_eq!(p.local, vec!["a.txt"], "lost by a hard reset");
     git.reset_to(&r.dir, &one, crate::ResetMode::Hard, &n).unwrap();
     assert_eq!(read(&r.dir, "a.txt"), "1\n");
     // Checkout: HEAD detached on the commit.

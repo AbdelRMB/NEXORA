@@ -7,9 +7,11 @@ use std::path::PathBuf;
 
 use crate::exec::{Command, Git, OpKind, Progress};
 use crate::log::{Commit, LOG_FORMAT, is_hash};
+use crate::merge::{MAX_PREVIEW_FILES, MAX_PREVIEW_OUTPUT, names};
 use crate::ops::MAX_MESSAGE;
 use crate::patch::{FileDiff, parse_patch};
 use crate::refs::validate_ref;
+use crate::status::EntryKind;
 
 /// Most bytes of a comparison diff.
 const MAX_COMPARE_DIFF: usize = 64 << 20;
@@ -36,6 +38,8 @@ fn is_scp_url(s: &str) -> bool {
 /// What [`Git::reset_to`] keeps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResetMode {
+    /// The changes of the commits removed stay, staged.
+    Soft,
     /// The changes of the commits removed stay in the working tree.
     Mixed,
     /// Every change is given up.
@@ -49,6 +53,22 @@ pub struct ResetPlan {
     pub commits: u64,
     /// Those of them already on a remote: the next push must force.
     pub pushed: u64,
+}
+
+/// What a reset removes, and the files it concerns.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ResetPreview {
+    /// How many commits are removed.
+    pub plan: ResetPlan,
+    /// The newest of them, 100 at most.
+    pub commits: Vec<Commit>,
+    /// Files changed between the commit and the branch,
+    /// [`MAX_PREVIEW_FILES`] at most.
+    pub files: Vec<String>,
+    /// More files were changed.
+    pub more_files: bool,
+    /// Tracked files with uncommitted changes, lost by a hard reset.
+    pub local: Vec<String>,
 }
 
 fn invalid(field: &str) -> AppError {
@@ -373,8 +393,52 @@ impl Git {
         })
     }
 
-    /// Moves the current branch back to `hash`, a commit of it. `Mixed`
-    /// keeps the changes of the commits removed in the working tree;
+    /// The commits and the files a reset to `hash` concerns.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Git::reset_plan`].
+    pub fn reset_preview(
+        &self,
+        dir: &str,
+        hash: &str,
+        cancel: &CancelToken,
+    ) -> Result<ResetPreview, AppError> {
+        let plan = self.reset_plan(dir, hash, cancel)?;
+        let c = Command::new(OpKind::Read, Some(dir), &["log", "-z", LOG_FORMAT])
+            .arg(format!("--max-count={MAX_COMPARE_COMMITS}"))
+            .arg(format!("{hash}..HEAD"));
+        let commits =
+            crate::log::parse_log(&self.run(&c, cancel)?.stdout_text()).map_err(AppError::internal)?;
+        let c = Command::new(
+            OpKind::Read,
+            Some(dir),
+            &["diff", "--name-only", "-z", "--no-renames"],
+        )
+        .arg(hash)
+        .arg("HEAD")
+        .max_output(MAX_PREVIEW_OUTPUT);
+        let mut files = names(&self.run(&c, cancel)?.stdout_text());
+        let more_files = files.len() > MAX_PREVIEW_FILES;
+        files.truncate(MAX_PREVIEW_FILES);
+        let local = self
+            .status(dir, cancel)?
+            .entries
+            .into_iter()
+            .filter(|e| !matches!(e.kind, EntryKind::Untracked | EntryKind::Ignored))
+            .map(|e| e.path)
+            .collect();
+        Ok(ResetPreview {
+            plan,
+            commits,
+            files,
+            more_files,
+            local,
+        })
+    }
+
+    /// Moves the current branch back to `hash`, a commit of it. `Soft`
+    /// keeps the changes of the commits removed staged; `Mixed` keeps the changes of the commits removed in the working tree;
     /// `Hard` gives them up, with every uncommitted change.
     ///
     /// # Errors
@@ -389,6 +453,7 @@ impl Git {
     ) -> Result<(), AppError> {
         self.check_ancestor(dir, hash, cancel)?;
         let flag = match mode {
+            ResetMode::Soft => "--soft",
             ResetMode::Mixed => "--mixed",
             ResetMode::Hard => "--hard",
         };

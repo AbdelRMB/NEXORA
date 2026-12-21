@@ -83,6 +83,18 @@ Le menu d'une branche (*Rebaser … sur …*) ou *Branche › Rebaser la branche
 
 Quand le rebase s'arrête sur un conflit, la bannière propose *Continuer*, *Passer ce commit* (`--skip`, confirmé : le commit et ses modifications sont retirés de la branche) et *Abandonner*.
 
+## Reset
+
+*Reset sur ce commit…*, dans le menu d'un commit de l'historique, ramène la branche courante sur ce commit. Le dialogue montre les commits retirés, ceux qui sont déjà poussés (le prochain push devra être forcé) et les fichiers concernés, puis propose :
+
+| Mode | Modifications des commits retirés | Modifications non commitées |
+|---|---|---|
+| Soft | gardées, indexées | gardées |
+| Mixed (défaut) | gardées, non indexées | gardées, non indexées |
+| Hard (bouton rouge) | annulées | annulées, avec une copie des fichiers dans `<données>/discarded` |
+
+Les fichiers non suivis ne sont pas touchés. Un commit hors de la branche courante est refusé.
+
 ## Conflits
 
 En cas de conflit, la bannière l'indique et les fichiers apparaissent dans la section Conflits. Choisir un fichier ouvre l'assistant : pour chaque conflit, ma version, la version d'origine et la leur ; on prend l'une, l'autre ou les deux, ou on écrit le résultat, puis *Marquer comme résolu* écrit le fichier et l'ajoute à l'index. On peut aussi garder tout un fichier d'un côté, ou l'ouvrir dans l'éditeur. *Continuer* ou *Abandonner*, dans la bannière, termine l'opération.

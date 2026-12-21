@@ -444,16 +444,10 @@ git-history-checkedOut = { $hash } checked out
 git-history-reset = Reset to this commit…
 git-history-resetTitle = Reset { $branch } to { $hash }?
 git-history-resetConfirm = Reset
-git-history-resetCommits = { $count ->
-    [one] One commit is removed from { $branch }.
-   *[other] { $count } commits are removed from { $branch }.
-}
-git-history-resetKeep = Their changes stay in your working tree as uncommitted changes, unless you tick the box below.
 git-history-resetPushed = { $count ->
     [one] One of them is already pushed: the next push of the branch will have to force it.
    *[other] { $count } of them are already pushed: the next push of the branch will have to force it.
 }
-git-history-resetHard = Also discard every change (hard reset); a copy of the changed files is kept
 git-history-resetDone = { $branch } reset to { $hash }
 git-history-resetNone = This commit is already the last one of the branch.
 git-history-viewOnGithub = View on GitHub
@@ -583,3 +577,17 @@ git-rebase-merges =
     }
 git-rebase-localChanges = Your uncommitted changes are put aside during the rebase, then put back.
 git-rebase-noBranch = There is no other branch to rebase onto.
+
+git-reset-mode = What happens to the changes
+git-reset-soft = Keep staged (soft)
+git-reset-mixed = Keep unstaged (mixed)
+git-reset-hard = Discard (hard)
+git-reset-softWhat = The changes of the commits removed stay, staged and ready to be committed again. Your files do not change.
+git-reset-mixedWhat = The changes of the commits removed stay in your files, not staged. Nothing is staged any more.
+git-reset-hardWhat = The changes of the commits removed are discarded: your files go back to this commit.
+git-reset-hardLocal = The changes of the commits removed and your uncommitted changes are discarded. A copy of the files with uncommitted changes is kept.
+git-reset-commits = Commits removed ({ $count })
+git-reset-filesSoft = Files staged again ({ $count })
+git-reset-filesMixed = Files left modified ({ $count })
+git-reset-filesHard = Files put back ({ $count })
+git-reset-uncommitted = uncommitted

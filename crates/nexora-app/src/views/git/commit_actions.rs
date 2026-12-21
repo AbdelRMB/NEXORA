@@ -1,8 +1,7 @@
 //! The actions of the menu of a commit that move the branch or HEAD
-//! (reset, checkout), copy its hash or open it on GitHub.
+//! (checkout), copy its hash or open it on GitHub.
 
 use gpui::{ClipboardItem, Context, Window};
-use nexora_git::{ResetMode, ResetPlan};
 use nexora_i18n::msg;
 use nexora_widgets::dialog::Confirmation;
 use nexora_widgets::toast::{ToastOptions, Toasts};
@@ -132,58 +131,6 @@ impl GitView {
                 cx,
                 move |s, id| s.checkout_commit(id, &hash),
                 Some(msg!("git-history-checkedOut", hash = s)),
-            );
-        });
-    }
-
-    /// Reads what the reset would remove, then asks.
-    pub(super) fn ask_reset(&mut self, hash: String, window: &mut Window, cx: &mut Context<Self>) {
-        let h = hash.clone();
-        self.work(
-            window,
-            cx,
-            move |s, id| s.reset_plan(id, &h),
-            move |this, result, window, cx| match result {
-                Ok(plan) if plan.commits == 0 => {
-                    Toasts::info(msg!("git-history-resetNone"), ToastOptions::default(), cx);
-                }
-                Ok(plan) => this.confirm_reset(hash, plan, window, cx),
-                Err(e) => super::notify(Err(e), None, cx),
-            },
-        );
-    }
-
-    fn confirm_reset(&mut self, hash: String, plan: ResetPlan, window: &mut Window, cx: &mut Context<Self>) {
-        let (s, branch) = (short(&hash), self.branch_or_head());
-        let mut spec = Confirmation::new(
-            msg!(
-                "git-history-resetTitle",
-                branch = branch.clone(),
-                hash = s.clone()
-            ),
-            msg!("git-history-resetConfirm"),
-        );
-        spec.consequences = vec![
-            msg!(
-                "git-history-resetCommits",
-                count = plan.commits,
-                branch = branch.clone()
-            )
-            .into(),
-            msg!("git-history-resetKeep").into(),
-        ];
-        if plan.pushed > 0 {
-            spec.consequences
-                .push(msg!("git-history-resetPushed", count = plan.pushed).into());
-        }
-        spec.option = Some((msg!("git-history-resetHard").into(), false));
-        self.confirm(spec, window, cx, move |this, hard, window, cx| {
-            let mode = if hard { ResetMode::Hard } else { ResetMode::Mixed };
-            this.act(
-                window,
-                cx,
-                move |s, id| s.reset_to(id, &hash, mode),
-                Some(msg!("git-history-resetDone", branch = branch, hash = s)),
             );
         });
     }

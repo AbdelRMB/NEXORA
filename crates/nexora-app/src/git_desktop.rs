@@ -43,10 +43,10 @@ impl GitService {
     /// # Errors
     ///
     /// `INVALID_ARGUMENT`, `GIT_*`.
-    pub fn reset_plan(&self, project_id: &str, hash: &str) -> Result<nexora_git::ResetPlan, AppError> {
+    pub fn reset_preview(&self, project_id: &str, hash: &str) -> Result<nexora_git::ResetPreview, AppError> {
         let dir = self.dir(project_id)?;
         self.git()
-            .reset_plan(&dir, hash, &nexora_core::CancelToken::new())
+            .reset_preview(&dir, hash, &nexora_core::CancelToken::new())
     }
 
     /// Checks out a commit, without a branch.

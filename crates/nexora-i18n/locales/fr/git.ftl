@@ -445,16 +445,10 @@ git-history-checkedOut = Checkout de { $hash } fait
 git-history-reset = Reset sur ce commit…
 git-history-resetTitle = Reset de { $branch } sur { $hash } ?
 git-history-resetConfirm = Reset
-git-history-resetCommits = { $count ->
-    [one] Un commit est retiré de { $branch }.
-   *[other] { $count } commits sont retirés de { $branch }.
-}
-git-history-resetKeep = Leurs modifications restent dans votre arbre de travail, non commitées, sauf si vous cochez la case ci-dessous.
 git-history-resetPushed = { $count ->
     [one] L’un d’eux est déjà poussé : le prochain push de la branche devra être forcé.
    *[other] { $count } d’entre eux sont déjà poussés : le prochain push de la branche devra être forcé.
 }
-git-history-resetHard = Annuler aussi toutes les modifications (reset hard) ; une copie des fichiers modifiés est gardée
 git-history-resetDone = { $branch } remis sur { $hash }
 git-history-resetNone = Ce commit est déjà le dernier de la branche.
 git-history-viewOnGithub = Voir sur GitHub
@@ -584,3 +578,17 @@ git-rebase-merges =
     }
 git-rebase-localChanges = Vos modifications non commitées sont mises de côté pendant le rebase, puis remises en place.
 git-rebase-noBranch = Il n'y a aucune autre branche sur laquelle rebaser.
+
+git-reset-mode = Ce que deviennent les modifications
+git-reset-soft = Garder indexées (soft)
+git-reset-mixed = Garder non indexées (mixed)
+git-reset-hard = Ne pas garder (hard)
+git-reset-softWhat = Les modifications des commits retirés restent, indexées et prêtes à être commitées à nouveau. Vos fichiers ne changent pas.
+git-reset-mixedWhat = Les modifications des commits retirés restent dans vos fichiers, non indexées. Plus rien n'est indexé.
+git-reset-hardWhat = Les modifications des commits retirés sont annulées : vos fichiers reviennent à ce commit.
+git-reset-hardLocal = Les modifications des commits retirés et vos modifications non commitées sont annulées. Une copie des fichiers modifiés non commités est gardée.
+git-reset-commits = Commits retirés ({ $count })
+git-reset-filesSoft = Fichiers à nouveau indexés ({ $count })
+git-reset-filesMixed = Fichiers laissés modifiés ({ $count })
+git-reset-filesHard = Fichiers remis en état ({ $count })
+git-reset-uncommitted = non commité

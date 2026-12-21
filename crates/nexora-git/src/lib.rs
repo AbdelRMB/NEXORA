@@ -36,7 +36,9 @@ mod version;
 
 pub use branch::{Branch, parse_branches};
 pub use conflict::{Conflict, ConflictBlock, ConflictContent, ConflictKind, ConflictPart, parse_conflicts};
-pub use desktop::{BranchComparison, MAX_GITIGNORE, ResetMode, ResetPlan, Side, validate_clone_url};
+pub use desktop::{
+    BranchComparison, MAX_GITIGNORE, ResetMode, ResetPlan, ResetPreview, Side, validate_clone_url,
+};
 pub use diff::{Diff, DiffOptions, DiffSide, LARGE_DIFF, MAX_FILE_VERSION, Versions, without_secret_files};
 pub use exec::{Git, Info, PROCESS_CATEGORY, Progress, redact};
 pub use log::{Commit, LogOptions, MAX_LOG_PAGE, is_hash, parse_log};
