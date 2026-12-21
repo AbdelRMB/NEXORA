@@ -6,6 +6,15 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Issues GitHub, dans un onglet de Dépôt courant : liste avec filtres (état, les miennes, assignées, label, texte), détail avec commentaires et événements, commentaire, modification du titre et de la description, assignés, labels et jalon, fermeture comme terminée ou non planifiée, réouverture.
+- Nouvelle issue depuis l’application : modèles Markdown du dépôt, aperçu, assignés et labels, puis un résumé à confirmer. Le menu Dépôt › Nouvelle issue… ouvre ce formulaire. Les formulaires d’issue YAML ne sont pas pris en charge.
+
+### Modifié
+
+- Les labels des pull requests ont leur couleur GitHub, et la colonne de gauche de Dépôt courant est un peu plus large.
+
 ## [0.1.0-alpha.10] - 2026-12-21
 
 ### Modifié

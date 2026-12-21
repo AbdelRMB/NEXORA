@@ -67,6 +67,8 @@ pub enum Tab {
     Tags,
     /// Pull requests (GitHub Desktop layout, when given).
     PullRequests,
+    /// Issues (same layout, when given).
+    Issues,
 }
 
 impl Tab {
@@ -80,6 +82,7 @@ impl Tab {
             Tab::Stashes => "stashes",
             Tab::Tags => "tags",
             Tab::PullRequests => "pulls",
+            Tab::Issues => "issues",
         }
     }
 }
@@ -137,6 +140,8 @@ pub struct GitView {
     web_page: Option<String>,
     /// The list and the detail of the pull requests, in that layout.
     pull_requests: Option<(gpui::AnyView, gpui::AnyView)>,
+    /// The same for the issues.
+    issues: Option<(gpui::AnyView, gpui::AnyView)>,
     extras: Option<coauthors::Extras>,
     push_menu: Entity<Menu>,
     confirm: Option<Entity<ConfirmDialog>>,
@@ -235,6 +240,7 @@ impl GitView {
             desktop_layout: false,
             web_page: None,
             pull_requests: None,
+            issues: None,
             extras: None,
             push_menu,
             confirm: None,
@@ -256,7 +262,7 @@ impl GitView {
             Tab::Branches => self.load_branches(window, cx),
             Tab::Stashes => self.load_stashes(cx),
             Tab::Tags => self.load_tags(cx),
-            Tab::Changes | Tab::PullRequests => {}
+            Tab::Changes | Tab::PullRequests | Tab::Issues => {}
         }
         cx.notify();
     }
@@ -857,7 +863,7 @@ impl GitView {
                     Tab::Changes => msg!("git-view-changes", count = count),
                     Tab::History => msg!("git-view-history"),
                     Tab::Branches => msg!("git-view-branches"),
-                    Tab::Stashes | Tab::PullRequests => msg!("git-view-stashes"),
+                    Tab::Stashes | Tab::PullRequests | Tab::Issues => msg!("git-view-stashes"),
                     Tab::Tags => msg!("git-view-tags"),
                 };
                 TabItem::new(tab.id(), label)
@@ -943,7 +949,7 @@ impl Render for GitView {
                 Tab::Changes => self.render_changes(&details, &theme, window, cx),
                 Tab::History => self.render_history(&details, &theme, window, cx),
                 Tab::Branches => self.render_branches(&details, &theme, window, cx),
-                Tab::Stashes | Tab::PullRequests => self.render_stashes(&theme, window, cx),
+                Tab::Stashes | Tab::PullRequests | Tab::Issues => self.render_stashes(&theme, window, cx),
                 Tab::Tags => self.render_tags(&theme, window, cx),
             };
             root.child(self.header(&details, &theme, cx))

@@ -176,7 +176,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Git | Graphe des branches dans l'historique | ✅ | Beta | Importante |
 | GitHub | Connexion (Device Flow), page GitHub globale, état de synchronisation | ✅ | MVP | Essentielle |
 | GitHub | Pull Requests : liste, détail (conversation, commits, fichiers modifiés, checks), création après confirmation | 🚧 | Beta | Importante |
-| GitHub | Commits distants, actions sur les Pull Requests, Issues, Actions | 📋 | Beta | Importante |
+| GitHub | Issues : liste, filtres, détail, création après confirmation, commentaires, labels, assignation, fermeture et réouverture | 🚧 | Beta | Importante |
+| GitHub | Commits distants, Actions | 📋 | Beta | Importante |
 | Terminaux | Terminaux multiples, onglets, splits, profils, terminaux par projet | ✅ | Prototype → MVP | Essentielle |
 | Dashboard | Widgets (récents, favoris, Git, terminaux, raccourcis, découverte), personnalisation | ✅ | MVP | Importante |
 | Dashboard | Galerie de widgets, préréglages, widgets tâches, notes, notifications, statistiques | 📋 | Beta → RC | Importante |

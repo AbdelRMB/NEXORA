@@ -675,6 +675,8 @@ impl Client {
                     .param("scopes", reply.header("x-accepted-oauth-scopes")),
             },
             404 => AppError::new(ErrorCode::GitHubNotFound),
+            // A part of the repository that is disabled (its issues).
+            410 => AppError::new(ErrorCode::GitHubNotFound).param("gone", "true"),
             // 405: a pull request that cannot be merged.
             400 | 405 | 409 | 422 => AppError::new(ErrorCode::GitHubValidation).param("message", msg),
             status => AppError::new(ErrorCode::GitHubUnavailable).with_cause(format!("status {status}")),

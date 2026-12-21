@@ -20,8 +20,8 @@ use nexora_widgets::{Button, ButtonVariant, Icon, IconName, IconSize};
 use super::{GitView, Tab, faint};
 use crate::git::Details;
 
-/// Width of the left column, as in GitHub Desktop.
-const SIDEBAR_WIDTH: f32 = 320.0;
+/// Width of the left column: its four tabs fit, in French too.
+const SIDEBAR_WIDTH: f32 = 360.0;
 
 /// What the branch needs next: the button of the toolbar, and the
 /// suggestion when there is nothing to commit.
@@ -70,6 +70,12 @@ impl GitView {
         cx.notify();
     }
 
+    /// Adds the Issues tab, laid out the same way.
+    pub fn with_issues(&mut self, list: gpui::AnyView, detail: gpui::AnyView, cx: &mut Context<Self>) {
+        self.issues = Some((list, detail));
+        cx.notify();
+    }
+
     /// The status read last, if any.
     #[must_use]
     pub fn current_details(&self) -> Option<Rc<Details>> {
@@ -110,8 +116,8 @@ impl GitView {
             .flex()
             .items_center()
             .justify_center()
-            .gap(px(8.0))
-            .px(px(8.0))
+            .gap(px(6.0))
+            .px(px(6.0))
             .h(px(36.0))
             .border_b_2()
             .border_color(if selected {
@@ -165,6 +171,9 @@ impl GitView {
                     theme,
                     cx,
                 ))
+            })
+            .when(self.issues.is_some(), |d| {
+                d.child(self.desktop_tab(Tab::Issues, &msg!("git-desktop-issues"), None, theme, cx))
             })
             .into_any_element()
     }
@@ -223,11 +232,12 @@ impl GitView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mut sidebar: Vec<AnyElement> = vec![self.desktop_tabs(details, theme, cx)];
-        let pulls = self
-            .pull_requests
-            .clone()
-            .filter(|_| self.tab == Tab::PullRequests);
-        let main = if let Some((list, detail)) = pulls {
+        let given = match self.tab {
+            Tab::PullRequests => self.pull_requests.clone(),
+            Tab::Issues => self.issues.clone(),
+            _ => None,
+        };
+        let main = if let Some((list, detail)) = given {
             sidebar.push(
                 div()
                     .flex()

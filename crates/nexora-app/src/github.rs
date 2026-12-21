@@ -1066,6 +1066,10 @@ pub use desktop::{CreateRequest, PublishRequest};
 mod new_pull;
 pub use new_pull::{PullChoices, PullDraft, PushFirst};
 
+#[path = "github_issues.rs"]
+mod issues;
+pub use issues::{IssueDetail, IssueDraft, IssueTemplate};
+
 #[cfg(test)]
 #[path = "github_tests.rs"]
 mod tests;

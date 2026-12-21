@@ -7,18 +7,17 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder,
 };
-use nexora_core::AppError;
 use nexora_git::{FileDiff, parse_patch};
 use nexora_github::{ACCOUNT_CHANGED, CheckState, PullFilter, PullRequest, PullState, PullStatus};
-use nexora_i18n::{Msg, Text, msg};
+use nexora_i18n::{Msg, msg};
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::Changed;
-use nexora_ui::theme::{Theme, radius, text};
+use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::{Choice, SegmentedControl};
 use nexora_widgets::data::RelativeTime;
 use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner, Tone};
@@ -28,20 +27,12 @@ use nexora_widgets::navigation::{TabItem, Tabs};
 use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
+use super::conversation::{Loading, Message, faint_line, label_tag, markdown};
 use crate::github::{GitHubService, PullDetail};
 use crate::views::git::diff::{self, Layout, Prepared};
 
 mod actions;
 mod edit;
-mod meta;
-
-/// A value read in the background.
-enum Loading<T> {
-    Idle,
-    Busy,
-    Ready(T),
-    Failed(AppError),
-}
 
 /// A pull request was chosen in the list.
 #[derive(Clone, Debug)]
@@ -89,13 +80,6 @@ fn status_label(status: PullStatus) -> Msg {
         PullStatus::Merged => msg!("github-pulls-status-merged"),
         PullStatus::Closed => msg!("github-pulls-status-closed"),
     }
-}
-
-fn faint_line(text: impl Into<SharedString>, theme: &Theme) -> gpui::Div {
-    div()
-        .text_size(text_px(text::XS.size))
-        .text_color(theme.palette.text_faint)
-        .child(text.into())
 }
 
 /// The list of pull requests.
@@ -554,11 +538,6 @@ fn review_label(state: &str) -> Option<Msg> {
     }
 }
 
-fn markdown(text: &str, cx: &mut Context<PullView>) -> Option<Entity<Markdown>> {
-    (!text.trim().is_empty())
-        .then(|| cx.new(|cx| Markdown::new(text, cx).on_link(|url, _, cx| super::external::open(url, cx))))
-}
-
 impl PullView {
     /// Nothing chosen yet.
     pub fn new(github: GitHubService, project: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -841,11 +820,12 @@ impl PullView {
             ))
             .when(!pull.labels.is_empty(), |d| {
                 d.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(4.0))
-                        .children(pull.labels.iter().map(|l| Badge::new(Text::data(l.name.clone())))),
+                    div().flex().flex_wrap().gap(px(4.0)).children(
+                        pull.labels
+                            .iter()
+                            .enumerate()
+                            .map(|(i, l)| label_tag(("github-pull-label", i), l)),
+                    ),
                 )
             })
             .child(
@@ -914,72 +894,31 @@ impl PullView {
         reason = "the cards, then the state of the checks and the merge"
     )]
     fn conversation(shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let card = |author: String,
-                    label: Option<Msg>,
-                    at: i64,
-                    body: Option<Entity<Markdown>>,
-                    i: usize,
-                    cx: &mut Context<Self>| {
-            div()
-                .flex()
-                .flex_col()
-                .rounded(px(radius::MD))
-                .border_1()
-                .border_color(theme.palette.border)
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.0))
-                        .px(px(12.0))
-                        .py(px(6.0))
-                        .bg(theme.palette.bg_subtle)
-                        .border_b_1()
-                        .border_color(theme.palette.border)
-                        .text_size(text_px(text::XS.size))
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(author))
-                        .when_some(label, |d, label| d.child(Badge::new(label)))
-                        .when(at > 0, |d| {
-                            d.child(
-                                div()
-                                    .text_color(theme.palette.text_faint)
-                                    .child(RelativeTime::new(("github-pull-entry", i), at)),
-                            )
-                        }),
-                )
-                .child(div().p(px(12.0)).child(match body {
-                    Some(view) => view.into_any_element(),
-                    None => faint_line(t(&msg!("github-pulls-noDescription"), cx), theme).into_any_element(),
-                }))
-        };
         let pull = &shown.detail.pull;
-        let mut children = vec![
-            card(
-                pull.user.login.clone(),
-                None,
-                pull.created_millis(),
-                shown.description.clone(),
-                0,
-                cx,
-            )
-            .into_any_element(),
-        ];
+        let empty = || msg!("github-pulls-noDescription");
+        let description = Message {
+            id: ("github-pull-entry", 0),
+            author: pull.user.login.clone(),
+            label: None,
+            at: pull.created_millis(),
+            body: shown.description.clone(),
+            empty: empty(),
+        };
+        let mut children = vec![description.render(theme, cx)];
         for (i, entry) in shown.conversation.iter().enumerate() {
             let label = entry.review.as_deref().and_then(review_label);
             if entry.body.is_none() && label.is_none() {
                 continue;
             }
-            children.push(
-                card(
-                    entry.author.clone(),
-                    label,
-                    entry.at,
-                    entry.body.clone(),
-                    i + 1,
-                    cx,
-                )
-                .into_any_element(),
-            );
+            let message = Message {
+                id: ("github-pull-entry", i + 1),
+                author: entry.author.clone(),
+                label,
+                at: entry.at,
+                body: entry.body.clone(),
+                empty: empty(),
+            };
+            children.push(message.render(theme, cx));
         }
         let checks = &shown.detail.checks;
         let merge = match (pull.status(), pull.mergeable) {

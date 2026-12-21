@@ -416,6 +416,7 @@ git-desktop-fetchTitle = Chercher des nouveautés sur GitHub
 git-desktop-fetchDescription = Votre branche est à jour par rapport au dernier fetch. Lancez un fetch d'origin pour vérifier s'il y a de nouveaux commits.
 git-desktop-fetchButton = Fetch origin
 git-desktop-pullRequests = Pull requests
+git-desktop-issues = Issues
 git-lines-added = Ligne ajoutée { $line }
 git-lines-clear = Effacer la sélection
 git-lines-count =

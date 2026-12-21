@@ -82,7 +82,7 @@ pub struct State {
     /// Answers of the Device Flow, in order; the last one repeats.
     pub device: VecDeque<DeviceAnswer>,
     /// Other GET answers, by path (without query): an array is paged, and
-    /// filtered by `state` for a `/pulls` list.
+    /// filtered by `state` for a `/pulls` or an `/issues` list.
     pub routes: HashMap<String, Value>,
     failures: Vec<Scripted>,
 }
@@ -366,6 +366,29 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
             items.push(pull.clone());
             Reply::json(201, &pull.to_string())
         }
+        ("POST", ["repos", _, _, "issues"]) => {
+            let Ok(body) = serde_json::from_str::<Value>(&req.body) else {
+                return error(400, "Problems parsing JSON");
+            };
+            let user = s.user.clone();
+            let list = s
+                .routes
+                .entry(path.to_string())
+                .or_insert_with(|| Value::Array(Vec::new()));
+            let Some(items) = list.as_array_mut() else {
+                return error(404, "Not Found");
+            };
+            let mut issue = json!({
+                "number": items.len() + 1,
+                "state": "open",
+                "title": body["title"],
+                "body": body["body"],
+                "user": user,
+            });
+            set_issue_fields(&mut issue, &body);
+            items.push(issue.clone());
+            Reply::json(201, &issue.to_string())
+        }
         ("POST", ["repos", _, _, "issues", _, "comments"]) => {
             let Ok(body) = serde_json::from_str::<Value>(&req.body) else {
                 return error(400, "Problems parsing JSON");
@@ -408,24 +431,20 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
             let Ok(body) = serde_json::from_str::<Value>(&req.body) else {
                 return error(400, "Problems parsing JSON");
             };
-            let list = format!("/repos/{owner}/{name}/pulls");
-            match pull_mut(s, &list, number) {
-                Some(pull) => {
-                    if let Some(labels) = body["labels"].as_array() {
-                        pull["labels"] = labels
-                            .iter()
-                            .map(|l| json!({"name": l, "color": "ededed"}))
-                            .collect();
+            // A pull request is an issue too.
+            let lists = ["pulls", "issues"].map(|l| format!("/repos/{owner}/{name}/{l}"));
+            let Some(list) = lists.iter().find(|l| pull_mut(s, l, number).is_some()) else {
+                return error(404, "Not Found");
+            };
+            match pull_mut(s, list, number) {
+                Some(item) => {
+                    for field in ["state", "state_reason", "title", "body"] {
+                        if !body[field].is_null() {
+                            item[field] = body[field].clone();
+                        }
                     }
-                    if let Some(people) = body["assignees"].as_array() {
-                        pull["assignees"] = people.iter().map(|l| json!({"login": l})).collect();
-                    }
-                    if !body.get("milestone").is_none_or(Value::is_null) {
-                        pull["milestone"] = json!({"number": body["milestone"], "title": "M"});
-                    } else if body.get("milestone").is_some() {
-                        pull["milestone"] = Value::Null;
-                    }
-                    Reply::json(200, &pull.to_string())
+                    set_issue_fields(item, &body);
+                    Reply::json(200, &item.to_string())
                 }
                 None => error(404, "Not Found"),
             }
@@ -504,10 +523,14 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
             Some(Value::Array(items)) => {
                 let state = params.iter().find(|(k, _)| k == "state").map(|(_, v)| v.as_str());
                 let items: Vec<Value> = match state {
-                    Some(wanted) if path.ends_with("/pulls") && wanted != "all" => items
-                        .into_iter()
-                        .filter(|i| i["state"].as_str() == Some(wanted))
-                        .collect(),
+                    Some(wanted)
+                        if (path.ends_with("/pulls") || path.ends_with("/issues")) && wanted != "all" =>
+                    {
+                        items
+                            .into_iter()
+                            .filter(|i| i["state"].as_str() == Some(wanted))
+                            .collect()
+                    }
                     _ => items,
                 };
                 page(s, req, path, params, &items)
@@ -519,7 +542,25 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
     }
 }
 
-/// The pull request `number` of the list at `path`.
+/// Labels, assignees and milestone of a write, set on an issue.
+fn set_issue_fields(item: &mut Value, body: &Value) {
+    if let Some(labels) = body["labels"].as_array() {
+        item["labels"] = labels
+            .iter()
+            .map(|l| json!({"name": l, "color": "ededed"}))
+            .collect();
+    }
+    if let Some(people) = body["assignees"].as_array() {
+        item["assignees"] = people.iter().map(|l| json!({"login": l})).collect();
+    }
+    match body.get("milestone") {
+        Some(Value::Null) => item["milestone"] = Value::Null,
+        Some(number) => item["milestone"] = json!({"number": number, "title": "M"}),
+        None => {}
+    }
+}
+
+/// The pull request or issue `number` of the list at `path`.
 fn pull_mut<'a>(s: &'a mut State, path: &str, number: &str) -> Option<&'a mut Value> {
     let number: u64 = number.parse().ok()?;
     s.routes

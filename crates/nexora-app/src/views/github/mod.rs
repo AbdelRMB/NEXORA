@@ -3,11 +3,14 @@
 
 pub mod badges;
 pub mod connect;
+mod conversation;
 pub mod create;
 pub mod current;
 pub mod dialogs;
 pub mod external;
+pub mod issues;
 mod menus;
+pub mod meta;
 pub mod new_pull;
 pub mod page;
 pub mod pulls;

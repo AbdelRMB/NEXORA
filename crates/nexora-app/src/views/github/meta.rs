@@ -1,6 +1,6 @@
-//! The reviewers, assignees, labels and milestone of a pull request, chosen
-//! from the lists of its repository. Only what changed is sent, when the
-//! user saves.
+//! The reviewers, assignees, labels and milestone of a pull request or an
+//! issue (which has no reviewers), chosen from the lists of its repository.
+//! Only what changed is sent, when the user saves.
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
@@ -8,7 +8,7 @@ use gpui::{
     prelude::FluentBuilder, rgb,
 };
 use nexora_core::AppError;
-use nexora_github::{PullMeta, PullRequest};
+use nexora_github::{Issue, PullMeta, PullRequest};
 use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
@@ -22,14 +22,56 @@ use nexora_widgets::input::TextField;
 use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::{Button, ButtonVariant};
 
+use super::conversation::colour;
 use crate::github::{GitHubService, PullChoices};
 
 /// Height of the list: the same for every part, so the dialog does not jump.
 const LIST_HEIGHT: f32 = 288.0;
 
-/// The dialog was closed; `true` when the pull request was changed.
+/// The dialog was closed; `true` when something was changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PullMetaClosed(pub bool);
+pub struct MetaClosed(pub bool);
+
+/// What was chosen in a [`MetaPicker`] changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MetaChanged;
+
+/// The pull request or the issue to change.
+#[derive(Clone, Debug)]
+pub struct MetaTarget {
+    /// Its number.
+    number: u64,
+    /// Its author, who cannot review it.
+    author: String,
+    /// What it has now.
+    was: PullMeta,
+    /// An issue: it has no reviewers.
+    issue: bool,
+}
+
+impl MetaTarget {
+    /// A pull request.
+    #[must_use]
+    pub fn pull(pull: &PullRequest) -> Self {
+        Self {
+            number: pull.number,
+            author: pull.user.login.clone(),
+            was: PullMeta::of(pull),
+            issue: false,
+        }
+    }
+
+    /// An issue.
+    #[must_use]
+    pub fn issue(issue: &Issue) -> Self {
+        Self {
+            number: issue.number,
+            author: issue.user.login.clone(),
+            was: issue.meta(),
+            issue: true,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Part {
@@ -50,40 +92,39 @@ impl Part {
     }
 }
 
-/// The form that changes who reviews a pull request and how it is sorted.
-pub struct PullMetaDialog {
-    github: GitHubService,
-    project: String,
-    number: u64,
-    author: String,
+/// The lists of a repository, in which people, labels and a milestone are
+/// chosen.
+pub struct MetaPicker {
     was: PullMeta,
     now: PullMeta,
+    /// Who cannot be a reviewer; `None`: an issue, without reviewers.
+    author: Option<String>,
+    /// Height of the list.
+    height: f32,
     choices: Option<PullChoices>,
     part: Part,
     filter: Entity<TextField>,
-    busy: bool,
     error: Option<AppError>,
-    cancel: FocusHandle,
-    save: FocusHandle,
-    _subscriptions: Vec<Subscription>,
+    _subscription: Subscription,
 }
 
-impl std::fmt::Debug for PullMetaDialog {
+impl std::fmt::Debug for MetaPicker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PullMetaDialog")
-            .field("number", &self.number)
+        f.debug_struct("MetaPicker")
+            .field("now", &self.now)
             .finish_non_exhaustive()
     }
 }
 
-impl EventEmitter<PullMetaClosed> for PullMetaDialog {}
+impl EventEmitter<MetaChanged> for MetaPicker {}
 
-impl PullMetaDialog {
-    /// The form of `pull`; the lists are read in the background.
+impl MetaPicker {
+    /// The lists of `project`, read in the background, starting from `was`.
     pub fn new(
         github: GitHubService,
         project: String,
-        pull: &PullRequest,
+        was: PullMeta,
+        author: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -95,12 +136,11 @@ impl PullMetaDialog {
                 cx,
             )
         });
-        let subscriptions = vec![cx.subscribe(&filter, |_, _, _: &Changed, cx| cx.notify())];
-        let (service, id) = (github.clone(), project.clone());
-        let task = cx.background_spawn(async move { service.pull_choices(&id) });
-        cx.spawn_in(window, async move |this, cx| {
+        let subscription = cx.subscribe(&filter, |_, _, _: &Changed, cx| cx.notify());
+        let task = cx.background_spawn(async move { github.pull_choices(&project) });
+        cx.spawn(async move |this, cx| {
             let result = task.await;
-            let _ = this.update_in(cx, |this, _, cx| {
+            let _ = this.update(cx, |this, cx| {
                 match result {
                     Ok(choices) => this.choices = Some(choices),
                     Err(e) => this.error = Some(e),
@@ -109,36 +149,47 @@ impl PullMetaDialog {
             });
         })
         .detach();
-        let was = PullMeta::of(pull);
-        let this = Self {
-            github,
-            project,
-            number: pull.number,
-            author: pull.user.login.clone(),
+        Self {
             now: was.clone(),
             was,
+            part: if author.is_some() {
+                Part::Reviewers
+            } else {
+                Part::Assignees
+            },
+            author,
+            height: LIST_HEIGHT,
             choices: None,
-            part: Part::Reviewers,
             filter,
-            busy: false,
             error: None,
-            cancel: cx.focus_handle(),
-            save: cx.focus_handle(),
-            _subscriptions: subscriptions,
-        };
-        let order = vec![
-            this.filter.focus_handle(cx),
-            this.cancel.clone(),
-            this.save.clone(),
-        ];
-        dialog::open(order, window, cx);
-        window.focus(&this.filter.focus_handle(cx), cx);
-        this
+            _subscription: subscription,
+        }
     }
 
-    fn close(changed: bool, window: &mut Window, cx: &mut Context<Self>) {
-        dialog::close(window, cx);
-        cx.emit(PullMetaClosed(changed));
+    /// Another height for the list.
+    #[must_use]
+    pub const fn list_height(mut self, height: f32) -> Self {
+        self.height = height;
+        self
+    }
+
+    /// What is chosen.
+    #[must_use]
+    pub const fn now(&self) -> &PullMeta {
+        &self.now
+    }
+
+    /// Starts again from `meta` (another template was chosen).
+    pub fn set(&mut self, meta: PullMeta, cx: &mut Context<Self>) {
+        self.was = meta.clone();
+        self.now = meta;
+        cx.notify();
+    }
+
+    /// The field that filters the lists.
+    #[must_use]
+    pub fn filter_focus(&self, cx: &gpui::App) -> FocusHandle {
+        self.filter.focus_handle(cx)
     }
 
     fn changed(&self) -> bool {
@@ -151,30 +202,6 @@ impl PullMetaDialog {
             || sorted(&self.was.assignees) != sorted(&self.now.assignees)
             || sorted(&self.was.labels) != sorted(&self.now.labels)
             || self.was.milestone != self.now.milestone
-    }
-
-    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.changed() || self.busy {
-            return;
-        }
-        self.busy = true;
-        self.error = None;
-        let (github, project, number) = (self.github.clone(), self.project.clone(), self.number);
-        let (was, now) = (self.was.clone(), self.now.clone());
-        let task = cx.background_spawn(async move { github.set_pull_meta(&project, number, &was, &now) });
-        cx.spawn_in(window, async move |this, cx| {
-            let result = task.await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.busy = false;
-                match result {
-                    Ok(()) => Self::close(true, window, cx),
-                    Err(e) => this.error = Some(e),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-        cx.notify();
     }
 
     /// The list of the part being changed, and what is chosen in it.
@@ -199,7 +226,7 @@ impl PullMetaDialog {
             .iter()
             .flat_map(|c| c.people.iter())
             .chain(chosen)
-            .filter(|l| part != Part::Reviewers || **l != self.author)
+            .filter(|l| part != Part::Reviewers || Some(*l) != self.author.as_ref())
             .cloned()
             .collect();
         people.sort_by_key(|l| l.to_lowercase());
@@ -211,11 +238,19 @@ impl PullMetaDialog {
         let filter = self.filter.read(cx).text(cx).trim().to_lowercase();
         let keep = |name: &str| filter.is_empty() || name.to_lowercase().contains(&filter);
         let items: Vec<(String, Option<u32>)> = if part == Part::Labels {
-            self.choices
+            let mut labels: Vec<(String, Option<u32>)> = self
+                .choices
                 .iter()
                 .flat_map(|c| c.labels.iter())
                 .map(|l| (l.name.clone(), colour(&l.color)))
-                .collect()
+                .collect();
+            // Those of a template may not exist yet: GitHub creates them.
+            for name in &self.was.labels {
+                if !labels.iter().any(|(l, _)| l == name) {
+                    labels.push((name.clone(), None));
+                }
+            }
+            labels
         } else {
             self.people(part).into_iter().map(|l| (l, None)).collect()
         };
@@ -249,6 +284,7 @@ impl PullMetaDialog {
                                     if on {
                                         list.push(value.clone());
                                     }
+                                    cx.emit(MetaChanged);
                                     cx.notify();
                                 });
                             },
@@ -295,6 +331,7 @@ impl PullMetaDialog {
                 .on_change(move |value, _, cx| {
                     let _ = this.update(cx, |this, cx| {
                         this.now.milestone = value.parse().ok();
+                        cx.emit(MetaChanged);
                         cx.notify();
                     });
                 }),
@@ -304,15 +341,21 @@ impl PullMetaDialog {
 
     fn body(&self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity().downgrade();
+        let reviewers = self
+            .author
+            .is_some()
+            .then(|| Choice::new("reviewers", msg!("github-pulls-reviewers")));
         let parts = SegmentedControl::new(
             "pull-meta-part",
             msg!("github-pulls-metaParts"),
-            vec![
-                Choice::new("reviewers", msg!("github-pulls-reviewers")),
-                Choice::new("assignees", msg!("github-pulls-assignees")),
-                Choice::new("labels", msg!("github-pulls-labels")),
-                Choice::new("milestone", msg!("github-pulls-milestone")),
-            ],
+            reviewers
+                .into_iter()
+                .chain([
+                    Choice::new("assignees", msg!("github-pulls-assignees")),
+                    Choice::new("labels", msg!("github-pulls-labels")),
+                    Choice::new("milestone", msg!("github-pulls-milestone")),
+                ])
+                .collect(),
             self.part.key(),
         )
         .fill()
@@ -363,7 +406,7 @@ impl PullMetaDialog {
                 div()
                     .id("pull-meta-list")
                     .accessible(Role::List, t(&msg!("github-pulls-metaParts"), cx))
-                    .h(px(LIST_HEIGHT))
+                    .h(px(self.height))
                     .overflow_y_scroll()
                     .rounded(px(radius::MD))
                     .border_1()
@@ -375,24 +418,131 @@ impl PullMetaDialog {
     }
 }
 
-/// A colour of GitHub (`rrggbb`), checked before it is drawn.
-fn colour(hex: &str) -> Option<u32> {
-    (hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()))
-        .then(|| u32::from_str_radix(hex, 16).ok())
-        .flatten()
-}
-
-impl Render for PullMetaDialog {
+impl Render for MetaPicker {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let body = self.body(&theme, cx);
-        let error = self.error.as_ref().map(|e| {
-            div()
-                .text_size(text_px(text::SM.size))
-                .text_color(theme.palette.danger)
-                .child(t(&Msg::error(e), cx))
+        let error = self.error.as_ref().map(|e| error_line(e, &theme, cx));
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .child(body)
+            .when_some(error, ParentElement::child)
+    }
+}
+
+/// An error in the red of the theme.
+fn error_line(e: &AppError, theme: &Theme, cx: &gpui::App) -> gpui::Div {
+    div()
+        .text_size(text_px(text::SM.size))
+        .text_color(theme.palette.danger)
+        .child(t(&Msg::error(e), cx))
+}
+
+/// The form that changes who reviews a pull request (or handles an issue)
+/// and how it is sorted.
+pub struct MetaDialog {
+    github: GitHubService,
+    project: String,
+    target: MetaTarget,
+    picker: Entity<MetaPicker>,
+    busy: bool,
+    error: Option<AppError>,
+    cancel: FocusHandle,
+    save: FocusHandle,
+    _subscription: Subscription,
+}
+
+impl std::fmt::Debug for MetaDialog {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MetaDialog")
+            .field("number", &self.target.number)
+            .finish_non_exhaustive()
+    }
+}
+
+impl EventEmitter<MetaClosed> for MetaDialog {}
+
+impl MetaDialog {
+    /// The form of `target`; the lists are read in the background.
+    pub fn new(
+        github: GitHubService,
+        project: String,
+        target: MetaTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let picker = cx.new(|cx| {
+            let author = (!target.issue).then(|| target.author.clone());
+            MetaPicker::new(
+                github.clone(),
+                project.clone(),
+                target.was.clone(),
+                author,
+                window,
+                cx,
+            )
         });
-        let can_save = self.changed() && !self.busy;
+        let subscription = cx.subscribe(&picker, |_, _, _: &MetaChanged, cx| cx.notify());
+        let this = Self {
+            github,
+            project,
+            target,
+            picker,
+            busy: false,
+            error: None,
+            cancel: cx.focus_handle(),
+            save: cx.focus_handle(),
+            _subscription: subscription,
+        };
+        let filter = this.picker.read(cx).filter_focus(cx);
+        let order = vec![filter.clone(), this.cancel.clone(), this.save.clone()];
+        dialog::open(order, window, cx);
+        window.focus(&filter, cx);
+        this
+    }
+
+    fn close(changed: bool, window: &mut Window, cx: &mut Context<Self>) {
+        dialog::close(window, cx);
+        cx.emit(MetaClosed(changed));
+    }
+
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.picker.read(cx).changed() || self.busy {
+            return;
+        }
+        self.busy = true;
+        self.error = None;
+        let (github, project, number) = (self.github.clone(), self.project.clone(), self.target.number);
+        let (was, now) = (self.target.was.clone(), self.picker.read(cx).now().clone());
+        let task = cx.background_spawn(async move { github.set_pull_meta(&project, number, &was, &now) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.busy = false;
+                match result {
+                    Ok(()) => Self::close(true, window, cx),
+                    Err(e) => this.error = Some(e),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+}
+
+impl Render for MetaDialog {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.global::<Theme>().clone();
+        let error = self.error.as_ref().map(|e| error_line(e, &theme, cx));
+        let can_save = self.picker.read(cx).changed() && !self.busy;
+        let title = if self.target.issue {
+            msg!("github-issues-metaTitle", number = self.target.number)
+        } else {
+            msg!("github-pulls-metaTitle", number = self.target.number)
+        };
         let footer = div()
             .flex()
             .gap(px(8.0))
@@ -412,32 +562,19 @@ impl Render for PullMetaDialog {
                     .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
             );
         let this = cx.entity().downgrade();
-        Dialog::new(msg!("github-pulls-metaTitle", number = self.number))
+        Dialog::new(title)
             .size(DialogSize::Md)
             .body(
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(12.0))
-                    .child(body)
+                    .child(self.picker.clone())
                     .when_some(error, ParentElement::child),
             )
             .footer(footer)
             .on_close(move |window, cx| {
                 let _ = this.update(cx, |_, cx| Self::close(false, window, cx));
             })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::colour;
-
-    #[test]
-    fn only_a_real_colour_is_drawn() {
-        assert_eq!(colour("d73a4a"), Some(0x00d7_3a4a));
-        assert_eq!(colour("zzzzzz"), None);
-        assert_eq!(colour("fff"), None);
-        assert_eq!(colour("+12345"), None);
     }
 }

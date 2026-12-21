@@ -518,3 +518,115 @@ fn the_reviewers_labels_assignees_and_milestone_of_a_pull_request_change() {
     let err = c.set_pull_meta("octo", "repo-1", 3, &none, &wrong).unwrap_err();
     assert_eq!(err.params().get("field").map(String::as_str), Some("assignees"));
 }
+
+#[test]
+fn issues_are_listed_without_the_pull_requests_and_read_with_their_events() {
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let base = "/repos/octo/repo-1";
+    let issue =
+        |number: u64, state: &str| serde_json::json!({"number": number, "state": state, "title": "t"});
+    let mut pull = issue(2, "open");
+    pull["pull_request"] = serde_json::json!({"url": "x"});
+    gh.with(|s| {
+        s.routes.insert(
+            format!("{base}/issues"),
+            serde_json::json!([issue(1, "open"), pull, issue(3, "closed")]),
+        );
+        s.routes.insert(format!("{base}/issues/1"), issue(1, "open"));
+        s.routes.insert(
+            format!("{base}/issues/1/events"),
+            serde_json::json!([
+                {"event": "labeled", "actor": {"login": "ann"}, "label": {"name": "bug", "color": "d73a4a"}},
+                {"event": "renamed", "actor": null, "rename": {"from": "a", "to": "b"}},
+            ]),
+        );
+    });
+    let (c, p) = (&f.client, Priority::View);
+    let numbers = |state| {
+        c.issues(p, "octo", "repo-1", state, true)
+            .unwrap()
+            .iter()
+            .map(|i| i.number)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(numbers(PullState::Open), [1]);
+    assert_eq!(numbers(PullState::All), [1, 3]);
+    assert_eq!(c.issue(p, "octo", "repo-1", 1, true).unwrap().number, 1);
+    assert!(c.issue(p, "octo", "repo-1", 0, true).is_err());
+    let events = c.issue_events(p, "octo", "repo-1", 1, true).unwrap();
+    assert_eq!(events[0].label.as_ref().unwrap().name, "bug");
+    assert_eq!(events[1].rename.as_ref().unwrap().to, "b");
+}
+
+#[test]
+fn an_issue_is_opened_edited_sorted_closed_and_reopened() {
+    use crate::{CloseReason, IssueEdit, IssueStatus, NewIssue, PullMeta};
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let c = &f.client;
+    let posts = || gh.count("/repos/octo/repo-1/issues");
+    // Refused before anything is sent.
+    let empty = NewIssue::default();
+    assert_eq!(
+        c.create_issue("octo", "repo-1", &empty).unwrap_err().code(),
+        ErrorCode::InvalidArgument
+    );
+    assert_eq!(posts(), 0);
+    let new = NewIssue {
+        title: " Zoom is lost ".into(),
+        body: "Steps".into(),
+        meta: PullMeta {
+            labels: vec!["bug".into()],
+            assignees: vec!["octo".into()],
+            milestone: Some(2),
+            ..PullMeta::default()
+        },
+    };
+    let issue = c.create_issue("octo", "repo-1", &new).unwrap();
+    assert_eq!((issue.number, issue.title.as_str()), (1, "Zoom is lost"));
+    assert_eq!(issue.meta(), new.meta);
+    let edit = IssueEdit {
+        body: Some("More steps".into()),
+        ..IssueEdit::default()
+    };
+    let issue = c.edit_issue("octo", "repo-1", 1, &edit).unwrap();
+    assert_eq!(
+        (issue.title.as_str(), issue.body.as_deref()),
+        ("Zoom is lost", Some("More steps"))
+    );
+    // Labels and the rest go through the same request as a pull request.
+    let now = PullMeta {
+        labels: Vec::new(),
+        ..issue.meta()
+    };
+    c.set_pull_meta("octo", "repo-1", 1, &issue.meta(), &now).unwrap();
+    let closed = c
+        .close_issue("octo", "repo-1", 1, Some(CloseReason::NotPlanned))
+        .unwrap();
+    assert_eq!(closed.labels, [] as [Label; 0]);
+    assert_eq!(closed.status(), IssueStatus::NotPlanned);
+    let open = c.close_issue("octo", "repo-1", 1, None).unwrap();
+    assert_eq!(open.status(), IssueStatus::Open);
+}
+
+#[test]
+fn disabled_issues_are_told_from_a_missing_repository() {
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    gh.fail("/repos/octo/repo-1/issues", Failure::Status(410), None);
+    let err = f
+        .client
+        .issues(Priority::View, "octo", "repo-1", PullState::Open, true)
+        .unwrap_err();
+    assert_eq!(err.code(), ErrorCode::GitHubNotFound);
+    assert!(err.params().contains_key("gone"));
+    let err = f
+        .client
+        .issues(Priority::View, "octo", "other", PullState::Open, true)
+        .unwrap_err();
+    assert!(!err.params().contains_key("gone"));
+}

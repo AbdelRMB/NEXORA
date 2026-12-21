@@ -1,6 +1,6 @@
 # Intégration GitHub
 
-La Phase 06 (MVP) ajoute la connexion du compte, l'inventaire GitHub de tous les dépôts de l'ordinateur, une synchronisation honnête et la section GitHub façon GitHub Desktop. Les Pull Requests, issues, Actions et releases arrivent en Bêta.
+La Phase 06 (MVP) ajoute la connexion du compte, l'inventaire GitHub de tous les dépôts de l'ordinateur, une synchronisation honnête et la section GitHub façon GitHub Desktop. La Bêta ajoute les Pull Requests et les issues ; Actions et releases suivront.
 
 ## Identification des dépôts
 
@@ -100,6 +100,7 @@ Le rafraîchissement est manuel (« Rafraîchir », « Tout rafraîchir ») ou p
   - **Tags** (menu *Branche › Tags…*) : liste des tags locaux, du plus récent au plus ancien (annotés signalés), filtre par nom ou message, tags absents du remote marqués « non poussé » (`git ls-remote --tags --refs`, rien n'est marqué hors ligne) ; nouveau tag sur le commit courant (léger, ou annoté avec un message), pousser un tag ou tous (`git push <remote> --tags`), supprimer après confirmation, aussi sur le remote si demandé.
   - **Paramètres du dépôt** (menu *Dépôt*) : URL du remote (`origin`, sinon le premier ; affichée sans mot de passe ni jeton, adresse HTTPS ou SSH vérifiée) et fichiers ignorés (`.gitignore` à la racine, 1 Mo au plus ; vide, il est supprimé). Seul ce qui a changé est écrit.
   - **Pull requests** : relecteurs, assignés, labels et jalon (bouton *Relecteurs, labels…* sous l'en-tête ; listes des collaborateurs, labels et jalons ouverts du dépôt ; labels, assignés et jalon en un `PATCH` de l'issue, relecteurs ajoutés ou retirés par `requested_reviewers` ; sans accès en écriture, la liste des personnes se limite à celles déjà choisies) ; modifier le titre, la description et la branche de base (seuls les champs changés sont envoyés) ; passer de brouillon à prête pour relecture et l'inverse (API GraphQL, `node_id` de la PR), après confirmation ; commenter, fermer, rouvrir et fusionner (commit de fusion, squash ou rebase ; refusé si la branche a bougé depuis l'affichage), après confirmation ; checkout de la branche d'une PR, y compris depuis un fork (remote ajouté, branche locale `pr/<numéro>` qui suit la sienne), pour y pousser des commits.
+  - **Issues** : liste (les pull requests, que l'API mêle aux issues, sont retirées) filtrée par état, les miennes, assignées, label et texte (titre, auteur ou numéro) ; détail avec la description, les commentaires et les événements dans l'ordre (labels, assignés, jalon, titre, fermeture, réouverture, verrouillage) ; commenter ; modifier le titre et la description (seuls les champs changés sont envoyés) ; assignés, labels et jalon ; fermer comme terminée ou non planifiée et rouvrir, après confirmation. Nouvelle issue (bouton de l'onglet ou menu *Dépôt*) : modèles Markdown de `.github/ISSUE_TEMPLATE` (titre, labels et assignés de l'en-tête compris) ou `ISSUE_TEMPLATE.md`, aperçu, puis résumé à confirmer. Les formulaires d'issue YAML ne sont pas lus. Un dépôt où les issues sont désactivées (réponse `410`) l'indique.
   - **Branches** :
     - merge, squash and merge, rebase de la branche courante avec aperçu, comparaison (commits présents d’un seul côté, au choix, `A..B` et `B..A` ; fichiers modifiés et lignes ajoutées ou retirées depuis la séparation, `diff --numstat A...B` ; différence globale) ;
     - suppression d'une branche distante après saisie de son nom ;
@@ -130,7 +131,7 @@ Ouverts par le menu *Dépôt › Détails du dépôt* de l'onglet Dépôt couran
 
 ## Ce qui reste à faire
 
-- **Bêta** : Pull Requests, issues, Actions, releases, notifications, commits distants et timeline.
+- **Bêta** : Actions, releases, notifications, commits distants et timeline ; verrouiller, épingler, transférer et supprimer une issue.
 - **Parité GitHub Desktop** : réordonner ou fusionner des commits par glisser-déposer (le menu d’un commit le fait déjà), créer une branche depuis une PR.
 - **Page globale** : colonne du dernier commit distant, liste des dépôts sans remote GitHub (comptés seulement), vue de comparaison des clones.
 - **Autres** : taille maximale configurable du cache ; demande automatique d'un scope au premier usage d'une fonctionnalité.
@@ -143,7 +144,8 @@ Ouverts par le menu *Dépôt › Détails du dépôt* de l'onglet Dépôt couran
 | Lister, filtrer et rafraîchir ses dépôts locaux liés à GitHub | Fait |
 | Cloner, créer, publier, forker, synchroniser un fork | Fait |
 | Commit, push, pull, fetch, branches, merge, rebase, stash, conflits | Fait (Phase 05 et 06) |
-| Pull Requests, issues, Actions, releases, notifications, gists | Pas encore (Bêta) |
+| Pull Requests et issues : lire, créer, commenter, modifier, trier, fermer, rouvrir, fusionner une PR | Fait |
+| Actions, releases, notifications, gists | Pas encore (Bêta) |
 | Facturation, sécurité du compte (2FA, mot de passe, sessions) | Impossible par l'API : lien vers github.com |
 
 ## Implémentation (`nexora-github`)

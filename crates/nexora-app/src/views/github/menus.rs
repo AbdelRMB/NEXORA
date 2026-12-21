@@ -74,7 +74,12 @@ impl CurrentRepository {
                 Some(IconName::ExternalLink),
                 github,
             ),
-            item("createIssue", msg!("github-menu-createIssue"), None, github),
+            item(
+                "createIssue",
+                msg!("github-menu-createIssue"),
+                Some(IconName::CircleDot),
+                github,
+            ),
             MenuEntry::Separator,
             item(
                 "explorer",
@@ -268,7 +273,7 @@ impl CurrentRepository {
         }
         match id {
             "viewOnGitHub" => super::external::open(&page, cx),
-            "createIssue" => super::external::open(&format!("{page}/issues/new/choose"), cx),
+            "createIssue" => self.open_new_issue(window, cx),
             "compareOnGitHub" => {
                 super::external::open(&format!("{page}/compare/{}", escaped(&branch)), cx);
             }

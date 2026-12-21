@@ -560,7 +560,7 @@ pub struct NewPull {
 /// Longest title GitHub keeps.
 const MAX_TITLE: usize = 256;
 /// Longest description GitHub accepts.
-const MAX_BODY: usize = 65_536;
+pub(crate) const MAX_BODY: usize = 65_536;
 
 impl NewPull {
     /// Checks the fields before anything is sent.
@@ -654,7 +654,7 @@ fn same(a: &[String], b: &[String]) -> bool {
     a == b
 }
 
-fn bad(field: &str) -> AppError {
+pub(crate) fn bad(field: &str) -> AppError {
     AppError::new(ErrorCode::InvalidArgument).param("field", field)
 }
 
@@ -670,7 +670,7 @@ fn valid_branch(b: &str) -> bool {
 }
 
 /// A title: not empty once trimmed, on one line, not too long.
-fn valid_title(title: &str) -> bool {
+pub(crate) fn valid_title(title: &str) -> bool {
     let title = title.trim();
     !title.is_empty() && title.chars().count() <= MAX_TITLE && !title.chars().any(char::is_control)
 }

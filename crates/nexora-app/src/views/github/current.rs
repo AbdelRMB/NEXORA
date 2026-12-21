@@ -26,6 +26,9 @@ use nexora_widgets::menu::{Menu, MenuChosen};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize};
 
+use super::issues::form::{IssueDialog, IssueFormClosed};
+use super::issues::view::{IssueChanged, IssueView};
+use super::issues::{IssueList, IssueSelected, NewIssueRequested};
 use super::new_pull::{NewPullClosed, NewPullDialog};
 use super::pulls::{CheckoutPullRequested, NewPullRequested, PullChanged, PullList, PullSelected, PullView};
 use super::repo_picker::{RepoPicked, RepoPicker};
@@ -34,7 +37,7 @@ use super::repository::{CloseInfo, RepositoryInfo};
 use crate::git::{Details, GitService};
 use crate::github::{GitHubService, REPOSITORIES_CHANGED, Repo};
 use crate::projects::{CATALOGUE_CHANGED, Projects};
-use crate::views::git::{GitView, SyncStep, next_step};
+use crate::views::git::{GitView, SyncStep, Tab, next_step};
 
 /// Height of the toolbar, as in GitHub Desktop.
 const TOOLBAR_HEIGHT: f32 = 52.0;
@@ -52,6 +55,7 @@ pub struct CurrentRepository {
     pub(super) project: Option<String>,
     pub(super) view: Option<Entity<GitView>>,
     list: Option<Entity<PullList>>,
+    issues: Option<Entity<IssueList>>,
     info: Option<(Entity<RepositoryInfo>, Subscription)>,
     pub(super) menu: Entity<Menu>,
     pub(super) repo_menu_slot: Slot,
@@ -63,6 +67,7 @@ pub struct CurrentRepository {
     observe: Option<Subscription>,
     pulls: Vec<Subscription>,
     new_pull: Option<(Entity<NewPullDialog>, Subscription)>,
+    new_issue: Option<(Entity<IssueDialog>, Subscription)>,
     settings: Option<(Entity<RepoSettingsDialog>, Subscription)>,
     drafting: bool,
 }
@@ -140,6 +145,7 @@ impl CurrentRepository {
             git,
             projects,
             list: None,
+            issues: None,
             info: None,
             menu,
             repo_menu_slot: Rc::new(Cell::new(None)),
@@ -155,6 +161,7 @@ impl CurrentRepository {
             observe: None,
             pulls: Vec::new(),
             new_pull: None,
+            new_issue: None,
             settings: None,
             drafting: false,
         };
@@ -261,6 +268,7 @@ impl CurrentRepository {
                 }
             },
         ));
+        let (issues, issue) = self.issue_views(&id, window, cx);
         self.project = Some(project);
         // A repository just cloned or created is not in the list yet.
         if self.current_repo().is_none() {
@@ -273,12 +281,98 @@ impl CurrentRepository {
             view.use_desktop_layout(cx);
             view.with_web_page(web_page);
             view.with_pull_requests(list.clone().into(), detail.into(), cx);
+            view.with_issues(issues.into(), issue.into(), cx);
             view
         });
         // The toolbar follows the status and the operations of the view.
         self.observe = Some(cx.observe(&view, |_, _, cx| cx.notify()));
         self.view = Some(view);
         cx.notify();
+    }
+
+    /// The list and the detail of the issues of `project`.
+    fn issue_views(
+        &mut self,
+        project: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<IssueList>, Entity<IssueView>) {
+        let (github, id) = (self.github.clone(), project.to_string());
+        let list = cx.new(|cx| IssueList::new(github.clone(), id.clone(), window, cx));
+        let detail = cx.new(|cx| IssueView::new(github, id, window, cx));
+        self.pulls.push(cx.subscribe_in(&list, window, {
+            let detail = detail.clone();
+            move |_, _, picked: &IssueSelected, window, cx| {
+                detail.update(cx, |d, cx| {
+                    d.show(picked.number, picked.known.clone(), window, cx);
+                });
+            }
+        }));
+        self.pulls.push(
+            cx.subscribe_in(&list, window, |this, _, _: &NewIssueRequested, window, cx| {
+                this.open_new_issue(window, cx);
+            }),
+        );
+        self.pulls.push(cx.subscribe(&detail, {
+            let list = list.clone();
+            move |_, _, _: &IssueChanged, cx| list.update(cx, |l, cx| l.load(true, cx))
+        }));
+        self.issues = Some(list.clone());
+        (list, detail)
+    }
+
+    /// Reads the templates of the repository, then opens the form of a new
+    /// issue.
+    pub(super) fn open_new_issue(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(project), Some(list)) = (self.project.clone(), self.issues.clone()) else {
+            return;
+        };
+        if self.drafting || self.new_issue.is_some() {
+            return;
+        }
+        self.drafting = true;
+        let (github, id) = (self.github.clone(), project.clone());
+        let task = cx.background_spawn(async move { github.issue_draft(&id) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.drafting = false;
+                // Another repository was chosen meanwhile.
+                if this.project.as_ref() != Some(&project) {
+                    return;
+                }
+                let draft = match result {
+                    Ok(draft) => draft,
+                    Err(e) => {
+                        Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                        return;
+                    }
+                };
+                let github = this.github.clone();
+                let dialog = cx.new(|cx| IssueDialog::create(github, project, draft, window, cx));
+                let done = cx.subscribe_in(
+                    &dialog,
+                    window,
+                    move |this: &mut Self, _, closed: &IssueFormClosed, window, cx| {
+                        this.new_issue = None;
+                        if let Some(issue) = closed.0.clone() {
+                            let done = msg!("github-newIssue-created", number = issue.number.to_string());
+                            Toasts::success(done, ToastOptions::default(), cx);
+                            list.update(cx, |l, cx| l.show_created(issue, cx));
+                            // Opened from the menu, over another tab.
+                            this.show_details(false, window, cx);
+                            if let Some(view) = &this.view {
+                                view.update(cx, |v, cx| v.show(Tab::Issues, window, cx));
+                            }
+                        }
+                        cx.notify();
+                    },
+                );
+                this.new_issue = Some((dialog, done));
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// The repository shown.
@@ -753,6 +847,10 @@ impl Render for CurrentRepository {
             )
             .when_some(
                 self.new_pull.as_ref().map(|(d, _)| d.clone()),
+                ParentElement::child,
+            )
+            .when_some(
+                self.new_issue.as_ref().map(|(d, _)| d.clone()),
                 ParentElement::child,
             )
             .when_some(
