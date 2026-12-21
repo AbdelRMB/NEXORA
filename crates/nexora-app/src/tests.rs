@@ -875,6 +875,58 @@ fn a_soft_reset_keeps_the_changes_staged(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_history_search_typed_quickly_shows_its_result(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let repo = tempfile::tempdir().unwrap();
+    let dir = repo.path();
+    git(dir, &["init", "-q", "-b", "main"]);
+    git(dir, &["config", "user.name", "Test"]);
+    git(dir, &["config", "user.email", "test@example.com"]);
+    for message in ["first", "second", "third"] {
+        git(dir, &["commit", "-q", "--allow-empty", "-m", message]);
+    }
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+    let uuid = uuid::Uuid::parse_str(&id).unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Git), window, cx);
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+    };
+    let commits = |cx: &mut VisualTestContext| {
+        Tree::capture(cx)
+            .names(Role::Button)
+            .into_iter()
+            .filter(|n| n.starts_with("Actions of "))
+            .count()
+    };
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Tab, "History"));
+    settle(f.cx);
+    assert_eq!(commits(f.cx), 3);
+    let search = Tree::capture(f.cx)
+        .names(Role::TextInput)
+        .into_iter()
+        .find(|n| n.starts_with("Search messages"))
+        .unwrap();
+    assert!(testing::click(f.cx, Role::TextInput, &search));
+    // The second letter comes while the first search is still running.
+    f.cx.simulate_input("second");
+    settle(f.cx);
+    assert_eq!(commits(f.cx), 1);
+}
+
+#[gpui::test]
 fn the_current_repository_offers_the_next_step_of_its_branch(cx: &mut TestAppContext) {
     if nexora_process::Runner::new().look_path("git").is_err() {
         return;

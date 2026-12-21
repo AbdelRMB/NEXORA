@@ -31,6 +31,9 @@ const PAGE: usize = 100;
 /// Height of a commit row.
 const ROW: f32 = 44.0;
 
+/// All branches, the file, the search.
+type Query = (bool, String, String);
+
 /// What the History part remembers.
 pub(super) struct State {
     search: Entity<SearchInput>,
@@ -39,6 +42,9 @@ pub(super) struct State {
     path: String,
     commits: Loaded<Vec<Commit>>,
     more: bool,
+    /// Number of the last read asked, and what it reads: an older one that
+    /// ends later is ignored.
+    read: (u64, Query),
     pub(super) loaded_once: bool,
     selected: Option<String>,
     detail: Option<Loaded<(Commit, Rc<Prepared>, bool)>>,
@@ -67,6 +73,7 @@ impl State {
             path: String::new(),
             commits: Loaded::Loading,
             more: false,
+            read: (0, Query::default()),
             loaded_once: false,
             selected: None,
             detail: None,
@@ -111,9 +118,21 @@ impl GitView {
 
     /// Reads the first page again, or the next one (`more`).
     pub(super) fn load_history(&mut self, more: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if !more && self.history.loaded_once && matches!(self.history.commits, Loaded::Loading) {
+        let query = (
+            self.history.all,
+            self.history.path.clone(),
+            self.history.text.clone(),
+        );
+        // The same read is already running; another one takes its place.
+        if !more
+            && self.history.loaded_once
+            && matches!(self.history.commits, Loaded::Loading)
+            && self.history.read.1 == query
+        {
             return;
         }
+        let number = self.history.read.0 + 1;
+        self.history.read = (number, query);
         self.history.loaded_once = true;
         let skip = if let (Loaded::Ready(c), true) = (&self.history.commits, more) {
             c.len()
@@ -129,18 +148,12 @@ impl GitView {
             max: PAGE,
             ..LogOptions::default()
         };
-        let query = (options.all, options.path.clone(), options.search.clone());
         self.work(
             window,
             cx,
             move |s, id| s.log(id, &options),
             move |this, result, _, _| {
-                let current = (
-                    this.history.all,
-                    this.history.path.clone(),
-                    this.history.text.clone(),
-                );
-                if current != query {
+                if this.history.read.0 != number {
                     return;
                 }
                 match result {
@@ -316,7 +329,13 @@ impl GitView {
                                 commit.author_time.saturating_mul(1000),
                             ))
                             .child(div().flex_1())
-                            .child(div().font(nexora_ui::fonts::mono()).child(commit.hash.clone()))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .font(nexora_ui::fonts::mono())
+                                    .child(commit.hash.clone()),
+                            )
                             .child(
                                 IconButton::new(
                                     "git-copy-hash",
