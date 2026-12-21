@@ -730,6 +730,93 @@ fn a_branch_is_merged_from_its_menu_and_the_commit_can_be_undone(cx: &mut TestAp
 }
 
 #[gpui::test]
+fn a_branch_is_rebased_and_the_commit_in_conflict_skipped(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let repo = tempfile::tempdir().unwrap();
+    let dir = repo.path();
+    git(dir, &["init", "-q", "-b", "main"]);
+    git(dir, &["config", "user.name", "Test"]);
+    git(dir, &["config", "user.email", "test@example.com"]);
+    git(dir, &["config", "core.autocrlf", "false"]);
+    let commit = |file: &str, text: &str, message: &str| {
+        std::fs::write(dir.join(file), text).unwrap();
+        git(dir, &["add", file]);
+        git(dir, &["commit", "-q", "-m", message]);
+    };
+    commit("a.txt", "one\n", "first");
+    git(dir, &["switch", "-q", "-c", "topic"]);
+    commit("a.txt", "topic\n", "clash");
+    commit("b.txt", "two\n", "kept");
+    git(dir, &["switch", "-q", "main"]);
+    commit("a.txt", "main\n", "ahead");
+    git(dir, &["switch", "-q", "topic"]);
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+    let uuid = uuid::Uuid::parse_str(&id).unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Git), window, cx);
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+    };
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Tab, "Branches"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Actions of main"));
+    f.cx.run_until_parked();
+    assert!(
+        testing::click(f.cx, Role::MenuItem, "Rebase topic on main"),
+        "{:?}",
+        Tree::capture(f.cx).names(Role::MenuItem)
+    );
+    settle(f.cx);
+    assert!(
+        testing::click(f.cx, Role::Button, "Rebase onto main"),
+        "{:?}",
+        Tree::capture(f.cx).names(Role::Button)
+    );
+    settle(f.cx);
+    assert!(dir.join(".git/rebase-merge").exists(), "stopped on the conflict");
+    // No event reaches the view here: it is opened again. The banner
+    // offers to skip the commit.
+    let reopen = |cx: &mut VisualTestContext| {
+        for route in [
+            Route::of(Page::Tasks),
+            Route::Project(uuid, crate::nav::ProjectTab::Git),
+        ] {
+            f.shell
+                .update_in(cx, |s, window, cx| s.navigate(route, window, cx));
+            settle(cx);
+        }
+    };
+    reopen(f.cx);
+    assert!(
+        testing::click(f.cx, Role::Button, "Skip this commit"),
+        "{:?}",
+        Tree::capture(f.cx).names(Role::Button)
+    );
+    settle(f.cx);
+    // The confirmation opens on Cancel: its action comes next.
+    testing::keys(f.cx, "tab");
+    testing::press(f.cx, "enter");
+    settle(f.cx);
+    assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "main\n");
+    assert!(dir.join("b.txt").exists(), "the next commit is replayed");
+    assert!(!dir.join(".git/rebase-merge").exists(), "the rebase is finished");
+    reopen(f.cx);
+    assert!(testing::bounds(f.cx, Role::Button, "Skip this commit").is_none());
+}
+
+#[gpui::test]
 fn the_current_repository_offers_the_next_step_of_its_branch(cx: &mut TestAppContext) {
     if nexora_process::Runner::new().look_path("git").is_err() {
         return;

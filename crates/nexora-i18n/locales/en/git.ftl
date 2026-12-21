@@ -70,9 +70,6 @@ git-branches-none = No branch
 git-branches-publishRenamed = Publish it under the new name
 git-branches-rebase = Rebase
 git-branches-rebaseOnto = Rebase { $current } on { $branch }
-git-branches-rebasePushed = If they were already pushed, a force push will be needed.
-git-branches-rebaseTitle = Rebase { $current } on { $branch }?
-git-branches-rebaseWhat = Your commits are replayed after those of the branch: their hashes change.
 git-branches-rebased = Rebased on { $branch }
 git-branches-recent = Recent
 git-branches-remote = Remote
@@ -330,6 +327,10 @@ git-operation-conflictsLeft =
     }
 git-operation-continue = Continue
 git-operation-continued = Operation continued
+git-operation-skip = Skip this commit
+git-operation-skipTitle = Skip this commit?
+git-operation-skipWhat = The commit being replayed is left out of the branch, with its changes and the resolutions in progress. The rebase goes on with the next one.
+git-operation-skipped = Commit skipped
 git-picker-create = Create a branch with this name…
 git-picker-empty = No branch found.
 git-picker-label = Switch branch
@@ -382,7 +383,7 @@ git-view-notARepoDescription = NEXORA finds no Git repository in its folder. You
 git-view-operation-bisect = A bisect is in progress (git bisect reset ends it).
 git-view-operation-cherry-pick = A cherry-pick is in progress. Resolve the conflicts, then continue; or abort it.
 git-view-operation-merge = A merge is in progress. Resolve the conflicts, then continue; or abort it.
-git-view-operation-rebase = A rebase is in progress. Resolve the conflicts, then continue; or abort it.
+git-view-operation-rebase = A rebase is in progress. Resolve the conflicts then continue, skip this commit, or abort.
 git-view-operation-revert = A revert is in progress. Resolve the conflicts, then continue; or abort it.
 git-view-pickFile = Select a file to see its changes.
 git-view-sections = Git sections
@@ -549,3 +550,36 @@ git-merge-moreFiles = And other files…
 git-merge-conflict = conflict
 git-merge-noFf = Create a merge commit anyway (--no-ff)
 git-merge-noBranch = There is no other branch to merge.
+
+git-rebase-title = Rebase { $current }
+git-rebase-branch = Rebase onto
+git-rebase-confirm = Rebase onto { $branch }
+git-rebase-upToDate = { $current } already has every commit of { $branch }: there is nothing to rebase.
+git-rebase-forward = { $current } has no commit of its own to replay: it moves forward to { $branch }.
+git-rebase-clean =
+    { $count ->
+        [one] No conflict: the commit of { $current } is replayed after those of { $branch }.
+       *[other] No conflict: the { $count } commits of { $current } are replayed after those of { $branch }.
+    }
+git-rebase-stops = The rebase will stop on commit { $hash }, which is in conflict. You will resolve it and continue, skip the commit, or abort. The commits after it may also be in conflict.
+git-rebase-unknown =
+    { $count ->
+        [one] The commit of { $current } is replayed after those of { $branch }. Conflicts could not be foreseen (this needs Git 2.40 or later).
+       *[other] The { $count } commits of { $current } are replayed after those of { $branch }. Conflicts could not be foreseen (this needs Git 2.40 or later, and 50 commits at most).
+    }
+git-rebase-commits = Commits replayed ({ $count })
+git-rebase-incoming = New commits of { $branch } ({ $count })
+git-rebase-files = Files in conflict ({ $count })
+git-rebase-hashes = The commits replayed get new hashes. None of them is pushed yet.
+git-rebase-pushed =
+    { $count ->
+        [one] The commits replayed get new hashes. One is already pushed: the next push will have to force it.
+       *[other] The commits replayed get new hashes. { $count } are already pushed: the next push will have to force it.
+    }
+git-rebase-merges =
+    { $count ->
+        [one] The merge commit of the branch is not kept: only its commits are.
+       *[other] The { $count } merge commits of the branch are not kept: only their commits are.
+    }
+git-rebase-localChanges = Your uncommitted changes are put aside during the rebase, then put back.
+git-rebase-noBranch = There is no other branch to rebase onto.

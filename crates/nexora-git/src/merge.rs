@@ -17,7 +17,7 @@ const MERGE_TREE_VERSION: Version = Version {
     patch: 0,
 };
 /// Most commits listed by a preview.
-const MAX_PREVIEW_COMMITS: usize = 100;
+pub(crate) const MAX_PREVIEW_COMMITS: usize = 100;
 /// Most files listed by a preview.
 pub const MAX_PREVIEW_FILES: usize = 500;
 /// Most bytes read from the list of files.
@@ -149,7 +149,7 @@ impl Git {
 }
 
 /// The distinct names of a `-z` list.
-fn names(out: &str) -> Vec<String> {
+pub(crate) fn names(out: &str) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     out.split('\0')
         .filter(|n| !n.is_empty() && seen.insert(n.to_string()))

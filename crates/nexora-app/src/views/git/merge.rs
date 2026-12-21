@@ -4,16 +4,16 @@
 //! conflict, with the choice of a merge commit or a squash.
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
+    AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription,
     Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
-use nexora_git::{Branch, MergeMode, MergePreview};
+use nexora_git::{Branch, Commit, MergeMode, MergePreview};
 use nexora_i18n::{Text, msg};
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
-use nexora_ui::theme::{Theme, text};
+use nexora_ui::theme::{Rgb, Theme, text};
 use nexora_widgets::choice::{Checkbox, Choice, SegmentedControl};
 use nexora_widgets::data::RelativeTime;
 use nexora_widgets::dialog::{self, Dialog, DialogSize};
@@ -23,12 +23,13 @@ use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::{Button, ButtonVariant, Icon, IconName, IconSize};
 
+use super::desktop::short;
 use super::{Loaded, faint};
 use crate::git::GitService;
 
 /// Height of the lists of commits and files: the dialog does not jump
 /// from one branch to another.
-const LIST: f32 = 176.0;
+pub(super) const LIST: f32 = 176.0;
 
 /// What the dialog asks.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,7 +46,7 @@ pub enum MergeOutcome {
 }
 
 /// The branches offered: every other local branch, then the remote ones.
-fn offered(branches: &[Branch]) -> Vec<String> {
+pub(super) fn offered(branches: &[Branch]) -> Vec<String> {
     let mut names: Vec<&Branch> = branches
         .iter()
         .filter(|b| !b.current && !b.name.ends_with("/HEAD"))
@@ -271,64 +272,17 @@ impl MergeDialog {
                 ),
             ),
         };
-        div()
-            .flex()
-            .items_start()
-            .gap(px(8.0))
-            .px(px(12.0))
-            .py(px(8.0))
-            .rounded(px(8.0))
-            .bg(color.alpha(0.08))
-            .text_size(text_px(text::SM.size))
-            .child(
-                div()
-                    .pt(px(2.0))
-                    .text_color(color)
-                    .child(Icon::new(icon).size(IconSize::Sm)),
-            )
-            .child(div().flex_1().min_w_0().child(t(&message, cx)))
-            .into_any_element()
+        notice(icon, color, t(&message, cx))
     }
 
     fn commits(preview: &MergePreview, theme: &Theme, cx: &Context<Self>) -> AnyElement {
-        let rows: Vec<AnyElement> = preview
-            .commits
-            .iter()
-            .map(|c| {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.0))
-                    .h(px(24.0))
-                    .text_size(text_px(text::SM.size))
-                    .child(
-                        div()
-                            .font(nexora_ui::fonts::mono())
-                            .text_size(text_px(text::XS.size))
-                            .text_color(theme.palette.text_faint)
-                            .child(c.hash.chars().take(7).collect::<String>()),
-                    )
-                    .child(div().flex_1().min_w_0().truncate().child(c.subject.clone()))
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(text_px(text::XS.size))
-                            .text_color(theme.palette.text_faint)
-                            .child(RelativeTime::new(
-                                SharedString::from(format!("git-merge-time-{}", c.hash)),
-                                c.author_time.saturating_mul(1000),
-                            )),
-                    )
-                    .into_any_element()
-            })
-            .collect();
         list(
             "git-merge-commits",
             t(
                 &msg!("git-merge-commits", count = i64::from(preview.incoming)),
                 cx,
             ),
-            rows,
+            commit_rows("git-merge-time", &preview.commits, None, theme, cx),
             theme,
         )
     }
@@ -342,35 +296,7 @@ impl MergeDialog {
         let conflict_label = t(&msg!("git-merge-conflict"), cx);
         let mut rows: Vec<AnyElement> = files
             .into_iter()
-            .map(|(path, conflict)| {
-                let (dir, name) = path.rsplit_once('/').map_or(("", path.as_str()), |(d, n)| (d, n));
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.0))
-                    .h(px(24.0))
-                    .text_size(text_px(text::SM.size))
-                    .child(div().flex_none().child(name.to_string()))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(text_px(text::XS.size))
-                            .text_color(theme.palette.text_faint)
-                            .child(dir.to_string()),
-                    )
-                    .when(conflict, |d| {
-                        d.child(
-                            div()
-                                .flex_none()
-                                .text_size(text_px(text::XS.size))
-                                .text_color(theme.palette.warning)
-                                .child(conflict_label.clone()),
-                        )
-                    })
-                    .into_any_element()
-            })
+            .map(|(path, conflict)| file_row(path, conflict.then(|| conflict_label.clone()), theme))
             .collect();
         if preview.more_files {
             rows.push(faint(t(&msg!("git-merge-moreFiles"), cx), theme).into_any_element());
@@ -467,8 +393,113 @@ impl MergeDialog {
     }
 }
 
+/// A sentence about what will happen, with its icon.
+pub(super) fn notice(icon: IconName, color: Rgb, message: SharedString) -> AnyElement {
+    div()
+        .flex()
+        .items_start()
+        .gap(px(8.0))
+        .px(px(12.0))
+        .py(px(8.0))
+        .rounded(px(8.0))
+        .bg(color.alpha(0.08))
+        .text_size(text_px(text::SM.size))
+        .child(
+            div()
+                .pt(px(2.0))
+                .text_color(color)
+                .child(Icon::new(icon).size(IconSize::Sm)),
+        )
+        .child(div().flex_1().min_w_0().child(message))
+        .into_any_element()
+}
+
+/// One row per commit: hash, subject, age. `conflict` is the hash of the
+/// commit marked as in conflict.
+pub(super) fn commit_rows(
+    id: &'static str,
+    commits: &[Commit],
+    conflict: Option<&str>,
+    theme: &Theme,
+    cx: &App,
+) -> Vec<AnyElement> {
+    let label = t(&msg!("git-merge-conflict"), cx);
+    commits
+        .iter()
+        .map(|c| {
+            let marked = conflict == Some(c.hash.as_str());
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .h(px(24.0))
+                .text_size(text_px(text::SM.size))
+                .child(
+                    div()
+                        .font(nexora_ui::fonts::mono())
+                        .text_size(text_px(text::XS.size))
+                        .text_color(theme.palette.text_faint)
+                        .child(short(&c.hash)),
+                )
+                .child(div().flex_1().min_w_0().truncate().child(c.subject.clone()))
+                .child(if marked {
+                    conflict_mark(label.clone(), theme)
+                } else {
+                    div()
+                        .flex_none()
+                        .text_size(text_px(text::XS.size))
+                        .text_color(theme.palette.text_faint)
+                        .child(RelativeTime::new(
+                            SharedString::from(format!("{id}-{}", c.hash)),
+                            c.author_time.saturating_mul(1000),
+                        ))
+                        .into_any_element()
+                })
+                .into_any_element()
+        })
+        .collect()
+}
+
+/// The word that marks a commit or a file in conflict.
+fn conflict_mark(label: SharedString, theme: &Theme) -> AnyElement {
+    div()
+        .flex_none()
+        .text_size(text_px(text::XS.size))
+        .text_color(theme.palette.warning)
+        .child(label)
+        .into_any_element()
+}
+
+/// One row for a file: its name, then its folder.
+pub(super) fn file_row(path: &str, conflict: Option<SharedString>, theme: &Theme) -> AnyElement {
+    let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .h(px(24.0))
+        .text_size(text_px(text::SM.size))
+        .child(div().flex_none().child(name.to_string()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_size(text_px(text::XS.size))
+                .text_color(theme.palette.text_faint)
+                .child(dir.to_string()),
+        )
+        .children(conflict.map(|label| conflict_mark(label, theme)))
+        .into_any_element()
+}
+
 /// A titled list that scrolls, half of the width.
-fn list(id: &'static str, title: SharedString, rows: Vec<AnyElement>, theme: &Theme) -> AnyElement {
+pub(super) fn list(
+    id: &'static str,
+    title: SharedString,
+    rows: Vec<AnyElement>,
+    theme: &Theme,
+) -> AnyElement {
     div()
         .flex_1()
         .min_w_0()

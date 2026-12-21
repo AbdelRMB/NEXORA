@@ -14,7 +14,7 @@ use crate::ops::MAX_MESSAGE;
 use crate::version::Version;
 
 /// `merge-tree --write-tree --merge-base` exists from this version.
-const REWRITE_VERSION: Version = Version {
+pub(crate) const REWRITE_VERSION: Version = Version {
     major: 2,
     minor: 40,
     patch: 0,

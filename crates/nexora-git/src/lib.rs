@@ -22,6 +22,7 @@ mod patch;
 mod paths;
 mod pull;
 mod queue;
+mod rebase;
 mod refresh;
 mod refs;
 pub mod remote_url;
@@ -46,6 +47,7 @@ pub use patch::{DiffLine, FileDiff, FileStatus, Hunk, LineKind, parse_patch, unq
 pub use paths::{MAX_PATHS, check_relative, repo_file};
 pub use pull::PullCheckout;
 pub use queue::{Priority, Queue};
+pub use rebase::{MAX_TRIED_COMMITS, OperationStep, RebaseForecast, RebasePreview};
 pub use refresh::{
     CONFLICT_DETECTED, ConflictDetected, DEFAULT_REFRESH_CONCURRENCY, STATUS_CHANGED, StatusChanged, Statuses,
 };

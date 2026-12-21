@@ -3,7 +3,9 @@
 //! ignore. Each one announces its end like the other changes.
 
 use nexora_core::AppError;
-use nexora_git::{BranchComparison, Conflict, Git, MergeMode, MergePreview, Side};
+use nexora_git::{
+    BranchComparison, Conflict, Git, MergeMode, MergePreview, OperationStep, RebasePreview, Side,
+};
 
 use super::GitService;
 
@@ -130,23 +132,38 @@ impl GitService {
             .merge_preview(&dir, branch, &nexora_core::CancelToken::new())
     }
 
-    /// Replays the current branch on `onto`.
+    /// Replays the current branch on `onto`; with `autostash`, the
+    /// uncommitted changes are put aside meanwhile.
     ///
     /// # Errors
     ///
-    /// `GIT_REF_INVALID`, `GIT_CONFLICT`, `GIT_*`.
-    pub fn rebase(&self, project_id: &str, onto: &str) -> Result<(), AppError> {
-        self.change(project_id, "rebase", |g, dir, c| g.rebase(dir, onto, c))
+    /// `GIT_REF_INVALID`, `GIT_DIRTY`, `GIT_CONFLICT`, `GIT_*`.
+    pub fn rebase(&self, project_id: &str, onto: &str, autostash: bool) -> Result<(), AppError> {
+        self.change(project_id, "rebase", |g, dir, c| {
+            g.rebase(dir, onto, autostash, c)
+        })
     }
 
-    /// Continues the operation in progress, or aborts it.
+    /// What replaying the current branch on `onto` would do.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_REF_INVALID`, `GIT_*`.
+    pub fn rebase_preview(&self, project_id: &str, onto: &str) -> Result<RebasePreview, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git()
+            .rebase_preview(&dir, onto, &nexora_core::CancelToken::new())
+    }
+
+    /// Continues or aborts the operation in progress, or skips the commit
+    /// a rebase stopped on.
     ///
     /// # Errors
     ///
     /// `GIT_CONFLICT`, `GIT_*`.
-    pub fn continue_operation(&self, project_id: &str, abort: bool) -> Result<(), AppError> {
+    pub fn continue_operation(&self, project_id: &str, step: OperationStep) -> Result<(), AppError> {
         self.change(project_id, "operation", |g, dir, c| {
-            g.continue_operation(dir, abort, c)
+            g.continue_operation(dir, step, c)
         })
     }
 

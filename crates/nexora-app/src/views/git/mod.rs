@@ -17,6 +17,7 @@ mod lines;
 mod merge;
 pub mod model;
 pub mod picker;
+mod rebase;
 pub mod repositories;
 mod rewrite;
 
@@ -938,6 +939,7 @@ impl Render for GitView {
             .when_some(self.picker.as_ref().map(|(p, _)| p.clone()), ParentElement::child)
             .when_some(self.desktop.compare.clone(), ParentElement::child)
             .when_some(self.desktop.merge.clone(), ParentElement::child)
+            .when_some(self.desktop.rebase.clone(), ParentElement::child)
             .child(self.desktop.menu.clone())
             .into_any_element()
     }

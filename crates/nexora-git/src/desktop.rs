@@ -1,6 +1,6 @@
 //! The actions of a GitHub Desktop-like client: clone, init, remotes, undo
-//! the last commit, cherry-pick, revert, tags, rebase, conflicts,
-//! branch comparison, `.gitignore`.
+//! the last commit, cherry-pick, revert, tags, branch comparison,
+//! `.gitignore`.
 
 use nexora_core::{AppError, CancelToken, ErrorCode, pathguard};
 use std::path::PathBuf;
@@ -10,7 +10,6 @@ use crate::log::{Commit, LOG_FORMAT, is_hash};
 use crate::ops::MAX_MESSAGE;
 use crate::patch::{FileDiff, parse_patch};
 use crate::refs::validate_ref;
-use crate::repo::Operation;
 
 /// Most bytes of a comparison diff.
 const MAX_COMPARE_DIFF: usize = 64 << 20;
@@ -490,37 +489,6 @@ impl Git {
             Command::new(OpKind::Write, Some(dir), &["tag", "-a", "-m"]).arg(message)
         };
         self.write(&c.arg(name).arg(hash), cancel).map(drop)
-    }
-
-    /// Replays the current branch on another one.
-    ///
-    /// # Errors
-    ///
-    /// `GIT_REF_INVALID`, `GIT_CONFLICT`, `GIT_*`.
-    pub fn rebase(&self, dir: &str, onto: &str, cancel: &CancelToken) -> Result<(), AppError> {
-        validate_ref(onto)?;
-        let c = Command::new(OpKind::Write, Some(dir), &["rebase"])
-            .arg(onto)
-            .editor();
-        self.write(&c, cancel).map(drop)
-    }
-
-    /// Continues, or aborts, the operation in progress.
-    ///
-    /// # Errors
-    ///
-    /// `CONFLICT` when nothing is in progress, `GIT_CONFLICT`, `GIT_*`.
-    pub fn continue_operation(&self, dir: &str, abort: bool, cancel: &CancelToken) -> Result<(), AppError> {
-        let command = match self.read_state(dir, cancel)?.operation {
-            Operation::Merge => "merge",
-            Operation::Rebase => "rebase",
-            Operation::CherryPick => "cherry-pick",
-            Operation::Revert => "revert",
-            Operation::None | Operation::Bisect => return Err(AppError::new(ErrorCode::Conflict)),
-        };
-        let flag = if abort { "--abort" } else { "--continue" };
-        let c = Command::new(OpKind::Write, Some(dir), &[command, flag]).editor();
-        self.write(&c, cancel).map(drop)
     }
 
     /// Compares `head` with `base`.

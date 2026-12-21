@@ -160,6 +160,12 @@ impl CurrentRepository {
                 named,
             ),
             item(
+                "rebaseOnto",
+                msg!("github-menu-rebase"),
+                Some(IconName::GitBranch),
+                named,
+            ),
+            item(
                 "branches",
                 msg!("github-menu-branches"),
                 Some(IconName::GitBranch),
@@ -248,6 +254,7 @@ impl CurrentRepository {
             "discardAll" => Some(BranchCommand::DiscardAll),
             "update" => Some(BranchCommand::UpdateFrom(self.default_branch())),
             "mergeInto" => Some(BranchCommand::MergeInto(self.default_branch())),
+            "rebaseOnto" => Some(BranchCommand::RebaseOnto(self.default_branch())),
             "branches" => Some(BranchCommand::ShowAll),
             "tags" => Some(BranchCommand::ShowTags),
             _ => None,

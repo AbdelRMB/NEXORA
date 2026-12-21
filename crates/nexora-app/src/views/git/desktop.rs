@@ -11,7 +11,7 @@ use gpui::{
     prelude::FluentBuilder,
 };
 use nexora_core::AppError;
-use nexora_git::{BranchComparison, MergeMode, Operation, PushOptions, Side, StashOptions};
+use nexora_git::{BranchComparison, MergeMode, Operation, OperationStep, PushOptions, Side, StashOptions};
 use nexora_i18n::{Msg, msg};
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
@@ -28,6 +28,7 @@ use super::branches::MAX_NAME;
 use super::commit_actions::{DELETE_TAG, PUSH_TAG, tag_entries};
 use super::diff::{self, Layout, Prepared};
 use super::merge::{MergeDialog, MergeOutcome};
+use super::rebase::{RebaseDialog, RebaseOutcome};
 use super::{GitView, Loaded, Tab, faint};
 use crate::git::{Details, GitService};
 use crate::views::projects::name_dialog::NameSpec;
@@ -60,6 +61,8 @@ pub enum BranchCommand {
     UpdateFrom(String),
     /// Choose a branch to merge into the current one, this one first.
     MergeInto(String),
+    /// Choose a branch to replay the current one on, this one first.
+    RebaseOnto(String),
     /// Every branch, with what can be done with each.
     ShowAll,
     /// Shows the tags.
@@ -76,6 +79,7 @@ pub(super) struct State {
     target: Option<Target>,
     pub(super) compare: Option<Entity<CompareDialog>>,
     pub(super) merge: Option<Entity<MergeDialog>>,
+    pub(super) rebase: Option<Entity<RebaseDialog>>,
 }
 
 impl State {
@@ -97,6 +101,7 @@ impl State {
             target: None,
             compare: None,
             merge: None,
+            rebase: None,
         }
     }
 }
@@ -169,6 +174,10 @@ impl GitView {
             BranchCommand::MergeInto(branch) => {
                 let first = (!branch.is_empty()).then_some(branch);
                 self.open_merge(first, false, window, cx);
+            }
+            BranchCommand::RebaseOnto(branch) => {
+                let first = (!branch.is_empty()).then_some(branch);
+                self.open_rebase(first, window, cx);
             }
             BranchCommand::ShowAll => self.show(Tab::Branches, window, cx),
             BranchCommand::ShowTags => self.show(Tab::Tags, window, cx),
@@ -418,7 +427,7 @@ impl GitView {
             (Target::Branch(branch), "new") => self.ask_new_branch_named("", &branch, window, cx),
             (Target::Branch(branch), "merge") => self.open_merge(Some(branch), false, window, cx),
             (Target::Branch(branch), "squash") => self.open_merge(Some(branch), true, window, cx),
-            (Target::Branch(branch), "rebase") => self.ask_rebase(branch, window, cx),
+            (Target::Branch(branch), "rebase") => self.open_rebase(Some(branch), window, cx),
             (Target::Branch(branch), "compare") => self.compare(branch, window, cx),
             (Target::File(path), "ours") => self.resolve(path, Side::Ours, window, cx),
             (Target::File(path), "theirs") => self.resolve(path, Side::Theirs, window, cx),
@@ -592,24 +601,30 @@ impl GitView {
         cx.notify();
     }
 
-    fn ask_rebase(&mut self, branch: String, window: &mut Window, cx: &mut Context<Self>) {
+    /// Opens the rebase dialog, `onto` chosen first.
+    fn open_rebase(&mut self, onto: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let current = self.current_branch();
-        let mut spec = Confirmation::new(
-            msg!(
-                "git-branches-rebaseTitle",
-                branch = branch.clone(),
-                current = current
-            ),
-            msg!("git-branches-rebase"),
-        );
-        spec.consequences = vec![
-            msg!("git-branches-rebaseWhat").into(),
-            msg!("git-branches-rebasePushed").into(),
-        ];
-        self.confirm(spec, window, cx, move |this, _, window, cx| {
-            let done = msg!("git-branches-rebased", branch = branch.clone());
-            this.act(window, cx, move |s, id| s.rebase(id, &branch), Some(done));
-        });
+        let (service, id) = (self.service.clone(), self.id.clone());
+        let dialog = cx.new(|cx| RebaseDialog::new(service, id, current, onto, window, cx));
+        self.subscriptions.push(cx.subscribe_in(
+            &dialog,
+            window,
+            |this: &mut Self, _, outcome: &RebaseOutcome, window, cx| {
+                this.desktop.rebase = None;
+                if let RebaseOutcome::Rebase { onto, autostash } = outcome.clone() {
+                    let done = msg!("git-branches-rebased", branch = onto.clone());
+                    this.act(
+                        window,
+                        cx,
+                        move |s, id| s.rebase(id, &onto, autostash),
+                        Some(done),
+                    );
+                }
+                cx.notify();
+            },
+        ));
+        self.desktop.rebase = Some(dialog);
+        cx.notify();
     }
 
     fn resolve(&mut self, path: String, side: Side, window: &mut Window, cx: &mut Context<Self>) {
@@ -635,16 +650,16 @@ impl GitView {
         });
     }
 
-    fn continue_operation(&mut self, abort: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let done = if abort {
-            msg!("git-operation-aborted")
-        } else {
-            msg!("git-operation-continued")
+    fn continue_operation(&mut self, step: OperationStep, window: &mut Window, cx: &mut Context<Self>) {
+        let done = match step {
+            OperationStep::Continue => msg!("git-operation-continued"),
+            OperationStep::Skip => msg!("git-operation-skipped"),
+            OperationStep::Abort => msg!("git-operation-aborted"),
         };
         self.act(
             window,
             cx,
-            move |s, id| s.continue_operation(id, abort),
+            move |s, id| s.continue_operation(id, step),
             Some(done),
         );
     }
@@ -653,7 +668,16 @@ impl GitView {
         let mut spec = Confirmation::new(msg!("git-operation-abortTitle"), msg!("git-operation-abort"));
         spec.consequences = vec![msg!("git-operation-abortWhat").into()];
         self.confirm(spec, window, cx, |this, _, window, cx| {
-            this.continue_operation(true, window, cx);
+            this.continue_operation(OperationStep::Abort, window, cx);
+        });
+    }
+
+    /// Leaves the commit a rebase stopped on out, after a confirmation.
+    fn ask_skip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut spec = Confirmation::new(msg!("git-operation-skipTitle"), msg!("git-operation-skip"));
+        spec.consequences = vec![msg!("git-operation-skipWhat").into()];
+        self.confirm(spec, window, cx, |this, _, window, cx| {
+            this.continue_operation(OperationStep::Skip, window, cx);
         });
     }
 
@@ -687,6 +711,7 @@ impl GitView {
         };
         let conflicts = details.status.counts().conflicts;
         let bisect = details.operation == Operation::Bisect;
+        let rebasing = details.operation == Operation::Rebase;
         let mut text = t(&message, cx).to_string();
         if conflicts > 0 {
             let count = i64::try_from(conflicts).unwrap_or(i64::MAX);
@@ -715,10 +740,18 @@ impl GitView {
                             .size(ButtonSize::Xs)
                             .variant(ButtonVariant::Primary)
                             .disabled(conflicts > 0)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.continue_operation(false, window, cx)),
-                            ),
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.continue_operation(OperationStep::Continue, window, cx);
+                            })),
                     )
+                    .when(rebasing, |d| {
+                        d.child(
+                            Button::new("git-operation-skip", msg!("git-operation-skip"))
+                                .size(ButtonSize::Xs)
+                                .variant(ButtonVariant::Secondary)
+                                .on_click(cx.listener(|this, _, window, cx| this.ask_skip(window, cx))),
+                        )
+                    })
                     .child(
                         Button::new("git-operation-abort", msg!("git-operation-abort"))
                             .size(ButtonSize::Xs)

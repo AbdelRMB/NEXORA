@@ -71,9 +71,6 @@ git-branches-none = Aucune branche
 git-branches-publishRenamed = La publier sous le nouveau nom
 git-branches-rebase = Rebaser
 git-branches-rebaseOnto = Rebaser { $current } sur { $branch }
-git-branches-rebasePushed = S'ils étaient déjà poussés, un push forcé sera nécessaire.
-git-branches-rebaseTitle = Rebaser { $current } sur { $branch } ?
-git-branches-rebaseWhat = Vos commits sont rejoués après ceux de la branche : leurs hashs changent.
 git-branches-rebased = Rebasé sur { $branch }
 git-branches-recent = Récentes
 git-branches-remote = Distantes
@@ -331,6 +328,10 @@ git-operation-conflictsLeft =
     }
 git-operation-continue = Continuer
 git-operation-continued = Opération poursuivie
+git-operation-skip = Passer ce commit
+git-operation-skipTitle = Passer ce commit ?
+git-operation-skipWhat = Le commit en cours est retiré de la branche, avec ses modifications et les résolutions en cours. Le rebase continue avec le suivant.
+git-operation-skipped = Commit passé
 git-picker-create = Créer une branche de ce nom…
 git-picker-empty = Aucune branche trouvée.
 git-picker-label = Changer de branche
@@ -383,7 +384,7 @@ git-view-notARepoDescription = NEXORA ne trouve pas de dépôt Git dans son doss
 git-view-operation-bisect = Un bisect est en cours (git bisect reset le termine).
 git-view-operation-cherry-pick = Un cherry-pick est en cours. Résolvez les conflits, puis continuez ; ou annulez-le.
 git-view-operation-merge = Un merge est en cours. Résolvez les conflits, puis continuez ; ou annulez-le.
-git-view-operation-rebase = Un rebase est en cours. Résolvez les conflits, puis continuez ; ou annulez-le.
+git-view-operation-rebase = Un rebase est en cours. Résolvez les conflits puis continuez, passez ce commit, ou abandonnez.
 git-view-operation-revert = Un revert est en cours. Résolvez les conflits, puis continuez ; ou annulez-le.
 git-view-pickFile = Sélectionnez un fichier pour voir ses modifications.
 git-view-sections = Sections Git
@@ -550,3 +551,36 @@ git-merge-moreFiles = Et d'autres fichiers…
 git-merge-conflict = conflit
 git-merge-noFf = Créer quand même un commit de merge (--no-ff)
 git-merge-noBranch = Il n'y a aucune autre branche à merger.
+
+git-rebase-title = Rebaser { $current }
+git-rebase-branch = Rebaser sur
+git-rebase-confirm = Rebaser sur { $branch }
+git-rebase-upToDate = { $current } contient déjà tous les commits de { $branch } : il n'y a rien à rebaser.
+git-rebase-forward = { $current } n'a aucun commit à rejouer : elle avance jusqu'à { $branch }.
+git-rebase-clean =
+    { $count ->
+        [one] Aucun conflit : le commit de { $current } est rejoué après ceux de { $branch }.
+       *[other] Aucun conflit : les { $count } commits de { $current } sont rejoués après ceux de { $branch }.
+    }
+git-rebase-stops = Le rebase s'arrêtera sur le commit { $hash }, qui est en conflit. Vous pourrez le résoudre et continuer, passer ce commit, ou abandonner. Les commits suivants peuvent aussi être en conflit.
+git-rebase-unknown =
+    { $count ->
+        [one] Le commit de { $current } est rejoué après ceux de { $branch }. Les conflits n'ont pas pu être prévus (il faut Git 2.40 ou plus récent).
+       *[other] Les { $count } commits de { $current } sont rejoués après ceux de { $branch }. Les conflits n'ont pas pu être prévus (il faut Git 2.40 ou plus récent, et 50 commits au plus).
+    }
+git-rebase-commits = Commits rejoués ({ $count })
+git-rebase-incoming = Nouveaux commits de { $branch } ({ $count })
+git-rebase-files = Fichiers en conflit ({ $count })
+git-rebase-hashes = Les commits rejoués changent de hash. Aucun n'est encore poussé.
+git-rebase-pushed =
+    { $count ->
+        [one] Les commits rejoués changent de hash. L'un d'eux est déjà poussé : le prochain push devra être forcé.
+       *[other] Les commits rejoués changent de hash. { $count } sont déjà poussés : le prochain push devra être forcé.
+    }
+git-rebase-merges =
+    { $count ->
+        [one] Le commit de merge de la branche n'est pas gardé : seuls les commits qu'il réunit le sont.
+       *[other] Les { $count } commits de merge de la branche ne sont pas gardés : seuls les commits qu'ils réunissent le sont.
+    }
+git-rebase-localChanges = Vos modifications non commitées sont mises de côté pendant le rebase, puis remises en place.
+git-rebase-noBranch = Il n'y a aucune autre branche sur laquelle rebaser.

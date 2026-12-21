@@ -9,7 +9,7 @@ use std::path::Path;
 use nexora_core::ErrorCode;
 
 use crate::testgit::{Repo, never, real_git};
-use crate::{MergeMode, Operation, Side, validate_clone_url};
+use crate::{MergeMode, Operation, OperationStep, RebaseForecast, Side, validate_clone_url};
 
 macro_rules! git_or_skip {
     () => {
@@ -214,7 +214,8 @@ fn merge_conflicts_rebase_and_compare() {
     assert_eq!(git.read_state(&r.dir, &n).unwrap().operation, Operation::Merge);
     git.resolve_conflict(&r.dir, "a.txt", Side::Theirs, &n).unwrap();
     assert_eq!(read(&r.dir, "a.txt"), "topic\n");
-    git.continue_operation(&r.dir, false, &n).unwrap();
+    git.continue_operation(&r.dir, OperationStep::Continue, &n)
+        .unwrap();
     assert_eq!(git.read_state(&r.dir, &n).unwrap().operation, Operation::None);
 
     r.git(&["checkout", "-q", "topic"]);
@@ -222,11 +223,16 @@ fn merge_conflicts_rebase_and_compare() {
     r.git(&["checkout", "-q", "main"]);
     r.commit("main 2", &[("c.txt", "main\n")]);
     r.git(&["checkout", "-q", "topic"]);
-    assert!(git.rebase(&r.dir, "main", &n).is_err(), "rebase without conflict");
+    assert!(
+        git.rebase(&r.dir, "main", false, &n).is_err(),
+        "rebase without conflict"
+    );
     assert_eq!(git.read_state(&r.dir, &n).unwrap().operation, Operation::Rebase);
-    git.continue_operation(&r.dir, true, &n).unwrap();
+    git.continue_operation(&r.dir, OperationStep::Abort, &n).unwrap();
     assert_eq!(
-        git.continue_operation(&r.dir, true, &n).unwrap_err().code(),
+        git.continue_operation(&r.dir, OperationStep::Abort, &n)
+            .unwrap_err()
+            .code(),
         ErrorCode::Conflict
     );
 
@@ -647,7 +653,8 @@ fn the_blocks_of_a_conflict_are_read_with_their_base_and_resolved() {
         git.conflict(&r.dir, "a.txt", &n).unwrap_err().code(),
         ErrorCode::NotFound
     );
-    git.continue_operation(&r.dir, false, &n).unwrap();
+    git.continue_operation(&r.dir, OperationStep::Continue, &n)
+        .unwrap();
     assert!(git.status(&r.dir, &n).unwrap().is_clean());
 }
 
@@ -737,4 +744,123 @@ fn a_merge_is_previewed_without_changing_anything() {
     git.merge(&r.dir, "next", MergeMode::NoFastForward, &n).unwrap();
     let parents = r.git(&["log", "-1", "--format=%P"]);
     assert_eq!(parents.split_whitespace().count(), 2, "{parents}");
+}
+
+#[test]
+fn a_rebase_is_previewed_then_done() {
+    let git = git_or_skip!();
+    let n = never();
+    let r = Repo::new();
+    r.commit("init", &[("a.txt", "base\n"), ("b.txt", "b\n")]);
+    r.git(&["checkout", "-q", "-b", "topic"]);
+    r.commit("t1", &[("t.txt", "1\n")]);
+    r.commit("t2", &[("a.txt", "topic\n")]);
+    r.commit("t3", &[("t.txt", "3\n")]);
+    r.git(&["branch", "easy", "topic~2"]);
+    r.git(&["checkout", "-q", "main"]);
+    r.commit("m1", &[("a.txt", "main\n")]);
+    r.git(&["checkout", "-q", "topic"]);
+    // t1 is on a remote, the others are not.
+    r.git(&["update-ref", "refs/remotes/origin/topic", "topic~2"]);
+    let head = r.head();
+    let refs = r.git(&["for-each-ref"]);
+    let foreseen = git
+        .detect(&n)
+        .unwrap()
+        .version
+        .at_least(crate::rewrite::REWRITE_VERSION);
+
+    let p = git.rebase_preview(&r.dir, "main", &n).unwrap();
+    assert_eq!(
+        (p.replayed, p.pushed, p.merges, p.incoming),
+        (3, 1, 0, 1),
+        "{p:?}"
+    );
+    let subjects: Vec<&str> = p.commits.iter().map(|c| c.subject.as_str()).collect();
+    assert_eq!(subjects, vec!["t3", "t2", "t1"]);
+    assert_eq!(p.incoming_commits[0].subject, "m1");
+    assert!(!p.local_changes);
+    if foreseen {
+        assert_eq!(
+            p.forecast,
+            RebaseForecast::Stops {
+                hash: r.git(&["rev-parse", "topic~1"]),
+                files: vec!["a.txt".to_string()],
+            }
+        );
+    }
+    // Nothing moved, nothing written in the work tree.
+    assert_eq!((r.head(), r.git(&["for-each-ref"])), (head, refs));
+    assert_eq!(git.status(&r.dir, &n).unwrap().entries.len(), 0);
+    assert_eq!(
+        git.rebase_preview(&r.dir, "--exec=x", &n).unwrap_err().code(),
+        ErrorCode::GitRefInvalid
+    );
+
+    // The commit in conflict is skipped: the others are replayed.
+    assert_eq!(
+        git.rebase(&r.dir, "main", false, &n).unwrap_err().code(),
+        ErrorCode::GitConflict
+    );
+    git.continue_operation(&r.dir, OperationStep::Skip, &n).unwrap();
+    assert_eq!(git.read_state(&r.dir, &n).unwrap().operation, Operation::None);
+    assert_eq!(r.git(&["log", "--format=%s"]), "t3\nt1\nm1\ninit");
+    assert_eq!(read(&r.dir, "a.txt"), "main\n");
+    // Already on top of main.
+    assert_eq!(git.rebase_preview(&r.dir, "main", &n).unwrap().incoming, 0);
+
+    // A clean replay, with a change left uncommitted.
+    r.git(&["checkout", "-q", "easy"]);
+    r.write("b.txt", "local\n");
+    let p = git.rebase_preview(&r.dir, "main", &n).unwrap();
+    assert!(p.local_changes);
+    if foreseen {
+        assert_eq!(p.forecast, RebaseForecast::Clean);
+    }
+    assert_eq!(
+        git.rebase(&r.dir, "main", false, &n).unwrap_err().code(),
+        ErrorCode::GitDirty
+    );
+    git.rebase(&r.dir, "main", true, &n).unwrap();
+    assert_eq!(r.git(&["log", "--format=%s"]), "t1\nm1\ninit");
+    assert_eq!(read(&r.dir, "b.txt"), "local\n");
+    r.git(&["checkout", "-q", "--", "b.txt"]);
+
+    // Only a rebase can skip.
+    r.commit("e", &[("a.txt", "easy\n")]);
+    r.git(&["checkout", "-q", "main"]);
+    r.commit("m2", &[("a.txt", "main 2\n")]);
+    assert!(git.merge(&r.dir, "easy", MergeMode::Merge, &n).is_err());
+    assert_eq!(
+        git.continue_operation(&r.dir, OperationStep::Skip, &n)
+            .unwrap_err()
+            .code(),
+        ErrorCode::Conflict
+    );
+}
+
+#[test]
+fn a_rebase_leaves_out_merges_and_changes_already_there() {
+    let git = git_or_skip!();
+    let n = never();
+    let r = Repo::new();
+    r.commit("init", &[("a.txt", "a\n")]);
+    r.git(&["checkout", "-q", "-b", "side"]);
+    r.commit("side", &[("s.txt", "s\n")]);
+    r.git(&["checkout", "-q", "-b", "topic", "main"]);
+    r.commit("shared", &[("x.txt", "x\n")]);
+    let shared = r.head();
+    r.git(&["merge", "-q", "--no-ff", "--no-edit", "side"]);
+    r.git(&["checkout", "-q", "main"]);
+    r.commit("m1", &[("m.txt", "m\n")]);
+    r.git(&["cherry-pick", &shared]);
+    r.git(&["checkout", "-q", "topic"]);
+    let p = git.rebase_preview(&r.dir, "main", &n).unwrap();
+    assert_eq!((p.replayed, p.merges), (1, 1), "{p:?}");
+    git.rebase(&r.dir, "main", false, &n).unwrap();
+    assert_eq!(r.git(&["log", "--format=%s"]), "side\nshared\nm1\ninit");
+    // Behind only: the branch just moves forward.
+    r.git(&["checkout", "-q", "-b", "old", "main~1"]);
+    let p = git.rebase_preview(&r.dir, "main", &n).unwrap();
+    assert_eq!((p.replayed, p.incoming), (0, 1));
 }

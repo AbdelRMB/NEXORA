@@ -67,11 +67,21 @@ Les opérations écrivent dans le dépôt, puis publient `git.operationCompleted
 
 ## Limites actuelles
 
-Aperçu d'un rebase avant de le lancer, graphe des branches et blame arriveront en Bêta.
+Graphe des branches et blame arriveront en Bêta.
 
 ## Merge
 
 Le menu d'une branche (*Merger … dans …*, *Squash and merge…*) ou *Branche › Merger dans la branche courante…* ouvre le dialogue de merge. La branche se choisit dans le dialogue ; avant tout changement, il montre les commits qui arrivent, les fichiers modifiés et, avec Git 2.38 ou plus récent, ceux qui seront en conflit (`git merge-tree`, qui ne touche ni l'index ni l'arbre de travail). On choisit un commit de merge (avec `--no-ff` pour en créer un même quand une avance rapide suffirait) ou un squash, qui indexe les changements et laisse écrire le commit. En cas de conflit, l'assistant de conflits prend le relais ; *Abandonner*, dans la bannière, annule le merge.
+
+## Rebase
+
+Le menu d'une branche (*Rebaser … sur …*) ou *Branche › Rebaser la branche courante…* ouvre le dialogue de rebase. Avant tout changement, il montre :
+
+- les commits rejoués (sans les commits de merge, ni les changements que l'autre branche contient déjà) et les nouveaux commits de la branche choisie ;
+- avec Git 2.40 ou plus récent et 50 commits au plus, le premier commit qui sera en conflit et ses fichiers. Les commits sont essayés l'un après l'autre avec `git merge-tree` : seuls des objets qu'aucune branche ne référence sont écrits. Ce qui suit un conflit dépend de sa résolution et n'est pas prévu ;
+- si des commits déjà poussés sont réécrits (le prochain push devra être forcé), si des commits de merge ne sont pas gardés, et si des modifications non commitées seront mises de côté (`--autostash`) puis remises en place.
+
+Quand le rebase s'arrête sur un conflit, la bannière propose *Continuer*, *Passer ce commit* (`--skip`, confirmé : le commit et ses modifications sont retirés de la branche) et *Abandonner*.
 
 ## Conflits
 
