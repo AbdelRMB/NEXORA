@@ -1,6 +1,6 @@
 # Documentation — NEXORA
 
-> **Version documentée** : `0.1.0-alpha.11` (version Rust : découverte et catalogue des projets, Git, GitHub, terminaux, mises à jour automatiques, notifications ; migration depuis la version Go terminée)
+> **Version documentée** : `0.1.0-alpha.12` (version Rust : découverte et catalogue des projets, Git, GitHub, terminaux, mises à jour automatiques, notifications ; migration depuis la version Go terminée)
 > **Dernière mise à jour** : 2026-12-21
 
 Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à jour à chaque changement de comportement, d'architecture, de commande, de configuration, de schéma de base, d'événement, de code d'erreur ou de procédure.
@@ -520,3 +520,5 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-21 | 0.1.0-alpha.9 | GitHub : pull request affichée d'abord avec ce que la liste connaît, puis lue par des requêtes en parallèle (huit à la fois) |
 | 2026-12-21 | 0.1.0-alpha.10 | GitHub (GITHUB-070 à GITHUB-073) : onglet Issues de Dépôt courant (liste filtrée par état, auteur, assignation, label et texte ; détail avec commentaires et événements ; création depuis les modèles Markdown du dépôt, avec aperçu et confirmation ; commentaire, modification, assignés, labels et jalon, fermeture comme terminée ou non planifiée, réouverture) ; module `issues` de `nexora-github` ; colonne de gauche élargie à 360 px |
 | 2026-12-21 | 0.1.0-alpha.10 | GitHub (GITHUB-080 à GITHUB-084) : onglet Actions de Dépôt courant (exécutions filtrées par statut, workflow et branche ; jobs, étapes et durées ; log avec couleurs, recherche et copie ; relance confirmée) ; suivi des exécutions toutes les 30 s dans la vue et après un push, événement `github.workflowCompleted` et notification ; modules `runs` et `joblog` de `nexora-github` ; onglet « Pull requests » abrégé en « PR » |
+| 2026-12-21 | 0.1.0-alpha.12 | Terminal : la molette fait seulement défiler l'historique du terminal ; elle n'envoie plus de flèches au programme, même plein écran |
+| 2026-12-21 | 0.1.0-alpha.12 | Client GitHub : une écriture sans corps envoie `Content-Length: 0` au lieu d'un corps en morceaux |

@@ -666,6 +666,23 @@ fn runs_and_their_jobs_are_read_and_run_again() {
 }
 
 #[test]
+fn a_write_without_a_body_says_so() {
+    use crate::test_server::{Reply, Server};
+    let gh = FakeGitHub::start(State::default());
+    let api = Server::start(|_| Reply::json(200, r#"{"id": 1, "login": "octo"}"#));
+    let f = fixture(&api.url, gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let _ = f.client.rerun("octo", "repo-1", 7, false);
+    let headers = api.last().headers;
+    assert_eq!(
+        headers.get("content-length").map(String::as_str),
+        Some("0"),
+        "{headers:?}"
+    );
+    assert!(!headers.contains_key("transfer-encoding"));
+}
+
+#[test]
 fn a_log_is_downloaded_from_its_temporary_address_without_the_token() {
     use crate::test_server::{Reply, Server};
     let gh = FakeGitHub::start(State::default());
