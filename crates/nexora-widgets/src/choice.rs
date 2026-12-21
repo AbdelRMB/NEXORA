@@ -457,6 +457,7 @@ pub struct SegmentedControl {
     value: SharedString,
     on_change: Option<OnChange<SharedString>>,
     fill: bool,
+    focus: Option<FocusHandle>,
 }
 
 impl std::fmt::Debug for SegmentedControl {
@@ -483,6 +484,7 @@ impl SegmentedControl {
             value: value.into(),
             on_change: None,
             fill: false,
+            focus: None,
         }
     }
 
@@ -490,6 +492,14 @@ impl SegmentedControl {
     #[must_use]
     pub fn on_change(mut self, handler: impl Fn(SharedString, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// The chosen option takes the focus through `focus` (a dialog lists it
+    /// in its Tab order); the arrows change the choice.
+    #[must_use]
+    pub fn track_focus(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
         self
     }
 
@@ -521,7 +531,10 @@ impl RenderOnce for SegmentedControl {
                         .accessible(Role::RadioButton, label.clone())
                         .aria_selected(chosen)
                         .aria_toggled(if chosen { Toggled::True } else { Toggled::False })
-                        .when(chosen, |d| d.tab_index(0))
+                        .when(chosen, |d| match &self.focus {
+                            Some(focus) => d.track_focus(&focus.clone().tab_index(0).tab_stop(true)),
+                            None => d.tab_index(0),
+                        })
                         .cursor_pointer()
                         .flex()
                         .items_center()

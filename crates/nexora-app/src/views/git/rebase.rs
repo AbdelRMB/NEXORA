@@ -51,6 +51,7 @@ pub struct RebaseDialog {
     /// Ignores a preview that comes back after another branch was chosen.
     generation: u64,
     cancel: FocusHandle,
+    confirm: FocusHandle,
     closed: bool,
     _select: Subscription,
 }
@@ -157,9 +158,9 @@ impl RebaseDialog {
             });
         })
         .detach();
-        let cancel = cx.focus_handle();
+        let (cancel, confirm) = (cx.focus_handle(), cx.focus_handle());
         let first = select.focus_handle(cx);
-        dialog::open(vec![first.clone(), cancel.clone()], window, cx);
+        dialog::open(vec![first.clone(), cancel.clone(), confirm.clone()], window, cx);
         window.focus(&first, cx);
         Self {
             service,
@@ -171,6 +172,7 @@ impl RebaseDialog {
             preview: Loaded::Loading,
             generation: 0,
             cancel,
+            confirm,
             closed: false,
             _select: subscription,
         }
@@ -377,6 +379,7 @@ impl Render for RebaseDialog {
                     .child(
                         Button::new("git-rebase-confirm", label)
                             .variant(ButtonVariant::Primary)
+                            .track_focus(&self.confirm)
                             .disabled(!ready)
                             .on_click(cx.listener(|this, _, window, cx| this.rebase(window, cx))),
                     ),

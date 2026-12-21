@@ -81,7 +81,9 @@ pub struct MergeDialog {
     generation: u64,
     squash: bool,
     no_ff: bool,
+    method: FocusHandle,
     cancel: FocusHandle,
+    confirm: FocusHandle,
     closed: bool,
     _select: Subscription,
 }
@@ -134,9 +136,13 @@ impl MergeDialog {
             });
         })
         .detach();
-        let cancel = cx.focus_handle();
+        let (method, cancel, confirm) = (cx.focus_handle(), cx.focus_handle(), cx.focus_handle());
         let first = select.focus_handle(cx);
-        dialog::open(vec![first.clone(), cancel.clone()], window, cx);
+        dialog::open(
+            vec![first.clone(), method.clone(), cancel.clone(), confirm.clone()],
+            window,
+            cx,
+        );
         window.focus(&first, cx);
         Self {
             service,
@@ -149,7 +155,9 @@ impl MergeDialog {
             generation: 0,
             squash,
             no_ff: false,
+            method,
             cancel,
+            confirm,
             closed: false,
             _select: subscription,
         }
@@ -321,6 +329,7 @@ impl MergeDialog {
             ],
             if self.squash { "squash" } else { "merge" },
         )
+        .track_focus(&self.method)
         .on_change(move |value, _, cx| {
             let _ = this.update(cx, |this, cx| {
                 this.squash = value.as_ref() == "squash";
@@ -561,6 +570,7 @@ impl Render for MergeDialog {
                     .child(
                         Button::new("git-merge-confirm", label)
                             .variant(ButtonVariant::Primary)
+                            .track_focus(&self.confirm)
                             .disabled(!ready)
                             .on_click(cx.listener(|this, _, window, cx| this.merge(window, cx))),
                     ),
