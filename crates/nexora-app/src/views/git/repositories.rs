@@ -285,6 +285,7 @@ impl RepositoriesView {
             )
             .row_name(|p: &Rc<Project>| p.title().to_string().into())
             .sorted_by("last", false)
+            .row_height(44.0)
             .empty_text(msg!("git-all-noMatch"))
         });
         let subscriptions = vec![
