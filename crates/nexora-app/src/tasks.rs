@@ -94,7 +94,7 @@ impl Tasks {
     pub fn catalogue(&self) -> Result<Catalogue, AppError> {
         Ok(Catalogue {
             tasks: self.repo.list()?,
-            projects: self.project_names()?,
+            projects: self.projects.names()?,
             tags: self.projects.tags()?,
         })
     }
@@ -105,14 +105,7 @@ impl Tasks {
     ///
     /// Database errors.
     pub fn project_names(&self) -> Result<Vec<(String, String)>, AppError> {
-        let mut names: Vec<(String, String)> = self
-            .projects
-            .catalogue()?
-            .into_iter()
-            .map(|p| (p.id.clone(), p.title().to_string()))
-            .collect();
-        names.sort_by_key(|(_, title)| title.to_lowercase());
-        Ok(names)
+        self.projects.names()
     }
 
     /// The tasks of the trash.
@@ -157,7 +150,7 @@ impl Tasks {
             ..base
         };
         if let Some(name) = entry.project {
-            match quick::project(&name, &self.project_names()?) {
+            match quick::project(&name, &self.projects.names()?) {
                 Some(id) => new.project_id = Some(id.to_string()),
                 None => new.title = format!("{} @{name}", new.title),
             }

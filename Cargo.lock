@@ -3363,6 +3363,7 @@ dependencies = [
  "nexora-github",
  "nexora-i18n",
  "nexora-jobs",
+ "nexora-notes",
  "nexora-platform",
  "nexora-process",
  "nexora-projects",
@@ -3471,6 +3472,17 @@ version = "0.1.0-alpha.13"
 dependencies = [
  "nexora-core",
  "tracing",
+]
+
+[[package]]
+name = "nexora-notes"
+version = "0.1.0-alpha.13"
+dependencies = [
+ "nexora-core",
+ "nexora-db",
+ "proptest",
+ "rusqlite",
+ "tempfile",
 ]
 
 [[package]]

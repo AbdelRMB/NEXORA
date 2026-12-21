@@ -5,6 +5,7 @@ pub mod discovery;
 pub mod git;
 pub mod github;
 pub mod models;
+pub mod notes;
 pub mod notifications;
 pub mod projects;
 pub mod settings;
@@ -19,6 +20,7 @@ pub(crate) fn all() -> Vec<(&'static str, &'static str)> {
         discovery::ALL,
         git::ALL,
         github::ALL,
+        notes::ALL,
         notifications::ALL,
         projects::ALL,
         settings::ALL,

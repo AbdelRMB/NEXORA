@@ -48,7 +48,7 @@ pub struct DatabaseDamaged {
 
 /// Background jobs run at once.
 const JOB_SLOTS: usize = 2;
-/// How often the tasks deleted long ago are removed for good.
+/// How often the tasks and notes deleted long ago are removed for good.
 const TRASH_CHECK: Duration = Duration::from_hours(12);
 /// How often the tasks due are looked for, and the wait before the first
 /// time.
@@ -87,6 +87,8 @@ pub struct Services {
     pub projects: crate::projects::Projects,
     /// Tasks.
     pub tasks: crate::tasks::Tasks,
+    /// Notes.
+    pub notes: crate::notes::Notes,
     /// Git.
     pub git: crate::git::GitService,
     /// GitHub.
@@ -191,11 +193,11 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     );
     terminal.follow(&bus);
     let updates = updates_service(&paths, &db, &bus, &settings, &jobs);
-    let tasks = crate::tasks::Tasks::new(db.clone(), projects.clone(), bus.clone());
     Ok(Services {
+        tasks: crate::tasks::Tasks::new(db.clone(), projects.clone(), bus.clone()),
+        notes: crate::notes::Notes::new(db.clone(), projects.clone(), bus.clone()),
         assistant,
         updates,
-        tasks,
         terminals,
         terminal,
         git,
@@ -351,6 +353,12 @@ impl Services {
             "tasks.trash",
             || TRASH_CHECK,
             move |_| tasks.purge().map(|_| ()),
+        ));
+        let notes = self.notes.clone();
+        self.scheduler.add(Task::new(
+            "notes.trash",
+            || TRASH_CHECK,
+            move |_| notes.purge().map(|_| ()),
         ));
         self.start_discovery();
         self.git.start_background(&self.scheduler);

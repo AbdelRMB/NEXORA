@@ -1,0 +1,255 @@
+//! The notes for the views: every change goes through here, so that the
+//! views shown are told ([`NOTES_CHANGED`]).
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use nexora_core::{AppError, Bus, EventName, SystemClock};
+use nexora_db::Db;
+use nexora_notes::{Backlink, Change, Folder, NewNote, Note, Repository, Revision, Saved, Target};
+use nexora_projects::TagInfo;
+
+use crate::projects::Projects;
+
+/// The notes changed.
+pub const NOTES_CHANGED: EventName = EventName::new("notes.changed");
+
+/// What the views show.
+#[derive(Clone, Debug, Default)]
+pub struct Catalogue {
+    /// Every note, with the start of its text: pinned first, then the last
+    /// changed.
+    pub notes: Vec<Note>,
+    /// The folders, by name.
+    pub folders: Vec<Folder>,
+    /// Identifier and title of the projects.
+    pub projects: Vec<(String, String)>,
+    /// The tags.
+    pub tags: Vec<TagInfo>,
+}
+
+/// What surrounds an open note.
+#[derive(Clone, Debug, Default)]
+pub struct Links {
+    /// The notes that link to it.
+    pub back: Vec<Backlink>,
+    /// Where its links lead.
+    pub targets: Vec<Target>,
+}
+
+/// The notes.
+#[derive(Clone, Debug)]
+pub struct Notes {
+    repo: Repository,
+    projects: Projects,
+    bus: Bus,
+}
+
+impl Notes {
+    /// The notes of `db`.
+    #[must_use]
+    pub fn new(db: Arc<Db>, projects: Projects, bus: Bus) -> Self {
+        Self {
+            repo: Repository::new(db, Arc::new(SystemClock)),
+            projects,
+            bus,
+        }
+    }
+
+    fn changed<T>(&self, result: Result<T, AppError>) -> Result<T, AppError> {
+        if result.is_ok() {
+            self.bus.publish(NOTES_CHANGED, ());
+        }
+        result
+    }
+
+    /// The notes, the folders, the projects and the tags.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn catalogue(&self) -> Result<Catalogue, AppError> {
+        Ok(Catalogue {
+            notes: self.repo.list()?,
+            folders: self.repo.folders()?,
+            projects: self.projects.names()?,
+            tags: self.projects.tags()?,
+        })
+    }
+
+    /// The notes of the trash.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn trash(&self) -> Result<Vec<Note>, AppError> {
+        self.repo.trash()
+    }
+
+    /// A note with its whole text.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, database errors.
+    pub fn get(&self, id: &str) -> Result<Note, AppError> {
+        self.repo.get(id)
+    }
+
+    /// The notes whose title or text has every word of `text`.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn search(&self, text: &str) -> Result<HashSet<String>, AppError> {
+        self.repo.search(text)
+    }
+
+    /// The links from and to a note.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn links(&self, id: &str, title: &str) -> Result<Links, AppError> {
+        Ok(Links {
+            back: self.repo.backlinks(title)?,
+            targets: self.repo.targets(id)?,
+        })
+    }
+
+    /// Creates a note and returns its identifier.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, database errors.
+    pub fn create(&self, new: &NewNote) -> Result<String, AppError> {
+        self.changed(self.repo.create(new))
+    }
+
+    /// Writes the title and the text of a note read at `version`.
+    ///
+    /// # Errors
+    ///
+    /// `CONFLICT` when it was changed since, `INVALID_ARGUMENT`,
+    /// `NOT_FOUND`, database errors.
+    pub fn save(&self, id: &str, title: &str, body: &str, version: i64) -> Result<Saved, AppError> {
+        self.changed(self.repo.save(id, title, body, version))
+    }
+
+    /// Files notes elsewhere, all or none.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, database errors.
+    pub fn update(&self, ids: &[String], changes: &[Change]) -> Result<(), AppError> {
+        self.changed(self.repo.update(ids, changes))
+    }
+
+    /// Creates a tag, or takes the one with this name; returns its
+    /// identifier.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, database errors.
+    pub fn create_tag(&self, name: &str) -> Result<String, AppError> {
+        Ok(self.projects.create_tag(name, &[])?.id)
+    }
+
+    /// Puts notes in the trash.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, database errors.
+    pub fn delete(&self, ids: &[String]) -> Result<(), AppError> {
+        self.changed(self.repo.delete(ids))
+    }
+
+    /// Takes notes out of the trash.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, database errors.
+    pub fn restore(&self, ids: &[String]) -> Result<(), AppError> {
+        self.changed(self.repo.restore(ids))
+    }
+
+    /// Empties the trash.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn empty_trash(&self) -> Result<usize, AppError> {
+        self.changed(self.repo.empty_trash())
+    }
+
+    /// Deletes for good what stayed long enough in the trash.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn purge(&self) -> Result<usize, AppError> {
+        self.repo.purge()
+    }
+
+    /// Creates a folder and returns its identifier.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `CONFLICT`, `NOT_FOUND`, database errors.
+    pub fn create_folder(&self, name: &str, parent: Option<&str>) -> Result<String, AppError> {
+        self.changed(self.repo.create_folder(name, parent))
+    }
+
+    /// Renames a folder.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `CONFLICT`, `NOT_FOUND`, database errors.
+    pub fn rename_folder(&self, id: &str, name: &str) -> Result<(), AppError> {
+        self.changed(self.repo.rename_folder(id, name))
+    }
+
+    /// Moves a folder into another, or to the root.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `CONFLICT`, `NOT_FOUND`, database errors.
+    pub fn move_folder(&self, id: &str, parent: Option<&str>) -> Result<(), AppError> {
+        self.changed(self.repo.move_folder(id, parent))
+    }
+
+    /// Deletes a folder; its notes go to the root, or to the trash.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, database errors.
+    pub fn delete_folder(&self, id: &str, with_notes: bool) -> Result<(), AppError> {
+        self.changed(self.repo.delete_folder(id, with_notes))
+    }
+
+    /// The earlier texts of a note, most recent first.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn revisions(&self, id: &str) -> Result<Vec<Revision>, AppError> {
+        self.repo.revisions(id)
+    }
+
+    /// Gives a note an earlier text back.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, database errors.
+    pub fn restore_revision(&self, revision: &str) -> Result<(), AppError> {
+        self.changed(self.repo.restore_revision(revision))
+    }
+
+    /// Makes the links to the title `old` lead to `new`.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, database errors.
+    pub fn rename_links(&self, old: &str, new: &str) -> Result<usize, AppError> {
+        self.changed(self.repo.rename_links(old, new))
+    }
+}

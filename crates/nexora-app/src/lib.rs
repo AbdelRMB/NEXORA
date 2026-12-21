@@ -13,6 +13,7 @@ pub mod jobs;
 pub mod layout;
 pub mod logging;
 pub mod nav;
+pub mod notes;
 pub mod notifications;
 pub mod palette;
 mod placement;
