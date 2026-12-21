@@ -639,19 +639,9 @@ impl TerminalView {
         if delta == 0 {
             return;
         }
-        let mode = *self.session.term().lock().mode();
-        if mode.contains(TermMode::ALT_SCREEN) && mode.contains(TermMode::ALTERNATE_SCROLL) {
-            let key: &[u8] = match (delta > 0, mode.contains(TermMode::APP_CURSOR)) {
-                (true, true) => b"\x1bOA",
-                (true, false) => b"\x1b[A",
-                (false, true) => b"\x1bOB",
-                (false, false) => b"\x1b[B",
-            };
-            let bytes = key.repeat(usize::try_from(delta.unsigned_abs()).unwrap_or(1));
-            let _ = self.session.write(&bytes);
-        } else {
-            self.session.term().lock().scroll_display(Scroll::Delta(delta));
-        }
+        // The wheel only ever scrolls the history kept by the terminal: it never
+        // sends arrow keys to the shell, which would recall earlier commands.
+        self.session.term().lock().scroll_display(Scroll::Delta(delta));
         cx.notify();
     }
 
