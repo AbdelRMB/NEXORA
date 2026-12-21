@@ -14,6 +14,7 @@ use gpui::{
 };
 use nexora_i18n::{Msg, msg};
 use nexora_projects::Project;
+use nexora_snippets::Snippet;
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
@@ -37,6 +38,8 @@ use crate::views::projects::cells::highlighted;
 const DEBOUNCE: Duration = Duration::from_millis(60);
 /// Projects listed, at most.
 const MAX_PROJECTS: usize = 50;
+/// Snippets listed, at most.
+const MAX_SNIPPETS: usize = 50;
 /// Recent choices shown when nothing is typed.
 const MAX_RECENT: usize = 6;
 
@@ -47,6 +50,8 @@ enum Item {
     Command(usize),
     /// Index into the projects.
     Project(usize),
+    /// Index into the snippets.
+    Snippet(usize),
 }
 
 /// A line of the list.
@@ -64,6 +69,7 @@ pub struct Palette {
     input: Entity<TextInput>,
     commands: Rc<Vec<Command>>,
     projects: Vec<Project>,
+    snippets: Vec<Snippet>,
     frecency: Frecency,
     groups: Vec<(Msg, Vec<Row>)>,
     query: Query,
@@ -91,6 +97,10 @@ fn project_key(p: &Project) -> String {
     format!("project:{}", p.id)
 }
 
+fn snippet_key(s: &Snippet) -> String {
+    format!("snippet:{}", s.id)
+}
+
 fn source_of(c: &Command) -> Source {
     if c.id.starts_with("terminal.run.") {
         Source::Saved
@@ -104,6 +114,7 @@ fn source_title(source: Source) -> Msg {
         Source::Command => msg!("commands-palette-groups-commands"),
         Source::Saved => msg!("commands-palette-groups-saved"),
         Source::Project => msg!("commands-palette-groups-projects"),
+        Source::Snippet => msg!("commands-palette-groups-snippets"),
     }
 }
 
@@ -127,14 +138,18 @@ impl Palette {
         });
         let changed = cx.subscribe(&input, |this: &mut Self, _, _: &Changed, cx| this.search_soon(cx));
         nexora_widgets::dialog::open(vec![input.focus_handle(cx)], window, cx);
-        let projects = services.projects.clone();
-        let task = cx.background_spawn(async move { projects.catalogue() });
+        let (projects, snippets) = (services.projects.clone(), services.snippets.clone());
+        let task = cx.background_spawn(async move { (projects.catalogue(), snippets.list()) });
         cx.spawn(async move |this, cx| {
-            let catalogue = task.await;
+            let (catalogue, snippets) = task.await;
             let _ = this.update(cx, |this, cx| {
                 match catalogue {
                     Ok(list) => this.projects = list,
                     Err(e) => tracing::warn!(error = %e, "cannot read the projects"),
+                }
+                match snippets {
+                    Ok(list) => this.snippets = list,
+                    Err(e) => tracing::warn!(error = %e, "cannot read the snippets"),
                 }
                 this.search(cx);
             });
@@ -147,6 +162,7 @@ impl Palette {
             input,
             commands,
             projects: Vec::new(),
+            snippets: Vec::new(),
             frecency,
             groups: Vec::new(),
             query: search::parse(""),
@@ -211,6 +227,8 @@ impl Palette {
                 .filter_map(|key| {
                     if let Some(id) = key.strip_prefix("command:") {
                         self.commands.iter().position(|c| c.id == id).map(Item::Command)
+                    } else if let Some(id) = key.strip_prefix("snippet:") {
+                        self.snippets.iter().position(|s| s.id == id).map(Item::Snippet)
                     } else {
                         let id = key.strip_prefix("project:")?;
                         self.projects.iter().position(|p| p.id == id).map(Item::Project)
@@ -231,6 +249,19 @@ impl Palette {
                 source_title(Source::Project),
                 order.into_iter().map(|i| row(Item::Project(i))).collect(),
             ));
+        } else if scope == Scope::Snippets {
+            let mut order: Vec<usize> = (0..self.snippets.len()).collect();
+            order.sort_by_key(|i| {
+                let s = &self.snippets[*i];
+                std::cmp::Reverse(s.updated_at.max(s.used_at.unwrap_or(0)))
+            });
+            order.truncate(MAX_SNIPPETS);
+            if !order.is_empty() {
+                groups.push((
+                    source_title(Source::Snippet),
+                    order.into_iter().map(|i| row(Item::Snippet(i))).collect(),
+                ));
+            }
         } else if scope.includes(Source::Command) {
             for (i, command) in self.commands.iter().enumerate() {
                 let title = command.group.clone();
@@ -317,10 +348,40 @@ impl Palette {
                 });
             }
         }
+        if query.scope.includes(Source::Snippet) {
+            self.find_snippets(&query.text, now, &mut hits);
+        }
         search::group(hits)
             .into_iter()
             .map(|(source, list)| (source_title(source), list.into_iter().map(|h| h.item).collect()))
             .collect()
+    }
+
+    /// The snippets with every word typed: those with one in their title
+    /// before those with them in their code.
+    fn find_snippets(&self, text: &str, now: i64, hits: &mut Vec<Hit<Row>>) {
+        let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
+        let mut found: Vec<usize> = (0..self.snippets.len())
+            .filter(|i| self.snippets[*i].has(&words))
+            .collect();
+        found.sort_by_key(|i| {
+            let title = self.snippets[*i].title.to_lowercase();
+            !words.iter().any(|w| title.contains(w))
+        });
+        found.truncate(MAX_SNIPPETS);
+        let count = found.len();
+        hits.extend(found.into_iter().enumerate().map(|(position, i)| {
+            let snippet = &self.snippets[i];
+            let base = search::base_score(&snippet.title, text, position, count);
+            Hit {
+                source: Source::Snippet,
+                score: search::final_score(base, self.frecency.score(&snippet_key(snippet), now), false),
+                item: Row {
+                    item: Item::Snippet(i),
+                    matched: Vec::new(),
+                },
+            }
+        }));
     }
 
     /// Notes the choice of `row`, then closes with its action.
@@ -354,11 +415,31 @@ impl Palette {
                 };
                 (project_key(project), action)
             }
+            Item::Snippet(i) => {
+                let Some(snippet) = self.snippets.get(i) else {
+                    return;
+                };
+                if mode == Mode::Open {
+                    crate::views::snippets::copy(&self.services.snippets, snippet, cx);
+                    let key = snippet_key(snippet);
+                    self.close_with(&key, None, window, cx);
+                    return;
+                }
+                let Ok(id) = uuid::Uuid::parse_str(&snippet.id) else {
+                    return;
+                };
+                (snippet_key(snippet), Some(Action::ShowSnippet(id)))
+            }
         };
         let Some(action) = action else {
             return;
         };
-        self.frecency.record(&key, now_millis());
+        self.close_with(&key, Some(action), window, cx);
+    }
+
+    /// Remembers the choice `key`, then closes.
+    fn close_with(&mut self, key: &str, action: Option<Action>, window: &mut Window, cx: &mut Context<Self>) {
+        self.frecency.record(key, now_millis());
         let (frecency, file) = (self.frecency.clone(), search::file(&self.services.paths.data));
         cx.background_spawn(async move {
             if let Err(e) = frecency.save(&file) {
@@ -367,7 +448,7 @@ impl Palette {
         })
         .detach();
         nexora_widgets::dialog::close(window, cx);
-        cx.emit(DialogDone(Some(action)));
+        cx.emit(DialogDone(action));
     }
 
     fn set_scope(&mut self, scope: Scope, window: &mut Window, cx: &mut Context<Self>) {
@@ -483,6 +564,25 @@ impl Palette {
                     )
                     .into_any_element()
             }
+            Item::Snippet(i) => {
+                let snippet = self.snippets.get(*i)?;
+                let language = crate::views::snippets::language_name(&snippet.language);
+                base.accessible(Role::ListBoxOption, snippet.title.clone())
+                    .child(
+                        Icon::new(IconName::Braces)
+                            .size(IconSize::Sm)
+                            .color(theme.palette.text_muted),
+                    )
+                    .child(div().flex_1().min_w_0().truncate().child(snippet.title.clone()))
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(text_px(text::XS.size))
+                            .text_color(theme.palette.text_faint)
+                            .child(nexora_ui::i18n::text(&language, cx)),
+                    )
+                    .into_any_element()
+            }
         })
     }
 
@@ -530,6 +630,22 @@ impl Palette {
                     .child(hint("Ctrl+Enter", msg!("commands-palette-editor"), cx))
                     .child(hint("Alt+Enter", msg!("commands-palette-terminal"), cx))
                     .into_any_element()
+            }
+            Item::Snippet(i) => {
+                let snippet = self.snippets.get(*i)?;
+                let first = snippet.code.lines().find(|l| !l.trim().is_empty());
+                let first: String = first.unwrap_or_default().trim().chars().take(200).collect();
+                line.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .font(nexora_ui::fonts::mono())
+                        .child(first),
+                )
+                .child(hint("Enter", msg!("commands-palette-copy"), cx))
+                .child(hint("Ctrl+Enter", msg!("commands-palette-showSnippet"), cx))
+                .into_any_element()
             }
         })
     }
@@ -583,6 +699,7 @@ impl Render for Palette {
             (Scope::All, msg!("commands-palette-scopes-all")),
             (Scope::Commands, msg!("commands-palette-scopes-commands")),
             (Scope::Projects, msg!("commands-palette-scopes-projects")),
+            (Scope::Snippets, msg!("commands-palette-scopes-snippets")),
         ]
         .into_iter()
         .map(|(scope, label)| {
@@ -680,6 +797,7 @@ impl SharedId {
             Scope::All => "palette-scope-all",
             Scope::Commands => "palette-scope-commands",
             Scope::Projects => "palette-scope-projects",
+            Scope::Snippets => "palette-scope-snippets",
             Scope::Unavailable(_) => "palette-scope-other",
         }
     }

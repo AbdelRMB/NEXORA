@@ -34,6 +34,7 @@ use crate::palette::Palette;
 use crate::placement;
 use crate::startup::Services;
 use crate::terminals::Runnable;
+use crate::views::snippets::SnippetsView;
 
 /// The shortcut registry of the application.
 #[derive(Debug, Default)]
@@ -533,6 +534,12 @@ impl Shell {
         .detach();
     }
 
+    fn refresh_projects(&self, cx: &mut Context<Self>) {
+        if let Err(e) = self.services.discovery.start() {
+            Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+        }
+    }
+
     /// Runs a command.
     pub fn run(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
@@ -597,12 +604,10 @@ impl Shell {
                 }
             }
             Action::NewNote => self.with_notes(crate::views::notes::NotesView::create, window, cx),
+            Action::NewSnippet => self.with_snippets(SnippetsView::create, window, cx),
+            Action::ShowSnippet(id) => self.with_snippets(|v, cx| v.show(id.to_string(), cx), window, cx),
             Action::TodayNote => self.with_notes(crate::views::notes::NotesView::today, window, cx),
-            Action::RefreshProjects => {
-                if let Err(e) = self.services.discovery.start() {
-                    Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
-                }
-            }
+            Action::RefreshProjects => self.refresh_projects(cx),
             Action::ScanFolder => Self::scan_folder(cx),
             Action::SwitchBranch => self.switch_branch(window, cx),
             Action::ProjectEditor(id) => {
@@ -763,6 +768,19 @@ impl Shell {
     ) {
         self.navigate(Route::of(Page::Notes), window, cx);
         if let Ok(view) = self.view.clone().downcast::<crate::views::notes::NotesView>() {
+            view.update(cx, act);
+        }
+    }
+
+    /// Opens the snippets, and acts there.
+    fn with_snippets(
+        &mut self,
+        act: impl FnOnce(&mut SnippetsView, &mut Context<SnippetsView>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.navigate(Route::of(Page::Snippets), window, cx);
+        if let Ok(view) = self.view.clone().downcast::<SnippetsView>() {
             view.update(cx, act);
         }
     }

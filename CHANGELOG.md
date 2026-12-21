@@ -13,6 +13,9 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Notes : nouvelle note partout avec Ctrl+Alt+N, et « Note du jour » dans la palette.
 - Notes : les titres sont proposés après `[[`.
 - Notes : l’historique d’une note montre ce qui a changé depuis chaque version et permet d’y revenir.
+- Snippets : page « Snippets » pour garder des extraits de code. Langage deviné tout seul, coloration, catégories, étiquettes, favoris, projet, recherche dans tout le contenu, tri par date, par nombre de copies ou par nom. Un bouton copie le code depuis la liste.
+- Snippets : `s:` dans la palette retrouve un snippet, Entrée le copie, Ctrl+Entrée l’affiche.
+- Snippets : export et import dans un fichier JSON, avec un résumé avant d’importer et le choix de garder, remplacer ou doubler ceux qui existent déjà.
 
 ### Modifié
 

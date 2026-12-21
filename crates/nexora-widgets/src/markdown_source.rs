@@ -324,6 +324,14 @@ fn code_styles(code: &str, language: &str, from: usize, theme: &Theme, codes: &C
     }
 }
 
+/// The colours of a text that is only code.
+pub(crate) fn code_only(text: &str, language: &str, theme: &Theme, codes: &CodeColors) -> Styles {
+    let mut out = Styles::new();
+    code_styles(text, language, 0, theme, codes, &mut out);
+    out.retain(|(range, _)| !range.is_empty());
+    out
+}
+
 fn line_styles(line: &str, base: usize, colors: &Colors, out: &mut Styles) {
     let trimmed = line.trim_start();
     let hashes = trimmed.bytes().take_while(|b| *b == b'#').count();
@@ -508,14 +516,23 @@ fn each_line(text: &str, selection: &Range<usize>, mut change: impl FnMut(&str) 
 /// Moves the lines selected one level in, or out.
 #[must_use]
 pub fn indent(text: &str, selection: &Range<usize>, out: bool) -> Edit {
+    indent_with(text, selection, out, "  ")
+}
+
+/// Moves the lines selected one level of `unit` in, or out.
+pub(crate) fn indent_with(text: &str, selection: &Range<usize>, out: bool, unit: &str) -> Edit {
     each_line(text, selection, |line| {
         if out {
-            let spaces = line.bytes().take_while(|b| *b == b' ').count().min(2);
+            let spaces = line
+                .bytes()
+                .take_while(|b| *b == b' ')
+                .count()
+                .min(unit.len().max(2));
             line.strip_prefix('\t').unwrap_or(&line[spaces..]).to_string()
         } else if line.is_empty() {
             String::new()
         } else {
-            format!("  {line}")
+            format!("{unit}{line}")
         }
     })
 }

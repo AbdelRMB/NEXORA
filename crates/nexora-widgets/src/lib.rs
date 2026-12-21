@@ -10,6 +10,7 @@ pub mod assets;
 pub mod button;
 pub mod choice;
 pub mod code;
+pub mod code_editor;
 pub mod data;
 pub mod date;
 pub mod dialog;

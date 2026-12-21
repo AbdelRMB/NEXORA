@@ -1395,3 +1395,83 @@ fn a_note_is_written_linked_and_put_away(cx: &mut TestAppContext) {
     let today = crate::tasks::today().iso();
     assert_eq!(titles().iter().filter(|t| **t == today).count(), 1);
 }
+
+#[gpui::test]
+fn a_snippet_is_written_found_and_copied(cx: &mut TestAppContext) {
+    let f = open(cx);
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(900.0)));
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1200));
+        cx.run_until_parked();
+    };
+    let snippets = f.services.snippets.clone();
+    let copied =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+    assert!(testing::click(f.cx, Role::Link, "Snippets"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "New snippet"));
+    settle(f.cx);
+    // Without a code, nothing is saved.
+    f.cx.simulate_input("Undo the last commit");
+    f.cx.simulate_keystrokes("enter");
+    settle(f.cx);
+    assert_eq!(snippets.list().unwrap(), []);
+    // Left, then found again as it was typed.
+    assert!(testing::click(f.cx, Role::Link, "Notes"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Link, "Snippets"));
+    settle(f.cx);
+    f.cx.simulate_input("git reset --soft HEAD~1");
+    f.cx.simulate_keystrokes("ctrl-enter");
+    settle(f.cx);
+    let all = snippets.list().unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(
+        (all[0].title.as_str(), all[0].language.as_str()),
+        ("Undo the last commit", "bash")
+    );
+    // Copied from the page, then from the palette.
+    assert!(testing::click(f.cx, Role::Button, "Copy"));
+    settle(f.cx);
+    assert_eq!(copied(f.cx).as_deref(), Some("git reset --soft HEAD~1"));
+    assert_eq!(snippets.list().unwrap()[0].uses, 1);
+    f.cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("x".into())));
+    f.cx.simulate_keystrokes("ctrl-k");
+    settle(f.cx);
+    f.cx.simulate_input("s:reset soft");
+    settle(f.cx);
+    f.cx.simulate_keystrokes("enter");
+    settle(f.cx);
+    assert_eq!(copied(f.cx).as_deref(), Some("git reset --soft HEAD~1"));
+    assert_eq!(snippets.list().unwrap()[0].uses, 2);
+    // What is typed is not lost by a click elsewhere without a question.
+    assert!(testing::click(f.cx, Role::Button, "Edit"));
+    settle(f.cx);
+    f.cx.simulate_input("# ");
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "New snippet"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Discard"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Cancel"));
+    settle(f.cx);
+    assert_eq!(snippets.list().unwrap()[0].code, "git reset --soft HEAD~1");
+    // Written in a file, then read again: everything is already there.
+    let file = f.services.paths.data.join("export.json");
+    snippets.export(&file).unwrap();
+    let (library, plan) = snippets.read_file(&file).unwrap();
+    assert_eq!((library.len(), plan.new, plan.duplicates), (1, 0, 1));
+    std::fs::write(&file, [0xff, 0xfe]).unwrap();
+    assert!(snippets.read_file(&file).is_err());
+    // Deleted from the list, once confirmed.
+    f.cx.simulate_keystrokes("delete");
+    settle(f.cx);
+    assert_eq!(snippets.list().unwrap().len(), 1);
+    assert!(testing::click(f.cx, Role::Button, "Delete"));
+    settle(f.cx);
+    assert_eq!(snippets.list().unwrap(), []);
+}

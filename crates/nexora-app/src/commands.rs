@@ -45,6 +45,10 @@ pub enum Action {
     NewNote,
     /// Opens the note of the day.
     TodayNote,
+    /// Opens the form of a new snippet.
+    NewSnippet,
+    /// Shows a snippet.
+    ShowSnippet(uuid::Uuid),
     /// Opens "Go to a project".
     GoToProject,
     /// Searches the computer for projects again.
@@ -332,6 +336,16 @@ pub fn all() -> Vec<Command> {
             Action::TodayNote,
         )
         .keywords(&["note", "today", "daily", "journal", "day"]),
+    );
+    list.push(
+        Command::new(
+            "snippets.new",
+            msg!("commands-snippets-new"),
+            msg!("commands-groups-snippets"),
+            IconName::Braces,
+            Action::NewSnippet,
+        )
+        .keywords(&["snippet", "code", "add", "create"]),
     );
     list.push(
         Command::new(

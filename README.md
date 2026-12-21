@@ -133,7 +133,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 ### Fonctionnalités implémentées
 
-> Le socle de l'application, la découverte et la gestion des projets, Git, GitHub et les terminaux sont en place ; les tâches et les notes sont disponibles ; les autres modules (snippets, environnements, workspaces…) ne sont pas encore disponibles.
+> Le socle de l'application, la découverte et la gestion des projets, Git, GitHub et les terminaux sont en place ; les tâches, les notes et les snippets sont disponibles ; les autres modules (environnements, workspaces…) ne sont pas encore disponibles.
 
 | Module | Fonctionnalité | Statut |
 |---|---|---|
@@ -148,7 +148,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Git | Onglet Git d'un projet : modifications, diff coloré, stage, commit (brouillon, amend, avertissements, message rédigé par Gemini ✨ avec votre clé), fetch, pull, push, historique avec recherche, branches (Ctrl+Maj+B), stashes ; tableau de tous les dépôts avec fetch groupé ; statuts lus en arrière-plan par ordre de priorité | 🚧 |
 | Terminal | Plusieurs terminaux en onglets et en splits (PowerShell, invite de commandes, Git Bash, WSL, shell personnalisé) dans le panneau inférieur, la vue *Terminals* et la vue projet ; profils, commandes enregistrées lancées après consentement, recherche dans la sortie, restauration au démarrage ; processus nettoyés à la fermeture | 🚧 |
 | GitHub | Connexion par le navigateur, tous les dépôts GitHub de l'ordinateur avec leur synchronisation vérifiée, vue façon GitHub Desktop, cloner et créer dans un dossier commun, publier, forker | 🚧 |
-| Recherche | Palette (Ctrl+K) : commandes, commandes enregistrées et projets, préfixes `>` et `p:`, choix récents en tête | ✅ |
+| Recherche | Palette (Ctrl+K) : commandes, commandes enregistrées, projets et snippets, préfixes `>`, `p:` et `s:`, choix récents en tête | ✅ |
 | Notifications | Toasts quand une opération Git, une commande ou la recherche de projets se termine ou échoue, conflits, connexion GitHub expirée ; rafales regroupées, bouton vers l'élément concerné | ✅ |
 | Paramètres | Recherche dans tous les paramètres, sections Git, Confidentialité (effacement de l'historique) et Avancé (niveau de log, dossiers), apparence (thème, accent, échelle de l'interface, taille du texte, densité, transparence Mica, barre latérale et panneaux), réinitialisation de chaque paramètre | ✅ |
 
@@ -183,11 +183,11 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Dashboard | Galerie de widgets, préréglages, widgets tâches, notes, notifications, statistiques | 📋 | Beta → RC | Importante |
 | Tâches | Liste, Kanban, calendrier, détail, sous-tâches, récurrence, étiquettes, corbeille, vues enregistrées, création rapide, rappels ✅ ; liens 📋 | 🚧 | Beta | Importante |
 | Notes | Markdown, aperçu, dossiers, liens entre notes, historique, corbeille ✅ ; liens vers les tâches et les commits, export 📋 | 🚧 | Beta | Importante |
-| Snippets | Bibliothèque, coloration, import/export | 📋 | Beta | Secondaire |
+| Snippets | Bibliothèque, coloration, langage deviné, catégories, copie depuis la palette, import/export ✅ ; variables 📋 | 🚧 | Beta | Secondaire |
 | Environnements | Détection d'outils, versions, variables par projet | 📋 | Beta | Secondaire |
 | Fichiers | Arborescence, aperçu, état Git, favoris | 📋 | Beta | Importante |
-| Recherche | Palette multi-sources : commandes, commandes enregistrées, projets | ✅ | MVP | Importante |
-| Recherche | Fichiers, tâches, notes, snippets, commits, branches, paramètres, page de recherche | 📋 | Beta | Importante |
+| Recherche | Palette multi-sources : commandes, commandes enregistrées, projets, snippets | ✅ | MVP | Importante |
+| Recherche | Fichiers, tâches, notes, commits, branches, paramètres, page de recherche | 📋 | Beta | Importante |
 | Workspaces | Espaces de travail, sauvegarde et restauration de disposition | 📋 | Beta | Importante |
 | Notifications | Toasts des opérations Git, des commandes, de GitHub et de la découverte, regroupés | ✅ | MVP | Importante |
 | Notifications | Centre de notifications, préférences, notifications système | 📋 | Beta | Importante |

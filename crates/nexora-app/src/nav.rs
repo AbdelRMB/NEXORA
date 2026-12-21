@@ -117,6 +117,7 @@ impl Page {
                 | Page::Terminals
                 | Page::Tasks
                 | Page::Notes
+                | Page::Snippets
                 | Page::Settings
         )
     }
