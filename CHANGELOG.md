@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.10] - 2026-12-21
+
 ### Modifié
 
 - Stage et unstage : le fichier change de section dès le clic, sans attendre Git. L’état du dépôt est aussi relu plus vite après chaque action.
