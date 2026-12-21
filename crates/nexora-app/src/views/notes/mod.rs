@@ -639,8 +639,8 @@ impl NotesView {
                 msg!("notes-folderActions"),
             )
             .size(ButtonSize::Xs)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                let at = window.mouse_position();
+            .on_click(cx.listener(move |this, e: &gpui::ClickEvent, window, cx| {
+                let at = e.position();
                 this.open_folder_menu(id.clone(), at, window, cx);
             }))
         });
@@ -703,8 +703,8 @@ impl NotesView {
                 IconButton::new("notes-tags", IconName::Tag, msg!("notes-filterTag"))
                     .size(ButtonSize::Sm)
                     .pressed(tag.is_some())
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        let at = window.mouse_position();
+                    .on_click(cx.listener(|this, e: &gpui::ClickEvent, window, cx| {
+                        let at = e.position();
                         this.open_tag_filter(at, window, cx);
                     })),
             )

@@ -321,9 +321,9 @@ fn actions_button(item: &Item, view: &WeakEntity<ProjectsView>) -> AnyElement {
     // The menu opens where the tooltip would show: its name stays for screen readers.
     .no_tooltip()
     .size(ButtonSize::Xs)
-    .on_click(move |_, window, cx| {
+    .on_click(move |e: &gpui::ClickEvent, window, cx| {
         cx.stop_propagation();
-        let position = window.mouse_position();
+        let position = e.position();
         let _ = view.update(cx, |v, cx| {
             let targets = v.targets_for(&id);
             v.open_row_menu(targets, position, window, cx);

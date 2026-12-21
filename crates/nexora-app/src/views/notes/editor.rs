@@ -780,8 +780,8 @@ impl NoteEditor {
                     .size(ButtonSize::Sm)
                     // It would cover the menu.
                     .no_tooltip()
-                    .on_click(cx.listener(|_, _, window, cx| {
-                        cx.emit(NoteEvent::Menu(window.mouse_position()));
+                    .on_click(cx.listener(|_, e: &gpui::ClickEvent, _, cx| {
+                        cx.emit(NoteEvent::Menu(e.position()));
                     })),
             )
     }

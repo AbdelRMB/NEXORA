@@ -486,14 +486,7 @@ impl Render for TreeView {
                                 .when_some(row.item.icon, |d, icon| {
                                     d.child(Icon::new(icon).size(IconSize::Sm))
                                 })
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .overflow_hidden()
-                                        .whitespace_nowrap()
-                                        .child(label),
-                                )
+                                .child(div().flex_1().min_w_0().truncate().child(label))
                                 .when_some(row.item.detail.clone(), |d, detail| {
                                     d.child(
                                         text_size(div(), text::XS)

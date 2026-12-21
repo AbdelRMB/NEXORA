@@ -598,26 +598,28 @@ impl ProjectView {
                         // The menu opens where the tooltip would show: its name stays for screen readers.
                         .no_tooltip()
                         .size(ButtonSize::Xs)
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            let Loaded::Ready(p) = &this.loaded else {
-                                return;
-                            };
-                            let tags: Vec<(String, String)> = this
-                                .tags
-                                .iter()
-                                .map(|t| (t.tag.id.clone(), t.tag.name.clone()))
-                                .collect();
-                            let entries = project_entries(
-                                std::slice::from_ref(p),
-                                &tags,
-                                &this.projects().repositories_folder(),
-                            );
-                            let position = window.mouse_position();
-                            this.menu.update(cx, |m, cx| {
-                                m.set_entries(entries, cx);
-                                m.open_at(position, window, cx);
-                            });
-                        })),
+                        .on_click(cx.listener(
+                            |this, e: &gpui::ClickEvent, window, cx| {
+                                let Loaded::Ready(p) = &this.loaded else {
+                                    return;
+                                };
+                                let tags: Vec<(String, String)> = this
+                                    .tags
+                                    .iter()
+                                    .map(|t| (t.tag.id.clone(), t.tag.name.clone()))
+                                    .collect();
+                                let entries = project_entries(
+                                    std::slice::from_ref(p),
+                                    &tags,
+                                    &this.projects().repositories_folder(),
+                                );
+                                let position = e.position();
+                                this.menu.update(cx, |m, cx| {
+                                    m.set_entries(entries, cx);
+                                    m.open_at(position, window, cx);
+                                });
+                            },
+                        )),
                     ),
             )
             .child(

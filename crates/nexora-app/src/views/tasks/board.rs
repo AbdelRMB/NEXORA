@@ -259,10 +259,12 @@ impl TasksView {
                         msg!("tasks-limitOf", name = label.to_string()),
                     )
                     .size(ButtonSize::Xs)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        let position = window.mouse_position();
-                        this.open_limit(status, position, window, cx);
-                    })),
+                    .on_click(cx.listener(
+                        move |this, e: &gpui::ClickEvent, window, cx| {
+                            let position = e.position();
+                            this.open_limit(status, position, window, cx);
+                        },
+                    )),
                 )
             });
         let more = (count > self.cards).then(|| {

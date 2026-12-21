@@ -127,9 +127,9 @@ fn pick_cell(
         .cursor_pointer()
         .text_color(color)
         .hover(|s| s.bg(hover))
-        .on_click(move |_, window, cx| {
+        .on_click(move |e: &gpui::ClickEvent, window, cx| {
             cx.stop_propagation();
-            let position = window.mouse_position();
+            let position = e.position();
             let _ = view.update(cx, |v, cx| {
                 let targets = v.targets_for(&id);
                 v.open_pick(pick, targets, position, window, cx);

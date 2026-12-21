@@ -771,9 +771,9 @@ impl ProjectsView {
                 Button::new("projects-bulk-actions", msg!("projects-bulk-actions"))
                     .size(ButtonSize::Sm)
                     .icon(IconName::MoreHorizontal)
-                    .on_click(cx.listener(|this, _, window, cx| {
+                    .on_click(cx.listener(|this, e: &gpui::ClickEvent, window, cx| {
                         let targets = this.selected();
-                        let position = window.mouse_position();
+                        let position = e.position();
                         this.open_row_menu(targets, position, window, cx);
                     })),
             )

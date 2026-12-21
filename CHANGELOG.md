@@ -21,6 +21,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 ### Corrigé
 
 - Projets : dans « Dépôts Git », le nom et le chemin des dépôts ne sont plus coupés.
+- Menus : ouvert au clavier, un menu apparaît sous son bouton et non plus près de la souris.
+- Arbres : un nom trop long se termine par des points de suspension.
 
 ### Supprimé
 
