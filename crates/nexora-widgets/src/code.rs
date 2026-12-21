@@ -69,7 +69,10 @@ fn syntax_for(language: &str) -> Option<&'static SyntaxReference> {
         "" => return None,
         "ts" | "typescript" | "tsx" | "jsx" | "mjs" | "cjs" => "js",
         "jsonc" | "json5" => "json",
-        "sh" | "shell" | "zsh" => "bash",
+        // No grammar of their own: the closest one.
+        "sh" | "shell" | "zsh" | "powershell" | "ps1" | "dockerfile" => "bash",
+        "toml" | "ini" | "env" => "properties",
+        "kotlin" | "kt" | "swift" => "scala",
         "golang" => "go",
         "rs" => "rust",
         "py" => "python",

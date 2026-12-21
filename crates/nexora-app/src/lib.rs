@@ -20,6 +20,7 @@ mod placement;
 pub mod projects;
 pub mod search;
 pub mod shell;
+pub mod snippets;
 pub mod startup;
 pub mod tasks;
 pub mod terminals;

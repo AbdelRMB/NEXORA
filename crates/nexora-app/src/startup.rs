@@ -89,6 +89,8 @@ pub struct Services {
     pub tasks: crate::tasks::Tasks,
     /// Notes.
     pub notes: crate::notes::Notes,
+    /// The snippets.
+    pub snippets: crate::snippets::Snippets,
     /// Git.
     pub git: crate::git::GitService,
     /// GitHub.
@@ -154,12 +156,8 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     ));
     let projects =
         crate::projects::Projects::new(db.clone(), discovery.clone(), settings.clone(), bus.clone());
-    // Tests never touch the vault of the machine, nor Google.
-    let store = Arc::new(if cfg!(test) {
-        nexora_secrets::Store::memory()
-    } else {
-        nexora_secrets::Store::system()
-    });
+    let store = Arc::new(vault());
+    // Tests never touch Google.
     let server = cfg!(test).then(|| "http://127.0.0.1:1".to_string());
     let assistant = crate::assistant::Assistant::new(store.clone(), server);
     let git = crate::git::GitService::new(crate::git::Deps {
@@ -196,6 +194,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     Ok(Services {
         tasks: crate::tasks::Tasks::new(db.clone(), projects.clone(), bus.clone()),
         notes: crate::notes::Notes::new(db.clone(), projects.clone(), bus.clone()),
+        snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
         assistant,
         updates,
         terminals,
@@ -212,6 +211,15 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         settings,
         restored,
     })
+}
+
+/// The vault of the machine; tests never touch it.
+fn vault() -> nexora_secrets::Store {
+    if cfg!(test) {
+        nexora_secrets::Store::memory()
+    } else {
+        nexora_secrets::Store::system()
+    }
 }
 
 /// The updates of this build and this copy.

@@ -3369,6 +3369,7 @@ dependencies = [
  "nexora-projects",
  "nexora-secrets",
  "nexora-settings",
+ "nexora-snippets",
  "nexora-tasks",
  "nexora-terminal",
  "nexora-ui",
@@ -3535,6 +3536,19 @@ dependencies = [
  "nexora-core",
  "nexora-db",
  "regex",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "nexora-snippets"
+version = "0.1.0-alpha.13"
+dependencies = [
+ "nexora-core",
+ "nexora-db",
+ "proptest",
+ "rusqlite",
+ "serde",
  "serde_json",
  "tempfile",
 ]

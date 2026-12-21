@@ -29,6 +29,7 @@ nexora-platform.workspace = true
 nexora-projects.workspace = true
 nexora-tasks.workspace = true
 nexora-notes.workspace = true
+nexora-snippets.workspace = true
 nexora-process.workspace = true
 nexora-secrets.workspace = true
 nexora-settings.workspace = true

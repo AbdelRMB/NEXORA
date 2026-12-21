@@ -9,6 +9,7 @@ pub mod notes;
 pub mod notifications;
 pub mod projects;
 pub mod settings;
+pub mod snippets;
 pub mod tasks;
 pub mod terminal;
 
@@ -24,6 +25,7 @@ pub(crate) fn all() -> Vec<(&'static str, &'static str)> {
         notifications::ALL,
         projects::ALL,
         settings::ALL,
+        snippets::ALL,
         tasks::ALL,
         terminal::ALL,
     ]

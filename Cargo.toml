@@ -22,6 +22,7 @@ nexora-github = { path = "crates/nexora-github" }
 nexora-projects = { path = "crates/nexora-projects" }
 nexora-tasks = { path = "crates/nexora-tasks" }
 nexora-notes = { path = "crates/nexora-notes" }
+nexora-snippets = { path = "crates/nexora-snippets" }
 nexora-discovery = { path = "crates/nexora-discovery" }
 nexora-settings = { path = "crates/nexora-settings" }
 nexora-jobs = { path = "crates/nexora-jobs" }

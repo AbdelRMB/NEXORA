@@ -448,6 +448,7 @@ impl Repository {
             q::move_tag_projects(tx, &params).db()?;
             nexora_db::queries::tasks::move_tag_tasks(tx, target, source).db()?;
             nexora_db::queries::notes::move_tag_notes(tx, target, source).db()?;
+            nexora_db::queries::snippets::move_tag_snippets(tx, target, source).db()?;
             match q::delete_tag(tx, source).db()? {
                 0 => Err(AppError::new(ErrorCode::NotFound).param("tag", source)),
                 _ => Ok(()),
