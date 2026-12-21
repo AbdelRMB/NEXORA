@@ -14,17 +14,19 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Historique : graphe des branches à gauche des commits, pour la branche courante ou toutes les branches (sauf dans une recherche ou l’historique d’un fichier).
 - Dossier des dépôts : les dépôts clonés ou créés vont par défaut dans `C:\Nexora\Github`, créé au premier usage. Le dossier se change dans Paramètres › GitHub.
 - « Déplacer dans le dossier des dépôts… » au clic droit sur un projet ou un dépôt GitHub situé ailleurs, y compris sur un autre disque.
+- Clé API Gemini dans Paramètres › Git, avec un test de connexion, pour le bouton ✨ du formulaire de commit.
 
 ### Modifié
 
 - « Toutes les branches » ne montre plus les commits internes des stashes, qui ont leur onglet.
+- Le bouton ✨ rédige le message de commit avec Gemini et votre clé, à la place de l’ancien serveur. Il lit jusqu’à 64 Kio des modifications indexées et dit pourquoi quand il échoue.
 
 ### Corrigé
 
 - Historique : une recherche tapée rapidement ne reste plus bloquée sur le chargement.
+- GitHub : le nom d’un dépôt qui vient d’être cloné ou créé s’affiche aussitôt dans « Dépôt courant ».
 - Dialogues de merge et de rebase : la touche Tab atteint aussi le choix de la méthode et le bouton de confirmation.
 
-- GitHub : le nom d’un dépôt qui vient d’être cloné ou créé s’affiche aussitôt dans « Dépôt courant ».
 ## [0.1.0-alpha.8] - 2026-12-20
 
 ### Ajouté

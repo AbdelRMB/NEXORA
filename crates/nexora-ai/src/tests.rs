@@ -23,6 +23,9 @@ fn serve_once(status: u16, body: &'static str) -> (String, thread::JoinHandle<St
             if line.trim().is_empty() {
                 break;
             }
+            if line.to_ascii_lowercase().starts_with("x-goog-api-key:") {
+                first.push_str(&line);
+            }
             if let Some((name, value)) = line.split_once(':')
                 && name.eq_ignore_ascii_case("content-length")
             {
@@ -96,40 +99,54 @@ fn only_https_or_a_local_address_is_accepted() {
     assert!(!valid_url("http://ai.example.com"));
     assert!(!valid_url("https://user:pass@ai.example.com"));
     assert!(!valid_url("ftp://ai.example.com"));
-    assert!(Assistant::new("http://ai.example.com", "m").is_err());
-    assert!(Assistant::new("https://ai.example.com", " ").is_err());
+    assert!(Gemini::new("http://ai.example.com", "k").is_err());
 }
 
+const ANSWER: &str = r#"{"candidates":[{"content":{"role":"model","parts":[{"text":"hmm","thought":true},{"text":"fix(ui): keep the focus\n\nThe dialog no longer loses it."}]},"finishReason":"STOP"}]}"#;
+
 #[test]
-fn the_server_writes_the_message() {
-    let (url, request) = serve_once(
-        200,
-        r#"{"model":"m","response":"fix(ui): keep the focus\n\nThe dialog no longer loses it.","done":true}"#,
-    );
-    let assistant = Assistant::new(&url, "m").unwrap();
-    let m = assistant.commit_message("+fix\n", "English").unwrap();
+fn gemini_writes_the_message() {
+    let (url, request) = serve_once(200, ANSWER);
+    let m = Gemini::new(&url, " the-key\n")
+        .unwrap()
+        .commit_message("+fix\n", "English")
+        .unwrap();
     assert_eq!(m.title, "fix(ui): keep the focus");
     assert_eq!(m.body, "The dialog no longer loses it.");
     let request = request.join().unwrap();
-    assert!(request.starts_with("POST /api/generate "));
-    assert!(request.contains(r#""model":"m""#));
-    assert!(request.contains(r#""stream":false"#));
+    let first = request.lines().next().unwrap();
+    assert!(first.starts_with(&format!("POST /v1beta/models/{MODEL}:generateContent ")));
+    assert!(!first.contains("the-key"), "the key is not in the address");
+    assert!(request.lines().nth(1).unwrap().ends_with(": the-key"));
+    assert!(request.contains(r#""contents":[{"role":"user","parts":[{"text":""#));
 }
 
 #[test]
-fn a_server_error_or_an_empty_answer_is_unavailable() {
-    let (url, _) = serve_once(500, "{}");
-    let e = Assistant::new(&url, "m")
-        .unwrap()
-        .commit_message("+x\n", "English")
-        .unwrap_err();
+fn a_test_needs_a_real_answer() {
+    let (url, _) = serve_once(200, ANSWER);
+    assert!(Gemini::new(&url, "k").unwrap().test().is_ok());
+    let (url, _) = serve_once(200, r#"{"candidates":[]}"#);
+    let e = Gemini::new(&url, "k").unwrap().test().unwrap_err();
     assert_eq!(e.code(), ErrorCode::AiUnavailable);
-    let (url, _) = serve_once(200, r#"{"response":"   "}"#);
-    let e = Assistant::new(&url, "m")
-        .unwrap()
-        .commit_message("+x\n", "English")
-        .unwrap_err();
-    assert_eq!(e.code(), ErrorCode::AiUnavailable);
+}
+
+#[test]
+fn refusals_have_their_own_code() {
+    let invalid =
+        r#"{"error":{"code":400,"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}"#;
+    for (status, body, code) in [
+        (400, invalid, ErrorCode::AiKeyInvalid),
+        (400, "{}", ErrorCode::AiUnavailable),
+        (401, "{}", ErrorCode::AiKeyInvalid),
+        (403, "{}", ErrorCode::AiKeyInvalid),
+        (429, "{}", ErrorCode::AiQuota),
+        (500, "{}", ErrorCode::AiUnavailable),
+    ] {
+        let (url, _) = serve_once(status, body);
+        let e = Gemini::new(&url, "secret-key").unwrap().test().unwrap_err();
+        assert_eq!(e.code(), code, "{status}");
+        assert!(!format!("{e:?}").contains("secret-key"));
+    }
 }
 
 #[test]
@@ -139,14 +156,18 @@ fn an_unreachable_server_is_unavailable() {
         .local_addr()
         .unwrap()
         .port();
-    let assistant = Assistant::new(&format!("http://127.0.0.1:{port}"), "m").unwrap();
-    let e = assistant.commit_message("+x\n", "English").unwrap_err();
-    assert_eq!(e.code(), ErrorCode::AiUnavailable);
+    let gemini = Gemini::new(&format!("http://127.0.0.1:{port}"), "k").unwrap();
+    assert_eq!(gemini.test().unwrap_err().code(), ErrorCode::AiUnavailable);
 }
 
 #[test]
-fn an_empty_patch_is_refused() {
-    let assistant = Assistant::new("http://localhost:1", "m").unwrap();
-    let e = assistant.commit_message("  \n", "English").unwrap_err();
+fn a_malformed_key_or_an_empty_patch_is_refused_before_any_request() {
+    for key in ["", "  ", "two words", "line\r\nX-Other: 1", "clé"] {
+        let e = Gemini::new(SERVER, key).unwrap_err();
+        assert_eq!(e.code(), ErrorCode::AiKeyInvalid);
+    }
+    let gemini = Gemini::new("http://localhost:1", "k").unwrap();
+    let e = gemini.commit_message("  \n", "English").unwrap_err();
     assert_eq!(e.code(), ErrorCode::InvalidArgument);
+    assert!(!format!("{:?}", Gemini::new(SERVER, "secret-key").unwrap()).contains("secret-key"));
 }

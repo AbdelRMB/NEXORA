@@ -87,6 +87,8 @@ pub struct Services {
     pub terminals: Arc<nexora_terminal::Manager>,
     /// Profiles, saved commands and their runs.
     pub terminal: crate::terminals::TerminalService,
+    /// Writes commit messages, with the Gemini key of the user.
+    pub assistant: crate::assistant::Assistant,
     /// Automatic updates.
     pub updates: crate::updates::UpdateService,
 }
@@ -142,6 +144,14 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     ));
     let projects =
         crate::projects::Projects::new(db.clone(), discovery.clone(), settings.clone(), bus.clone());
+    // Tests never touch the vault of the machine, nor Google.
+    let store = Arc::new(if cfg!(test) {
+        nexora_secrets::Store::memory()
+    } else {
+        nexora_secrets::Store::system()
+    });
+    let server = cfg!(test).then(|| "http://127.0.0.1:1".to_string());
+    let assistant = crate::assistant::Assistant::new(store.clone(), server);
     let git = crate::git::GitService::new(crate::git::Deps {
         db: db.clone(),
         bus: bus.clone(),
@@ -149,20 +159,15 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         jobs: jobs.clone(),
         projects: projects.repository().clone(),
         discovery: discovery.service().clone(),
+        assistant: assistant.clone(),
         discarded: paths.data.join("discarded"),
     });
-    // Tests never touch the vault of the machine.
-    let store = if cfg!(test) {
-        nexora_secrets::Store::memory()
-    } else {
-        nexora_secrets::Store::system()
-    };
     let github = crate::github::GitHubService::new(crate::github::Deps {
         db: db.clone(),
         bus: bus.clone(),
         settings: settings.clone(),
         jobs: jobs.clone(),
-        store: Arc::new(store),
+        store,
         git: git.clone(),
         discovery: discovery.service().clone(),
         api_url: None,
@@ -179,6 +184,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     terminal.follow(&bus);
     let updates = updates_service(&paths, &db, &bus, &settings, &jobs);
     Ok(Services {
+        assistant,
         updates,
         terminals,
         terminal,

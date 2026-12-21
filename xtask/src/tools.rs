@@ -26,15 +26,9 @@ pub fn cargo(args: &[&str]) -> Result<(), String> {
 }
 
 /// The build-time variables of the local `.env` file, never committed,
-/// that the environment does not set already: the GitHub client ID, the
-/// update server and the assistant (address, model) of the build. The
-/// other variables of `.env` are for development runs only.
-pub const BUILD_VARS: [&str; 4] = [
-    "NEXORA_GITHUB_CLIENT_ID",
-    "NEXORA_UPDATE_URL",
-    "NEXORA_AI_URL",
-    "NEXORA_AI_MODEL",
-];
+/// that the environment does not set already: the GitHub client ID and
+/// the update server of the build. The other variables of `.env` are for development runs only.
+pub const BUILD_VARS: [&str; 2] = ["NEXORA_GITHUB_CLIENT_ID", "NEXORA_UPDATE_URL"];
 
 /// The value of a build-time variable: the environment, else `.env`.
 pub fn build_var(name: &str) -> Option<String> {

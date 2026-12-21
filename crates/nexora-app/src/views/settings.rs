@@ -89,6 +89,7 @@ pub struct SettingsView {
     creating: bool,
     projects: Option<Entity<super::settings_projects::ProjectsSettings>>,
     github: Option<Entity<super::github::settings::GitHubSettings>>,
+    gemini: Option<Entity<super::settings_gemini::GeminiSettings>>,
     terminal: Option<Entity<super::settings_terminal::TerminalSettings>>,
     editor: Option<Entity<super::settings_editor::EditorSettings>>,
     updates: Option<Entity<super::settings_updates::UpdateSettings>>,
@@ -221,6 +222,11 @@ impl SettingsView {
             }),
             updates: (section == SettingsSection::Updates).then(|| {
                 cx.new(|cx| super::settings_updates::UpdateSettings::new(services.clone(), shell.clone(), cx))
+            }),
+            gemini: (section == SettingsSection::Git).then(|| {
+                cx.new(|cx| {
+                    super::settings_gemini::GeminiSettings::new(services.assistant.clone(), window, cx)
+                })
             }),
             github: (section == SettingsSection::GitHub)
                 .then(|| cx.new(|cx| super::github::settings::GitHubSettings::new(services.clone(), cx))),
@@ -1151,7 +1157,13 @@ impl Render for SettingsView {
                 .map(IntoElement::into_any_element)
                 .into_iter()
                 .collect(),
-            SettingsSection::Git => self.generic_section(&msg!("settings-git-title"), cx),
+            SettingsSection::Git => {
+                let gemini = self.gemini.clone().map(IntoElement::into_any_element);
+                gemini
+                    .into_iter()
+                    .chain(self.generic_section(&msg!("settings-git-title"), cx))
+                    .collect()
+            }
             SettingsSection::Privacy => Self::privacy(cx),
             SettingsSection::Advanced => self.advanced(cx),
         };

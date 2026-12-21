@@ -1,10 +1,10 @@
-//! The assistant: an Ollama server of the owner, whose address is fixed at
-//! compile time (`NEXORA_AI_URL`), writes a commit message from the staged
-//! patch. Without an address the build has no assistant.
+//! The assistant: Gemini, with the key of the user, writes a commit message
+//! from the staged patch.
 //!
 //! HTTPS only (plain HTTP to `localhost` for tests), no redirect, a bounded
 //! patch and a bounded answer. The caller leaves out the files that may
-//! hold secrets before giving the patch.
+//! hold secrets before giving the patch. The key travels in a header, never
+//! in an address, and is never part of an error.
 
 use std::time::Duration;
 
@@ -12,38 +12,22 @@ use nexora_core::{AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
-/// Model asked when the build names none (`NEXORA_AI_MODEL`).
-pub const DEFAULT_MODEL: &str = "qwen2.5-coder:3b";
-/// Bytes of patch sent at most; the rest is cut, with a note. A model on a
-/// CPU reads about 50 tokens a second: 6 KiB keeps the answer under a
-/// minute, below the 100 s a proxy such as Cloudflare waits.
-pub const MAX_PATCH: usize = 6 * 1024;
+/// Address of the Gemini API.
+pub const SERVER: &str = "https://generativelanguage.googleapis.com";
+/// The model asked: the fastest stable one.
+pub const MODEL: &str = "gemini-3.5-flash-lite";
+/// Bytes of patch sent at most; the rest is cut, with a note.
+pub const MAX_PATCH: usize = 64 * 1024;
 /// Characters kept from the title written by the model.
 pub const MAX_TITLE: usize = 100;
 /// Bytes of answer read at most.
 const MAX_ANSWER: u64 = 256 * 1024;
-/// Longest wait: a model on a modest server takes its time.
-const TIMEOUT: Duration = Duration::from_secs(90);
-
-/// Address of the assistant of this build (`NEXORA_AI_URL` at compile
-/// time); `None`: this build has no assistant.
-#[must_use]
-pub fn server_url() -> Option<&'static str> {
-    match option_env!("NEXORA_AI_URL") {
-        Some(url) if !url.trim().is_empty() => Some(url),
-        _ => None,
-    }
-}
-
-/// The model of this build (`NEXORA_AI_MODEL` at compile time, else
-/// [`DEFAULT_MODEL`]).
-#[must_use]
-pub fn model() -> &'static str {
-    match option_env!("NEXORA_AI_MODEL") {
-        Some(model) if !model.trim().is_empty() => model,
-        _ => DEFAULT_MODEL,
-    }
-}
+/// Longest wait for an answer.
+const TIMEOUT: Duration = Duration::from_secs(30);
+/// Tokens of answer at most: a commit message is short.
+const MAX_TOKENS: u32 = 2048;
+/// Characters of a key at most.
+const MAX_KEY: usize = 512;
 
 /// Whether `url` may be an assistant server: `https://host…`, or
 /// `http://localhost`, `http://127.0.0.1`, `http://[::1]` (tests).
@@ -169,52 +153,114 @@ pub fn parse_message(answer: &str) -> Option<CommitMessage> {
 
 #[derive(Serialize)]
 struct Request<'a> {
-    model: &'a str,
-    prompt: &'a str,
-    stream: bool,
-    options: Options,
+    contents: [Content<'a>; 1],
+    #[serde(rename = "generationConfig")]
+    config: Config,
 }
 
 #[derive(Serialize)]
-struct Options {
-    temperature: f32,
+struct Content<'a> {
+    role: &'static str,
+    parts: [Part<'a>; 1],
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize)]
+struct Part<'a> {
+    text: &'a str,
+}
+
+#[derive(Serialize)]
+struct Config {
+    #[serde(rename = "maxOutputTokens")]
+    max_output_tokens: u32,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
 struct Answer {
-    #[serde(default)]
-    response: String,
+    candidates: Vec<Candidate>,
 }
 
-/// An Ollama server.
-pub struct Assistant {
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Candidate {
+    content: AnswerContent,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct AnswerContent {
+    parts: Vec<AnswerPart>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct AnswerPart {
+    text: String,
+    /// A summary of the reasoning, not the answer.
+    thought: bool,
+}
+
+impl Answer {
+    fn text(&self) -> String {
+        self.candidates.first().map_or_else(String::new, |c| {
+            c.content
+                .parts
+                .iter()
+                .filter(|p| !p.thought)
+                .map(|p| p.text.as_str())
+                .collect()
+        })
+    }
+}
+
+/// The error of a refused request. A wrong key is a 400 with the reason
+/// `API_KEY_INVALID`, or a 401; a blocked one is a 403.
+fn refused(status: u16, body: &[u8]) -> AppError {
+    let code = match status {
+        401 | 403 => ErrorCode::AiKeyInvalid,
+        400 if String::from_utf8_lossy(body).contains("API_KEY_INVALID") => ErrorCode::AiKeyInvalid,
+        429 => ErrorCode::AiQuota,
+        _ => ErrorCode::AiUnavailable,
+    };
+    AppError::new(code).with_cause(format!("status {status}"))
+}
+
+/// Gemini, with a key.
+pub struct Gemini {
     endpoint: String,
-    model: String,
+    key: String,
     agent: ureq::Agent,
 }
 
-impl std::fmt::Debug for Assistant {
+impl std::fmt::Debug for Gemini {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Assistant")
+        f.debug_struct("Gemini")
             .field("endpoint", &self.endpoint)
-            .field("model", &self.model)
             .finish_non_exhaustive()
     }
 }
 
-impl Assistant {
-    /// The server at `url`, asking `model`.
+/// Whether `key` may be a key: visible ASCII characters only.
+#[must_use]
+pub fn valid_key(key: &str) -> bool {
+    !key.is_empty() && key.len() <= MAX_KEY && key.bytes().all(|b| b.is_ascii_graphic())
+}
+
+impl Gemini {
+    /// The API at `server` ([`SERVER`] but in tests), used with `key`.
     ///
     /// # Errors
     ///
-    /// `INVALID_ARGUMENT` for an address that is not HTTPS or an empty
-    /// model.
-    pub fn new(url: &str, model: &str) -> Result<Self, AppError> {
-        if !valid_url(url) {
+    /// `INVALID_ARGUMENT` for an address that is not HTTPS,
+    /// `AI_KEY_INVALID` for a key that cannot be one.
+    pub fn new(server: &str, key: &str) -> Result<Self, AppError> {
+        if !valid_url(server) {
             return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "url"));
         }
-        if model.trim().is_empty() {
-            return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "model"));
+        let key = key.trim();
+        if !valid_key(key) {
+            return Err(AppError::new(ErrorCode::AiKeyInvalid));
         }
         let agent = ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(10)))
@@ -232,16 +278,58 @@ impl Assistant {
             .build()
             .into();
         Ok(Self {
-            endpoint: format!("{}/api/generate", url.trim().trim_end_matches('/')),
-            model: model.trim().to_string(),
+            endpoint: format!(
+                "{}/v1beta/models/{MODEL}:generateContent",
+                server.trim().trim_end_matches('/')
+            ),
+            key: key.to_string(),
             agent,
         })
     }
 
-    /// The assistant of this build, when it has one.
-    #[must_use]
-    pub fn of_build() -> Option<Self> {
-        Self::new(server_url()?, model()).ok()
+    /// Sends `prompt` and returns the text of the answer.
+    fn ask(&self, prompt: &str) -> Result<String, AppError> {
+        let request = Request {
+            contents: [Content {
+                role: "user",
+                parts: [Part { text: prompt }],
+            }],
+            config: Config {
+                max_output_tokens: MAX_TOKENS,
+            },
+        };
+        let json = serde_json::to_vec(&request).map_err(unavailable)?;
+        let mut response = self
+            .agent
+            .post(&self.endpoint)
+            .header("Content-Type", "application/json")
+            .header("x-goog-api-key", &self.key)
+            .send(&json[..])
+            .map_err(unavailable)?;
+        let status = response.status().as_u16();
+        let bytes = response
+            .body_mut()
+            .with_config()
+            .limit(MAX_ANSWER)
+            .read_to_vec()
+            .map_err(unavailable)?;
+        if status != 200 {
+            return Err(refused(status, &bytes));
+        }
+        let answer: Answer = serde_json::from_slice(&bytes).map_err(unavailable)?;
+        Ok(answer.text())
+    }
+
+    /// Asks for one word: the key, the model and the quota all work.
+    ///
+    /// # Errors
+    ///
+    /// `AI_KEY_INVALID`, `AI_QUOTA`, `AI_UNAVAILABLE`.
+    pub fn test(&self) -> Result<(), AppError> {
+        if self.ask("Answer with the word OK only.")?.trim().is_empty() {
+            return Err(unavailable("empty answer"));
+        }
+        Ok(())
     }
 
     /// Writes a commit message for the staged `patch`, its description in
@@ -249,37 +337,14 @@ impl Assistant {
     ///
     /// # Errors
     ///
-    /// `INVALID_ARGUMENT` (empty patch), `AI_UNAVAILABLE` (network, server
-    /// error, unusable answer).
+    /// `INVALID_ARGUMENT` (empty patch), `AI_KEY_INVALID`, `AI_QUOTA`,
+    /// `AI_UNAVAILABLE` (network, server error, unusable answer).
     pub fn commit_message(&self, patch: &str, language: &str) -> Result<CommitMessage, AppError> {
         if patch.trim().is_empty() {
             return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "patch"));
         }
-        let prompt = prompt(patch, language);
-        let request = Request {
-            model: &self.model,
-            prompt: &prompt,
-            stream: false,
-            options: Options { temperature: 0.2 },
-        };
-        let json = serde_json::to_vec(&request).map_err(unavailable)?;
-        let mut response = self
-            .agent
-            .post(&self.endpoint)
-            .header("Content-Type", "application/json")
-            .send(&json[..])
-            .map_err(unavailable)?;
-        if response.status() != 200 {
-            return Err(unavailable(format!("status {}", response.status())));
-        }
-        let bytes = response
-            .body_mut()
-            .with_config()
-            .limit(MAX_ANSWER)
-            .read_to_vec()
-            .map_err(unavailable)?;
-        let answer: Answer = serde_json::from_slice(&bytes).map_err(unavailable)?;
-        parse_message(&answer.response).ok_or_else(|| unavailable("empty answer"))
+        let answer = self.ask(&prompt(patch, language))?;
+        parse_message(&answer).ok_or_else(|| unavailable("empty answer"))
     }
 }
 

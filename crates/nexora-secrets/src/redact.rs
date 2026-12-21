@@ -7,12 +7,14 @@ use regex::Regex;
 
 use crate::MASKED;
 
-/// The patterns of the Go version: GitHub tokens, authorization headers,
-/// bearer tokens and private keys.
+/// The patterns of the Go version (GitHub tokens, authorization headers,
+/// bearer tokens and private keys) and the keys of Google.
 static PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     [
         r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}",
         r"\bgithub_pat_[A-Za-z0-9_]{20,}",
+        r"\bAIza[A-Za-z0-9_\-]{30,}",
+        r"\bAQ\.[A-Za-z0-9_\-]{20,}",
         r#"(?i)\b(authorization|proxy-authorization)\s*[:=]\s*(?:bearer|token|basic)?\s*[^\s,;"']+"#,
         r"(?i)\bbearer\s+[A-Za-z0-9\-._~+/]{8,}=*",
         r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)",
@@ -55,6 +57,8 @@ mod tests {
         let corpus = [
             token.to_string(),
             format!("gho_{}", "a".repeat(36)),
+            format!("AIza{}", "a".repeat(35)),
+            format!("AQ.{}", "a".repeat(40)),
             format!("github_pat_{}", "B".repeat(40)),
             "Authorization: Bearer abcdef0123456789".to_string(),
             "proxy-authorization=basic dXNlcjpwYXNz".to_string(),

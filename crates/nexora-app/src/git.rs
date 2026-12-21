@@ -25,6 +25,8 @@ use nexora_projects::Repository;
 use nexora_projects::repository::ActivityKind;
 use nexora_settings::{Registry, SettingsChanged, definitions as keys};
 
+use crate::assistant::Assistant;
+
 /// A commit was recorded. Payload: [`CommitCreated`].
 pub const COMMIT_CREATED: EventName = EventName::new("git.commitCreated");
 /// A change ended, successfully or not. Payload: [`OperationCompleted`].
@@ -171,6 +173,7 @@ struct Inner {
     settings: Arc<Registry>,
     projects: Arc<Repository>,
     discovery: Arc<nexora_discovery::Service>,
+    assistant: Assistant,
     discarded: PathBuf,
     sizes: Mutex<HashMap<String, (Size, Instant)>>,
     background: Mutex<Option<(CancelToken, Vec<JoinHandle<()>>)>>,
@@ -203,6 +206,8 @@ pub struct Deps {
     pub jobs: Manager,
     /// The catalogue (activity of the commits).
     pub projects: Arc<Repository>,
+    /// Writes commit messages.
+    pub assistant: Assistant,
     /// Discovery (remotes reported by git).
     pub discovery: Arc<nexora_discovery::Service>,
     /// Folder of the copies kept before a discard.
@@ -234,6 +239,7 @@ impl GitService {
                 settings: deps.settings,
                 projects: deps.projects,
                 discovery: deps.discovery,
+                assistant: deps.assistant,
                 discarded: deps.discarded,
                 sizes: Mutex::new(HashMap::new()),
                 background: Mutex::new(None),
@@ -821,32 +827,23 @@ impl GitService {
         Ok(hash)
     }
 
-    /// Whether this build has an assistant that writes commit messages
-    /// (`NEXORA_AI_URL`).
-    #[must_use]
-    pub fn assistant_available() -> bool {
-        nexora_ai::server_url().is_some()
-    }
-
-    /// A commit message for the staged changes, written by the assistant
-    /// of the build, its description in `language` (an English language
+    /// A commit message for the staged changes, written by Gemini with the
+    /// key of the user, its description in `language` (an English language
     /// name). The files that may hold credentials are left out of what is
     /// sent.
     ///
     /// # Errors
     ///
-    /// `AI_UNAVAILABLE` (no assistant, network, unusable answer),
-    /// `INVALID_ARGUMENT` (nothing staged), `GIT_*`.
+    /// `AI_KEY_MISSING`, `AI_KEY_INVALID`, `AI_QUOTA`, `AI_UNAVAILABLE`
+    /// (network, unusable answer), `INVALID_ARGUMENT` (nothing staged), `GIT_*`.
     pub fn suggest_commit_message(
         &self,
         project_id: &str,
         language: &str,
     ) -> Result<nexora_ai::CommitMessage, AppError> {
-        let assistant =
-            nexora_ai::Assistant::of_build().ok_or_else(|| AppError::new(ErrorCode::AiUnavailable))?;
         let dir = self.dir(project_id)?;
-        let patch = self.git().staged_patch(&dir, &CancelToken::new())?;
-        assistant.commit_message(&patch, language)
+        let patch = || self.git().staged_patch(&dir, &CancelToken::new());
+        self.inner.assistant.commit_message(patch, language)
     }
 
     /// The staged files worth a second look before a commit.

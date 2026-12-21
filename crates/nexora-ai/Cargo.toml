@@ -1,6 +1,6 @@
 [package]
 name = "nexora-ai"
-description = "Assistant: commit messages written by the owner's Ollama server"
+description = "Assistant: commit messages written by Gemini with the key of the user"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

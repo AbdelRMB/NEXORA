@@ -1154,3 +1154,46 @@ fn a_new_pull_request_is_summed_up_before_it_is_sent(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(Tree::capture(cx).find(Role::Dialog, "New pull request").is_some());
 }
+
+#[gpui::test]
+fn the_gemini_key_is_saved_tested_and_removed(cx: &mut TestAppContext) {
+    let f = open(cx);
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Settings(SettingsSection::Git), window, cx);
+    });
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    assert!(
+        tree.find(Role::Button, "Test the connection").is_none(),
+        "no key yet"
+    );
+    assert!(testing::click(f.cx, Role::TextInput, "Gemini API key"));
+    f.cx.simulate_input("some-key");
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Button, "Save and test"));
+    f.cx.run_until_parked();
+    assert!(f.services.assistant.has_key().unwrap());
+    // Tests never reach Google: the saved key is tested, and says so.
+    let refused = "Gemini could not be reached or gave no answer. Try again later.";
+    let tree = Tree::capture(f.cx);
+    assert!(
+        tree.find(Role::Alert, refused).is_some(),
+        "{:?}",
+        tree.names(Role::Alert)
+    );
+    assert!(testing::click(f.cx, Role::Button, "Test the connection"));
+    f.cx.run_until_parked();
+    assert!(Tree::capture(f.cx).find(Role::Alert, refused).is_some());
+    assert!(testing::click(f.cx, Role::Button, "Remove the key"));
+    f.cx.run_until_parked();
+    assert!(f.services.assistant.has_key().unwrap(), "confirmed first");
+    testing::press(f.cx, "tab");
+    testing::press(f.cx, "enter");
+    f.cx.run_until_parked();
+    assert!(!f.services.assistant.has_key().unwrap());
+    assert!(
+        Tree::capture(f.cx)
+            .find(Role::Button, "Test the connection")
+            .is_none()
+    );
+}

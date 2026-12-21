@@ -149,7 +149,13 @@ error_codes! {
     /// Parameter `version`: the update to this version did not install.
     UpdateInstallFailed = "UPDATE_INSTALL_FAILED",
     // Assistant.
-    /// The assistant server cannot be reached or gave no usable answer.
+    /// No Gemini key in the settings.
+    AiKeyMissing = "AI_KEY_MISSING",
+    /// Google refused the Gemini key.
+    AiKeyInvalid = "AI_KEY_INVALID",
+    /// The quota of the Gemini key is used up.
+    AiQuota = "AI_QUOTA",
+    /// Gemini cannot be reached or gave no usable answer.
     AiUnavailable = "AI_UNAVAILABLE",
 }
 
@@ -166,6 +172,7 @@ impl ErrorCode {
                 | ErrorCode::GitHubUnavailable
                 | ErrorCode::UpdateUnavailable
                 | ErrorCode::AiUnavailable
+                | ErrorCode::AiQuota
         )
     }
 }

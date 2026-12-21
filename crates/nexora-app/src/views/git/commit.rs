@@ -21,6 +21,7 @@ use nexora_widgets::dialog::{self, Confirmation, Dialog, DialogSize};
 use nexora_widgets::field::Field;
 use nexora_widgets::input::TextField;
 
+use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
 use super::model::{Draft, Drafts, TITLE_MAX, TITLE_SOFT, commit_message, drafts_file};
@@ -242,8 +243,8 @@ impl GitView {
         cx.notify();
     }
 
-    /// Asks the assistant of the build for a message describing the staged
-    /// changes. A failure leaves the form as it was, without a message.
+    /// Asks Gemini for a message describing the staged changes. A failure
+    /// leaves the form as it was and says why.
     fn suggest_message(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.commit.suggesting || self.details.ready().is_none() {
             return;
@@ -262,7 +263,7 @@ impl GitView {
                 let message = match result {
                     Ok(message) => message,
                     Err(e) => {
-                        tracing::debug!(error = %e, "no commit message suggested");
+                        Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
                         return;
                     }
                 };
@@ -331,18 +332,16 @@ impl GitView {
         let known = !identity.name.is_empty() && !identity.email.is_empty();
         let title_len = self.commit.draft.title.trim().chars().count();
         let staged = status.counts().staged > 0;
-        let suggest = GitService::assistant_available().then(|| {
-            IconButton::new(
-                "git-commit-suggest",
-                IconName::Sparkles,
-                msg!("git-commit-suggest"),
-            )
-            .size(ButtonSize::Sm)
-            .variant(ButtonVariant::Ghost)
-            .loading(self.commit.suggesting)
-            .disabled(!staged || self.commit.suggesting || self.commit.committing)
-            .on_click(cx.listener(|this, _, window, cx| this.suggest_message(window, cx)))
-        });
+        let suggest = IconButton::new(
+            "git-commit-suggest",
+            IconName::Sparkles,
+            msg!("git-commit-suggest"),
+        )
+        .size(ButtonSize::Sm)
+        .variant(ButtonVariant::Ghost)
+        .loading(self.commit.suggesting)
+        .disabled(!staged || self.commit.suggesting || self.commit.committing)
+        .on_click(cx.listener(|this, _, window, cx| this.suggest_message(window, cx)));
         let label = if self.commit.amend {
             msg!("git-commit-amendButton", branch = branch)
         } else {
@@ -429,7 +428,7 @@ impl GitView {
                     .items_start()
                     .gap(px(4.0))
                     .child(div().flex_1().min_w_0().child(self.commit.title.clone()))
-                    .children(suggest),
+                    .child(suggest),
             )
             .when(title_len > TITLE_SOFT, |el| {
                 let color = if title_len > TITLE_MAX {
