@@ -84,6 +84,13 @@ pub struct GitInfo {
     pub error: Option<ErrorCode>,
 }
 
+/// The result of a scoped thread; its panic goes on in the caller.
+pub(crate) fn joined<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    handle
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
 /// What the Git view shows besides the diff.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Details {
@@ -359,11 +366,26 @@ impl GitService {
         let dir = self.dir(project_id)?;
         let cancel = CancelToken::new();
         let git = self.git();
-        let mut status = git.status(&dir, &cancel)?;
+        // Each read is a process: side by side, they take the time of one.
+        let (status, state, remotes, last_commit, identity, size) = std::thread::scope(|s| {
+            let state = s.spawn(|| git.read_state(&dir, &cancel));
+            let remotes = s.spawn(|| git.remotes(&dir, &cancel).unwrap_or_default());
+            let last = s.spawn(|| git.last_commit(&dir, &cancel).ok().flatten());
+            let identity = s.spawn(|| git.read_identity(&dir, &cancel).unwrap_or_default());
+            let size = s.spawn(|| self.size(project_id, &dir));
+            let status = git.status(&dir, &cancel);
+            (
+                status,
+                joined(state),
+                joined(remotes),
+                joined(last),
+                joined(identity),
+                joined(size),
+            )
+        });
+        let (mut status, state) = (status?, state?);
         let truncated = status.entries.len() > MAX_STATUS_ENTRIES;
         status.entries.truncate(MAX_STATUS_ENTRIES);
-        let state = git.read_state(&dir, &cancel)?;
-        let remotes = git.remotes(&dir, &cancel).unwrap_or_default();
         if let Err(e) = self.inner.discovery.sync_remotes(project_id, &remotes) {
             tracing::debug!(error = %e, "remotes not saved");
         }
@@ -371,28 +393,40 @@ impl GitService {
             truncated,
             operation: state.operation,
             fetched_at: state.fetched_at.map(unix_millis),
-            last_commit: git.last_commit(&dir, &cancel).ok().flatten(),
-            identity: git.read_identity(&dir, &cancel).unwrap_or_default(),
+            last_commit,
+            identity,
             remotes,
             protected: self.protected(&status.head.branch),
-            size: self.size(project_id, &dir),
+            size,
             status,
         })
     }
 
+    /// The size of a repository. Counting the objects is slow: an old size
+    /// is given at once and counted again meanwhile.
     fn size(&self, project_id: &str, dir: &str) -> Size {
-        let cached = self
-            .inner
-            .sizes
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(project_id)
-            .copied();
-        if let Some((size, at)) = cached
-            && at.elapsed() < SIZE_TTL
-        {
-            return size;
+        let known = {
+            let mut sizes = self.inner.sizes.lock().unwrap_or_else(PoisonError::into_inner);
+            sizes.get_mut(project_id).map(|(size, at)| {
+                let old = at.elapsed() >= SIZE_TTL;
+                if old {
+                    // Counted once, whoever asks meanwhile.
+                    *at = Instant::now();
+                }
+                (*size, old)
+            })
+        };
+        let Some((size, old)) = known else {
+            return self.count_size(project_id, dir);
+        };
+        if old {
+            let (service, id, dir) = (self.clone(), project_id.to_string(), dir.to_string());
+            std::thread::spawn(move || service.count_size(&id, &dir));
         }
+        size
+    }
+
+    fn count_size(&self, project_id: &str, dir: &str) -> Size {
         let Ok(size) = self.git().read_size(dir, &CancelToken::new()) else {
             return Size::default();
         };

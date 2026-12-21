@@ -101,6 +101,17 @@ impl<T> Loaded<T> {
     }
 }
 
+/// Files staged or unstaged from the list, which shows it at once.
+#[derive(Clone, Copy, Debug, Default)]
+struct IndexChanges {
+    /// Commands running: what is read meanwhile is out of date.
+    running: usize,
+    /// Raised by each of them: a read started before is out of date.
+    epoch: u64,
+    /// The list was not confirmed by git yet.
+    provisional: bool,
+}
+
 /// The Git tab of a project.
 pub struct GitView {
     service: GitService,
@@ -109,6 +120,7 @@ pub struct GitView {
     details: Loaded<Rc<Details>>,
     loading: bool,
     again: bool,
+    index: IndexChanges,
     tab: Tab,
     /// The network operation running (`fetch`, `pull`, `push`).
     busy: Option<&'static str>,
@@ -210,6 +222,7 @@ impl GitView {
             details: Loaded::Loading,
             loading: false,
             again: false,
+            index: IndexChanges::default(),
             tab: Tab::Changes,
             busy: None,
             changes,
@@ -283,13 +296,23 @@ impl GitView {
             self.again = true;
             return;
         }
+        if self.index.running > 0 {
+            // Read once the files are staged.
+            return;
+        }
         self.loading = true;
+        let epoch = self.index.epoch;
         let (service, id) = (self.service.clone(), self.id.clone());
         let task = cx.background_spawn(async move { service.details(&id) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.loading = false;
+                if epoch != this.index.epoch {
+                    this.load(cx);
+                    return;
+                }
+                this.index.provisional = false;
                 match result {
                     Ok(details) => {
                         let details = Rc::new(details);

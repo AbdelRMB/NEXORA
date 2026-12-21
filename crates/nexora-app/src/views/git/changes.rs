@@ -27,7 +27,9 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 use super::conflict::{ConflictAction, ConflictView};
 use super::diff::{self, Layout, Prepared};
 use super::lines::Picked;
-use super::model::{ChangeItem, LetterTone, Section, TreeRow, items_of, split_path, tone_of, tree_rows};
+use super::model::{
+    ChangeItem, LetterTone, Section, TreeRow, after_index_change, items_of, split_path, tone_of, tree_rows,
+};
 use super::{GitView, Loaded, faint, notify};
 use crate::git::{Details, GitService, is_image};
 
@@ -388,11 +390,51 @@ impl GitView {
     }
 
     fn stage(&mut self, paths: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
-        self.act(window, cx, move |s, id| s.stage(id, &paths), None);
+        self.change_index(Some(paths), true, window, cx);
     }
 
     fn unstage(&mut self, paths: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
-        self.act(window, cx, move |s, id| s.unstage(id, &paths), None);
+        self.change_index(Some(paths), false, window, cx);
+    }
+
+    /// Stages or unstages `paths` (stages everything when `None`). The list
+    /// shows it at once; git is read again when it is done, which also puts
+    /// the files back if it failed.
+    fn change_index(
+        &mut self,
+        paths: Option<Vec<String>>,
+        stage: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(details) = self.details.ready() {
+            let mut details = Details::clone(details);
+            details.status.entries = after_index_change(&details.status.entries, paths.as_deref(), stage);
+            let details = Rc::new(details);
+            self.details = Loaded::Ready(details.clone());
+            self.changes_loaded(&details, cx);
+        }
+        self.index.running += 1;
+        self.index.epoch += 1;
+        self.index.provisional = true;
+        self.work(
+            window,
+            cx,
+            move |s, id| match (paths, stage) {
+                (None, _) => s.stage_all(id),
+                (Some(paths), true) => s.stage(id, &paths),
+                (Some(paths), false) => s.unstage(id, &paths),
+            },
+            |this, result, _, cx| {
+                this.index.running -= 1;
+                notify(result, None, cx);
+                // A read already waiting is done after the change.
+                if !this.loading {
+                    this.load(cx);
+                }
+            },
+        );
+        cx.notify();
     }
 
     /// Gives up every change but the conflicts, staged or not and whatever
@@ -791,7 +833,7 @@ impl GitView {
                 .variant(ButtonVariant::Ghost)
                 .disabled(!changed)
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.act(window, cx, GitService::stage_all, None);
+                    this.change_index(None, true, window, cx);
                 })),
             )
             .into_any_element()

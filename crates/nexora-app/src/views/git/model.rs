@@ -113,6 +113,91 @@ pub fn items_of(entries: &[Entry], filter: &str) -> Vec<ChangeItem> {
     items
 }
 
+/// Whether `entry` leaves the list once staged; otherwise it is changed as
+/// git is about to.
+fn stage_entry(entry: &mut Entry) -> bool {
+    match entry.kind {
+        EntryKind::Untracked => {
+            entry.kind = EntryKind::Changed;
+            entry.index = b'A';
+            entry.worktree = nexora_git::UNCHANGED;
+        }
+        EntryKind::Changed if entry.worktree == b'D' && entry.index == b'A' => return true,
+        EntryKind::Changed if entry.unstaged() => {
+            if entry.index == nexora_git::UNCHANGED || entry.worktree == b'D' {
+                entry.index = entry.worktree;
+            }
+            entry.worktree = nexora_git::UNCHANGED;
+        }
+        _ => {}
+    }
+    false
+}
+
+/// Whether `entry` leaves the list once unstaged; otherwise it is changed
+/// as git is about to.
+fn unstage_entry(entry: &mut Entry) -> bool {
+    if entry.kind != EntryKind::Changed || !entry.staged() {
+        return false;
+    }
+    if entry.index == b'A' {
+        if entry.worktree == b'D' {
+            return true;
+        }
+        entry.kind = EntryKind::Untracked;
+        entry.index = b'?';
+        entry.worktree = b'?';
+        return false;
+    }
+    if entry.worktree == nexora_git::UNCHANGED {
+        entry.worktree = entry.index;
+    }
+    entry.index = nexora_git::UNCHANGED;
+    false
+}
+
+/// The changes as they will be once `paths` (all of them when `None`) are
+/// staged, or unstaged: shown at once, until git is read again. What cannot
+/// be told for sure (conflicts, renames, submodules) is left as it is.
+#[must_use]
+pub fn after_index_change(entries: &[Entry], paths: Option<&[String]>, stage: bool) -> Vec<Entry> {
+    let chosen: Option<HashSet<&str>> = paths.map(|p| p.iter().map(String::as_str).collect());
+    let mut seen = HashSet::new();
+    // A file deleted from the index and present again is listed twice.
+    let twice: HashSet<&str> = entries
+        .iter()
+        .map(|e| e.path.as_str())
+        .filter(|p| !seen.insert(*p))
+        .collect();
+    let mut out = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let mut entry = entry.clone();
+        let concerned = chosen.as_ref().is_none_or(|c| c.contains(entry.path.as_str()))
+            && entry.submodule.is_none()
+            && !twice.contains(entry.path.as_str());
+        let gone = concerned
+            && if stage {
+                stage_entry(&mut entry)
+            } else {
+                unstage_entry(&mut entry)
+            };
+        if !gone {
+            out.push(entry);
+        }
+    }
+    // The order of git: tracked files, conflicts, then new files.
+    out.sort_by(|a, b| {
+        let rank = |e: &Entry| match e.kind {
+            EntryKind::Unmerged => 1,
+            EntryKind::Untracked => 2,
+            EntryKind::Ignored => 3,
+            _ => 0,
+        };
+        rank(a).cmp(&rank(b)).then_with(|| a.path.cmp(&b.path))
+    });
+    out
+}
+
 /// The colour family of a letter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LetterTone {
@@ -517,6 +602,44 @@ mod tests {
         assert_eq!(tone_of('R'), LetterTone::Renamed);
         assert_eq!(split_path("a/b/c.rs"), ("a/b", "c.rs"));
         assert_eq!(split_path("c.rs"), ("", "c.rs"));
+    }
+
+    #[test]
+    fn an_index_change_is_shown_before_git_is_read() {
+        let entries = [
+            entry(EntryKind::Changed, "a.rs", b'.', b'M'),
+            entry(EntryKind::Changed, "b.rs", b'M', b'D'),
+            entry(EntryKind::Changed, "c.rs", b'A', b'D'),
+            entry(EntryKind::Changed, "z.rs", b'M', b'.'),
+            entry(EntryKind::Unmerged, "k.rs", b'U', b'U'),
+            entry(EntryKind::Untracked, "new.rs", b'?', b'?'),
+        ];
+        let show = |entries: &[Entry]| {
+            entries
+                .iter()
+                .map(|e| format!("{}{} {}", char::from(e.index), char::from(e.worktree), e.path))
+                .collect::<Vec<_>>()
+        };
+        let staged = after_index_change(&entries, None, true);
+        assert_eq!(
+            show(&staged),
+            ["M. a.rs", "D. b.rs", "A. new.rs", "M. z.rs", "UU k.rs"]
+        );
+        let one = after_index_change(&entries, Some(&["new.rs".into()]), true);
+        assert_eq!(
+            show(&one),
+            [".M a.rs", "MD b.rs", "AD c.rs", "A. new.rs", "M. z.rs", "UU k.rs"]
+        );
+        assert_eq!(
+            show(&after_index_change(&staged, None, false)),
+            [".M a.rs", ".D b.rs", ".M z.rs", "UU k.rs", "?? new.rs"]
+        );
+        // Listed twice: only git knows what it becomes.
+        let twice = [
+            entry(EntryKind::Changed, "a.rs", b'D', b'.'),
+            entry(EntryKind::Untracked, "a.rs", b'?', b'?'),
+        ];
+        assert_eq!(after_index_change(&twice, None, true), twice);
     }
 
     #[test]

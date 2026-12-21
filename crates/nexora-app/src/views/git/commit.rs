@@ -204,6 +204,7 @@ impl GitView {
             .iter()
             .any(|e| e.kind == nexora_git::EntryKind::Unmerged);
         !self.commit.committing
+            && !self.index.provisional
             && !conflicts
             && !self.commit.draft.title.trim().is_empty()
             && (counts.staged > 0 || self.commit.amend)
@@ -344,7 +345,7 @@ impl GitView {
         .size(ButtonSize::Sm)
         .variant(ButtonVariant::Ghost)
         .loading(self.commit.suggesting)
-        .disabled(!staged || self.commit.suggesting || self.commit.committing)
+        .disabled(!staged || self.index.provisional || self.commit.suggesting || self.commit.committing)
         .on_click(cx.listener(|this, _, window, cx| this.suggest_message(window, cx)));
         let label = if self.commit.amend {
             msg!("git-commit-amendButton", branch = branch)
