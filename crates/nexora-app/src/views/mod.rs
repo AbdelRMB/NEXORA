@@ -4,6 +4,7 @@ pub mod dashboard;
 pub mod git;
 pub mod github;
 pub mod module;
+pub mod notes;
 pub mod projects;
 pub mod settings;
 pub mod settings_editor;
@@ -71,6 +72,9 @@ pub fn build(
         }
         Route::Page(Page::Tasks) => cx
             .new(|cx| tasks::TasksView::new(None, services, window, cx))
+            .into(),
+        Route::Page(Page::Notes) => cx
+            .new(|cx| notes::NotesView::new(None, services, window, cx))
             .into(),
         other @ Route::Page(_) => cx.new(|_| module::ModuleView::new(other.page())).into(),
     }

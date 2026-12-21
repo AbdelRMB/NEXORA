@@ -6,6 +6,16 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Notes : page « Notes » et onglet du même nom dans chaque projet. Dossiers, étiquettes, favoris, notes épinglées, recherche et corbeille de 30 jours. L’éditeur colore le Markdown et s’enregistre tout seul ; l’aperçu s’affiche seul ou à côté du texte, avec des cases à cocher cliquables.
+- Notes : `[[Titre]]` mène à une autre note, créée si elle n’existe pas ; chaque note montre celles qui la citent.
+- Notes : nouvelle note partout avec Ctrl+Alt+N.
+
+### Modifié
+
+- Projets : les notes courtes d’un projet deviennent une note épinglée de ce projet ; le champ disparaît de ses paramètres.
+
 ### Supprimé
 
 - Installateur : la reprise d’une installation antérieure à la 0.1.0 (dossier retrouvé par son désinstallateur, ancien cache). Les versions 0.1.0 et suivantes se mettent toujours à jour en place.

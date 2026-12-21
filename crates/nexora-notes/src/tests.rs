@@ -63,10 +63,16 @@ fn a_note_is_saved_unless_another_window_changed_it() {
     let late = f.repo.save(&id, "Plan", "trois", 1).unwrap_err();
     assert_eq!(late.code(), ErrorCode::Conflict);
     assert_eq!(f.repo.get(&id).unwrap().body, "deux");
-    let empty = f.repo.save(&id, " ", "x", 2).unwrap_err();
+    let mine = f.repo.save_over(&id, "Plan", "trois").unwrap();
+    assert_eq!(
+        (mine.version, f.repo.get(&id).unwrap().body.as_str()),
+        (3, "trois")
+    );
+    assert_eq!(f.repo.revisions(&id).unwrap()[0].body, "deux", "kept");
+    let empty = f.repo.save(&id, " ", "x", 3).unwrap_err();
     assert_eq!(empty.code(), ErrorCode::InvalidArgument);
     let big = "x".repeat(MAX_BODY + 1);
-    assert!(f.repo.save(&id, "Plan", &big, 2).is_err());
+    assert!(f.repo.save(&id, "Plan", &big, 3).is_err());
 }
 
 #[test]

@@ -135,6 +135,16 @@ impl Notes {
         self.changed(self.repo.save(id, title, body, version))
     }
 
+    /// Writes the title and the text of a note whatever its version; the
+    /// text it had becomes a revision.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, database errors.
+    pub fn save_over(&self, id: &str, title: &str, body: &str) -> Result<Saved, AppError> {
+        self.changed(self.repo.save_over(id, title, body))
+    }
+
     /// Files notes elsewhere, all or none.
     ///
     /// # Errors

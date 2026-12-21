@@ -41,6 +41,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("00014_tasks.sql"),
     migration!("00015_task_reminders.sql"),
     migration!("00016_notes.sql"),
+    migration!("00017_project_notes.sql"),
 ];
 
 /// A parsed migration.

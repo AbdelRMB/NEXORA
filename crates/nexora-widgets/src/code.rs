@@ -175,7 +175,7 @@ pub fn split_lines(code: &str) -> Vec<&str> {
 }
 
 /// The colour and style of a kind of token in a theme.
-fn style_of(kind: TokenKind, theme: &Theme) -> HighlightStyle {
+pub(crate) fn style_of(kind: TokenKind, theme: &Theme) -> HighlightStyle {
     let p = theme.palette;
     let (color, italic, bold) = match kind {
         TokenKind::Comment => (p.text_faint, true, false),

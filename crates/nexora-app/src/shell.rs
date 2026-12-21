@@ -596,6 +596,7 @@ impl Shell {
                     self.show_overlay(OverlayKind::NewTask, dialog, window, cx);
                 }
             }
+            Action::NewNote => self.new_note(window, cx),
             Action::RefreshProjects => {
                 if let Err(e) = self.services.discovery.start() {
                     Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
@@ -749,6 +750,14 @@ impl Shell {
             .downcast::<crate::views::github::page::GitHubPage>()
         {
             page.update(cx, |p, cx| p.show_actions(project, window, cx));
+        }
+    }
+
+    /// Opens the notes on a new one.
+    fn new_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.navigate(Route::of(Page::Notes), window, cx);
+        if let Ok(view) = self.view.clone().downcast::<crate::views::notes::NotesView>() {
+            view.update(cx, crate::views::notes::NotesView::create);
         }
     }
 
@@ -1023,6 +1032,10 @@ impl Shell {
         if let Some(zoom) = Zoom::of_keystroke(&event.keystroke) {
             cx.stop_propagation();
             self.zoom(zoom, cx);
+            return;
+        }
+        // An editor uses some keys itself (Ctrl+B, Tab in a list).
+        if nexora_ui::text_input::field_takes(&event.keystroke, window, cx) {
             return;
         }
         let in_dialog = cx.try_global::<Modals>().is_some_and(Modals::any_open);

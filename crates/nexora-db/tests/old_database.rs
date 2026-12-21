@@ -26,8 +26,31 @@ fn an_old_database_only_gets_the_migrations_added_since() {
     let (dir, db) = copy_of_fixture();
     let now = SystemTime::UNIX_EPOCH + Duration::from_hours(500_000);
     let result = migrate::migrate(&db, &dir.path().join("backups"), now).unwrap();
-    assert_eq!((result.from, result.to), (11, 16));
+    assert_eq!((result.from, result.to), (11, 17));
     assert!(result.backup.is_some(), "a backup before changing the database");
+}
+
+#[test]
+fn the_short_notes_of_a_project_become_its_note() {
+    let (dir, db) = copy_of_fixture();
+    db.write(|tx| {
+        tx.execute("UPDATE projects SET short_notes = 'npm run dev'", [])
+            .db()?;
+        Ok(())
+    })
+    .unwrap();
+    migrate::migrate(&db, &dir.path().join("backups"), SystemTime::now()).unwrap();
+    let found = db
+        .read(|c| nexora_db::queries::notes::list_notes(c, false).db())
+        .unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].project_id.as_deref(), Some("prj-1"));
+    assert_eq!(
+        (found[0].body.as_str(), found[0].is_pinned),
+        ("npm run dev", true)
+    );
+    assert!(nexora_core::Id::parse(&found[0].id).is_ok(), "{}", found[0].id);
+    assert!(found[0].updated_at > 0);
 }
 
 #[test]

@@ -31,3 +31,13 @@ ui-date-next = Next month
 ui-date-today = Today
 ui-date-tomorrow = Tomorrow
 ui-date-none = No date
+
+ui-editor-bar = Formatting
+ui-editor-heading = Heading
+ui-editor-bold = Bold (Ctrl+B)
+ui-editor-italic = Italic (Ctrl+I)
+ui-editor-link = Link (Ctrl+K)
+ui-editor-code = Code
+ui-editor-list = List
+ui-editor-tasks = Checklist
+ui-editor-quote = Quote

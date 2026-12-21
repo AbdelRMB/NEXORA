@@ -302,6 +302,26 @@ impl Repository {
         })
     }
 
+    /// Writes the title and the text of a note whatever its version. The
+    /// text it had is kept as a revision.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (field), `NOT_FOUND`, database errors.
+    pub fn save_over(&self, id: &str, title: &str, body: &str) -> Result<Saved, AppError> {
+        let title = clean_title(title)?;
+        check_body(body)?;
+        let now = self.now();
+        self.db.write(|tx| {
+            let mut row = read(tx, id)?;
+            write_text(tx, &mut row, title, body, true, now)?;
+            Ok(Saved {
+                version: row.version,
+                updated_at: row.updated_at,
+            })
+        })
+    }
+
     /// Files notes elsewhere, all or none.
     ///
     /// # Errors

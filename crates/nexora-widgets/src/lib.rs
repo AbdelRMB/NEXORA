@@ -19,6 +19,8 @@ pub mod icon;
 pub mod input;
 pub mod kbd;
 pub mod markdown;
+pub mod markdown_editor;
+pub mod markdown_source;
 pub mod menu;
 pub mod navigation;
 pub mod scroll;

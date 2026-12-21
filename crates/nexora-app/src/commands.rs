@@ -41,6 +41,8 @@ pub enum Action {
     RunSaved(uuid::Uuid),
     /// Opens the quick entry of a task.
     NewTask,
+    /// Creates a note and opens it.
+    NewNote,
     /// Opens "Go to a project".
     GoToProject,
     /// Searches the computer for projects again.
@@ -307,6 +309,17 @@ pub fn all() -> Vec<Command> {
         )
         .keys("Mod+Shift+N")
         .keywords(&["task", "todo", "add", "create"]),
+    );
+    list.push(
+        Command::new(
+            "notes.new",
+            msg!("commands-notes-new"),
+            msg!("commands-groups-notes"),
+            IconName::NotebookPen,
+            Action::NewNote,
+        )
+        .keys("Mod+Alt+N")
+        .keywords(&["note", "write", "add", "create", "quick"]),
     );
     list.push(
         Command::new(

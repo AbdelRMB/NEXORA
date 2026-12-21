@@ -35,6 +35,8 @@ pub struct TreeItem {
     pub label: Text,
     /// An icon.
     pub icon: Option<IconName>,
+    /// A short text at the end of the row (a count).
+    pub detail: Option<SharedString>,
     /// Known children; `None` with `has_children` loads them when opened.
     pub children: Option<Vec<TreeItem>>,
     /// Has children to load.
@@ -49,6 +51,7 @@ impl TreeItem {
             id: id.into(),
             label: label.into(),
             icon: None,
+            detail: None,
             children: None,
             has_children: false,
         }
@@ -70,6 +73,13 @@ impl TreeItem {
             has_children: true,
             ..Self::leaf(id, label)
         }
+    }
+
+    /// A short text at the end of the row.
+    #[must_use]
+    pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
+        self.detail = Some(detail.into());
+        self
     }
 
     /// An icon.
@@ -126,6 +136,15 @@ pub struct TreeSelected(pub SharedString);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TreeActivated(pub SharedString);
 
+/// The menu of a node is asked for (right click).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TreeMenu {
+    /// The node.
+    pub id: SharedString,
+    /// Where, in the window.
+    pub position: gpui::Point<gpui::Pixels>,
+}
+
 /// A virtualised tree.
 pub struct TreeView {
     label: Text,
@@ -151,6 +170,7 @@ impl std::fmt::Debug for TreeView {
 
 impl EventEmitter<TreeSelected> for TreeView {}
 impl EventEmitter<TreeActivated> for TreeView {}
+impl EventEmitter<TreeMenu> for TreeView {}
 
 impl TreeView {
     /// A tree named `label` (for screen readers).
@@ -417,10 +437,9 @@ impl Render for TreeView {
                                         .flex()
                                         .items_center()
                                         .gap(px(4.0))
-                                        .h(px(nexora_ui::scale::row(24.0)))
+                                        .w_full()
+                                        .h(px(nexora_ui::scale::row(26.0)))
                                         .pr(px(8.0))
-                                        .border_b_1()
-                                        .border_color(theme.palette.border)
                                         .pl(px(f32::from(u16::try_from(row.depth - 1).unwrap_or(u16::MAX))
                                             * INDENT
                                             + 4.0))
@@ -435,6 +454,18 @@ impl Render for TreeView {
                                             }
                                         })
                                         .when(focused && focused_tree, |d| d.border_1().border_color(ring))
+                                        .on_mouse_down(
+                                            gpui::MouseButton::Right,
+                                            cx.listener({
+                                                let id = id.clone();
+                                                move |_, event: &gpui::MouseDownEvent, _, cx| {
+                                                    cx.emit(TreeMenu {
+                                                        id: id.clone(),
+                                                        position: event.position,
+                                                    });
+                                                }
+                                            }),
+                                        )
                                         .on_click(cx.listener(
                                             move |tree, event: &gpui::ClickEvent, _, cx| {
                                                 let Some(index) = tree.index_of(Some(&id)) else {
@@ -463,6 +494,14 @@ impl Render for TreeView {
                                         .whitespace_nowrap()
                                         .child(label),
                                 )
+                                .when_some(row.item.detail.clone(), |d, detail| {
+                                    d.child(
+                                        text_size(div(), text::XS)
+                                            .flex_none()
+                                            .text_color(theme.palette.text_faint)
+                                            .child(detail),
+                                    )
+                                })
                                 .when(row.load == RowLoad::Failed, |d| {
                                     d.child(
                                         text_size(div(), text::XS)

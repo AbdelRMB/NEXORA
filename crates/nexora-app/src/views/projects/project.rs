@@ -89,7 +89,6 @@ enum Loaded {
 struct Form {
     name: Entity<TextField>,
     description: Entity<TextField>,
-    notes: Entity<TextField>,
     color: Entity<TextField>,
     editor: Entity<Select>,
     editor_value: String,
@@ -114,6 +113,7 @@ pub struct ProjectView {
     git: Option<Entity<crate::views::git::GitView>>,
     terminals: Option<Entity<crate::views::terminal::project::ProjectTerminals>>,
     tasks: Option<Entity<crate::views::tasks::TasksView>>,
+    notes: Option<Entity<crate::views::notes::NotesView>>,
     terminal: crate::terminals::TerminalService,
     /// The saved commands with a launch button: identifier and name.
     launchers: Vec<(String, String)>,
@@ -215,6 +215,7 @@ impl ProjectView {
             git: None,
             terminals: None,
             tasks: None,
+            notes: None,
             terminal: services.terminal.clone(),
             launchers: Vec::new(),
             subscriptions,
@@ -236,6 +237,10 @@ impl ProjectView {
         if tab == ProjectTab::Tasks {
             let id = Some(view.id.clone());
             view.tasks = Some(cx.new(|cx| crate::views::tasks::TasksView::new(id, &services, window, cx)));
+        }
+        if tab == ProjectTab::Notes {
+            let id = Some(view.id.clone());
+            view.notes = Some(cx.new(|cx| crate::views::notes::NotesView::new(id, &services, window, cx)));
         }
         view
     }
@@ -320,13 +325,6 @@ impl ProjectView {
             window,
             cx,
         );
-        let notes = field(
-            msg!("views-project-settings-notes"),
-            &project.notes,
-            Some(3),
-            window,
-            cx,
-        );
         let color = field(
             msg!("views-project-settings-color"),
             &project.color,
@@ -352,7 +350,7 @@ impl ProjectView {
                 cx,
             )
         });
-        for f in [&name, &description, &notes, &color] {
+        for f in [&name, &description, &color] {
             self.subscriptions
                 .push(cx.subscribe(f, |_: &mut Self, _, _: &Changed, cx| cx.notify()));
         }
@@ -386,7 +384,6 @@ impl ProjectView {
         self.form = Some(Form {
             name,
             description,
-            notes,
             color,
             editor,
             editor_value,
@@ -403,7 +400,6 @@ impl ProjectView {
         Some(Metadata {
             display_name: text(&form.name),
             description: text(&form.description),
-            notes: text(&form.notes),
             editor: if form.editor_value == DEFAULT_EDITOR {
                 String::new()
             } else {
@@ -421,7 +417,6 @@ impl ProjectView {
         Some(Metadata {
             display_name: p.display_name.clone(),
             description: p.description.clone(),
-            notes: p.notes.clone(),
             editor: p.editor.clone(),
             color: p.color.clone(),
             icon: p.icon.clone(),
@@ -465,7 +460,6 @@ impl ProjectView {
         for (field, value) in [
             (&form.name, &saved.display_name),
             (&form.description, &saved.description),
-            (&form.notes, &saved.notes),
             (&form.color, &saved.color),
         ] {
             field.update(cx, |f, cx| f.set_text(value, window, cx));
@@ -740,16 +734,6 @@ impl ProjectView {
                 } else {
                     d.child(p.description.clone())
                 }
-            })
-            .when(!p.notes.is_empty(), |d| {
-                d.child(
-                    div()
-                        .pl(px(8.0))
-                        .border_l_2()
-                        .border_color(theme.palette.border)
-                        .text_color(theme.palette.text_muted)
-                        .child(p.notes.clone()),
-                )
             });
         let technologies = div()
             .flex()
@@ -1097,13 +1081,6 @@ impl ProjectView {
                         form.description.clone(),
                     ))
                     .child(
-                        nexora_widgets::field::Field::new(
-                            msg!("views-project-settings-notes"),
-                            form.notes.clone(),
-                        )
-                        .description(msg!("views-project-settings-notesDescription")),
-                    )
-                    .child(
                         div()
                             .flex()
                             .gap(px(16.0))
@@ -1191,7 +1168,6 @@ impl ProjectView {
         let state = match self.tab {
             ProjectTab::Files => state.description(msg!("views-project-soon-files")),
             ProjectTab::Git => state.description(msg!("views-project-soon-git")),
-            ProjectTab::Notes => state.description(msg!("views-project-soon-notes")),
             _ => state,
         };
         div().flex().flex_1().items_center().justify_center().child(state)
@@ -1252,11 +1228,16 @@ impl Render for ProjectView {
                 Some(tasks) => tasks.clone().into_any_element(),
                 None => self.coming_soon(cx).into_any_element(),
             },
+            ProjectTab::Notes => match &self.notes {
+                Some(notes) => notes.clone().into_any_element(),
+                None => self.coming_soon(cx).into_any_element(),
+            },
             _ => self.coming_soon(cx).into_any_element(),
         };
         let full = (self.tab == ProjectTab::Git && self.git.is_some())
             || (self.tab == ProjectTab::Terminals && self.terminals.is_some())
-            || (self.tab == ProjectTab::Tasks && self.tasks.is_some());
+            || (self.tab == ProjectTab::Tasks && self.tasks.is_some())
+            || (self.tab == ProjectTab::Notes && self.notes.is_some());
         div()
             .id("project-view")
             .flex()

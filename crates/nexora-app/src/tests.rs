@@ -1314,3 +1314,62 @@ fn tasks_are_dragged_on_the_board_and_the_calendar(cx: &mut TestAppContext) {
     drag(f.cx, chip, side);
     assert_eq!(read("First").due, None);
 }
+
+#[gpui::test]
+fn a_note_is_written_linked_and_put_away(cx: &mut TestAppContext) {
+    let f = open(cx);
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(900.0)));
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1200));
+        cx.run_until_parked();
+    };
+    let notes = f.services.notes.clone();
+    let titles = || -> Vec<String> {
+        let all = notes.catalogue().unwrap().notes;
+        all.into_iter().map(|n| n.title).collect()
+    };
+    assert!(testing::click(f.cx, Role::Link, "Notes"));
+    settle(f.cx);
+    // The title of a new note is selected: it is typed over.
+    assert!(testing::click(f.cx, Role::Button, "New note"));
+    settle(f.cx);
+    f.cx.simulate_input("Plan");
+    f.cx.simulate_keystrokes("enter");
+    f.cx.simulate_input("See [[Budget]]");
+    settle(f.cx);
+    assert_eq!(titles(), ["Plan"]);
+    let plan = notes.catalogue().unwrap().notes.remove(0);
+    assert_eq!(plan.body, "See [[Budget]]");
+    // Ctrl+B is bold in the text, not the sidebar.
+    f.cx.simulate_keystrokes("ctrl-b");
+    f.cx.simulate_input("x");
+    settle(f.cx);
+    assert_eq!(notes.get(&plan.id).unwrap().body, "See [[Budget]]**x**");
+    // Changed elsewhere: the open note follows, then a conflict asks.
+    let version = notes.get(&plan.id).unwrap().version;
+    notes.save(&plan.id, "Plan", "Other [[Budget]]", version).unwrap();
+    settle(f.cx);
+    f.cx.simulate_keystrokes("ctrl-end");
+    f.cx.simulate_input("!");
+    settle(f.cx);
+    assert_eq!(notes.get(&plan.id).unwrap().body, "Other [[Budget]]!");
+    // The missing note is created from its link, and links back.
+    assert!(testing::click(f.cx, Role::Button, "Budget"));
+    settle(f.cx);
+    assert_eq!(titles().len(), 2);
+    let budget = notes.catalogue().unwrap().notes;
+    let budget = budget.into_iter().find(|n| n.title == "Budget").unwrap();
+    assert_eq!(notes.links(&budget.id, "Budget").unwrap().back[0].id, plan.id);
+    assert!(testing::click(f.cx, Role::Button, "Plan"), "linked from");
+    settle(f.cx);
+    // Closed while typing: written.
+    f.cx.simulate_keystrokes("ctrl-end");
+    f.cx.simulate_input("?");
+    assert!(testing::click(f.cx, Role::Link, "Dashboard"));
+    f.cx.run_until_parked();
+    assert_eq!(notes.get(&plan.id).unwrap().body, "Other [[Budget]]!?");
+}

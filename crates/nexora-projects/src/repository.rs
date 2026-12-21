@@ -64,8 +64,6 @@ pub struct Metadata {
     pub display_name: String,
     /// Description.
     pub description: String,
-    /// Short notes shown on the overview.
-    pub notes: String,
     /// Editor of this project, empty: the default one.
     pub editor: String,
     /// `#rrggbb`, empty: none.
@@ -76,7 +74,6 @@ pub struct Metadata {
 
 const MAX_DISPLAY_NAME: usize = 120;
 const MAX_DESCRIPTION: usize = 2000;
-const MAX_NOTES: usize = 2000;
 const MAX_EDITOR: usize = 500;
 const MAX_ICON: usize = 64;
 
@@ -85,7 +82,6 @@ impl Metadata {
         let checks = [
             ("displayName", &self.display_name, MAX_DISPLAY_NAME),
             ("description", &self.description, MAX_DESCRIPTION),
-            ("notes", &self.notes, MAX_NOTES),
             ("editor", &self.editor, MAX_EDITOR),
             ("icon", &self.icon, MAX_ICON),
         ];
@@ -295,7 +291,6 @@ impl Repository {
             editor_override: optional(&metadata.editor),
             color: optional(&metadata.color.to_lowercase()),
             icon: optional(&metadata.icon),
-            short_notes: optional(&metadata.notes),
             updated_at: self.now(),
             id: id.to_string(),
         };
@@ -634,7 +629,6 @@ fn from_row(row: q::ListProjectsRow) -> Result<Project, AppError> {
         last_opened_at: row.last_opened_at.unwrap_or_default(),
         last_modified_at: row.last_modified_at.unwrap_or_default(),
         submodules: row.submodules,
-        notes: row.short_notes.unwrap_or_default(),
         editor: row.editor_override.unwrap_or_default(),
         color: row.color.unwrap_or_default(),
         icon: row.icon.unwrap_or_default(),
