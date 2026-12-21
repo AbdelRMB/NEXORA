@@ -49,6 +49,8 @@ pub enum Action {
     NewSnippet,
     /// Shows a snippet.
     ShowSnippet(uuid::Uuid),
+    /// Searches a file of the project shown.
+    GoToFile,
     /// Opens "Go to a project".
     GoToProject,
     /// Searches the computer for projects again.
@@ -346,6 +348,17 @@ pub fn all() -> Vec<Command> {
             Action::NewSnippet,
         )
         .keywords(&["snippet", "code", "add", "create"]),
+    );
+    list.push(
+        Command::new(
+            "projects.goToFile",
+            msg!("commands-projects-goToFile"),
+            projects(),
+            IconName::File,
+            Action::GoToFile,
+        )
+        .keys("Mod+P")
+        .keywords(&["file", "search", "find", "open"]),
     );
     list.push(
         Command::new(

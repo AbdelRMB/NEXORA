@@ -40,6 +40,7 @@ use crate::nav::{ProjectTab, Route};
 use crate::projects::{OpenTarget, Projects, UserStatus};
 use crate::shell::Shell;
 use crate::startup::Services;
+use crate::views::files::{FilesEvent, FilesView};
 
 /// The file of the remembered tabs.
 #[must_use]
@@ -52,6 +53,12 @@ impl ProjectView {
     #[must_use]
     pub fn git_view(&self) -> Option<Entity<crate::views::git::GitView>> {
         self.git.clone()
+    }
+
+    /// The Files tab, when it is the one shown.
+    #[must_use]
+    pub fn files_view(&self) -> Option<Entity<FilesView>> {
+        self.files.clone()
     }
 
     /// The Terminals tab, once shown.
@@ -114,6 +121,7 @@ pub struct ProjectView {
     terminals: Option<Entity<crate::views::terminal::project::ProjectTerminals>>,
     tasks: Option<Entity<crate::views::tasks::TasksView>>,
     notes: Option<Entity<crate::views::notes::NotesView>>,
+    files: Option<Entity<FilesView>>,
     terminal: crate::terminals::TerminalService,
     /// The saved commands with a launch button: identifier and name.
     launchers: Vec<(String, String)>,
@@ -216,6 +224,7 @@ impl ProjectView {
             terminals: None,
             tasks: None,
             notes: None,
+            files: None,
             terminal: services.terminal.clone(),
             launchers: Vec::new(),
             subscriptions,
@@ -242,7 +251,28 @@ impl ProjectView {
             let id = Some(view.id.clone());
             view.notes = Some(cx.new(|cx| crate::views::notes::NotesView::new(id, &services, window, cx)));
         }
+        if tab == ProjectTab::Files {
+            view.open_files(&services, window, cx);
+        }
         view
+    }
+
+    fn open_files(&mut self, services: &Arc<Services>, window: &mut Window, cx: &mut Context<Self>) {
+        let id = self.id.clone();
+        let files = cx.new(|cx| FilesView::new(id, services, window, cx));
+        self.subscriptions.push(cx.subscribe_in(
+            &files,
+            window,
+            |this: &mut Self, _, event: &FilesEvent, window, cx| {
+                let (path, history) = match event {
+                    FilesEvent::Changes(path) => (path.clone(), false),
+                    FilesEvent::History(path) => (path.clone(), true),
+                };
+                crate::views::git::ask_for(&this.id, path, history, cx);
+                this.go(ProjectTab::Git, window, cx);
+            },
+        ));
+        self.files = Some(files);
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
@@ -696,12 +726,11 @@ impl ProjectView {
             )
     }
 
-    /// The tabs of the modules that exist, and the current one.
+    /// The tabs.
     fn tabs(&self, cx: &mut Context<Self>) -> Tabs {
         let current = self.tab;
         let items = ProjectTab::ALL
             .into_iter()
-            .filter(|tab| tab.available() || *tab == current)
             .map(|tab| TabItem::new(tab.id(), tab.label()))
             .collect();
         let this = cx.entity().downgrade();
@@ -1168,7 +1197,6 @@ impl ProjectView {
             msg!("views-project-soonTitle", module = t(&name, cx).to_string()),
         );
         let state = match self.tab {
-            ProjectTab::Files => state.description(msg!("views-project-soon-files")),
             ProjectTab::Git => state.description(msg!("views-project-soon-git")),
             _ => state,
         };
@@ -1230,6 +1258,10 @@ impl Render for ProjectView {
                 Some(tasks) => tasks.clone().into_any_element(),
                 None => self.coming_soon(cx).into_any_element(),
             },
+            ProjectTab::Files if present(&project) => match &self.files {
+                Some(files) => files.clone().into_any_element(),
+                None => self.coming_soon(cx).into_any_element(),
+            },
             ProjectTab::Notes => match &self.notes {
                 Some(notes) => notes.clone().into_any_element(),
                 None => self.coming_soon(cx).into_any_element(),
@@ -1239,7 +1271,8 @@ impl Render for ProjectView {
         let full = (self.tab == ProjectTab::Git && self.git.is_some())
             || (self.tab == ProjectTab::Terminals && self.terminals.is_some())
             || (self.tab == ProjectTab::Tasks && self.tasks.is_some())
-            || (self.tab == ProjectTab::Notes && self.notes.is_some());
+            || (self.tab == ProjectTab::Notes && self.notes.is_some())
+            || (self.tab == ProjectTab::Files && self.files.is_some() && present(&project));
         div()
             .id("project-view")
             .flex()

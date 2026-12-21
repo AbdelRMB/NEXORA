@@ -141,7 +141,6 @@ views-project-settings-saved = Projet enregistré
 views-project-settings-status = Statut
 views-project-settings-statusDescription = Les projets archivés quittent la liste par défaut mais restent trouvables ; les projets masqués n'apparaissent que dans la vue Masqués.
 views-project-settings-tags = Tags
-views-project-soon-files = Parcourir et prévisualiser les fichiers du projet, puis les ouvrir dans votre éditeur.
 views-project-soon-git = Modifications, commits, branches et historique du dépôt, sans quitter NEXORA.
 views-project-soonTitle = { $module } : bientôt disponible
 views-project-tabs-files = Fichiers

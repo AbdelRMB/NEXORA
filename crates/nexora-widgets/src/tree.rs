@@ -16,7 +16,7 @@ use nexora_core::AppError;
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::scale::px;
-use nexora_ui::theme::text;
+use nexora_ui::theme::{Theme, text};
 
 use crate::IconName;
 use crate::feedback::Spinner;
@@ -25,6 +25,35 @@ use crate::style::{ring, text_size, theme, tr};
 
 /// Indentation of one level, in pixels.
 const INDENT: f32 = 12.0;
+
+/// The Git state a row is coloured for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TreeTint {
+    /// New.
+    Added,
+    /// Changed.
+    Modified,
+    /// Removed.
+    Deleted,
+    /// Moved.
+    Renamed,
+    /// In conflict.
+    Conflict,
+}
+
+impl TreeTint {
+    fn color(self, theme: &Theme) -> gpui::Hsla {
+        let p = theme.palette;
+        match self {
+            Self::Added => p.git_added,
+            Self::Modified => p.git_modified,
+            Self::Deleted => p.git_deleted,
+            Self::Renamed => p.git_renamed,
+            Self::Conflict => p.git_conflict,
+        }
+        .into()
+    }
+}
 
 /// A node of a tree.
 #[derive(Clone, Debug)]
@@ -37,6 +66,12 @@ pub struct TreeItem {
     pub icon: Option<IconName>,
     /// A short text at the end of the row (a count).
     pub detail: Option<SharedString>,
+    /// A pale text after the label, cut when there is no room (a folder).
+    pub hint: Option<SharedString>,
+    /// Colours the label and the detail.
+    pub tint: Option<TreeTint>,
+    /// Drawn pale: there, but of little interest.
+    pub pale: bool,
     /// Known children; `None` with `has_children` loads them when opened.
     pub children: Option<Vec<TreeItem>>,
     /// Has children to load.
@@ -52,6 +87,9 @@ impl TreeItem {
             label: label.into(),
             icon: None,
             detail: None,
+            hint: None,
+            tint: None,
+            pale: false,
             children: None,
             has_children: false,
         }
@@ -79,6 +117,27 @@ impl TreeItem {
     #[must_use]
     pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
         self.detail = Some(detail.into());
+        self
+    }
+
+    /// A pale text after the label.
+    #[must_use]
+    pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
+    /// Colours the label and the detail.
+    #[must_use]
+    pub fn tint(mut self, tint: TreeTint) -> Self {
+        self.tint = Some(tint);
+        self
+    }
+
+    /// Draws the row pale.
+    #[must_use]
+    pub fn pale(mut self, pale: bool) -> Self {
+        self.pale = pale;
         self
     }
 
@@ -136,6 +195,11 @@ pub struct TreeSelected(pub SharedString);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TreeActivated(pub SharedString);
 
+/// A lazy node was opened in a tree without loader: its owner gives its
+/// children with [`TreeView::set_roots`], or calls [`TreeView::fail`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TreeOpened(pub SharedString);
+
 /// The menu of a node is asked for (right click).
 #[derive(Clone, Debug, PartialEq)]
 pub struct TreeMenu {
@@ -171,6 +235,7 @@ impl std::fmt::Debug for TreeView {
 impl EventEmitter<TreeSelected> for TreeView {}
 impl EventEmitter<TreeActivated> for TreeView {}
 impl EventEmitter<TreeMenu> for TreeView {}
+impl EventEmitter<TreeOpened> for TreeView {}
 
 impl TreeView {
     /// A tree named `label` (for screen readers).
@@ -213,7 +278,36 @@ impl TreeView {
     /// Replaces the roots (the open nodes stay open).
     pub fn set_roots(&mut self, roots: Vec<TreeItem>, cx: &mut Context<Self>) {
         self.roots = roots;
-        self.loaded.clear();
+        if self.load_children.is_some() {
+            self.loaded.clear();
+        }
+        self.rebuild();
+        cx.notify();
+    }
+
+    /// The children of a node could not be read.
+    pub fn fail(&mut self, id: &SharedString, cx: &mut Context<Self>) {
+        self.loaded.insert(id.clone(), Loaded::Failed);
+        self.rebuild();
+        cx.notify();
+    }
+
+    /// The open nodes.
+    #[must_use]
+    pub fn expanded(&self) -> &HashSet<SharedString> {
+        &self.expanded
+    }
+
+    /// Opens nodes (without event).
+    pub fn expand(&mut self, ids: impl IntoIterator<Item = SharedString>, cx: &mut Context<Self>) {
+        self.expanded.extend(ids);
+        self.rebuild();
+        cx.notify();
+    }
+
+    /// Closes every node.
+    pub fn collapse_all(&mut self, cx: &mut Context<Self>) {
+        self.expanded.clear();
         self.rebuild();
         cx.notify();
     }
@@ -249,12 +343,20 @@ impl TreeView {
                 let expanded = expandable && tree.expanded.contains(&item.id);
                 let loaded = tree.loaded.get(&item.id);
                 out.push(Row {
-                    item: item.clone(),
+                    // Without its children, which have their own rows.
+                    item: TreeItem {
+                        children: item.children.as_ref().map(|_| Vec::new()),
+                        id: item.id.clone(),
+                        label: item.label.clone(),
+                        detail: item.detail.clone(),
+                        hint: item.hint.clone(),
+                        ..*item
+                    },
                     depth,
                     parent: parent.cloned(),
                     expandable,
                     expanded,
-                    load: match loaded {
+                    load: match loaded.filter(|_| item.children.is_none()) {
                         Some(Loaded::Loading) => RowLoad::Loading,
                         Some(Loaded::Failed) => RowLoad::Failed,
                         _ => RowLoad::Idle,
@@ -300,15 +402,16 @@ impl TreeView {
     }
 
     fn load(&mut self, item: &TreeItem, cx: &mut Context<Self>) {
-        if item.children.is_some()
-            || matches!(
-                self.loaded.get(&item.id),
-                Some(Loaded::Loading | Loaded::Ready(_))
-            )
-        {
+        let known = matches!(
+            self.loaded.get(&item.id),
+            Some(Loaded::Loading | Loaded::Ready(_))
+        );
+        if item.children.is_some() || (known && self.load_children.is_some()) {
             return;
         }
         let Some(loader) = &self.load_children else {
+            self.loaded.insert(item.id.clone(), Loaded::Loading);
+            cx.emit(TreeOpened(item.id.clone()));
             return;
         };
         let work = loader(item);
@@ -373,7 +476,10 @@ impl TreeView {
                 }
             }
             "space" => self.select(index, false, cx),
-            "enter" => self.select(index, true, cx),
+            "enter" => {
+                self.select(index, true, cx);
+                self.set_open(index, !row.expanded, cx);
+            }
             _ => return,
         }
         cx.stop_propagation();
@@ -409,6 +515,7 @@ impl Render for TreeView {
                                 let row = &tree.rows[index];
                                 let id = row.item.id.clone();
                                 let label = tr(&row.item.label, cx);
+                                let tint = row.item.tint.map(|t| t.color(&theme));
                                 let selected = tree.selected.as_ref() == Some(&id);
                                 let focused = tree.focused.as_ref() == Some(&id);
                                 let chevron = if row.load == RowLoad::Loading {
@@ -446,6 +553,9 @@ impl Render for TreeView {
                                         .map(|d| {
                                             if selected {
                                                 d.bg(theme.accent_subtle()).text_color(theme.palette.text)
+                                            } else if row.item.pale {
+                                                d.text_color(theme.palette.text_faint)
+                                                    .hover(|s| s.bg(theme.palette.surface_hover))
                                             } else {
                                                 d.text_color(theme.palette.text_muted).hover(|s| {
                                                     s.bg(theme.palette.surface_hover)
@@ -482,16 +592,46 @@ impl Render for TreeView {
                                         )),
                                     text::SM,
                                 )
-                                .child(div().w(px(14.0)).flex().justify_center().child(chevron))
+                                .child(
+                                    div()
+                                        .w(px(14.0))
+                                        .flex_none()
+                                        .flex()
+                                        .justify_center()
+                                        .child(chevron),
+                                )
                                 .when_some(row.item.icon, |d, icon| {
-                                    d.child(Icon::new(icon).size(IconSize::Sm))
+                                    d.child(div().flex_none().child(Icon::new(icon).size(IconSize::Sm)))
                                 })
-                                .child(div().flex_1().min_w_0().truncate().child(label))
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .truncate()
+                                        .map(|d| {
+                                            if row.item.hint.is_some() {
+                                                d.flex_shrink(1.0)
+                                            } else {
+                                                d.flex_1()
+                                            }
+                                        })
+                                        .when_some(tint, Styled::text_color)
+                                        .child(label),
+                                )
+                                .when_some(row.item.hint.clone(), |d, hint| {
+                                    d.child(
+                                        text_size(div(), text::XS)
+                                            .flex_1()
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_color(theme.palette.text_faint)
+                                            .child(hint),
+                                    )
+                                })
                                 .when_some(row.item.detail.clone(), |d, detail| {
                                     d.child(
                                         text_size(div(), text::XS)
                                             .flex_none()
-                                            .text_color(theme.palette.text_faint)
+                                            .text_color(tint.unwrap_or(theme.palette.text_faint.into()))
                                             .child(detail),
                                     )
                                 })

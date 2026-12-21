@@ -133,7 +133,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 ### Fonctionnalités implémentées
 
-> Le socle de l'application, la découverte et la gestion des projets, Git, GitHub et les terminaux sont en place ; les tâches, les notes et les snippets sont disponibles ; les autres modules (environnements, workspaces…) ne sont pas encore disponibles.
+> Le socle de l'application, la découverte et la gestion des projets, Git, GitHub et les terminaux sont en place ; les tâches, les notes, les snippets et les fichiers des projets sont disponibles ; les autres modules (environnements, workspaces…) ne sont pas encore disponibles.
 
 | Module | Fonctionnalité | Statut |
 |---|---|---|
@@ -185,7 +185,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Notes | Markdown, aperçu, dossiers, liens entre notes, historique, corbeille ✅ ; liens vers les tâches et les commits, export 📋 | 🚧 | Beta | Importante |
 | Snippets | Bibliothèque, coloration, langage deviné, catégories, copie depuis la palette, import/export ✅ ; variables 📋 | 🚧 | Beta | Secondaire |
 | Environnements | Détection d'outils, versions, variables par projet | 📋 | Beta | Secondaire |
-| Fichiers | Arborescence, aperçu, état Git, favoris | 📋 | Beta | Importante |
+| Fichiers | Arborescence, aperçu, état Git, recherche, favoris | ✅ | Beta | Importante |
 | Recherche | Palette multi-sources : commandes, commandes enregistrées, projets, snippets | ✅ | MVP | Importante |
 | Recherche | Fichiers, tâches, notes, commits, branches, paramètres, page de recherche | 📋 | Beta | Importante |
 | Workspaces | Espaces de travail, sauvegarde et restauration de disposition | 📋 | Beta | Importante |

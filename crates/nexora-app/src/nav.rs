@@ -235,7 +235,7 @@ impl SettingsSection {
 pub enum ProjectTab {
     /// Description, technologies, Git, GitHub, activity.
     Overview,
-    /// Files (R12).
+    /// Files.
     Files,
     /// Git (R09).
     Git,
@@ -273,12 +273,6 @@ impl ProjectTab {
             ProjectTab::Notes => "notes",
             ProjectTab::Settings => "settings",
         }
-    }
-
-    /// Whether its module exists.
-    #[must_use]
-    pub const fn available(self) -> bool {
-        !matches!(self, ProjectTab::Files)
     }
 
     /// The tab of an identifier.

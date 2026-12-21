@@ -109,6 +109,8 @@ fn links_are_followed_only_inside_the_project() {
     assert_eq!(of("lost"), (Kind::File, Some(Link::Broken)));
     assert_eq!(of("far"), (Kind::File, Some(Link::Outside)));
     assert_eq!(p.names("in"), ["main.rs"]);
+    let found = ["in/main.rs", "out/a/b.txt", "src/main.rs", "top.txt"].map(String::from);
+    assert_eq!(p.root.without_linked(found.to_vec()), ["src/main.rs", "top.txt"]);
     for path in ["out", "out/secret.txt"] {
         assert_eq!(p.root.list(path).unwrap_err().code(), ErrorCode::PathOutsideRoot);
         assert_eq!(

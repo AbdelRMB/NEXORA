@@ -11,6 +11,7 @@ pub mod button;
 pub mod choice;
 pub mod code;
 pub mod code_editor;
+pub mod code_view;
 pub mod data;
 pub mod date;
 pub mod dialog;

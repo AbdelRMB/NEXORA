@@ -141,7 +141,6 @@ views-project-settings-saved = Project saved
 views-project-settings-status = Status
 views-project-settings-statusDescription = Archived projects leave the default list but stay searchable; hidden ones only appear in the Hidden view.
 views-project-settings-tags = Tags
-views-project-soon-files = Browse and preview the files of the project, then open them in your editor.
 views-project-soon-git = Changes, commits, branches and history of the repository, without leaving NEXORA.
 views-project-soonTitle = { $module }: coming soon
 views-project-tabs-files = Files

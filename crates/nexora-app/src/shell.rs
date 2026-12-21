@@ -610,6 +610,7 @@ impl Shell {
             Action::RefreshProjects => self.refresh_projects(cx),
             Action::ScanFolder => Self::scan_folder(cx),
             Action::SwitchBranch => self.switch_branch(window, cx),
+            Action::GoToFile => self.go_to_file(window, cx),
             Action::ProjectEditor(id) => {
                 let projects = self.services.projects.clone();
                 let task = cx.background_spawn(async move {
@@ -744,6 +745,26 @@ impl Shell {
             .and_then(|v| v.read(cx).git_view());
         if let Some(git) = git {
             git.update(cx, |g, cx| g.open_branch_picker(window, cx));
+        }
+    }
+
+    /// Opens the files of the project shown, the cursor in their search.
+    fn go_to_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Route::Project(id, tab) = self.history.current() else {
+            Toasts::info(msg!("files-noProject"), ToastOptions::default(), cx);
+            return;
+        };
+        if tab != crate::nav::ProjectTab::Files {
+            self.navigate(Route::Project(id, crate::nav::ProjectTab::Files), window, cx);
+        }
+        let files = self
+            .view
+            .clone()
+            .downcast::<crate::views::projects::project::ProjectView>()
+            .ok()
+            .and_then(|v| v.read(cx).files_view());
+        if let Some(files) = files {
+            files.update(cx, |f, cx| f.focus_search(window, cx));
         }
     }
 

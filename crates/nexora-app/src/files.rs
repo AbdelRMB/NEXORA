@@ -110,7 +110,7 @@ impl Files {
     /// Those of [`Files::folder`].
     pub fn names(&self, project: &str, cancel: &CancelToken) -> Result<Vec<String>, AppError> {
         match self.git.list_files(project, cancel) {
-            Ok(files) => Ok(files),
+            Ok(files) => Ok(self.root(project)?.without_linked(files)),
             Err(e) if e.code() == ErrorCode::Cancelled => Err(e),
             Err(_) => self.root(project)?.walk(&|| cancel.is_cancelled()),
         }
@@ -121,6 +121,15 @@ impl Files {
     #[must_use]
     pub fn status(&self, project: &str) -> Option<Status> {
         self.git.peek_status(project).ok()
+    }
+
+    /// `paths` without those reached through a link.
+    #[must_use]
+    pub fn without_linked(&self, project: &str, paths: Vec<String>) -> Vec<String> {
+        match self.root(project) {
+            Ok(root) => root.without_linked(paths),
+            Err(_) => paths,
+        }
     }
 
     /// The preview of a file.

@@ -1475,3 +1475,106 @@ fn a_snippet_is_written_found_and_copied(cx: &mut TestAppContext) {
     settle(f.cx);
     assert_eq!(snippets.list().unwrap(), []);
 }
+
+#[gpui::test]
+fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(900.0)));
+    let repo = tempfile::tempdir().unwrap();
+    let dir = repo.path();
+    git(dir, &["init", "-q", "-b", "main"]);
+    std::fs::create_dir_all(dir.join("src/ui")).unwrap();
+    std::fs::write(dir.join(".gitignore"), "*.log\n").unwrap();
+    std::fs::write(dir.join("debug.log"), "x").unwrap();
+    std::fs::write(dir.join("src/ui/button.rs"), "fn draw() {}\n").unwrap();
+    std::fs::write(dir.join("setup.bat"), "exit 1\n").unwrap();
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+    let uuid = uuid::Uuid::parse_str(&id).unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Overview), window, cx);
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+    };
+    let rows = |cx: &mut VisualTestContext| Tree::capture(cx).names(Role::TreeItem);
+    let copied =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Tab, "Files"));
+    settle(f.cx);
+    // What git ignores is hidden.
+    assert_eq!(rows(f.cx), ["src", ".gitignore", "setup.bat"]);
+    for folder in ["src", "ui"] {
+        assert!(testing::click(f.cx, Role::TreeItem, folder));
+        settle(f.cx);
+    }
+    assert!(testing::click(f.cx, Role::TreeItem, "button.rs"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Copy the content"));
+    assert_eq!(copied(f.cx).as_deref(), Some("fn draw() {}\n"));
+    // Changed on the disk: read again, the folders stay open.
+    std::fs::write(dir.join("src/ui/button.rs"), "fn draw() { again() }\n").unwrap();
+    std::fs::write(dir.join("src/ui/menu.rs"), "").unwrap();
+    bus.publish(
+        crate::files::FILES_CHANGED,
+        crate::files::FilesChanged {
+            project_id: id.clone(),
+            folders: Some(vec!["src/ui".into()]),
+        },
+    );
+    settle(f.cx);
+    assert!(rows(f.cx).contains(&"menu.rs".to_string()), "{:?}", rows(f.cx));
+    assert!(testing::click(f.cx, Role::Button, "Copy the content"));
+    assert_eq!(copied(f.cx).as_deref(), Some("fn draw() { again() }\n"));
+    // Favourite, first in the tree.
+    assert!(testing::click(f.cx, Role::Button, "Add to favorites"));
+    settle(f.cx);
+    assert_eq!(f.services.files.favorites(&id).unwrap(), ["src/ui/button.rs"]);
+    assert_eq!(rows(f.cx)[..2], ["Favorites", "button.rs"]);
+    // Ctrl+P, a part of the name, Enter.
+    f.cx.simulate_keystrokes("ctrl-p");
+    settle(f.cx);
+    f.cx.simulate_input("mnu");
+    settle(f.cx);
+    assert_eq!(rows(f.cx), ["menu.rs"]);
+    f.cx.simulate_keystrokes("escape");
+    settle(f.cx);
+    // The changes of the file, in the Git tab, and back where it was.
+    assert!(testing::click(f.cx, Role::Button, "Show changes"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::CheckBox, "Added line 1"));
+    assert!(testing::click(f.cx, Role::Tab, "Files"));
+    settle(f.cx);
+    assert!(rows(f.cx).contains(&"menu.rs".to_string()), "{:?}", rows(f.cx));
+    // Gone from the disk: nothing left to copy.
+    std::fs::remove_file(dir.join("src/ui/button.rs")).unwrap();
+    bus.publish(
+        crate::files::FILES_CHANGED,
+        crate::files::FilesChanged {
+            project_id: id.clone(),
+            folders: None,
+        },
+    );
+    settle(f.cx);
+    assert!(!testing::click(f.cx, Role::Button, "Copy the content"));
+    // A script is not run without a confirmation, nor a file outside read.
+    let refused = f
+        .services
+        .files
+        .open_default(&id, "setup.bat", false)
+        .unwrap_err();
+    assert_eq!(refused.params()["field"], "program");
+    assert!(f.services.files.preview(&id, "../x").is_err());
+}
