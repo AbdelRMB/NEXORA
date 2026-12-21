@@ -265,6 +265,24 @@ impl GitService {
         self.inner.statuses.dir(project_id)
     }
 
+    /// Reads the status of a project's repository without announcing it nor
+    /// saving it: for a view that reloads on [`nexora_git::STATUS_CHANGED`].
+    pub(crate) fn peek_status(&self, project_id: &str) -> Result<Status, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git().status(&dir, &CancelToken::new())
+    }
+
+    /// The files of a project's repository that git does not ignore.
+    pub(crate) fn list_files(&self, project_id: &str, cancel: &CancelToken) -> Result<Vec<String>, AppError> {
+        self.git().list_files(&self.dir(project_id)?, cancel)
+    }
+
+    /// Which of `paths` git ignores in a project's repository.
+    pub(crate) fn ignored(&self, project_id: &str, paths: &[String]) -> Result<HashSet<String>, AppError> {
+        self.git()
+            .ignored(&self.dir(project_id)?, paths, &CancelToken::new())
+    }
+
     /// Opens a file of a project's repository (`path`, relative to it) in
     /// the default editor, the repository as its workspace.
     ///

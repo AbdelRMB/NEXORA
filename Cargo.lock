@@ -3359,6 +3359,7 @@ dependencies = [
  "nexora-core",
  "nexora-db",
  "nexora-discovery",
+ "nexora-files",
  "nexora-git",
  "nexora-github",
  "nexora-i18n",
@@ -3424,6 +3425,20 @@ dependencies = [
  "regex",
  "rusqlite",
  "serde_json",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "nexora-files"
+version = "0.1.0-alpha.13"
+dependencies = [
+ "nexora-core",
+ "nexora-db",
+ "nexora-platform",
+ "notify",
+ "proptest",
+ "resvg",
  "tempfile",
  "tracing",
 ]

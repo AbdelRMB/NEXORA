@@ -41,6 +41,29 @@ pub fn reveal(path: &Path) -> Result<(), AppError> {
     result
 }
 
+/// Opens the file `path` with the application Windows has for it, as a
+/// double click would. A program or a script runs: callers ask first.
+///
+/// # Errors
+///
+/// `CANCELLED` when the user declined, `PROCESS_FAILED` (`program`) when
+/// Windows refuses (no application for it). The path is not checked here: callers pass a path validated by
+/// `pathguard`.
+#[cfg(windows)]
+pub fn open_default(path: &Path) -> Result<(), AppError> {
+    shell_execute(path, "", path.parent())
+}
+
+/// Opening needs Windows.
+///
+/// # Errors
+///
+/// Always `UNSUPPORTED_PLATFORM`.
+#[cfg(not(windows))]
+pub fn open_default(_: &Path) -> Result<(), AppError> {
+    Err(AppError::new(nexora_core::ErrorCode::UnsupportedPlatform))
+}
+
 /// Shows a modal error box with an already translated `title` and `message`
 /// and waits for it to be closed. Used only when the window cannot exist
 /// (startup failed).
@@ -109,15 +132,23 @@ pub fn move_to_trash(path: &Path) -> Result<(), AppError> {
 /// (`nexora-process`).
 #[cfg(windows)]
 pub fn shell_start(program: &Path, parameters: &str) -> Result<(), AppError> {
+    shell_execute(program, parameters, None)
+}
+
+/// Opens `file`, `folder` as its working folder (none: the one of NEXORA).
+#[cfg(windows)]
+fn shell_execute(file: &Path, parameters: &str, folder: Option<&Path>) -> Result<(), AppError> {
     use nexora_core::ErrorCode;
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    use windows::core::{HSTRING, w};
+    use windows::core::{HSTRING, PCWSTR, w};
 
     const ERROR_CANCELLED: isize = 1223;
-    let (file, params) = (HSTRING::from(program.as_os_str()), HSTRING::from(parameters));
-    // SAFETY: the wide strings outlive the call; no owner window, no folder.
-    let result = unsafe { ShellExecuteW(None, w!("open"), &file, &params, None, SW_SHOWNORMAL) };
+    let (name, params) = (HSTRING::from(file.as_os_str()), HSTRING::from(parameters));
+    let folder = folder.map(|f| HSTRING::from(f.as_os_str()));
+    let dir = folder.as_ref().map_or(PCWSTR::null(), |f| PCWSTR(f.as_ptr()));
+    // SAFETY: the wide strings outlive the call; no owner window.
+    let result = unsafe { ShellExecuteW(None, w!("open"), &name, &params, dir, SW_SHOWNORMAL) };
     // Values above 32 mean success; below are error codes.
     let code = result.0 as isize;
     if code > 32 {
@@ -131,8 +162,7 @@ pub fn shell_start(program: &Path, parameters: &str) -> Result<(), AppError> {
     Err(AppError::new(ErrorCode::ProcessFailed)
         .param(
             "program",
-            program
-                .file_name()
+            file.file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
         )
         .with_cause(format!("shell error {code}, {last}")))

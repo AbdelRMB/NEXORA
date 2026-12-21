@@ -912,3 +912,37 @@ fn the_history_of_the_graph_comes_children_first() {
     };
     assert_eq!([page(0), page(2)].concat(), commits);
 }
+
+#[test]
+fn files_are_listed_and_ignored_ones_recognised() {
+    let git = git_or_skip!();
+    let repo = Repo::new();
+    repo.commit(
+        "start",
+        &[
+            (".gitignore", "*.log\nbuild/\n"),
+            ("src/é a.rs", "x"),
+            ("kept.log.txt", "x"),
+        ],
+    );
+    repo.write("new.txt", "x")
+        .write("debug.log", "x")
+        .write("build/out.bin", "x");
+    assert_eq!(
+        git.list_files(&repo.dir, &never()).unwrap(),
+        [".gitignore", "kept.log.txt", "new.txt", "src/é a.rs"]
+    );
+    let ask = |paths: &[&str]| {
+        let paths: Vec<String> = paths.iter().map(|p| (*p).to_string()).collect();
+        let mut found: Vec<String> = git.ignored(&repo.dir, &paths, &never())?.into_iter().collect();
+        found.sort();
+        Ok::<_, nexora_core::AppError>(found)
+    };
+    assert_eq!(
+        ask(&["build", "debug.log", "new.txt", "src"]).unwrap(),
+        ["build", "debug.log"]
+    );
+    assert_eq!(ask(&["new.txt"]).unwrap().len(), 0);
+    assert_eq!(ask(&[]).unwrap().len(), 0);
+    assert_eq!(ask(&["../x"]).unwrap_err().code(), ErrorCode::PathInvalid);
+}

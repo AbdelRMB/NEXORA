@@ -2,6 +2,7 @@
 
 pub mod app_meta;
 pub mod discovery;
+pub mod files;
 pub mod git;
 pub mod github;
 pub mod models;
@@ -25,6 +26,7 @@ pub(crate) fn all() -> Vec<(&'static str, &'static str)> {
         notifications::ALL,
         projects::ALL,
         settings::ALL,
+        files::ALL,
         snippets::ALL,
         tasks::ALL,
         terminal::ALL,

@@ -26,7 +26,7 @@ pub mod system;
 pub mod tree;
 
 #[cfg(windows)]
-mod junction;
+pub mod junction;
 
 #[cfg(all(windows, test))]
 mod pathguard_links;

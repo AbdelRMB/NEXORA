@@ -89,6 +89,8 @@ pub struct Services {
     pub tasks: crate::tasks::Tasks,
     /// Notes.
     pub notes: crate::notes::Notes,
+    /// The files of the projects, read-only.
+    pub files: crate::files::Files,
     /// The snippets.
     pub snippets: crate::snippets::Snippets,
     /// Git.
@@ -194,6 +196,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     Ok(Services {
         tasks: crate::tasks::Tasks::new(db.clone(), projects.clone(), bus.clone()),
         notes: crate::notes::Notes::new(db.clone(), projects.clone(), bus.clone()),
+        files: crate::files::Files::new(db.clone(), projects.clone(), git.clone(), bus.clone()),
         snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
         assistant,
         updates,

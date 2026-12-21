@@ -6,6 +6,7 @@ pub mod commands;
 pub mod dialogs;
 pub mod discovery;
 pub mod discovery_status;
+pub mod files;
 pub mod git;
 pub mod github;
 mod gitignore_presets;
