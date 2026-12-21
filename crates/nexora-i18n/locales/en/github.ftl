@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 github-access-accessible = Accessible
 github-access-archived = Archived
 github-access-forbidden = Access refused

@@ -1,4 +1,4 @@
--- +goose Up
+-- +migrate Up
 -- Project discovery: volumes, chosen folders, exclusions, scan history,
 -- ignored paths, and the Git identity of discovered repositories.
 
@@ -104,7 +104,7 @@ CREATE TABLE git_remotes (
 ) STRICT;
 CREATE INDEX idx_remotes_repo_key ON git_remotes (repo_key);
 
--- +goose Down
+-- +migrate Down
 DROP TABLE git_remotes;
 DROP TABLE git_repositories;
 DROP INDEX idx_projects_volume;

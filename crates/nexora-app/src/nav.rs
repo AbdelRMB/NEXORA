@@ -121,7 +121,7 @@ impl Page {
         matches!(self, Page::Settings)
     }
 
-    /// Default shortcut, as in the Go version.
+    /// Default shortcut.
     #[must_use]
     pub const fn shortcut(self) -> Option<&'static str> {
         match self {

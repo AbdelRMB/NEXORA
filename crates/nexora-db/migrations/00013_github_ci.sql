@@ -1,4 +1,4 @@
--- +goose Up
+-- +migrate Up
 -- GitHub Actions: how the last runs of the branches of this computer ended.
 
 CREATE TABLE github_ci (
@@ -10,5 +10,5 @@ CREATE TABLE github_ci (
     PRIMARY KEY (repo_key, branch)
 ) STRICT;
 
--- +goose Down
+-- +migrate Down
 DROP TABLE github_ci;

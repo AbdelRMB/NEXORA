@@ -49,11 +49,14 @@ fn a_fresh_database_is_migrated_once() {
     let (dir, db) = migrated();
     let again = migrate(&db, &dir.path().join("backups"), now()).unwrap();
     assert_eq!((again.from, again.to, again.backup), (latest(), latest(), None));
-    // The goose table holds version 0 then every migration.
+    // The version table holds version 0 then every migration.
     let versions: Vec<i64> = db
         .read(|c| {
             let mut stmt = c
-                .prepare("SELECT version_id FROM goose_db_version ORDER BY id")
+                .prepare(&format!(
+                    "SELECT version_id FROM {} ORDER BY id",
+                    migrate::VERSION_TABLE
+                ))
                 .db()?;
             stmt.query_map([], |r| r.get(0)).and_then(Iterator::collect).db()
         })
@@ -86,13 +89,16 @@ fn every_previous_version_upgrades_with_a_backup() {
     for from in 1..latest() {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open(&dir.path().join("nexora.db")).unwrap();
-        // Bring the database to `from` the way goose does.
+        // Bring the database to `from`.
         db.with_writer(|c| {
             migrate::current_version(c)?;
             for m in migrate::migrations()?.iter().filter(|m| m.version <= from) {
                 c.execute_batch(&m.up).db()?;
                 c.execute(
-                    "INSERT INTO goose_db_version (version_id, is_applied) VALUES (?, 1)",
+                    &format!(
+                        "INSERT INTO {} (version_id, is_applied) VALUES (?, 1)",
+                        migrate::VERSION_TABLE
+                    ),
                     [m.version],
                 )
                 .db()?;
@@ -116,7 +122,10 @@ fn a_newer_database_is_never_modified() {
     let (dir, db) = migrated();
     db.with_writer(|c| {
         c.execute(
-            "INSERT INTO goose_db_version (version_id, is_applied) VALUES (999, 1)",
+            &format!(
+                "INSERT INTO {} (version_id, is_applied) VALUES (999, 1)",
+                migrate::VERSION_TABLE
+            ),
             [],
         )
         .db()
@@ -228,10 +237,10 @@ fn every_query_prepares_on_a_migrated_database() {
 }
 
 #[test]
-fn migrations_are_parsed_like_goose() {
+fn migration_files_are_parsed() {
     let m = parse(
         "00042_x.sql",
-        "-- +goose Up\nCREATE TABLE a (x);\n-- +goose StatementBegin\nCREATE TRIGGER t AFTER INSERT ON a BEGIN SELECT 1; END;\n-- +goose StatementEnd\n-- +goose Down\nDROP TABLE a;\n",
+        "-- +migrate Up\nCREATE TABLE a (x);\n-- +migrate StatementBegin\nCREATE TRIGGER t AFTER INSERT ON a BEGIN SELECT 1; END;\n-- +migrate StatementEnd\n-- +migrate Down\nDROP TABLE a;\n",
     )
     .unwrap();
     assert_eq!(m.version, 42);
@@ -240,16 +249,16 @@ fn migrations_are_parsed_like_goose() {
     assert!(
         parse(
             "00001_x.sql",
-            "-- +goose NO TRANSACTION\n-- +goose Up\nSELECT 1;\n"
+            "-- +migrate NO TRANSACTION\n-- +migrate Up\nSELECT 1;\n"
         )
         .unwrap()
         .no_transaction
     );
     for (file, text) in [
-        ("x.sql", "-- +goose Up\n"),
-        ("00001x.sql", "-- +goose Up\n"),
+        ("x.sql", "-- +migrate Up\n"),
+        ("00001x.sql", "-- +migrate Up\n"),
         ("00001_x.sql", "SELECT 1;"),
-        ("00001_x.sql", "-- +goose Sideways\n"),
+        ("00001_x.sql", "-- +migrate Sideways\n"),
     ] {
         assert_eq!(
             parse(file, text).unwrap_err().code(),

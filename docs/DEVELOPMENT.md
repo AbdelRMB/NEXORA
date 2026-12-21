@@ -42,7 +42,7 @@ Voir [ARCHITECTURE.md](./ARCHITECTURE.md) et la section 2 de [Documentation.md](
 
 ## 4. Ajouter…
 
-- **Une migration** : nouveau fichier `crates/nexora-db/migrations/000NN_<nom>.sql` au format goose (`-- +goose Up`, `-- +goose Down`), ajouté à la liste `MIGRATIONS` de `migrate.rs` ; ne jamais modifier une migration publiée.
+- **Une migration** : nouveau fichier `crates/nexora-db/migrations/000NN_<nom>.sql` (sections `-- +migrate Up` et `-- +migrate Down`), ajouté à la liste `MIGRATIONS` de `migrate.rs` ; ne jamais modifier une migration publiée.
 - **Une requête** : une fonction dans `crates/nexora-db/src/queries/`, ajoutée à `queries::all()` (préparée par le test `every_query_prepares_on_a_migrated_database`).
 - **Un texte d'interface** : une clé dans `crates/nexora-i18n/locales/en/*.ftl` **et** `fr/*.ftl`, utilisée avec `msg!` ; `cargo xtask i18n-check` doit passer.
 - **Une dépendance entre crates** : la déclarer dans la matrice de `xtask check-layers`.

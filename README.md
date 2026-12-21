@@ -12,7 +12,7 @@
 | **Version** | `0.0.0` (développement du socle) |
 | **Plateforme cible initiale** | Windows 10 (1809+) et Windows 11 |
 | **Plateformes futures** | Linux et macOS (architecture prévue dès le départ) |
-| **Stack** | Rust · GPUI (interface native, sans WebView) · SQLite (migrations au format goose) |
+| **Stack** | Rust · GPUI (interface native, sans WebView) · SQLite |
 | **Licence** | [PolyForm Strict 1.0.0](./LICENSE) : usage non commercial, modification par Pull Request uniquement (voir [Licence](#25-licence)) |
 | **Documentation** | [Documentation.md](./Documentation.md) |
 | **Roadmap** | [ROADMAP.md](./ROADMAP.md) |
@@ -137,8 +137,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 | Module | Fonctionnalité | Statut |
 |---|---|---|
-| Fondations | Application Rust native (GPUI), base SQLite, migrations au format goose, installateur NSIS, CI | ✅ |
-| Migration vers Rust | Réécriture de la première version (Go, Wails, React) à périmètre égal ; données, paramètres, connexion GitHub et terminaux repris, mise à jour en place par l'installateur | ✅ |
+| Fondations | Application Rust native (GPUI), base SQLite, migrations, installateur NSIS, CI | ✅ |
 | Mises à jour | Mises à jour automatiques signées depuis le serveur du projet (pas de GitHub) : téléchargement en arrière-plan, installation et redémarrage en un clic après une sauvegarde, canal stable ou bêta | ✅ |
 | Sauvegardes | Sauvegarde quotidienne de la base de NEXORA (7 gardées), sauvegarde manuelle, restauration en un clic, vérification de la base | ✅ |
 | Cœur de l'application | Erreurs à codes stables, événements vers l'interface, logs sans secrets, exécution sécurisée de programmes, coffre de secrets du système, tâches de fond (pause, annulation), paramètres enregistrés en base, sauvegarde de la base avant mise à jour | ✅ |
@@ -270,7 +269,7 @@ Au premier lancement, un écran de **consentement** explique ce qui est analysé
 - PTY natif (ConPTY sous Windows) et **xterm.js** : couleurs, Unicode, liens cliquables, recherche dans la sortie, copier/coller, redimensionnement.
 - Indicateur de processus actif, code de sortie, nettoyage garanti des processus enfants.
 - **Profils par projet** : général, frontend, backend, tests, Git, personnalisé. Chacun a son shell, son dossier de travail et ses variables.
-- **Commandes favorites** (`npm run dev`, `go run .`, `go test ./...`, `docker compose up`…) lançables en un clic. Une commande n'est **jamais** exécutée sans consentement explicite, et une commande modifiée redemande confirmation.
+- **Commandes favorites** (`npm run dev`, `cargo run`, `cargo test`, `docker compose up`…) lançables en un clic. Une commande n'est **jamais** exécutée sans consentement explicite, et une commande modifiée redemande confirmation.
 - **Restauration** : à la réouverture, les sessions sont recréées (profil, dossier, disposition, historique d'affichage optionnel). Les processus eux-mêmes ne survivent pas à la fermeture de l'application.
 
 ### 6.6 Task Manager
@@ -299,7 +298,7 @@ Palette accessible par `Ctrl+K` : projets, fichiers, tâches, notes, snippets, c
 
 ### 6.12 Workspace Manager
 
-Espaces de travail (personnel, professionnel, Go, Web, expérimentations…) qui regroupent projets, terminaux, tâches, notes, raccourcis et disposition de l'interface. Bascule rapide, sauvegarde et restauration.
+Espaces de travail (personnel, professionnel, Rust, Web, expérimentations…) qui regroupent projets, terminaux, tâches, notes, raccourcis et disposition de l'interface. Bascule rapide, sauvegarde et restauration.
 
 ### 6.13 Notifications
 
@@ -362,14 +361,14 @@ Pour éviter les fonctionnalités redondantes, ces règles s'appliquent à toute
 │ ◧ Workspace: Perso ▾   │  Projects › nexora › Git        Ctrl+K Rechercher│  ← Topbar
 ├────┬──────────────────────────────────────────────────────────────────────┤
 │ ⌂  │ ┌ Overview  Files  Git  GitHub  Terminals  Tasks  Notes  Deps  ⚙ ┐ │
-│ ▣  │ │ Changes (4)            │ internal/app/router.go                  │ │
-│ ⎇  │ │  ☑ M router.go         │ - routes := legacyRoutes()              │ │
-│ ▶_ │ │  ☐ M go.mod            │ + routes := newRoutes(cfg)              │ │
+│ ▣  │ │ Changes (4)            │ src/app/router.rs                       │ │
+│ ⎇  │ │  ☑ M router.rs         │ - let routes = legacy_routes();         │ │
+│ ▶_ │ │  ☐ M Cargo.toml        │ + let routes = new_routes(&cfg);        │ │
 │ ✓  │ │  ☐ ? notes.md          │                                         │ │
 │ ✎  │ │ [Message de commit…]   │                                         │ │
 │ {} │ │ [ Commit sur main ]    │                                         │ │
 │ ⚙  │ ├────────────────────────┴─────────────────────────────────────────┤ │
-│    │ │ ▶ pwsh — nexora  │ ▶ go run . ×                       ⊞ ⊟      │ │
+│    │ │ ▶ pwsh — nexora  │ ▶ cargo run ×                      ⊞ ⊟      │ │
 │    │ │ PS D:\dev\nexora> _                                              │ │
 ├────┴──────────────────────────────────────────────────────────────────────┤
 │ ⎇ main ↑2 ↓0 · ● 4 modifiés · GitHub: connecté · Scan D:\ 62 % · ⚠ 1    │  ← Status bar
@@ -398,7 +397,7 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est écrite
 │ Domaines : discovery · projects · git · github · terminal · (tasks, notes, snippets,   │
 │ environments, files, search, workspaces, notifications, plugins, monitoring : à venir) │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ Infrastructure : db (rusqlite, migrations au format goose) · process (sans shell,     │
+│ Infrastructure : db (rusqlite, migrations) · process (sans shell,                      │
 │ Job Objects, ConPTY) · secrets (Credential Manager) · settings · jobs · i18n (Fluent)   │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │ platform (seul crate avec `unsafe`, API Windows)   core (erreurs, bus, chemins, ids)    │
@@ -412,7 +411,7 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est écrite
 | **Core** | `nexora-core` | `AppError` à codes stables, identifiants (UUIDv7), bus d'événements, `pathguard`, horloge | Aucun accès à la base, au réseau ni aux processus |
 | **Platform** | `nexora-platform` | API Windows : volumes, attributs, priorités, DWM, Shell, instance unique, Toolhelp32 | Aucune logique métier |
 | **Process** | `nexora-process` | Exécution sans shell (arguments séparés, délai, sortie bornée), Job Objects, ConPTY | Ne passe jamais une chaîne à un shell |
-| **Database** | `nexora-db` | Connexions SQLite, migrations au format goose, requêtes typées, sauvegardes | Aucune logique métier |
+| **Database** | `nexora-db` | Connexions SQLite, migrations, requêtes typées, sauvegardes | Aucune logique métier |
 | **Secrets** | `nexora-secrets` | Credential Manager, type `Secret` masqué, masquage des logs | Ne journalise jamais une valeur |
 | **Settings · Jobs · I18n** | `nexora-settings` · `nexora-jobs` · `nexora-i18n` | Registre typé des paramètres ; tâches de fond (priorités, pause, annulation) ; traductions Fluent et formats | — |
 | **Discovery** | `nexora-discovery` | Parcours parallèle de tout l'ordinateur, exclusions, dépôts et marqueurs, surveillance | N'écrit jamais sur le disque analysé |
@@ -476,7 +475,7 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est écrite
 | API système | **`windows`** | ConPTY, Job Objects, Credential Manager, DWM, Shell, volumes |
 | Concurrence | Threads standard, pool borné, `crossbeam-channel` | Aucun runtime async : moins de mémoire, comportement prévisible |
 | Base de données | **SQLite** via `rusqlite` (SQLite intégré, FTS5) | Un fichier local, rapide, éprouvé |
-| Migrations | Exécuteur maison **au format goose** (mêmes fichiers SQL, table `goose_db_version`) | Base existante reprise sans conversion |
+| Migrations | Exécuteur maison, fichiers SQL numérotés | Base existante reprise sans conversion |
 | Sérialisation | `serde`, `serde_json` | Standard |
 | Erreurs | `thiserror`, codes stables | Erreurs typées traduites par l'interface |
 | Logs | `tracing` + rotation + masquage | Logs structurés sans secrets |
@@ -513,7 +512,7 @@ NEXORA/
 │   ├── nexora-process/            # Exécution sans shell, Job Objects, ConPTY
 │   ├── nexora-secrets/  nexora-settings/  nexora-jobs/
 │   ├── nexora-db/
-│   │   ├── migrations/            # 00001_init.sql… (format goose, jamais modifiées une fois publiées)
+│   │   ├── migrations/            # 00001_init.sql… (jamais modifiées une fois publiées)
 │   │   └── src/queries/           # Requêtes typées
 │   ├── nexora-i18n/
 │   │   └── locales/en|fr/         # Catalogues Fluent (.ftl)
@@ -541,7 +540,7 @@ Chaque crate contient ses tests unitaires (`#[cfg(test)]`) ; les tests d'intégr
 | Git | ≥ 2.40 | Développement et exécution (requis à l'exécution) |
 | NSIS | ≥ 3 (optionnel) | Installateur |
 
-Aucun Node.js, pnpm, Go ni WebView2 n'est nécessaire.
+Aucun Node.js ni pnpm n'est nécessaire.
 
 **Linux (futur)** : `libxkbcommon`, `libwayland`, pilotes Vulkan. **macOS (futur)** : Xcode Command Line Tools.
 
@@ -607,7 +606,7 @@ Le Client ID GitHub public et la version sont injectés à la compilation (varia
 ## 16. Base de données
 
 - **Moteur** : SQLite (`rusqlite`, SQLite intégré au binaire), mode WAL, `foreign_keys = ON`, `busy_timeout` configuré.
-- **Migrations** : au **format goose**. Fichiers SQL numérotés (`crates/nexora-db/migrations/00001_init.sql`), embarqués dans le binaire, appliqués par un exécuteur compatible avec la table `goose_db_version` (une base créée par la version Go est reprise telle quelle), appliqués automatiquement au démarrage, chacun dans une transaction, **précédés d'une sauvegarde automatique** (`VACUUM INTO`). Les sections `-- +goose Down` existent pour le développement ; en production, la restauration se fait depuis la sauvegarde.
+- **Migrations** : fichiers SQL numérotés (`crates/nexora-db/migrations/00001_init.sql`), embarqués dans le binaire, appliqués automatiquement au démarrage, chacun dans une transaction, **précédés d'une sauvegarde automatique** (`VACUUM INTO`). Les sections `-- +migrate Down` existent pour le développement ; en production, la restauration se fait depuis la sauvegarde.
 - **Requêtes** : écrites en SQL, appelées par des fonctions Rust typées ; un test prépare chaque requête sur une base migrée.
 - **Identifiants** : UUIDv7 (`TEXT`), triables chronologiquement, compatibles avec une future synchronisation.
 - **Dates** : entiers (millisecondes UTC). Les booléens sont des `INTEGER` contraints (`CHECK (x IN (0,1))`).
@@ -705,8 +704,7 @@ La roadmap complète (24 phases, identifiants de tâches, priorités, estimation
 
 | Jalon | Contenu principal |
 |---|---|
-| **Migration** ✅ | Réécriture en Rust avec une interface GPUI, sans WebView, à périmètre égal ([ADR-0011](./docs/adr/0011-migration-rust-skia.md), [ADR-0012](./docs/adr/0012-interface-gpui.md)) |
-| **Prototype** | Shell d'application, base SQLite et goose, scan de tout l'ordinateur (version de base), liste des projets, terminal PowerShell, statut Git en lecture |
+| **Prototype** | Shell d'application, base SQLite, scan de tout l'ordinateur (version de base), liste des projets, terminal PowerShell, statut Git en lecture |
 | **MVP** | Découverte complète, incrémentale et reprenable ; Project Manager ; Git quotidien ; terminaux multiples ; connexion GitHub et page GitHub globale ; dashboard de base |
 | **Beta** | PR, issues, Actions, merge/rebase/conflits, tâches, notes, snippets, environnements, fichiers, recherche globale, workspaces, notifications |
 | **Release Candidate** | Statistiques, extensions internes, paramètres complets, audit de sécurité, performance, tests, packaging, mises à jour |
@@ -757,7 +755,7 @@ La documentation de ce qui est réellement implémenté se trouve dans [Document
 
 - **SemVer** : `MAJEUR.MINEUR.CORRECTIF`. Pré-versions : `-alpha.N` (Prototype/MVP), `-beta.N`, `-rc.N`.
 - Tags Git `vX.Y.Z`. `CHANGELOG.md` généré depuis les commits conventionnels (git-cliff ou release-please, à décider).
-- La **version du schéma de base** (version goose) est indépendante de la version de l'application.
+- La **version du schéma de base** est indépendante de la version de l'application.
 - Canaux de mise à jour : `stable` et `beta`.
 
 ## 25. Licence

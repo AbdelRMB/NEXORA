@@ -1,12 +1,12 @@
 //! Tests of the status and log parsers, on outputs recorded from real
-//! repositories (`testdata/status`, shared with the Go version).
+//! repositories (`testdata/status`).
 
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
 use crate::{EntryKind, Status, parse_log, parse_status};
 
-/// The JSON of the Go golden files.
+/// The JSON of the golden files.
 fn to_json(s: &Status) -> Value {
     let c = s.counts();
     let entries: Vec<Value> = s

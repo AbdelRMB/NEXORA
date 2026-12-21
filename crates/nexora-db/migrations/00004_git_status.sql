@@ -1,4 +1,4 @@
--- +goose Up
+-- +migrate Up
 -- Git status of the repositories, read with "git status --porcelain=v2".
 -- NULL ahead/behind: no upstream, or upstream gone. status_error holds the
 -- error code of the last read (GIT_DUBIOUS_OWNERSHIP…), NULL on success.
@@ -14,7 +14,7 @@ ALTER TABLE git_repositories ADD COLUMN conflict_count INTEGER NOT NULL DEFAULT 
 ALTER TABLE git_repositories ADD COLUMN status_checked_at INTEGER;
 ALTER TABLE git_repositories ADD COLUMN status_error TEXT;
 
--- +goose Down
+-- +migrate Down
 ALTER TABLE git_repositories DROP COLUMN status_error;
 ALTER TABLE git_repositories DROP COLUMN status_checked_at;
 ALTER TABLE git_repositories DROP COLUMN conflict_count;

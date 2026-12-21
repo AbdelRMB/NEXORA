@@ -1,4 +1,4 @@
--- +goose Up
+-- +migrate Up
 -- Reminders of the tasks are notifications too: the category is added. The
 -- check of a column only changes with its table.
 CREATE TABLE notifications_new (
@@ -21,7 +21,7 @@ DROP TABLE notifications;
 ALTER TABLE notifications_new RENAME TO notifications;
 CREATE INDEX idx_notifications_created ON notifications (created_at DESC);
 
--- +goose Down
+-- +migrate Down
 DELETE FROM notifications WHERE category = 'tasks';
 CREATE TABLE notifications_old (
     id          TEXT PRIMARY KEY NOT NULL,

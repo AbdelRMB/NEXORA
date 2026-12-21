@@ -1,4 +1,4 @@
-//! Design tokens, taken from the Go version's `shared/styles/tokens.css`:
+//! Design tokens:
 //! colours of the dark and light themes, accent, type scale, spacing, radii
 //! and motion. Views never use raw colours: they read the [`Theme`].
 
@@ -497,8 +497,7 @@ mod tests {
     use super::*;
 
     /// WCAG AA: 4.5:1 for body text; 3:1 for faint text, status colours and
-    /// icons (AA large text and interface components). Same pairs as the Go
-    /// version's frontend test.
+    /// icons (AA large text and interface components).
     const PAIRS: [(&str, &str, f64); 17] = [
         ("text", "bg", 4.5),
         ("text", "bg-elevated", 4.5),

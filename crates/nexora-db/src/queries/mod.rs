@@ -1,5 +1,4 @@
-//! One function per query, by domain. The SQL text and the names come from
-//! the Go version (sqlc), so its databases are read as they are.
+//! One function per query, by domain. The SQL text is next to it.
 
 pub mod app_meta;
 pub mod discovery;

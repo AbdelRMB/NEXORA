@@ -1,4 +1,4 @@
-//! SQLite connections, goose-compatible migrations, typed queries and backups.
+//! SQLite connections, migrations, typed queries and backups.
 //!
 //! One write connection (SQLite serialises writes anyway; this avoids
 //! `SQLITE_BUSY` between our own threads) and several read-only ones. A

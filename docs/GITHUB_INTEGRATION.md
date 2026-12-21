@@ -157,5 +157,5 @@ La liste des projets et la page des dépôts montrent une icône pour le dernier
 ## Implémentation (`nexora-github`)
 
 - Client écrit dans le projet ([ADR-0008](./adr/0008-client-github-maison.md)) et authentification ([ADR-0009](./adr/0009-authentification-github.md)).
-- Cache ETag, tables `github_*` et jeton dans le coffre (`NEXORA:github:*`) au format de la version Go : la connexion d'un utilisateur de cette version est conservée.
+- Cache ETag, tables `github_*` et jeton dans le coffre (`NEXORA:github:*`) : la connexion est conservée d'une version à l'autre.
 - L'identifiant de l'application OAuth est injecté au build (`option_env!("NEXORA_GITHUB_CLIENT_ID")`) ; sans lui, seule la connexion par jeton est proposée.

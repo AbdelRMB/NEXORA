@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 settings-appearance-accent = Couleur d'accent
 settings-appearance-accentDescription = Utilisée pour les sélections, le focus et les boutons principaux.
 settings-appearance-accents-blue = Bleu

@@ -6,6 +6,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Supprimé
+
+- Installateur : la reprise d’une installation antérieure à la 0.1.0 (dossier retrouvé par son désinstallateur, ancien cache). Les versions 0.1.0 et suivantes se mettent toujours à jour en place.
+
 ## [0.1.0-alpha.13] - 2026-12-21
 
 ### Ajouté

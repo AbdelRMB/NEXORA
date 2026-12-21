@@ -40,7 +40,7 @@ use crate::startup::Services;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Commit the application was built from, given by the release build
-/// (`NEXORA_COMMIT`); `unknown` otherwise, as in the Go version.
+/// (`NEXORA_COMMIT`); `unknown` otherwise.
 pub const COMMIT: &str = match option_env!("NEXORA_COMMIT") {
     Some(commit) => commit,
     None => "unknown",

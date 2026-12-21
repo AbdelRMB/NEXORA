@@ -1,4 +1,4 @@
--- +goose Up
+-- +migrate Up
 -- Tasks: global or of a project, one level of subtasks, recurrence, trash
 -- and history. Dates of tasks are calendar days (days since 1970-01-01):
 -- they do not move with the time zone nor with daylight saving.
@@ -45,7 +45,7 @@ CREATE TABLE task_events (
 ) STRICT;
 CREATE INDEX idx_task_events_task ON task_events (task_id, created_at);
 
--- +goose Down
+-- +migrate Down
 DROP TABLE task_events;
 DROP TABLE task_tags;
 DROP TABLE tasks;

@@ -319,7 +319,7 @@ pub fn list_terminal_sessions(conn: &Connection) -> rusqlite::Result<Vec<Termina
             project_id: r.get(5)?,
             dir: r.get(6)?,
             status: r.get(7)?,
-            // NULL when the Go version saved no screen.
+            // NULL when an earlier version saved no screen.
             content: r.get::<_, Option<Vec<u8>>>(8)?.unwrap_or_default(),
             updated_at: r.get(9)?,
         })

@@ -1,4 +1,4 @@
--- +goose Up
+-- +migrate Up
 -- Terminals: profiles (global or per project), saved commands with the
 -- fingerprint of the text the user approved, the history of the commands
 -- run by the application, and the terminals to restore at startup.
@@ -74,7 +74,7 @@ CREATE TABLE terminal_layout (
     updated_at INTEGER NOT NULL
 ) STRICT;
 
--- +goose Down
+-- +migrate Down
 DROP TABLE terminal_layout;
 DROP TABLE terminal_sessions;
 DROP INDEX idx_command_history_project;

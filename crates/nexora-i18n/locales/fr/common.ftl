@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 common-errors-CANCELLED = L'opération a été annulée.
 common-errors-CONFLICT = L'opération entre en conflit avec l'état actuel. Actualisez et réessayez.
 common-errors-DB_BACKUP_FAILED = La sauvegarde de la base de données a échoué.

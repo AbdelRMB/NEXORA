@@ -1,6 +1,5 @@
-//! Every setting of the application: the same keys, types, bounds and
-//! defaults as the Go version, so that stored values are kept, and the
-//! settings added since.
+//! Every setting of the application. Keys, types, bounds and defaults of
+//! released settings never change, so that stored values are kept.
 
 use crate::{Definition, Kind};
 

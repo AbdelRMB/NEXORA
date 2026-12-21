@@ -1,4 +1,4 @@
--- +goose Up
+-- +migrate Up
 -- Notifications made by the rules of the application from its events:
 -- shown as toasts, kept 30 days for the notification centre.
 
@@ -17,6 +17,6 @@ CREATE TABLE notifications (
 ) STRICT;
 CREATE INDEX idx_notifications_created ON notifications (created_at DESC);
 
--- +goose Down
+-- +migrate Down
 DROP INDEX idx_notifications_created;
 DROP TABLE notifications;

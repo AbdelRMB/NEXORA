@@ -1,5 +1,5 @@
-//! Size and position of the main window, saved in `window.json` in the same
-//! format as the Go version, and kept visible when a screen has been
+//! Size and position of the main window, saved in `window.json`,
+//! and kept visible when a screen has been
 //! disconnected.
 
 use std::path::Path;
@@ -297,7 +297,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("window.json");
         assert_eq!(load(&path), None);
-        // A file written by the Go version.
+        // A file written by an earlier version.
         std::fs::write(
             &path,
             r#"{"bounds":{"x":10,"y":20,"width":1300,"height":820},"maximised":true}"#,

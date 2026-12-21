@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 views-dashboard-commit = Commit
 views-dashboard-description = Vue d'ensemble de votre espace de travail
 views-dashboard-platform = Plateforme

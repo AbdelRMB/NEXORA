@@ -2,7 +2,7 @@
 
 Le gestionnaire de terminaux ouvre **plusieurs terminaux**, en onglets et en splits, rattachés ou non à un projet. Ils s'affichent dans le panneau inférieur (`Ctrl+J`), dans la vue *Terminals* et dans l'onglet *Terminals* d'un projet. Les profils, les commandes enregistrées (lancées seulement après consentement) et la restauration au démarrage complètent l'ensemble.
 
-Mesures de débit et de latence : [PERFORMANCE.md](./PERFORMANCE.md#1-terminal-r-01-r-14).
+Mesures de débit et de latence : [PERFORMANCE.md](./PERFORMANCE.md).
 
 Décision technique : [ADR-0010](./adr/0010-pty-et-transport-du-terminal.md).
 

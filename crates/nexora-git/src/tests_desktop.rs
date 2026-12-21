@@ -1,8 +1,5 @@
-//! Tests of the GitHub Desktop-like actions, ported from the Go tests.
-#![allow(
-    clippy::too_many_lines,
-    reason = "scenarios ported from the Go tests, step by step"
-)]
+//! Tests of the GitHub Desktop-like actions.
+#![allow(clippy::too_many_lines, reason = "scenarios told step by step")]
 
 use std::path::Path;
 

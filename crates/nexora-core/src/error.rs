@@ -2,7 +2,7 @@
 //!
 //! The interface translates a code with the `errors.<CODE>` key: domains
 //! never produce user-facing text. Codes are listed in `Documentation.md`
-//! and are never renamed (same strings as the Go version).
+//! and are never renamed.
 
 use std::collections::BTreeMap;
 use std::fmt;

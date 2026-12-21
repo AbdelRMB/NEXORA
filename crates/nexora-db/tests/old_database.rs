@@ -1,7 +1,5 @@
-//! A database written by the Go version (`fixtures/go-v11.db`: its driver,
-//! its goose migrations and its sqlc queries) is opened, read and changed by
-//! the Rust version without loss; only the migrations added after the Go
-//! version (new tables) are applied.
+//! A database of an earlier version (`fixtures/v11.db`, schema 11) is opened,
+//! read and changed without loss; only the migrations added since are applied.
 
 #![allow(clippy::unwrap_used, reason = "test helpers fail the test")]
 
@@ -15,7 +13,7 @@ fn copy_of_fixture() -> (tempfile::TempDir, Db) {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("nexora.db");
     std::fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/go-v11.db"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/v11.db"),
         &file,
     )
     .unwrap();
@@ -24,21 +22,19 @@ fn copy_of_fixture() -> (tempfile::TempDir, Db) {
 }
 
 #[test]
-fn the_go_database_only_gets_the_migrations_of_the_rust_version() {
+fn an_old_database_only_gets_the_migrations_added_since() {
     let (dir, db) = copy_of_fixture();
     let now = SystemTime::UNIX_EPOCH + Duration::from_hours(500_000);
     let result = migrate::migrate(&db, &dir.path().join("backups"), now).unwrap();
-    // 11 is the last migration of the Go version; the ones after it are
-    // new tables only, applied after a backup.
     assert_eq!((result.from, result.to), (11, 15));
     assert!(result.backup.is_some(), "a backup before changing the database");
 }
 
 #[test]
-fn the_go_data_reads_and_changes() {
+fn the_old_data_reads_and_changes() {
     let (_dir, db) = copy_of_fixture();
     db.read(|c| {
-        assert_eq!(app_meta::get_meta(c, "fixture").db()?, "go-v11");
+        assert_eq!(app_meta::get_meta(c, "fixture").db()?, "v11");
         let stored = settings::list_settings(c).db()?;
         let keys: Vec<&str> = stored.iter().map(|s| s.key.as_str()).collect();
         assert_eq!(keys, ["core.theme", "terminal.fontSize"]);
@@ -132,9 +128,9 @@ fn list_all() -> projects::ListProjectsParams {
 }
 
 #[test]
-fn a_go_session_saved_without_its_screen_reads() {
+fn a_session_saved_without_its_screen_reads() {
     let (_dir, db) = copy_of_fixture();
-    // The Go version writes NULL when `terminal.restoreContent` is off or no
+    // Earlier versions wrote NULL when `terminal.restoreContent` is off or no
     // screen was saved yet.
     db.write(|tx| {
         tx.execute("UPDATE terminal_sessions SET content = NULL", [])

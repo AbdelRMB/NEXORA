@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 ui-codeBlock-copied = Copié
 ui-codeBlock-copy = Copier le code
 ui-combobox-empty = Aucun résultat

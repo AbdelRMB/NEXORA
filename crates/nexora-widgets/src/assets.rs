@@ -1,6 +1,6 @@
 //! Embedded assets of the components, served to GPUI by [`Assets`]: the
 //! Lucide icons (ISC licence, see `assets/icons/LICENSE`) and the technology
-//! logos (Simple Icons, CC0), the same sets as the Go version.
+//! logos (Simple Icons, CC0).
 
 use std::borrow::Cow;
 

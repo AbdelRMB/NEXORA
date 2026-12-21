@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 commands-dev-uiGallery = Ouvrir la galerie de composants
 commands-git-repositories = Afficher tous les dépôts Git
 commands-git-switchBranch = Changer de branche…

@@ -1,6 +1,6 @@
 //! Layers above the views: menus and popovers, modal dialogs, toasts and
-//! tooltips. They are drawn after the rest of the window (`deferred`), in the
-//! order of the Go version's z-index tokens, and placed next to their anchor,
+//! tooltips. They are drawn after the rest of the window (`deferred`), in a
+//! fixed order, and placed next to their anchor,
 //! switching side when they would leave the window (`anchored`).
 
 use crate::scale::px;

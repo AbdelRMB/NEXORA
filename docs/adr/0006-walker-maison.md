@@ -1,6 +1,6 @@
 # ADR-0006 : Parcours des disques écrit dans le projet
 
-- **Statut** : Accepté (reconduit dans la version Rust, [ADR-0011](./0011-migration-rust-skia.md))
+- **Statut** : Accepté
 - **Date** : 2026-12-15
 - **Tâche** : DISC-030
 
@@ -14,14 +14,14 @@ La découverte des projets parcourt tous les disques de l'ordinateur. Le parcour
 - tourner à priorité basse, avec pause, reprise et annulation ;
 - adapter la concurrence au disque (SSD ou disque dur).
 
-Les bibliothèques de parcours parallèle (`fastwalk`, `godirwalk`…) n'exposent pas assez de contrôle sur l'élagage par dossier, la pause et les attributs Windows, et ajouteraient une dépendance.
+Les bibliothèques de parcours parallèle n'exposent pas assez de contrôle sur l'élagage par dossier, la pause et les attributs Windows, et ajouteraient une dépendance.
 
 ## Décision
 
-Le parcours est écrit dans `internal/discovery/walker.go`, sur `os.ReadDir` :
+Le parcours est écrit dans `nexora-discovery` (module `walker`) :
 
 - une pile partagée (parcours en profondeur) et N travailleurs par volume ;
-- les attributs Windows viennent de la liste du dossier (`Win32FileAttributeData`), sans appel système supplémentaire ;
+- les attributs Windows viennent de la liste du dossier, sans appel système supplémentaire ;
 - les liens et jonctions sont ignorés par défaut ; s'ils sont suivis, l'identifiant unique de fichier évite les boucles.
 
 ## Conséquences

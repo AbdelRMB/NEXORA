@@ -1,6 +1,5 @@
 //! Design system of NEXORA: every component, written in the project on GPUI
-//! (no third-party component library, ADR-0012). Same look and keyboard
-//! behaviour as the components of the Go version.
+//! (no third-party component library, ADR-0012).
 //!
 //! Components take their visible texts as [`Text`](nexora_i18n::Text): a
 //! translated message (`msg!`) or explicit data. They read the theme and the

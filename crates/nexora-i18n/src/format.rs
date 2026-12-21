@@ -1,5 +1,5 @@
 //! Numbers, sizes, durations and dates for each language, written like
-//! `Intl` writes them in the Go version (`shared/i18n/format.ts`).
+//! `Intl` writes them in a browser.
 //!
 //! French uses a narrow no-break space (U+202F) to group thousands and a
 //! no-break space (U+00A0) between a number and its unit.

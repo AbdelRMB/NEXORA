@@ -891,8 +891,8 @@ impl Shell {
         workspace.update(cx, |w, cx| w.focus(session, window, cx));
     }
 
-    /// Asks before quitting while `busy` terminals run a program, as the
-    /// version in Go did; once confirmed the window closes.
+    /// Asks before quitting while `busy` terminals run a program;
+    /// once confirmed the window closes.
     /// Closes the window without asking (the update installer waits for
     /// NEXORA to end, then starts it again).
     pub(crate) fn quit_for_update(&mut self, window: &mut Window, _: &mut Context<Self>) {

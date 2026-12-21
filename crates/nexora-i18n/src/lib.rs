@@ -1,8 +1,7 @@
 //! Translations and locale-aware formatting.
 //!
 //! The interface is written in English and translated into French. Messages
-//! live in Fluent catalogues (`locales/<lang>/<namespace>.ftl`, converted from
-//! the ICU catalogues of the Go version by `cargo xtask i18n-convert`) and are
+//! live in Fluent catalogues (`locales/<lang>/<namespace>.ftl`) and are
 //! embedded in the binary.
 //!
 //! A visible text is a [`Text`]: either a [`Msg`] (a key and its arguments,

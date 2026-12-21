@@ -17,7 +17,7 @@ use nexora_settings::{DbStore, Registry, definitions};
 use crate::discovery::{Discovery, app_dirs, home_dir};
 
 /// Identifies the application (single-instance lock, taskbar). Never
-/// changes: the Go version uses the same identifier. A development build is
+/// changes: every version uses the same identifier. A development build is
 /// another application, which never wakes or blocks the installed one.
 pub const APP_ID: &str = if cfg!(debug_assertions) {
     "com.nexora.app.dev"

@@ -71,8 +71,8 @@ const AUTO_FETCH_FIRST: Duration = Duration::from_mins(2);
 const AUTO_FETCH_CHECK: Duration = Duration::from_mins(1);
 /// Git processes run at the same time.
 const PROCESS_LIMIT: usize = 8;
-/// Start of a stash made when leaving a branch with changes (same text as
-/// the Go version, so the stashes stay recognisable).
+/// Start of a stash made when leaving a branch with changes (never
+/// changes, so the stashes stay recognisable).
 pub const LEFT_CHANGES_PREFIX: &str = "NEXORA: changes left on ";
 
 /// Whether git is usable.

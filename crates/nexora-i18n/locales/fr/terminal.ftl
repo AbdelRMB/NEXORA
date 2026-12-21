@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 terminal-close-appBusy =
     { $count ->
          [one] { $count } terminal exécute encore un programme. Il sera arrêté.
