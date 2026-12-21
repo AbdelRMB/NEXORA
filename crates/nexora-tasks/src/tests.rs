@@ -243,9 +243,11 @@ fn a_reminder_comes_once_before_and_once_after() {
     let id = f.add("Payer");
     f.change(&id, Change::Due(Some(day("2026-12-22"))));
     let at = |d: &str| {
-        let list = f.repo.reminders(day(d)).unwrap();
+        let list = f.repo.reminders(day(d), i64::MAX).unwrap();
         list.iter().map(|r| r.late).collect::<Vec<_>>()
     };
+    // Just changed: nothing is told, nor lost.
+    assert_eq!(f.repo.reminders(day("2026-12-21"), 0).unwrap(), []);
     assert_eq!(at("2026-12-20"), NONE);
     assert_eq!(at("2026-12-21"), [false]);
     assert_eq!(at("2026-12-22"), NONE);

@@ -134,6 +134,8 @@ pub struct TasksView {
     day: Day,
     /// Cards drawn in a column of the board.
     cards: usize,
+    /// The task to open once the tasks are read.
+    wanted: Option<String>,
     detail: Option<(Entity<TaskDetail>, Subscription)>,
     dialog: Option<(Entity<ConfirmDialog>, Subscription)>,
     naming: Option<(Entity<NameDialog>, Subscription)>,
@@ -286,6 +288,7 @@ impl TasksView {
             selection: HashSet::new(),
             day: today(),
             cards: board::CARDS,
+            wanted: None,
             detail: None,
             dialog: None,
             naming: None,
@@ -330,12 +333,34 @@ impl TasksView {
                 }
                 this.refresh_rows(cx);
                 this.refresh_detail(cx);
+                this.open_wanted(cx);
                 if std::mem::take(&mut this.reload) {
                     this.load(cx);
                 }
             });
         })
         .detach();
+    }
+
+    /// Opens the panel of a task, now or once the tasks are read.
+    pub(crate) fn show(&mut self, id: String, cx: &mut Context<Self>) {
+        self.trash = None;
+        self.wanted = Some(id);
+        self.open_wanted(cx);
+    }
+
+    fn open_wanted(&mut self, cx: &mut Context<Self>) {
+        if !matches!(self.loaded, Loaded::Ready) {
+            return;
+        }
+        if let Some(id) = self.wanted.take() {
+            let (window, view) = (self.window, cx.entity());
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, cx| {
+                    view.update(cx, |v, cx| v.open(&id, window, cx));
+                });
+            });
+        }
     }
 
     /// The panel shows the task as it is now, or closes with it.

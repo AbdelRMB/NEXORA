@@ -50,6 +50,10 @@ pub struct DatabaseDamaged {
 const JOB_SLOTS: usize = 2;
 /// How often the tasks deleted long ago are removed for good.
 const TRASH_CHECK: Duration = Duration::from_hours(12);
+/// How often the tasks due are looked for, and the wait before the first
+/// time.
+const REMINDERS: Duration = Duration::from_mins(15);
+const REMINDERS_FIRST: Duration = Duration::from_secs(30);
 /// How often the scheduler looks at its tasks.
 const SCHEDULER_TICK: Duration = Duration::from_secs(5);
 /// How often the daily backup is checked, and the wait before the first check.
@@ -337,6 +341,10 @@ impl Services {
             } else {
                 INTEGRITY_FIRST
             }),
+        );
+        let tasks = self.tasks.clone();
+        self.scheduler.add(
+            Task::new("tasks.reminders", || REMINDERS, move |_| tasks.remind()).first_delay(REMINDERS_FIRST),
         );
         let tasks = self.tasks.clone();
         self.scheduler.add(Task::new(

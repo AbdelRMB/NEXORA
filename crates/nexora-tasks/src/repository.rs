@@ -592,19 +592,21 @@ impl Repository {
         self.db.write(|tx| q::purge_tasks(tx, before).db())
     }
 
-    /// The tasks not finished due by tomorrow, or late: each once.
+    /// The tasks not finished due by tomorrow, or late: each once. One
+    /// changed after `quiet` (Unix milliseconds) is known to the user: its
+    /// day to come is left for later.
     ///
     /// # Errors
     ///
     /// Database errors.
-    pub fn reminders(&self, today: Day) -> Result<Vec<Reminder>, AppError> {
+    pub fn reminders(&self, today: Day, quiet: i64) -> Result<Vec<Reminder>, AppError> {
         self.db.write(|tx| {
             let mut out = Vec::new();
             for mut row in q::list_tasks_due(tx, today.plus(1).0).db()? {
                 let Some(due) = row.due_day.map(Day) else { continue };
                 let late = due < today;
                 let mark = format!("{}:{}", if late { "late" } else { "soon" }, due.0);
-                if row.notified == mark {
+                if row.notified == mark || (!late && row.updated_at > quiet) {
                     continue;
                 }
                 row.notified = mark;

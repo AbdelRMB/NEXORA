@@ -15,6 +15,31 @@ use crate::projects::Projects;
 /// The tasks changed.
 pub const TASKS_CHANGED: EventName = EventName::new("tasks.changed");
 
+/// Tasks are due, or late. Payload: [`TasksDue`].
+pub const TASKS_DUE: EventName = EventName::new("tasks.due");
+/// A task changed this recently is not announced: the user has just seen it.
+const JUST_SEEN: i64 = 8 * 60 * 60 * 1000;
+
+/// When tasks are due.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum When {
+    /// Before today.
+    Late,
+    /// Today.
+    Today,
+    /// Tomorrow.
+    Tomorrow,
+}
+
+/// Payload of [`TASKS_DUE`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TasksDue {
+    /// When.
+    pub when: When,
+    /// Identifier and title of the tasks, at least one.
+    pub tasks: Vec<(String, String)>,
+}
+
 /// What the views show.
 #[derive(Clone, Debug, Default)]
 pub struct Catalogue {
@@ -208,6 +233,35 @@ impl Tasks {
     /// Database errors.
     pub fn empty_trash(&self) -> Result<usize, AppError> {
         self.changed(self.repo.empty_trash())
+    }
+
+    /// Announces the tasks that are due or late, each once: one event for
+    /// today, one for tomorrow, one for the late ones.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn remind(&self) -> Result<(), AppError> {
+        let today = today();
+        let quiet = unix_millis(SystemClock.now()) - JUST_SEEN;
+        let found = self.repo.reminders(today, quiet)?;
+        for when in [When::Late, When::Today, When::Tomorrow] {
+            let tasks: Vec<(String, String)> = found
+                .iter()
+                .filter(|r| {
+                    when == match r.due.cmp(&today) {
+                        std::cmp::Ordering::Less => When::Late,
+                        std::cmp::Ordering::Equal => When::Today,
+                        std::cmp::Ordering::Greater => When::Tomorrow,
+                    }
+                })
+                .map(|r| (r.id.clone(), r.title.clone()))
+                .collect();
+            if !tasks.is_empty() {
+                self.bus.publish(TASKS_DUE, TasksDue { when, tasks });
+            }
+        }
+        Ok(())
     }
 
     /// Deletes for good what stayed long enough in the trash.

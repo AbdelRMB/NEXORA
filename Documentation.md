@@ -299,6 +299,7 @@ Fichiers JSON du dossier `data`, écrits peu après chaque changement ; un fichi
 | `00008_project_notes.sql` | `projects.short_notes` (notes courtes) |
 | `00007_project_modules.sql` | `projects.workspace_kind` ; `project_modules` (modules d'un monorepo, chemins relatifs) |
 | `00014_tasks.sql` | `tasks` (projet, tâche parente, titre, description, statut, priorité, clé d'ordre, jours de début et d'échéance, récurrence, corbeille), `task_tags`, `task_events` (historique) |
+| `00015_task_reminders.sql` | Catégorie `tasks` ajoutée à `notifications` (table recréée, contenu gardé) |
 | `00013_github_ci.sql` | `github_ci` (dépôt, branche, état des dernières exécutions GitHub Actions, date de lecture) |
 | `00012_notifications.sql` | `notifications` (catégorie, gravité, clé du message et paramètres JSON, événement source, cible de l'action, nombre d'événements regroupés, lue, date) ; index par date |
 | `00011_terminal.sql` | `terminal_profiles` (projet ou global, nom, type, shell, arguments, mode et valeur du dossier, variables JSON, commande de démarrage et empreinte approuvée, icône, couleur, position) ; `saved_commands` (projet ou global, commande, sous-dossier, profil, favori, bouton, empreinte approuvée, exécutions) ; `command_history` (commande, projet, date, code de sortie ou `NULL`) ; `terminal_sessions` (terminaux à restaurer : titre, shell, profil, projet, dossier, contenu sérialisé optionnel) ; `terminal_layout` (disposition JSON, ligne unique) |
@@ -331,6 +332,7 @@ Publiés sur le bus de `nexora-core` ; un événement ne contient jamais de secr
 | `projects.opened` · `projects.catalogueChanged` | Projet ouvert · catalogue modifié |
 | `git.statusChanged` · `git.conflictDetected` · `git.remotesChanged` · `git.commitCreated` · `git.operationCompleted` | Projets dont le statut a changé · conflits apparus (nombre de fichiers) · remotes · commit créé · fin d'une opération (code) |
 | `github.accountChanged` · `github.connectionChanged` · `github.rateLimited` · `github.repositoriesChanged` · `github.workflowCompleted` | Compte · en ligne ou non · limite atteinte · dépôts mis à jour · exécution de workflow terminée après un push (projet, workflow, branche, état) |
+| `tasks.changed` · `tasks.due` | Tâches modifiées ; tâches à finir aujourd’hui ou demain, ou en retard (`TasksDue` : quand, identifiants et titres), lu par les notifications |
 | `updates.stateChanged` | Aucune : l'état se lit sur le service (vérification, téléchargement, prête, échec) |
 | `terminal.sessionStarted` · `terminal.sessionExited` · `terminal.sessionClosed` | Terminal démarré · shell terminé (code de sortie) · terminal fermé |
 | `notifications.created` | Notification créée : catégorie, gravité, message, cible, nombre regroupé, toast ou non |
@@ -531,3 +533,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-21 | 0.1.0-alpha.12 | Tâches (TASK-001 à TASK-008, sauf les statuts configurables), domaine seulement, sans interface : crate `nexora-tasks`, migration `00014_tasks.sql`, service `tasks` |
 | 2026-12-21 | 0.1.0-alpha.12 | Tâches (TASK-020, 023 à 026) : page et onglet de projet, liste, panneau, création rapide `Ctrl+Shift+N`, vues enregistrées, corbeille ; sélecteur de date `nexora-widgets::date` ; `DataList::groups_in_order` ; espace de traduction `tasks` |
 | 2026-12-21 | 0.1.0-alpha.12 | Tâches (TASK-021 et 022) : tableau Kanban et calendrier, avec glisser-déposer |
+| 2026-12-21 | 0.1.0-alpha.12 | Tâches (TASK-009) : rappels la veille ou le jour de l’échéance, puis au premier jour de retard, une fois chacun ; vérifiés toutes les 15 minutes, sauf pour une tâche modifiée depuis moins de 8 heures ; migration `00015_task_reminders.sql` |
