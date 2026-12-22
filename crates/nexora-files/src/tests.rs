@@ -429,3 +429,98 @@ fn what_cannot_be_edited_is_refused() {
     perms.set_readonly(false);
     fs::set_permissions(&locked, perms).unwrap();
 }
+
+#[test]
+fn files_and_folders_are_created_never_over_another() {
+    let p = project();
+    assert_eq!(p.root.create_folder("src", "lib").unwrap(), "src/lib");
+    assert_eq!(p.root.create_file("src/lib", "mod.rs").unwrap(), "src/lib/mod.rs");
+    assert_eq!(p.root.create_file("", "notes.txt").unwrap(), "notes.txt");
+    assert_eq!(fs::read(p.root.path().join("src/lib/mod.rs")).unwrap(), b"");
+    for (folder, name) in [("src", "main.rs"), ("", "src"), ("", "README.MD")] {
+        let code = p.root.create_file(folder, name).unwrap_err().code();
+        assert_eq!(code, ErrorCode::PathExists, "{name}");
+    }
+    assert_eq!(
+        fs::read_to_string(p.root.path().join("src/main.rs")).unwrap(),
+        "fn main() {}\n"
+    );
+    for name in [
+        "", ".", "..", "a/b", r"a\b", "CON", "nul.txt", "a:b", "a?", " a", "a.", ".git", ".GIT",
+    ] {
+        let code = p.root.create_file("", name).unwrap_err().code();
+        assert_eq!(code, ErrorCode::PathInvalid, "{name:?}");
+    }
+    for folder in ["..", "../outside", "README.md", "missing"] {
+        assert!(p.root.create_folder(folder, "x").is_err(), "{folder}");
+    }
+    assert!(!p.dir.path().join("x").exists() && !p.dir.path().join("outside/x").exists());
+}
+
+#[test]
+fn an_item_is_renamed_in_its_folder() {
+    let p = project();
+    assert_eq!(p.root.rename("src/main.rs", "app.rs").unwrap(), "src/app.rs");
+    assert_eq!(p.names("src"), ["app.rs"]);
+    assert_eq!(p.root.rename("src", "source").unwrap(), "source");
+    assert_eq!(p.names("source"), ["app.rs"]);
+    // Only the case changes.
+    assert_eq!(p.root.rename("README.md", "readme.md").unwrap(), "readme.md");
+    assert!(p.names("").contains(&"readme.md".to_string()));
+    assert_eq!(
+        p.root.rename("readme.md", ".env").unwrap_err().code(),
+        ErrorCode::PathExists
+    );
+    for (rel, name) in [
+        ("readme.md", "../out.md"),
+        ("readme.md", "a/b"),
+        ("", "x"),
+        ("missing", "x"),
+    ] {
+        assert!(p.root.rename(rel, name).is_err(), "{rel} {name}");
+    }
+    assert!(p.root.path().join("readme.md").exists());
+}
+
+#[test]
+fn a_copy_takes_the_next_free_name() {
+    let p = project();
+    p.write("src/deep/a.txt", "a");
+    assert_eq!(p.root.duplicate("README.md").unwrap(), "README (2).md");
+    assert_eq!(p.root.duplicate("README.md").unwrap(), "README (3).md");
+    assert_eq!(
+        fs::read_to_string(p.root.path().join("README (3).md")).unwrap(),
+        "# App\n"
+    );
+    assert_eq!(p.root.duplicate("src").unwrap(), "src (2)");
+    assert_eq!(
+        fs::read_to_string(p.root.path().join("src (2)/deep/a.txt")).unwrap(),
+        "a"
+    );
+    assert_eq!(p.names("src (2)"), ["deep", "main.rs"]);
+}
+
+#[test]
+fn the_recycle_bin_gets_the_item_itself() {
+    let p = project();
+    nexora_platform::junction::create(&p.dir.path().join("outside"), &p.root.path().join("out")).unwrap();
+    let given = std::cell::RefCell::new(Vec::new());
+    let trash = |path: &Path| {
+        given.borrow_mut().push(path.to_path_buf());
+        Ok(())
+    };
+    p.root.trash("src/main.rs", trash).unwrap();
+    // A link leaving the project goes, not what it leads to.
+    p.root.trash("out", trash).unwrap();
+    assert_eq!(
+        *given.borrow(),
+        [
+            p.root.path().join("src").join("main.rs"),
+            p.root.path().join("out")
+        ]
+    );
+    for rel in ["", "/", "..", "../outside", "out/secret.txt", "missing"] {
+        assert!(p.root.trash(rel, trash).is_err(), "{rel:?}");
+    }
+    assert_eq!(given.borrow().len(), 2);
+}

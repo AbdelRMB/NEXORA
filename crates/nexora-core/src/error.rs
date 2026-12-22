@@ -58,6 +58,8 @@ error_codes! {
     PathNotFound = "PATH_NOT_FOUND",
     PathAccessDenied = "PATH_ACCESS_DENIED",
     PathTooLong = "PATH_TOO_LONG",
+    /// Something of this name is already there.
+    PathExists = "PATH_EXISTS",
     // Database.
     DbUnavailable = "DB_UNAVAILABLE",
     DbMigrationFailed = "DB_MIGRATION_FAILED",

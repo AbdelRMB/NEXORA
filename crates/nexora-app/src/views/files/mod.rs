@@ -1,6 +1,8 @@
 //! The files of a project: its tree with the state of git, the search of a
-//! name, and the file chosen beside it. Nothing is changed in the project.
+//! name, and the file chosen beside it, edited; files and folders created,
+//! renamed, copied or sent to the recycle bin.
 
+mod changes;
 mod menus;
 mod preview;
 mod state;
@@ -36,6 +38,7 @@ use super::tasks::{detail::failed, run};
 use crate::files::{FILES_CHANGED, Files, FilesChanged, Folder};
 use crate::startup::Services;
 use crate::views::git::model::split_path;
+use crate::views::projects::name_dialog::NameDialog;
 
 /// Below this width of the window, a file takes the whole place.
 const NARROW: f32 = 960.0;
@@ -95,6 +98,8 @@ pub struct FilesView {
     /// The path the menu acts on.
     target: String,
     dialog: Option<(Entity<ConfirmDialog>, Subscription)>,
+    /// The name asked for a new item or a new name.
+    naming: Option<(Entity<NameDialog>, Subscription)>,
     /// The row of the tree of the file shown.
     row: Option<SharedString>,
     _watcher: Option<Watcher>,
@@ -216,6 +221,7 @@ impl FilesView {
             options,
             target: String::new(),
             dialog: None,
+            naming: None,
             row: None,
             _watcher: None,
             _subscriptions: subscriptions,
@@ -607,6 +613,22 @@ impl FilesView {
                 )
             })
             .child(
+                IconButton::new("files-new-file", IconName::FilePlus, msg!("files-newFile"))
+                    .size(ButtonSize::Sm)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let folder = this.target_folder(cx);
+                        this.ask_new(folder, false, window, cx);
+                    })),
+            )
+            .child(
+                IconButton::new("files-new-folder", IconName::FolderPlus, msg!("files-newFolder"))
+                    .size(ButtonSize::Sm)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let folder = this.target_folder(cx);
+                        this.ask_new(folder, true, window, cx);
+                    })),
+            )
+            .child(
                 IconButton::new(
                     "files-options",
                     IconName::SlidersHorizontal,
@@ -720,5 +742,6 @@ impl Render for FilesView {
             .child(self.menu.clone())
             .child(self.options.clone())
             .children(self.dialog.as_ref().map(|(d, _)| d.clone()))
+            .children(self.naming.as_ref().map(|(d, _)| d.clone()))
     }
 }

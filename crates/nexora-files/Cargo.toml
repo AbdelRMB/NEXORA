@@ -1,6 +1,6 @@
 [package]
 name = "nexora-files"
-description = "Files of a project, read-only: folders, previews, names, changes on the disk, favourites"
+description = "Files of a project: folders, previews, names, changes on the disk, favourites, edits"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

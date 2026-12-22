@@ -361,7 +361,7 @@ Chaque erreur porte un code stable (`ErrorCode`) et des paramètres ; l'interfac
 | Domaine | Codes |
 |---|---|
 | Général | `INTERNAL`, `INVALID_ARGUMENT`, `NOT_FOUND`, `CONFLICT`, `CANCELLED`, `TIMEOUT` (relançable), `PERMISSION_DENIED`, `UNSUPPORTED_PLATFORM` |
-| Chemins | `PATH_INVALID`, `PATH_OUTSIDE_ROOT`, `PATH_NOT_FOUND`, `PATH_ACCESS_DENIED`, `PATH_TOO_LONG` (paramètre `path`) |
+| Chemins | `PATH_INVALID`, `PATH_OUTSIDE_ROOT`, `PATH_NOT_FOUND`, `PATH_ACCESS_DENIED`, `PATH_TOO_LONG`, `PATH_EXISTS` (paramètre `path`) |
 | Base de données | `DB_UNAVAILABLE`, `DB_MIGRATION_FAILED`, `DB_NEWER_THAN_APP` (`version`, `supported`), `DB_CORRUPTED`, `DB_BUSY` (relançable), `DB_BACKUP_FAILED` |
 | Processus | `PROCESS_NOT_FOUND`, `PROCESS_FAILED` (`exitCode`), `PROCESS_TIMEOUT` (relançable), `PROCESS_OUTPUT_TOO_LARGE` (paramètre `program`) |
 | Secrets | `SECRET_STORE_UNAVAILABLE`, `SECRET_NOT_FOUND`, `SECRET_TOO_LARGE` (paramètre `ref`) |

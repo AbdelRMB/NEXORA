@@ -1594,4 +1594,27 @@ fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
         .unwrap_err();
     assert_eq!(refused.params()["field"], "program");
     assert!(f.services.files.preview(&id, "../x").is_err());
+    // A new file, named in the dialog, beside what is selected.
+    assert!(testing::click(f.cx, Role::Button, "New file"));
+    settle(f.cx);
+    f.cx.simulate_input("notes.md");
+    f.cx.simulate_keystrokes("enter");
+    settle(f.cx);
+    assert!(rows(f.cx).contains(&"notes.md".to_string()), "{:?}", rows(f.cx));
+    // A folder renamed: the favourites inside follow it.
+    let files = &f.services.files;
+    files.set_favorite(&id, "src/ui/menu.rs", true).unwrap();
+    assert_eq!(files.rename(&id, "src/ui", "view").unwrap(), "src/view");
+    assert_eq!(
+        files.favorites(&id).unwrap(),
+        ["src/view/button.rs", "src/view/menu.rs"]
+    );
+    assert_eq!(
+        files.duplicate(&id, "src/view/menu.rs").unwrap(),
+        "src/view/menu (2).rs"
+    );
+    assert_eq!(
+        files.create(&id, "src", "view", true).unwrap_err().code(),
+        nexora_core::ErrorCode::PathExists
+    );
 }

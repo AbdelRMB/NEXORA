@@ -70,3 +70,18 @@ files-quitUnsaved = { $count ->
     [one] 1 fichier a des modifications non enregistrées
    *[other] { $count } fichiers ont des modifications non enregistrées
 }
+files-newFile = Nouveau fichier
+files-newFolder = Nouveau dossier
+files-inProject = À la racine du projet.
+files-inFolder = Dans { $folder }.
+files-name = Nom
+files-nameInvalid = Windows n'accepte pas ce nom : pas de / \ : * ? " < > |, pas de point final, pas de nom réservé comme CON ou NUL.
+files-create = Créer
+files-rename = Renommer
+files-renameTitle = Renommer « { $name } »
+files-renameConfirm = Renommer
+files-duplicate = Dupliquer
+files-trash = Mettre à la corbeille
+files-trashFileTitle = Mettre « { $name } » à la corbeille ?
+files-trashFolderTitle = Mettre le dossier « { $name } » et son contenu à la corbeille ?
+files-trashDescription = Vous pourrez le restaurer depuis la Corbeille de Windows.

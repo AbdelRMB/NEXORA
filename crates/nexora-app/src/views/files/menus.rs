@@ -31,6 +31,13 @@ impl FilesView {
         }
         entries.push(item("reveal", msg!("files-reveal"), IconName::FolderOpen).into());
         entries.push(MenuEntry::Separator);
+        if folder {
+            entries.push(item("new-file", msg!("files-newFile"), IconName::FilePlus).into());
+            entries.push(item("new-folder", msg!("files-newFolder"), IconName::FolderPlus).into());
+        }
+        entries.push(item("rename", msg!("files-rename"), IconName::Pencil).into());
+        entries.push(item("duplicate", msg!("files-duplicate"), IconName::CopyPlus).into());
+        entries.push(MenuEntry::Separator);
         entries.push(item("path", msg!("files-copyPath"), IconName::Copy).into());
         entries.push(item("relative", msg!("files-copyRelative"), IconName::Copy).into());
         if !folder {
@@ -56,6 +63,12 @@ impl FilesView {
                     .into(),
             );
         }
+        entries.push(MenuEntry::Separator);
+        entries.push(
+            item("trash", msg!("files-trash"), IconName::Trash2)
+                .danger()
+                .into(),
+        );
         self.target = path;
         self.menu.update(cx, |m, cx| {
             m.set_entries(entries, cx);
@@ -89,6 +102,11 @@ impl FilesView {
             }
             "relative" => copied(path, cx),
             "favorite" => self.set_favorite(path, cx),
+            "new-file" => self.ask_new(path, false, window, cx),
+            "new-folder" => self.ask_new(path, true, window, cx),
+            "rename" => self.ask_rename(path, window, cx),
+            "duplicate" => self.duplicate(path, cx),
+            "trash" => self.ask_trash(path, window, cx),
             "changes" => cx.emit(FilesEvent::Changes(path)),
             "history" => cx.emit(FilesEvent::History(path)),
             _ => {}

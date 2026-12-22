@@ -70,3 +70,18 @@ files-quitUnsaved = { $count ->
     [one] 1 file has unsaved changes
    *[other] { $count } files have unsaved changes
 }
+files-newFile = New file
+files-newFolder = New folder
+files-inProject = At the root of the project.
+files-inFolder = In { $folder }.
+files-name = Name
+files-nameInvalid = Windows does not accept this name: no / \ : * ? " < > |, no final dot, no reserved name such as CON or NUL.
+files-create = Create
+files-rename = Rename
+files-renameTitle = Rename “{ $name }”
+files-renameConfirm = Rename
+files-duplicate = Duplicate
+files-trash = Move to the Recycle Bin
+files-trashFileTitle = Move “{ $name }” to the Recycle Bin?
+files-trashFolderTitle = Move the folder “{ $name }” and its content to the Recycle Bin?
+files-trashDescription = You can restore it from the Windows Recycle Bin.

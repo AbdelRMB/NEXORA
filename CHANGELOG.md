@@ -6,6 +6,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Fichiers : créer un fichier ou un dossier (boutons de la barre de l’arbre ou menu d’un dossier), renommer, dupliquer et mettre à la corbeille de Windows depuis le menu d’un fichier ou d’un dossier. Les noms refusés par Windows sont signalés pendant la saisie, rien n’est jamais écrasé, la corbeille demande une confirmation, et le fichier affiché comme les favoris suivent un renommage.
+
+### Corrigé
+
+- Fichiers : ouvrir un document Markdown dont un lien est en gras (ou du code en italique) ne fait plus planter NEXORA.
+
 ## [0.1.0-alpha.16] - 2026-12-22
 
 ### Corrigé

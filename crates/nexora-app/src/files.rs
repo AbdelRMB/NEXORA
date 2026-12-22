@@ -1,6 +1,6 @@
-//! The files of the projects for the views, read-only: nothing here writes
-//! in a project. Every path is relative to the project and checked by
-//! [`nexora_files::Root`].
+//! The files of the projects for the views: read, edited, created, renamed,
+//! copied, sent to the recycle bin. Every path is relative to the project
+//! and checked by [`nexora_files::Root`].
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -260,6 +260,98 @@ impl Files {
             },
         );
         Ok(())
+    }
+
+    /// Creates an empty file, or a folder, named `name` in the folder
+    /// `folder` (empty: the project); its path.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::preview`], `PATH_EXISTS`.
+    pub fn create(
+        &self,
+        project: &str,
+        folder: &str,
+        name: &str,
+        is_folder: bool,
+    ) -> Result<String, AppError> {
+        let root = self.root(project)?;
+        let created = if is_folder {
+            root.create_folder(folder, name)?
+        } else {
+            root.create_file(folder, name)?
+        };
+        self.changed(project, &[folder]);
+        Ok(created)
+    }
+
+    /// Gives a file or a folder the name `name`; its new path. The
+    /// favourites inside follow it.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::create`].
+    pub fn rename(&self, project: &str, path: &str, name: &str) -> Result<String, AppError> {
+        let renamed = self.root(project)?.rename(path, name)?;
+        if renamed != path {
+            for favorite in self.favorites_in(project, path) {
+                let moved = format!("{renamed}{}", &favorite[path.len()..]);
+                self.favorites.set(project, &favorite, false)?;
+                self.favorites.set(project, &moved, true)?;
+            }
+        }
+        self.changed(project, &[nexora_files::parent_of(path)]);
+        Ok(renamed)
+    }
+
+    /// Copies a file or a folder beside it; the path of the copy.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::create`], `INVALID_ARGUMENT` (`field`: `size`)
+    /// for a folder too large.
+    pub fn duplicate(&self, project: &str, path: &str) -> Result<String, AppError> {
+        let copy = self.root(project)?.duplicate(path)?;
+        self.changed(project, &[nexora_files::parent_of(path)]);
+        Ok(copy)
+    }
+
+    /// Moves a file or a folder to the recycle bin; it leaves the
+    /// favourites. The view asks for a confirmation first.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::preview`], `CANCELLED`, `TRASH_FAILED`.
+    pub fn trash(&self, project: &str, path: &str) -> Result<(), AppError> {
+        self.root(project)?
+            .trash(path, nexora_platform::shell::move_to_trash)?;
+        for favorite in self.favorites_in(project, path) {
+            self.favorites.set(project, &favorite, false)?;
+        }
+        self.changed(project, &[nexora_files::parent_of(path)]);
+        Ok(())
+    }
+
+    /// The favourites that are `path` or inside it.
+    fn favorites_in(&self, project: &str, path: &str) -> Vec<String> {
+        let inside = format!("{path}/");
+        self.favorites
+            .list(project)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|f| f == path || f.starts_with(&inside))
+            .collect()
+    }
+
+    /// Tells the views at once, before the watcher.
+    fn changed(&self, project: &str, folders: &[&str]) {
+        self.bus.publish(
+            FILES_CHANGED,
+            FilesChanged {
+                project_id: project.to_string(),
+                folders: Some(folders.iter().map(ToString::to_string).collect()),
+            },
+        );
     }
 
     /// Announces the changes on the disk ([`FILES_CHANGED`]) until the

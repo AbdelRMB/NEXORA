@@ -139,8 +139,8 @@ pub struct Listing {
 /// The folder of a project: the only door to its files.
 #[derive(Clone, Debug)]
 pub struct Root {
-    guard: Guard,
-    path: PathBuf,
+    pub(crate) guard: Guard,
+    pub(crate) path: PathBuf,
 }
 
 /// Whether `name` is a folder of dependencies or builds.

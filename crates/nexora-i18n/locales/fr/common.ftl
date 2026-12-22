@@ -54,6 +54,7 @@ common-errors-PATH_INVALID = Ce chemin n'est pas valide.
 common-errors-PATH_NOT_FOUND = Ce fichier ou ce dossier n'existe pas.
 common-errors-PATH_OUTSIDE_ROOT = Ce chemin est en dehors du dossier autorisé.
 common-errors-PATH_TOO_LONG = Ce chemin est trop long.
+common-errors-PATH_EXISTS = Un fichier ou un dossier de ce nom existe déjà ici.
 common-errors-PERMISSION_DENIED = Vous n'avez pas l'autorisation de faire cela.
 common-errors-PROCESS_FAILED = Le programme { $program } a échoué.
 common-errors-PROCESS_NOT_FOUND = Le programme { $program } est introuvable. Vérifiez qu'il est installé et présent dans le PATH.
