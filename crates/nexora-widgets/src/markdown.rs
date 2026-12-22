@@ -592,6 +592,9 @@ impl Painter<'_> {
                 (range.clone(), s)
             })
             .collect();
+        // Nested styles overlap (a link in bold): the text wants runs that
+        // follow one another, or it cuts a character in two.
+        let highlights: Vec<_> = gpui::combine_highlights(highlights, []).collect();
         let styled = StyledText::new(SharedString::from(inline.text.clone())).with_highlights(highlights);
         let on_task = self.on_task.clone().filter(|_| !inline.tasks.is_empty());
         if inline.links.is_empty() && on_task.is_none() {
