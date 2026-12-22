@@ -349,6 +349,43 @@ impl Editor {
                         .push(outline(place, p.ansi[3], gpui::BorderStyle::Solid));
                 }
             }
+            if self.look.guides && tab > 0 {
+                let indent = super::indent_of(&self.doc, i, tab);
+                let mut level = tab;
+                // A guide at the start of each full level.
+                while level <= indent {
+                    let x = left + self.char_width * (level - tab) as f32;
+                    parts.below.push(fill(
+                        Bounds::new(point(x, top), size(px(1.0), row)),
+                        p.text.alpha(0.10),
+                    ));
+                    level += tab;
+                }
+            }
+            if self.look.whitespace {
+                let faint: Hsla = p.text.alpha(0.30).into();
+                let text = self.doc.buffer().line(i);
+                for (col, c) in text.char_indices() {
+                    let (from, to) = (x_of(col), x_of(col + c.len_utf8()));
+                    match c {
+                        ' ' => parts.above.push(fill(
+                            Bounds::new(
+                                point((from + to) / 2.0 - px(1.0), top + row / 2.0 - px(1.0)),
+                                size(px(2.0), px(2.0)),
+                            ),
+                            faint,
+                        )),
+                        '\t' => parts.above.push(fill(
+                            Bounds::new(
+                                point(from + px(2.0), top + row / 2.0),
+                                size((to - from - px(4.0)).max(px(2.0)), px(1.0)),
+                            ),
+                            faint,
+                        )),
+                        _ => {}
+                    }
+                }
+            }
             if let Some(to) = self.dropping().filter(|to| to.line == i) {
                 parts.above.push(fill(
                     Bounds::new(point(x_of(to.col), top), size(px(2.0), row)),

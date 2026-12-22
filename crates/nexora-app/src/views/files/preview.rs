@@ -124,6 +124,8 @@ fn look_of(settings: &Registry) -> Look {
         // Bounded by the settings: 8 to 32, 100 to 300.
         size: f32::from(u16::try_from(settings.int(keys::EDITOR_FONT_SIZE)).unwrap_or(13)),
         line_height: f32::from(u16::try_from(settings.int(keys::EDITOR_LINE_HEIGHT)).unwrap_or(150)),
+        whitespace: settings.bool(keys::EDITOR_WHITESPACE),
+        guides: settings.bool(keys::EDITOR_INDENT_GUIDES),
     }
 }
 

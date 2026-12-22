@@ -1078,6 +1078,8 @@ fn generic_keys(section: SettingsSection) -> Option<&'static [&'static str]> {
             definitions::EDITOR_FONT_FAMILY,
             definitions::EDITOR_FONT_SIZE,
             definitions::EDITOR_LINE_HEIGHT,
+            definitions::EDITOR_WHITESPACE,
+            definitions::EDITOR_INDENT_GUIDES,
         ]),
         _ => None,
     }

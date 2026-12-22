@@ -67,6 +67,10 @@ pub struct Look {
     pub size: f32,
     /// The height of a line, in percent of the size.
     pub line_height: f32,
+    /// Spaces and tabs drawn as dots and arrows.
+    pub whitespace: bool,
+    /// A line at each level of indentation.
+    pub guides: bool,
 }
 
 impl Default for Look {
@@ -75,6 +79,8 @@ impl Default for Look {
             family: None,
             size: text::SM.size,
             line_height: 150.0,
+            whitespace: false,
+            guides: true,
         }
     }
 }
@@ -85,6 +91,30 @@ impl Look {
     pub fn row(&self) -> f32 {
         (self.size * self.line_height / 100.0).round().max(self.size)
     }
+}
+
+/// The columns drawn by the indentation of `line`; `None` for a blank
+/// line.
+fn indent_width(line: &str, tab: usize) -> Option<usize> {
+    let mut width = 0;
+    for c in line.chars() {
+        match c {
+            ' ' => width += 1,
+            '\t' => width += tab,
+            '\r' => {}
+            _ => return Some(width),
+        }
+    }
+    None
+}
+
+/// The indentation of line `i`: a blank line takes that of the next line
+/// written, so guides run through it.
+pub(super) fn indent_of(doc: &Document, i: usize, tab: usize) -> usize {
+    let buffer = doc.buffer();
+    (i..buffer.len().min(i + 200))
+        .find_map(|j| indent_width(buffer.line(j), tab))
+        .unwrap_or(0)
 }
 
 /// How lines differ from the last commit.
@@ -1577,6 +1607,15 @@ mod tests {
         let (text, selected) = view.read_with(cx, |e, _| (e.text(), e.doc.main().range()));
         assert_eq!(text, "one \nthreetwo");
         assert!(selected.is_empty());
+    }
+
+    #[test]
+    fn blank_lines_take_the_indentation_that_follows() {
+        let doc = Document::new("fn a() {\n\tif x {\n\n        y();\n  \n    }\n}");
+        let levels: Vec<usize> = (0..7).map(|i| indent_of(&doc, i, 4)).collect();
+        assert_eq!(levels, [0, 4, 8, 8, 4, 4, 0]);
+        assert_eq!(indent_width("   ", 4), None);
+        assert_eq!(indent_width("\t x", 4), Some(5));
     }
 
     #[test]

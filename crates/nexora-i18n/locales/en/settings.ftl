@@ -352,3 +352,7 @@ settings-keys-editor-fontSize = Editor text size (px)
 settings-keyDescriptions-editor-fontSize = Size of the text in the built-in editor, in pixels.
 settings-keys-editor-lineHeight = Editor line height (%)
 settings-keyDescriptions-editor-lineHeight = Height of a line, in percent of the text size.
+settings-keys-editor-showWhitespace = Visible whitespace
+settings-keyDescriptions-editor-showWhitespace = Shows spaces as dots and tabs as lines in the built-in editor.
+settings-keys-editor-indentGuides = Indent guides
+settings-keyDescriptions-editor-indentGuides = Draws a vertical line at each level of indentation.

@@ -76,6 +76,10 @@ pub const EDITOR_FONT_FAMILY: &str = "editor.fontFamily";
 pub const EDITOR_FONT_SIZE: &str = "editor.fontSize";
 /// The height of its lines, in percent of the size.
 pub const EDITOR_LINE_HEIGHT: &str = "editor.lineHeight";
+/// Spaces and tabs drawn in the built-in editor.
+pub const EDITOR_WHITESPACE: &str = "editor.showWhitespace";
+/// A line at each level of indentation in the built-in editor.
+pub const EDITOR_INDENT_GUIDES: &str = "editor.indentGuides";
 /// The pause, in milliseconds, before an automatic save.
 pub const EDITOR_AUTO_SAVE_DELAY: &str = "editor.autoSaveDelay";
 
@@ -240,6 +244,8 @@ pub fn all() -> Vec<Definition> {
         text(EDITOR_FONT_FAMILY, "", 128, "editor"),
         int(EDITOR_FONT_SIZE, 13, 8, 32, "editor"),
         int(EDITOR_LINE_HEIGHT, 150, 100, 300, "editor"),
+        boolean(EDITOR_WHITESPACE, false, "editor"),
+        boolean(EDITOR_INDENT_GUIDES, true, "editor"),
         // Git and GitHub.
         text(GIT_PATH, "", 1024, "git"),
         choice(

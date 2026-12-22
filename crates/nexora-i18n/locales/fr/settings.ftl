@@ -352,3 +352,7 @@ settings-keys-editor-fontSize = Taille du texte de l'éditeur (px)
 settings-keyDescriptions-editor-fontSize = Taille du texte dans l'éditeur intégré, en pixels.
 settings-keys-editor-lineHeight = Hauteur de ligne de l'éditeur (%)
 settings-keyDescriptions-editor-lineHeight = Hauteur d'une ligne, en pourcentage de la taille du texte.
+settings-keys-editor-showWhitespace = Espaces visibles
+settings-keyDescriptions-editor-showWhitespace = Montre les espaces par des points et les tabulations par des traits dans l'éditeur intégré.
+settings-keys-editor-indentGuides = Guides d'indentation
+settings-keyDescriptions-editor-indentGuides = Trace une ligne verticale à chaque niveau d'indentation.
