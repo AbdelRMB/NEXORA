@@ -118,6 +118,7 @@ impl Page {
                 | Page::Tasks
                 | Page::Notes
                 | Page::Snippets
+                | Page::Environments
                 | Page::Settings
         )
     }

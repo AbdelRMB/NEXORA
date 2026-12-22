@@ -95,6 +95,7 @@ pub struct PathTarget {
 }
 
 type Provider<T> = Box<dyn Fn() -> T + Send + Sync>;
+type ProjectEnv = Box<dyn Fn(&str) -> Vec<(String, String)> + Send + Sync>;
 
 /// The terminal sessions.
 pub struct Manager {
@@ -105,6 +106,8 @@ pub struct Manager {
     default_shell: Provider<String>,
     limits: Provider<Limits>,
     home: Provider<Option<PathBuf>>,
+    /// The variables of a project, given to its terminals and never kept.
+    project_env: ProjectEnv,
     shells: Mutex<Option<Vec<Shell>>>,
     sessions: Arc<Mutex<Vec<Arc<Session>>>>,
 }
@@ -127,6 +130,7 @@ impl Manager {
             default_shell: Box::new(String::new),
             limits: Box::new(Limits::default),
             home: Box::new(|| std::env::var_os("USERPROFILE").map(PathBuf::from)),
+            project_env: Box::new(|_| Vec::new()),
             shells: Mutex::new(None),
             sessions: Arc::new(Mutex::new(Vec::new())),
         }
@@ -157,6 +161,18 @@ impl Manager {
     #[must_use]
     pub fn with_home(mut self, f: impl Fn() -> Option<PathBuf> + Send + Sync + 'static) -> Self {
         self.home = Box::new(f);
+        self
+    }
+
+    /// Where the variables of a project come from (its default profile):
+    /// added to the environment of its terminals, before those of the
+    /// terminal profile, and never kept with the session.
+    #[must_use]
+    pub fn with_project_env(
+        mut self,
+        f: impl Fn(&str) -> Vec<(String, String)> + Send + Sync + 'static,
+    ) -> Self {
+        self.project_env = Box::new(f);
         self
     }
 
@@ -232,11 +248,16 @@ impl Manager {
         }
         args.extend(options.args.iter().cloned());
         let (cols, rows) = (options.cols, options.rows);
+        let mut env = BTreeMap::new();
+        if !origin.project_id.is_empty() {
+            env.extend((self.project_env)(&origin.project_id));
+        }
+        env.extend(options.env.clone());
         let pty = PtyCmd {
             program: shell.path.clone(),
             args: args.into_iter().map(Into::into).collect(),
             dir: dir.clone(),
-            env: options.env.clone(),
+            env,
             cols,
             rows,
         }

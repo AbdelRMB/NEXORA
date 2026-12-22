@@ -93,6 +93,8 @@ pub struct Services {
     pub files: crate::files::Files,
     /// The snippets.
     pub snippets: crate::snippets::Snippets,
+    /// Tools of the computer, versions and variables of projects.
+    pub environments: crate::environments::EnvService,
     /// Git.
     pub git: crate::git::GitService,
     /// GitHub.
@@ -113,6 +115,10 @@ pub struct Services {
 /// # Errors
 ///
 /// Errors of the database (`DB_*`) and of the folders.
+#[allow(
+    clippy::too_many_lines,
+    reason = "every service, in the order they need each other"
+)]
 pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     paths.ensure()?;
     let now = SystemTime::now();
@@ -177,12 +183,17 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         bus: bus.clone(),
         settings: settings.clone(),
         jobs: jobs.clone(),
-        store,
+        store: store.clone(),
         git: git.clone(),
         discovery: discovery.service().clone(),
         api_url: None,
     });
-    let terminals = Arc::new(terminal_manager(&settings, &bus));
+    let environments =
+        crate::environments::EnvService::new(db.clone(), store.clone(), projects.clone(), bus.clone());
+    let terminals = Arc::new({
+        let environments = environments.clone();
+        terminal_manager(&settings, &bus).with_project_env(move |project| environments.for_project(project))
+    });
     let terminal = crate::terminals::TerminalService::new(
         Arc::new(nexora_terminal::store::Store::new(
             db.clone(),
@@ -198,6 +209,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         notes: crate::notes::Notes::new(db.clone(), projects.clone(), bus.clone()),
         files: crate::files::Files::new(db.clone(), projects.clone(), git.clone(), bus.clone()),
         snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
+        environments,
         assistant,
         updates,
         terminals,
@@ -375,6 +387,20 @@ impl Services {
         self.git.start_background(&self.scheduler);
         self.github.start_background(&self.scheduler);
         self.updates.schedule(&self.scheduler);
+        // The tools of the computer: read again a while after the start,
+        // when the cache is older than a day or PATH changed.
+        let environments = self.environments.clone();
+        self.scheduler.add(
+            Task::new(
+                "environments.refresh",
+                || Duration::from_hours(1),
+                move |_| match environments.cached()? {
+                    Some(_) => Ok(()),
+                    None => environments.refresh().map(drop),
+                },
+            )
+            .first_delay(Duration::from_secs(90)),
+        );
         self.scheduler.start(SCHEDULER_TICK);
     }
 

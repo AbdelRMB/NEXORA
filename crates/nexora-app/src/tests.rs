@@ -1934,3 +1934,115 @@ fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
         nexora_core::ErrorCode::PathExists
     );
 }
+
+/// Every tool of the catalog as found: node 18.19.0, the others missing.
+fn seed_tools(f: &Fixture<'_>) {
+    use nexora_environments::{Detected, Install, State, TOOLS};
+    let now = nexora_widgets::data::now_millis();
+    let tools: Vec<Detected> = TOOLS
+        .iter()
+        .map(|t| {
+            let node = t.id == "node";
+            Detected {
+                id: t.id.to_string(),
+                state: if node { State::Installed } else { State::Missing },
+                version: node.then(|| "18.19.0".to_string()),
+                installs: if node {
+                    vec![
+                        Install {
+                            path: "C:/node/node.exe".into(),
+                            store_alias: false,
+                        },
+                        Install {
+                            path: "C:/old/node.exe".into(),
+                            store_alias: false,
+                        },
+                    ]
+                } else {
+                    Vec::new()
+                },
+                error: None,
+                checked_at: now,
+            }
+        })
+        .collect();
+    f.services.environments.keep(&tools).unwrap();
+}
+
+#[gpui::test]
+fn the_environments_page_lists_the_tools_found(cx: &mut TestAppContext) {
+    let f = open(cx);
+    seed_tools(&f);
+    assert!(testing::click(f.cx, Role::Link, "Environments"));
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    let rows = tree.names(Role::ListItem);
+    assert!(rows.iter().any(|r| r == "Node.js Version 18.19.0"), "{rows:?}");
+    assert!(rows.iter().any(|r| r == "Go Not installed"), "{rows:?}");
+    assert!(tree.find(Role::Button, "Install").is_some());
+    // The installations of a tool, the active one first.
+    assert!(testing::click(f.cx, Role::ListItem, "Node.js Version 18.19.0"));
+    f.cx.run_until_parked();
+    let rows = Tree::capture(f.cx).names(Role::ListItem);
+    assert!(rows.iter().any(|r| r == "C:/node/node.exe Active"), "{rows:?}");
+    assert!(rows.iter().any(|r| r == "C:/old/node.exe"), "{rows:?}");
+    assert!(testing::click(f.cx, Role::Button, "Show the PATH folders"));
+    f.cx.run_until_parked();
+    assert!(
+        Tree::capture(f.cx)
+            .find(Role::Button, "Hide the PATH folders")
+            .is_some()
+    );
+}
+
+#[gpui::test]
+fn a_project_shows_its_expected_versions_and_keeps_its_variables(cx: &mut TestAppContext) {
+    let f = open(cx);
+    seed_tools(&f);
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(".nvmrc"), "20\n").unwrap();
+    std::fs::write(dir.path().join(".env"), "PORT=3000\nAPI_TOKEN=abc\n").unwrap();
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.path().display().to_string())
+        .unwrap();
+    let uuid = uuid::Uuid::parse_str(&id).unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Overview), window, cx);
+    });
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    let alerts = tree.names(Role::Alert);
+    assert!(
+        alerts
+            .iter()
+            .any(|a| a == "This project expects Node.js 20, 18.19.0 is installed."),
+        "{alerts:?}"
+    );
+    // Settings: the .env file is imported, its token as a secret.
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(2400.0)));
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Settings), window, cx);
+    });
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Button, "Import .env"));
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    let rows = tree.names(Role::ListItem);
+    assert!(rows.iter().any(|r| r == "PORT=3000"), "{rows:?}");
+    assert!(rows.iter().any(|r| r.starts_with("API_TOKEN ")), "{rows:?}");
+    let vars = f.services.environments.for_project(&id);
+    assert!(
+        vars.contains(&("API_TOKEN".to_string(), "abc".to_string())),
+        "{vars:?}"
+    );
+    let profile = f.services.environments.profiles(&id).unwrap()[0].id.clone();
+    let listed = f.services.environments.vars(&profile).unwrap();
+    assert!(
+        listed
+            .iter()
+            .any(|v| v.key == "API_TOKEN" && v.secret && v.value.is_empty())
+    );
+}

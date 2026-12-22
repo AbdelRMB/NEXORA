@@ -1,6 +1,7 @@
 //! The views of the main area, one per route.
 
 pub mod dashboard;
+pub mod environments;
 pub mod files;
 pub mod git;
 pub mod github;
@@ -77,6 +78,9 @@ pub fn build(
             .into(),
         Route::Page(Page::Notes) => cx
             .new(|cx| notes::NotesView::new(None, services, window, cx))
+            .into(),
+        Route::Page(Page::Environments) => cx
+            .new(|cx| environments::EnvironmentsPage::new(services, window, cx))
             .into(),
         Route::Page(Page::Snippets) => cx
             .new(|cx| snippets::SnippetsView::new(services, window, cx))

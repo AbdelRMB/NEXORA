@@ -34,6 +34,7 @@ nexora-widgets = { path = "crates/nexora-widgets" }
 nexora-terminal = { path = "crates/nexora-terminal" }
 nexora-updates = { path = "crates/nexora-updates" }
 nexora-ai = { path = "crates/nexora-ai" }
+nexora-environments = { path = "crates/nexora-environments" }
 crossbeam-channel = "0.5"
 proptest = "1"
 accesskit = "0.24"

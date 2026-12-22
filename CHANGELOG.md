@@ -7,6 +7,9 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 ## [Non publié]
 
 ### Ajouté
+- Environnements : la page *Environnements* liste les outils de développement trouvés (Node, Python, Go, Rust, Java, .NET, Docker, Git, WSL…) avec leur version, toutes leurs installations, et un lien pour installer ceux qui manquent ; NEXORA n'installe rien. Les alias vides du Microsoft Store sont signalés, et les dossiers du `PATH` en double ou introuvables aussi.
+- Vue projet : la carte « Environnement » compare les versions attendues (`.nvmrc`, `package.json`, `go.mod`, `rust-toolchain`, `pyproject.toml`, `.tool-versions`, `global.json`…) aux outils installés et avertit en cas d'écart.
+- Vue projet › Settings : variables d'environnement par profil, valeurs secrètes dans le coffre de Windows, import d'un fichier `.env` ; elles sont données aux terminaux et aux commandes du projet.
 
 - Fichiers : les fichiers s’ouvrent dans des onglets. Un fichier choisi s’ouvre en italique et le suivant le remplace ; il reste dès qu’il est modifié ou double-cliqué. Un point signale les modifications non enregistrées, fermer un tel onglet demande une confirmation. `Ctrl+W` ferme l’onglet, `Ctrl+Tab` passe au suivant, les onglets se déplacent à la souris.
 - Fichiers : changer d’onglet dans un projet (Git, Terminaux…) ne perd plus les fichiers ouverts ni ce qui y a été tapé.

@@ -3360,6 +3360,7 @@ dependencies = [
  "nexora-db",
  "nexora-discovery",
  "nexora-editor",
+ "nexora-environments",
  "nexora-files",
  "nexora-git",
  "nexora-github",
@@ -3437,6 +3438,21 @@ version = "0.1.0-alpha.16"
 dependencies = [
  "proptest",
  "regex",
+]
+
+[[package]]
+name = "nexora-environments"
+version = "0.1.0-alpha.16"
+dependencies = [
+ "nexora-core",
+ "nexora-db",
+ "nexora-process",
+ "nexora-secrets",
+ "regex",
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

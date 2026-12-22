@@ -122,6 +122,9 @@ pub struct ProjectView {
     tasks: Option<Entity<crate::views::tasks::TasksView>>,
     notes: Option<Entity<crate::views::notes::NotesView>>,
     files: Option<Entity<FilesView>>,
+    /// The environment of the project (Overview: versions; Settings:
+    /// variables).
+    environment: Option<Entity<super::environment::ProjectEnvironment>>,
     terminal: crate::terminals::TerminalService,
     /// The saved commands with a launch button: identifier and name.
     launchers: Vec<(String, String)>,
@@ -227,6 +230,7 @@ impl ProjectView {
             files: None,
             terminal: services.terminal.clone(),
             launchers: Vec::new(),
+            environment: None,
             subscriptions,
         };
         view.load(cx);
@@ -253,6 +257,16 @@ impl ProjectView {
         }
         if tab == ProjectTab::Files {
             view.open_files(&services, window, cx);
+        }
+        if matches!(tab, ProjectTab::Overview | ProjectTab::Settings) {
+            use super::environment::{Part, ProjectEnvironment};
+            let part = if tab == ProjectTab::Overview {
+                Part::Versions
+            } else {
+                Part::Variables
+            };
+            let (service, id) = (services.environments.clone(), view.id.clone());
+            view.environment = Some(cx.new(|cx| ProjectEnvironment::new(service, id, part, window, cx)));
         }
         view
     }
@@ -942,7 +956,10 @@ impl ProjectView {
                     .w(px(320.0))
                     .child(card(&msg!("views-project-git"), git, theme, cx))
                     .child(card(&msg!("views-project-github"), github, theme, cx))
-                    .child(card(&msg!("views-project-technologies"), technologies, theme, cx)),
+                    .child(card(&msg!("views-project-technologies"), technologies, theme, cx))
+                    .when_some(self.environment.clone(), |d, env| {
+                        d.child(card(&msg!("views-environments-expected"), env, theme, cx))
+                    }),
             )
     }
 
@@ -1151,6 +1168,16 @@ impl ProjectView {
                     .child(section(msg!("views-project-settings-tags"), cx))
                     .child(tags),
             )
+            .when_some(self.environment.clone(), |d, env| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(8.0))
+                        .child(section(msg!("views-environments-variables"), cx))
+                        .child(env),
+                )
+            })
             .child(
                 div()
                     .flex()
