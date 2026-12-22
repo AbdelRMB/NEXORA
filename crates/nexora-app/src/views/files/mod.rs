@@ -72,6 +72,7 @@ enum Names {
 #[allow(clippy::struct_excessive_bools, reason = "independent switches")]
 pub struct FilesView {
     files: Files,
+    settings: Arc<nexora_settings::Registry>,
     project: String,
     state_file: PathBuf,
     state: FilesState,
@@ -222,6 +223,7 @@ impl FilesView {
         let store = session::Store::new(&services.paths.data, &project);
         let mut view = Self {
             files,
+            settings: services.settings.clone(),
             project,
             state_file,
             state,

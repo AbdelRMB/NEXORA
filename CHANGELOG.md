@@ -12,12 +12,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Fichiers : changer d’onglet dans un projet (Git, Terminaux…) ne perd plus les fichiers ouverts ni ce qui y a été tapé.
 - Fichiers : `Ctrl+Maj+S` ou le bouton au bout des onglets enregistre tous les fichiers modifiés.
 - Fichiers : les fichiers ouverts, avec leur curseur, se rouvrent au lancement suivant. Ce qui n’était pas enregistré est gardé en lieu sûr pendant la frappe et revient tel quel, même après un arrêt brutal de NEXORA ou de Windows, sans toucher au fichier tant que vous n’enregistrez pas.
+- Paramètres : enregistrement automatique des fichiers, après une pause de frappe (durée réglable) ou quand l’éditeur perd le focus. Un fichier modifié ailleurs n’est jamais écrasé.
 - Git : « Ouvrir dans NEXORA » dans le menu d’un fichier modifié l’ouvre dans l’onglet Fichiers.
 - Paramètres : l’éditeur « NEXORA (éditeur intégré) » ouvre dans NEXORA les fichiers cliqués dans un terminal, à leur ligne et colonne. Sans éditeur installé, ils s’y ouvrent aussi.
 - Fichiers : créer un fichier ou un dossier (boutons de la barre de l’arbre ou menu d’un dossier), renommer, dupliquer et mettre à la corbeille de Windows depuis le menu d’un fichier ou d’un dossier. Les noms refusés par Windows sont signalés pendant la saisie, rien n’est jamais écrasé, la corbeille demande une confirmation, et le fichier affiché comme les favoris suivent un renommage.
 
 ### Corrigé
 
+- Fichiers : ce qui est tapé pendant l’enregistrement d’un fichier n’est plus marqué comme enregistré.
 - Fichiers : un fichier vide, comme un fichier tout juste créé, s’ouvre dans l’éditeur au lieu d’afficher « Ce fichier est vide ».
 - Fichiers : ouvrir un document Markdown dont un lien est en gras (ou du code en italique) ne fait plus planter NEXORA.
 

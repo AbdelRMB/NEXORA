@@ -16,6 +16,7 @@ use nexora_core::{AppError, ErrorCode};
 use nexora_editor::LineEnding;
 use nexora_files::{Content, Encoding, ImageKind, MAX_EDITABLE, Opened, Preview, Stamp};
 use nexora_i18n::{Msg, msg};
+use nexora_settings::{Registry, definitions as keys};
 use nexora_ui::i18n::{Format, t};
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::{Changed, Submitted};
@@ -155,6 +156,9 @@ pub(super) struct FilePreview {
     at: Option<(usize, usize)>,
     /// Changes not saved to give back once the file is read.
     restore: Option<String>,
+    settings: Arc<Registry>,
+    /// The automatic save waiting for typing to pause.
+    auto_saving: Option<Task<()>>,
     epoch: usize,
     _subscriptions: Vec<Subscription>,
 }
@@ -189,7 +193,13 @@ fn is_document(path: &str) -> bool {
 }
 
 impl FilePreview {
-    pub(super) fn new(files: Files, project: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(
+        files: Files,
+        project: String,
+        settings: Arc<Registry>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let code = cx.new(|cx| CodeView::new(msg!("files-content"), cx));
         let find = cx.new(|cx| SearchInput::new(msg!("files-find"), msg!("files-find"), window, cx));
         let editor = cx.new(|cx| Editor::new(msg!("files-content"), window, cx));
@@ -198,9 +208,15 @@ impl FilePreview {
                 EditorEvent::Save => this.save(cx),
                 EditorEvent::Changed => {
                     this.mark_later(cx);
+                    this.save_later(cx);
                     cx.notify();
                 }
                 EditorEvent::Moved => cx.notify(),
+            }),
+            cx.on_focus_out(&editor.focus_handle(cx), window, |this: &mut Self, _, _, cx| {
+                if this.settings.string(keys::EDITOR_AUTO_SAVE) == "focus" {
+                    this.save_changes(cx);
+                }
             }),
             cx.subscribe(&code, |_, _, e: &LineActivated, cx| {
                 cx.emit(PreviewEvent::Editor(e.0));
@@ -234,6 +250,8 @@ impl FilePreview {
             alone: false,
             at: None,
             restore: None,
+            settings,
+            auto_saving: None,
             epoch: 0,
             _subscriptions: subscriptions,
         }
@@ -487,6 +505,25 @@ impl FilePreview {
         }));
     }
 
+    /// Saves once typing pauses, when the settings ask.
+    fn save_later(&mut self, cx: &mut Context<Self>) {
+        if self.settings.string(keys::EDITOR_AUTO_SAVE) != "delay" {
+            return;
+        }
+        let pause = u64::try_from(self.settings.int(keys::EDITOR_AUTO_SAVE_DELAY)).unwrap_or(1000);
+        self.auto_saving = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(pause)).await;
+            let _ = this.update(cx, Self::save_changes);
+        }));
+    }
+
+    /// Saves the changes, unless the file changed on the disk meanwhile.
+    fn save_changes(&mut self, cx: &mut Context<Self>) {
+        if self.is_modified(cx) && !self.conflict {
+            self.save(cx);
+        }
+    }
+
     /// Writes the text edited.
     pub(super) fn save(&mut self, cx: &mut Context<Self>) {
         let Some(editing) = &self.editing else { return };
@@ -522,8 +559,11 @@ impl FilePreview {
                         }
                         this.conflict = false;
                         this.overwrite = false;
+                        // What was typed while writing is still to save.
+                        if this.editor.read(cx).text() == text {
+                            this.editor.update(cx, Editor::mark_saved);
+                        }
                         this.text = text.into();
-                        this.editor.update(cx, Editor::mark_saved);
                     }
                     Err(e) if e.code() == ErrorCode::Conflict => this.conflict = true,
                     Err(e) => crate::views::tasks::detail::failed(&e, cx),

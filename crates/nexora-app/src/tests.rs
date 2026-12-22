@@ -260,6 +260,8 @@ fn the_settings_are_searched_and_drawn_from_the_registry(cx: &mut TestAppContext
 #[gpui::test]
 fn a_backup_is_made_from_the_general_settings(cx: &mut TestAppContext) {
     let f = open(cx);
+    // The list of the backups ends the page.
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(2000.0)));
     assert!(testing::click(f.cx, Role::Link, "Settings"));
     f.cx.run_until_parked();
     assert_eq!(Tree::capture(f.cx).names(Role::ListItem), Vec::<String>::new());
@@ -1534,6 +1536,28 @@ fn the_files_left_open_come_back_with_their_changes(cx: &mut TestAppContext) {
         .filter(|e| e.file_name().to_string_lossy().starts_with("unsaved-"))
         .count();
     assert_eq!(copies, 0);
+    // Saved by itself once typing pauses, when the settings ask.
+    f.services
+        .settings
+        .set(&[(
+            nexora_settings::definitions::EDITOR_AUTO_SAVE,
+            serde_json::json!("delay"),
+        )])
+        .unwrap();
+    assert!(testing::click(
+        f.cx,
+        Role::MultilineTextInput,
+        "Content of the file"
+    ));
+    f.cx.simulate_input("!");
+    f.cx.run_until_parked();
+    assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "typed\n");
+    settle(f.cx);
+    assert!(
+        std::fs::read_to_string(dir.join("a.txt")).unwrap().contains('!'),
+        "not saved"
+    );
+    assert_eq!(f.cx.update(|_, cx| nexora_widgets::editor::unsaved(cx)), 0);
 }
 
 #[gpui::test]

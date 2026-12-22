@@ -76,8 +76,8 @@ impl FilesView {
 
     /// A new tab after the one on screen; its place.
     fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) -> usize {
-        let (files, project) = (self.files.clone(), self.project.clone());
-        let preview = cx.new(|cx| FilePreview::new(files, project, window, cx));
+        let (files, project, settings) = (self.files.clone(), self.project.clone(), self.settings.clone());
+        let preview = cx.new(|cx| FilePreview::new(files, project, settings, window, cx));
         let subscriptions = vec![
             cx.subscribe_in(&preview, window, Self::on_preview),
             // Changed: kept when another file is chosen.

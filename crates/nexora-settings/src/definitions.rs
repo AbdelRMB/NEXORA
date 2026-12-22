@@ -67,6 +67,11 @@ pub const DISCOVERY_SUBMODULES: &str = "discovery.submodulesAsProjects";
 pub const EDITOR_DEFAULT: &str = "editor.default";
 /// Custom command line with `{path}`, `{file}`, `{line}`, `{column}`.
 pub const EDITOR_CUSTOM: &str = "editor.customCommand";
+/// When the built-in editor writes the files by itself: `off`, `delay`
+/// (once typing pauses) or `focus` (when it loses the focus).
+pub const EDITOR_AUTO_SAVE: &str = "editor.autoSave";
+/// The pause, in milliseconds, before an automatic save.
+pub const EDITOR_AUTO_SAVE_DELAY: &str = "editor.autoSaveDelay";
 
 /// Path of `git.exe` (empty: found in `PATH`).
 pub const GIT_PATH: &str = "git.path";
@@ -223,6 +228,8 @@ pub fn all() -> Vec<Definition> {
         // Editors.
         text(EDITOR_DEFAULT, "", 64, "editor"),
         text(EDITOR_CUSTOM, "", 1024, "editor"),
+        choice(EDITOR_AUTO_SAVE, "off", &["off", "delay", "focus"], "editor"),
+        int(EDITOR_AUTO_SAVE_DELAY, 1000, 200, 60_000, "editor"),
         // Git and GitHub.
         text(GIT_PATH, "", 1024, "git"),
         choice(

@@ -1070,7 +1070,12 @@ fn generic_keys(section: SettingsSection) -> Option<&'static [&'static str]> {
             definitions::GIT_PROTECTED_BRANCHES,
         ]),
         SettingsSection::Advanced => Some(&[definitions::LOG_LEVEL]),
-        SettingsSection::General => Some(&[definitions::START_WITH_SYSTEM, definitions::START_PAGE]),
+        SettingsSection::General => Some(&[
+            definitions::START_WITH_SYSTEM,
+            definitions::START_PAGE,
+            definitions::EDITOR_AUTO_SAVE,
+            definitions::EDITOR_AUTO_SAVE_DELAY,
+        ]),
         _ => None,
     }
 }
