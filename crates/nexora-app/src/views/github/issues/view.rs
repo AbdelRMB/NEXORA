@@ -9,7 +9,7 @@ use gpui::{
 };
 use nexora_core::AppError;
 use nexora_github::{ACCOUNT_CHANGED, CloseReason, Issue, IssueEvent, IssueStatus, time_millis};
-use nexora_i18n::{Msg, msg};
+use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
@@ -23,7 +23,7 @@ use nexora_widgets::markdown::Markdown;
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::toast::{ToastOptions, Toasts};
-use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize};
+use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
 use super::form::{IssueDialog, IssueFormClosed};
 use super::{status_label, status_look};
@@ -31,6 +31,7 @@ use crate::github::{GitHubService, IssueDetail};
 use crate::views::github::conversation::{Loading, Message, label_tag, markdown};
 use crate::views::github::external;
 use crate::views::github::meta::{MetaClosed, MetaDialog, MetaTarget};
+use crate::views::prompt::{Prompt, PromptAnswer, PromptDialog};
 
 /// Narrowest title beside the buttons.
 const TITLE_MIN: f32 = 260.0;
@@ -58,6 +59,12 @@ struct Shown {
     description: Option<Entity<Markdown>>,
     /// Comments and events, oldest first, with their date.
     conversation: Vec<(i64, Entry)>,
+    /// Pinned, and whether it may be deleted.
+    flags: nexora_github::IssueFlags,
+    /// Its sub-issues.
+    sub_issues: Vec<Issue>,
+    /// The types an issue may have here.
+    types: Vec<nexora_github::IssueType>,
 }
 
 /// What is sent to GitHub.
@@ -65,6 +72,20 @@ enum Action {
     Comment(String),
     Close(CloseReason),
     Reopen,
+    /// Locked (`true`) or unlocked.
+    Lock(bool),
+    /// Pinned (`true`) or unpinned, with the GraphQL identifier.
+    Pin(bool, String),
+    /// Moved to a repository (`owner/name`), with the GraphQL identifier.
+    Transfer(String, String),
+    /// Deleted, with the GraphQL identifier.
+    Delete(String),
+    /// The issue of this number made a sub-issue.
+    AddSub(u64),
+    /// The sub-issue of this number and REST identifier taken away.
+    RemoveSub(u64, u64),
+    /// Its type, or none.
+    SetType(Option<String>),
 }
 
 /// The issue chosen.
@@ -77,6 +98,10 @@ pub struct IssueView {
     reading: u64,
     comment: Entity<TextField>,
     menu: Entity<Menu>,
+    /// Lock, pin, transfer, delete.
+    more: Entity<Menu>,
+    /// The types an issue may have.
+    types: Entity<Menu>,
     dialog: Option<(AnyView, Subscription)>,
     sending: bool,
     _subscriptions: Vec<Subscription>,
@@ -187,6 +212,8 @@ impl IssueView {
             )
         });
         let menu = cx.new(|cx| Menu::new(msg!("github-issues-closeAs"), Vec::new(), cx));
+        let more = cx.new(|cx| Menu::new(msg!("github-issues-more"), Vec::new(), cx));
+        let types = cx.new(|cx| Menu::new(msg!("github-issues-typeOf"), Vec::new(), cx));
         let subscriptions = vec![
             cx.subscribe_in(
                 &menu,
@@ -201,6 +228,19 @@ impl IssueView {
                 },
             ),
             cx.subscribe(&comment, |_, _, _: &Changed, cx| cx.notify()),
+            cx.subscribe_in(
+                &more,
+                window,
+                |this: &mut Self, _, chosen: &MenuChosen, window, cx| this.more_chosen(&chosen.0, window, cx),
+            ),
+            cx.subscribe_in(
+                &types,
+                window,
+                |this: &mut Self, _, chosen: &MenuChosen, window, cx| {
+                    let kind = chosen.0.strip_prefix("type:").map(str::to_string);
+                    this.ask(Action::SetType(kind), window, cx);
+                },
+            ),
         ];
         Self {
             github,
@@ -210,6 +250,8 @@ impl IssueView {
             reading: 0,
             comment,
             menu,
+            more,
+            types,
             dialog: None,
             sending: false,
             _subscriptions: subscriptions,
@@ -231,6 +273,9 @@ impl IssueView {
                     description: markdown(issue.body.as_deref().unwrap_or_default(), cx),
                     issue,
                     conversation: Vec::new(),
+                    flags: nexora_github::IssueFlags::default(),
+                    sub_issues: Vec::new(),
+                    types: Vec::new(),
                 }),
                 None => Loading::Busy,
             };
@@ -297,6 +342,9 @@ impl IssueView {
             issue: detail.issue,
             description,
             conversation,
+            flags: detail.flags,
+            sub_issues: detail.sub_issues,
+            types: detail.types,
         }
     }
 
@@ -336,9 +384,64 @@ impl IssueView {
                 msg!("github-pulls-closeConfirm"),
                 msg!("github-issues-notPlannedWhat"),
             ),
+            Action::Lock(true) => (
+                msg!("github-issues-lockTitle", number = number),
+                msg!("github-issues-lock"),
+                msg!("github-issues-lockWhat"),
+            ),
+            Action::Lock(false) => (
+                msg!("github-issues-unlockTitle", number = number),
+                msg!("github-issues-unlock"),
+                msg!("github-issues-unlockWhat"),
+            ),
+            Action::Pin(true, _) => (
+                msg!("github-issues-pinTitle", number = number),
+                msg!("github-issues-pin"),
+                msg!("github-issues-pinWhat"),
+            ),
+            Action::Pin(false, _) => (
+                msg!("github-issues-unpinTitle", number = number),
+                msg!("github-issues-unpin"),
+                msg!("github-issues-unpinWhat"),
+            ),
+            Action::Transfer(target, _) => (
+                msg!(
+                    "github-issues-transferTitle",
+                    number = number,
+                    repository = target.clone()
+                ),
+                msg!("github-issues-transfer"),
+                msg!("github-issues-transferWhat", repository = target.clone()),
+            ),
+            Action::Delete(_) => (
+                msg!("github-issues-deleteTitle", number = number),
+                msg!("github-issues-delete"),
+                msg!("github-issues-deleteWhat"),
+            ),
+            Action::AddSub(child) => (
+                msg!("github-issues-addSubTitle", number = number, child = *child),
+                msg!("github-issues-addSub"),
+                msg!("github-issues-addSubWhat", child = *child),
+            ),
+            Action::RemoveSub(child, _) => (
+                msg!("github-issues-removeSubTitle", number = number, child = *child),
+                msg!("github-issues-removeSub"),
+                msg!("github-issues-removeSubWhat", child = *child),
+            ),
+            Action::SetType(kind) => (
+                msg!("github-issues-typeTitle", number = number),
+                msg!("github-issues-typeConfirm"),
+                match kind {
+                    Some(kind) => msg!("github-issues-typeWhat", kind = kind.clone()),
+                    None => msg!("github-issues-typeNone"),
+                },
+            ),
         };
         let mut spec = Confirmation::new(title, confirm);
-        spec.danger = false;
+        spec.danger = matches!(action, Action::Delete(_));
+        if matches!(action, Action::Delete(_)) {
+            spec.confirmation_text = Some(format!("#{number}").into());
+        }
         spec.consequences = vec![what.into()];
         let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
         let mut action = Some(action);
@@ -376,13 +479,35 @@ impl IssueView {
             Action::Comment(_) => msg!("github-pulls-commented"),
             Action::Close(_) => msg!("github-issues-closed", number = number),
             Action::Reopen => msg!("github-issues-reopened", number = number),
+            Action::Lock(true) => msg!("github-issues-lockedDone", number = number),
+            Action::Lock(false) => msg!("github-issues-unlocked", number = number),
+            Action::Pin(true, _) => msg!("github-issues-pinned", number = number),
+            Action::Pin(false, _) => msg!("github-issues-unpinned", number = number),
+            Action::Transfer(target, _) => msg!(
+                "github-issues-transferred",
+                number = number,
+                repository = target.clone()
+            ),
+            Action::Delete(_) => msg!("github-issues-deleted", number = number),
+            Action::AddSub(_) | Action::RemoveSub(..) | Action::SetType(_) => {
+                msg!("github-issues-edited", number = number)
+            }
         };
         let comment = matches!(action, Action::Comment(_));
+        // The issue is no longer in this repository.
+        let gone = matches!(action, Action::Transfer(..) | Action::Delete(_));
         let task = cx.background_spawn(async move {
             match action {
                 Action::Comment(body) => github.comment_pull(&project, number, &body).map(drop),
                 Action::Close(reason) => github.close_issue(&project, number, Some(reason)),
                 Action::Reopen => github.close_issue(&project, number, None),
+                Action::Lock(lock) => github.lock_issue(&project, number, lock.then_some(None)),
+                Action::Pin(pin, node) => github.pin_issue(&node, pin),
+                Action::Transfer(target, node) => github.transfer_issue(&node, &target).map(drop),
+                Action::Delete(node) => github.delete_issue(&node),
+                Action::AddSub(child) => github.add_sub_issue(&project, number, child),
+                Action::RemoveSub(_, id) => github.remove_sub_issue(&project, number, id),
+                Action::SetType(kind) => github.set_issue_type(&project, number, kind.as_deref()),
             }
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -390,6 +515,14 @@ impl IssueView {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.sending = false;
                 match result {
+                    Ok(()) if gone => {
+                        Toasts::success(done, ToastOptions::default(), cx);
+                        if this.number == Some(number) {
+                            this.number = None;
+                            this.shown = Loading::Idle;
+                        }
+                        cx.emit(IssueChanged);
+                    }
                     Ok(()) => {
                         // Another issue may have been chosen meanwhile.
                         if comment && this.number == Some(number) {
@@ -406,6 +539,210 @@ impl IssueView {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Opens the menu of the other actions.
+    fn open_more(&mut self, event: &gpui::ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Loading::Ready(shown) = &self.shown else {
+            return;
+        };
+        let item = |value: &'static str, label: Msg, icon: IconName| {
+            MenuEntry::Item(MenuItem::new(value, label).icon(icon))
+        };
+        let mut entries = vec![
+            if shown.issue.locked {
+                item("unlock", msg!("github-issues-unlock"), IconName::Lock)
+            } else {
+                item("lock", msg!("github-issues-lock"), IconName::Lock)
+            },
+            if shown.flags.pinned {
+                item("unpin", msg!("github-issues-unpin"), IconName::Pin)
+            } else {
+                item("pin", msg!("github-issues-pin"), IconName::Pin)
+            },
+            item("sub", msg!("github-issues-addSub"), IconName::Plus),
+            item("transfer", msg!("github-issues-transfer"), IconName::ArrowRight),
+        ];
+        if shown.flags.can_delete {
+            entries.push(item("delete", msg!("github-issues-delete"), IconName::Trash2));
+        }
+        let keyboard = event.is_keyboard();
+        self.more.update(cx, |m, cx| {
+            m.set_entries(entries, cx);
+            m.open_below(keyboard, window, cx);
+        });
+    }
+
+    fn more_chosen(&mut self, value: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(issue) = self.shown_issue().cloned() else {
+            return;
+        };
+        let node = issue.node_id.clone();
+        match value {
+            "lock" => self.ask(Action::Lock(true), window, cx),
+            "unlock" => self.ask(Action::Lock(false), window, cx),
+            "pin" => self.ask(Action::Pin(true, node), window, cx),
+            "unpin" => self.ask(Action::Pin(false, node), window, cx),
+            "delete" => self.ask(Action::Delete(node), window, cx),
+            "transfer" => self.prompt(
+                Prompt {
+                    title: msg!("github-issues-transferTitleAsk", number = issue.number).into(),
+                    description: Some(msg!("github-issues-transferHelp").into()),
+                    label: msg!("github-issues-transferTo").into(),
+                    hint: msg!("github-issues-transferHint").into(),
+                    confirm: msg!("github-issues-next").into(),
+                },
+                move |this, text, window, cx| {
+                    if text
+                        .split_once('/')
+                        .is_some_and(|(o, n)| !o.trim().is_empty() && !n.trim().is_empty())
+                    {
+                        this.ask(Action::Transfer(text, node.clone()), window, cx);
+                    } else {
+                        Toasts::error(msg!("github-issues-transferBad"), ToastOptions::default(), cx);
+                    }
+                },
+                window,
+                cx,
+            ),
+            "sub" => self.prompt(
+                Prompt {
+                    title: msg!("github-issues-addSubAsk", number = issue.number).into(),
+                    description: None,
+                    label: msg!("github-issues-subNumber").into(),
+                    hint: Text::data("42"),
+                    confirm: msg!("github-issues-next").into(),
+                },
+                |this, text, window, cx| match text.trim_start_matches('#').parse::<u64>() {
+                    Ok(child) if child > 0 && Some(child) != this.number => {
+                        this.ask(Action::AddSub(child), window, cx);
+                    }
+                    _ => {
+                        Toasts::error(msg!("github-issues-subBad"), ToastOptions::default(), cx);
+                    }
+                },
+                window,
+                cx,
+            ),
+            _ => {}
+        }
+    }
+
+    /// Asks for a line of text, then gives it to `then`.
+    fn prompt(
+        &mut self,
+        prompt: Prompt,
+        then: impl Fn(&mut Self, String, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.dialog.is_some() {
+            return;
+        }
+        let dialog = cx.new(|cx| PromptDialog::new(prompt, window, cx));
+        let done = cx.subscribe_in(
+            &dialog,
+            window,
+            move |this: &mut Self, _, answer: &PromptAnswer, window, cx| {
+                this.dialog = None;
+                if let Some(text) = answer.0.clone() {
+                    then(this, text, window, cx);
+                }
+                cx.notify();
+            },
+        );
+        self.dialog = Some((dialog.into(), done));
+        cx.notify();
+    }
+
+    /// Offers the types an issue may have.
+    fn open_types(&mut self, event: &gpui::ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Loading::Ready(shown) = &self.shown else {
+            return;
+        };
+        let mut entries: Vec<MenuEntry> = shown
+            .types
+            .iter()
+            .map(|k| {
+                MenuEntry::Item(MenuItem::new(
+                    format!("type:{}", k.name),
+                    Text::data(k.name.as_str()),
+                ))
+            })
+            .collect();
+        if shown.issue.issue_type.is_some() {
+            entries.push(MenuEntry::Item(MenuItem::new(
+                "none",
+                msg!("github-issues-typeClear"),
+            )));
+        }
+        let keyboard = event.is_keyboard();
+        self.types.update(cx, |m, cx| {
+            m.set_entries(entries, cx);
+            m.open_below(keyboard, window, cx);
+        });
+    }
+
+    /// The sub-issues, and how many are done.
+    fn sub_issues(shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if shown.sub_issues.is_empty() {
+            return None;
+        }
+        let done = shown
+            .sub_issues
+            .iter()
+            .filter(|i| i.status() != IssueStatus::Open)
+            .count();
+        let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .p(px(8.0))
+                .rounded(px(6.0))
+                .border_1()
+                .border_color(theme.palette.border)
+                .text_size(text_px(text::SM.size))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(t(
+                    &msg!(
+                        "github-issues-subIssues",
+                        done = count(done),
+                        total = count(shown.sub_issues.len())
+                    ),
+                    cx,
+                )))
+                .children(shown.sub_issues.iter().enumerate().map(|(i, sub)| {
+                    let (icon, color) = status_look(sub.status(), theme);
+                    let (number, id) = (sub.number, sub.id);
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(Icon::new(icon).size(IconSize::Sm).color(color))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .child(format!("#{} {}", sub.number, sub.title)),
+                        )
+                        .child(
+                            IconButton::new(
+                                ("github-issue-sub-remove", i),
+                                IconName::X,
+                                msg!("github-issues-removeSub"),
+                            )
+                            .size(ButtonSize::Xs)
+                            .variant(ButtonVariant::Ghost)
+                            .disabled(!shown.complete)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.ask(Action::RemoveSub(number, id), window, cx);
+                            })),
+                        )
+                }))
+                .into_any_element(),
+        )
     }
 
     fn open_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -533,7 +870,8 @@ impl IssueView {
     }
 
     /// Assignees, milestone and labels, and the button that changes them.
-    fn meta_line(issue: &Issue, ready: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn meta_line(&self, shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let (issue, ready) = (&shown.issue, shown.complete);
         let item = |label: Msg, value: String, cx: &gpui::App| {
             div()
                 .flex()
@@ -564,6 +902,30 @@ impl IssueView {
             .text_size(text_px(text::SM.size))
             .child(item(msg!("github-pulls-assigneesOf"), assignees, cx))
             .child(item(msg!("github-pulls-milestoneOf"), milestone, cx))
+            .when(!shown.types.is_empty() || issue.issue_type.is_some(), |d| {
+                d.child(item(
+                    msg!("github-issues-typeOf"),
+                    issue.issue_type.as_ref().map_or_default(|k| k.name.clone()),
+                    cx,
+                ))
+                .child(
+                    div()
+                        .child(
+                            Button::new("github-issue-type", msg!("github-issues-typeChange"))
+                                .size(ButtonSize::Sm)
+                                .variant(ButtonVariant::Ghost)
+                                .disabled(!ready || shown.types.is_empty())
+                                .on_click(cx.listener(Self::open_types)),
+                        )
+                        .child(self.types.clone()),
+                )
+            })
+            .when(issue.locked, |d| {
+                d.child(Badge::new(msg!("github-issues-lockedBadge")).tone(Tone::Warning))
+            })
+            .when(shown.flags.pinned, |d| {
+                d.child(Badge::new(msg!("github-issues-pinnedBadge")).tone(Tone::Accent))
+            })
             .when(!issue.labels.is_empty(), |d| {
                 d.child(
                     div().flex().flex_wrap().gap(px(4.0)).children(
@@ -586,7 +948,7 @@ impl IssueView {
             .into_any_element()
     }
 
-    fn conversation(shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn conversation(&self, shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let message = |i: usize, author: &str, at: i64, body: Option<&Entity<Markdown>>| Message {
             id: ("github-issue-entry", i),
             author: author.to_string(),
@@ -603,8 +965,10 @@ impl IssueView {
             shown.description.as_ref(),
         );
         // They scroll with the messages, which need the room.
-        let meta = Self::meta_line(issue, shown.complete, theme, cx);
-        let mut children = vec![meta, first.render(theme, cx)];
+        let meta = self.meta_line(shown, theme, cx);
+        let mut children = vec![meta];
+        children.extend(Self::sub_issues(shown, theme, cx));
+        children.push(first.render(theme, cx));
         for (i, (at, entry)) in shown.conversation.iter().enumerate() {
             children.push(match entry {
                 Entry::Comment { author, body } => {
@@ -713,6 +1077,21 @@ impl IssueView {
                             )
                             .child(self.menu.clone()),
                     )
+                    .child(
+                        div()
+                            .child(
+                                IconButton::new(
+                                    "github-issue-more",
+                                    IconName::MoreHorizontal,
+                                    msg!("github-issues-more"),
+                                )
+                                .size(ButtonSize::Sm)
+                                .variant(ButtonVariant::Ghost)
+                                .disabled(sending)
+                                .on_click(cx.listener(Self::open_more)),
+                            )
+                            .child(self.more.clone()),
+                    )
                     .child(div().flex_1())
                     .child(
                         Button::new("github-issue-comment", msg!("github-pulls-commentSend"))
@@ -742,7 +1121,7 @@ impl Render for IssueView {
             ),
             Loading::Ready(shown) => root
                 .child(Self::header(shown, &theme, cx))
-                .child(Self::conversation(shown, &theme, cx))
+                .child(self.conversation(shown, &theme, cx))
                 .child(self.footer(shown, &theme, cx)),
         }
         .children(self.dialog.as_ref().map(|(d, _)| d.clone()))

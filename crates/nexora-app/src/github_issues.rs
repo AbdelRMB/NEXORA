@@ -32,6 +32,12 @@ pub struct IssueDetail {
     pub comments: Vec<Comment>,
     /// What happened to it.
     pub events: Vec<IssueEvent>,
+    /// Pinned, and whether it may be deleted.
+    pub flags: nexora_github::IssueFlags,
+    /// Its sub-issues.
+    pub sub_issues: Vec<Issue>,
+    /// The types an issue of its organization may have.
+    pub types: Vec<nexora_github::IssueType>,
 }
 
 /// A template of the repository (`.github/ISSUE_TEMPLATE/*.md`).
@@ -200,10 +206,16 @@ impl GitHubService {
                     .unwrap_or_default()
             });
             let events = s.spawn(|| c.issue_events(p, owner, name, number, force).unwrap_or_default());
+            let flags = s.spawn(|| c.issue_flags(owner, name, number).unwrap_or_default());
+            let subs = s.spawn(|| c.sub_issues(owner, name, number, force).unwrap_or_default());
+            let types = s.spawn(|| c.issue_types(owner).unwrap_or_default());
             Ok(IssueDetail {
                 issue: c.issue(p, owner, name, number, force)?,
                 comments: joined(comments),
                 events: joined(events),
+                flags: joined(flags),
+                sub_issues: joined(subs),
+                types: joined(types),
             })
         })
     }
@@ -258,6 +270,91 @@ impl GitHubService {
         self.inner
             .client
             .close_issue(&item.owner, &item.name, number, reason)
+            .map(drop)
+    }
+
+    /// Locks the conversation of an issue, or unlocks it (`None`).
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn lock_issue(
+        &self,
+        project_id: &str,
+        number: u64,
+        lock: Option<Option<nexora_github::LockReason>>,
+    ) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .lock_issue(&item.owner, &item.name, number, lock)
+    }
+
+    /// Pins an issue, or unpins it.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn pin_issue(&self, node: &str, pinned: bool) -> Result<(), AppError> {
+        self.inner.client.pin_issue(node, pinned)
+    }
+
+    /// Moves an issue to `target` (`owner/name`); gives its new number.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, `GITHUB_*`.
+    pub fn transfer_issue(&self, node: &str, target: &str) -> Result<u64, AppError> {
+        let (owner, name) = target.trim().split_once('/').ok_or_else(|| {
+            AppError::new(nexora_core::ErrorCode::InvalidArgument).param("field", "repository")
+        })?;
+        self.inner.client.transfer_issue(node, owner.trim(), name.trim())
+    }
+
+    /// Deletes an issue for good.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn delete_issue(&self, node: &str) -> Result<(), AppError> {
+        self.inner.client.delete_issue(node)
+    }
+
+    /// Makes the issue `child` of the same repository a sub-issue of
+    /// `number`.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn add_sub_issue(&self, project_id: &str, number: u64, child: u64) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        let c = &self.inner.client;
+        let id = c.issue(Priority::User, &item.owner, &item.name, child, true)?.id;
+        c.add_sub_issue(&item.owner, &item.name, number, id)
+    }
+
+    /// Takes the sub-issue whose REST identifier is `child` away.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn remove_sub_issue(&self, project_id: &str, number: u64, child: u64) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .remove_sub_issue(&item.owner, &item.name, number, child)
+    }
+
+    /// Gives an issue a type, or none.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn set_issue_type(&self, project_id: &str, number: u64, kind: Option<&str>) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .set_issue_type(&item.owner, &item.name, number, kind)
             .map(drop)
     }
 }

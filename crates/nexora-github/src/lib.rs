@@ -11,6 +11,7 @@
 mod alias;
 mod auth;
 mod client;
+mod issue_admin;
 mod issues;
 mod joblog;
 mod merging;
@@ -40,6 +41,7 @@ pub use client::{
     CONNECTION_CHANGED, Client, Config, ConnectionChanged, DEFAULT_API_URL, MAX_PAGES, Meta, Priority,
     RATE_LIMITED, RateLimit, TTL_BRANCH, TTL_LIST, TTL_REPOSITORY, TTL_USER, Tokens,
 };
+pub use issue_admin::{IssueFlags, IssueType, LockReason, SubIssues};
 pub use issues::{CloseReason, Issue, IssueEdit, IssueEvent, IssueFilter, IssueStatus, NewIssue, Rename};
 pub use joblog::{LogKind, LogLine, LogStyle, log_lines};
 pub use merging::{AutoMerge, Blocker, MergeRequest, Rerun, blockers, job_of};

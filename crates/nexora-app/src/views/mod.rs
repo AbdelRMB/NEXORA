@@ -8,6 +8,7 @@ pub mod github;
 pub mod module;
 pub mod notes;
 pub mod projects;
+pub mod prompt;
 pub mod settings;
 pub mod settings_editor;
 pub mod settings_gemini;

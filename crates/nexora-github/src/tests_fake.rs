@@ -882,3 +882,51 @@ fn a_review_is_sent_with_its_comments_and_threads_are_answered() {
     assert_eq!(body["comments"][0]["side"], "RIGHT");
     assert!(body.get("body").is_none());
 }
+
+#[test]
+fn an_issue_is_locked_pinned_transferred_and_gets_sub_issues() {
+    use crate::LockReason;
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    gh.with(|s| {
+        s.write_routes.insert(
+            "PUT /repos/octo/repo-1/issues/5/lock".into(),
+            (204, serde_json::Value::Null),
+        );
+        s.write_routes.insert(
+            "DELETE /repos/octo/repo-1/issues/5/lock".into(),
+            (204, serde_json::Value::Null),
+        );
+        s.write_routes.insert(
+            "POST /repos/octo/repo-1/issues/5/sub_issues".into(),
+            (201, serde_json::json!({"number": 5})),
+        );
+        s.routes.insert(
+            "/repos/octo/repo-1/issues/5/sub_issues".into(),
+            serde_json::json!([{"number": 6, "id": 60, "title": "child", "state": "open"}]),
+        );
+        s.graphql.push((
+            "repository(owner: $owner, name: $name) { id }".into(),
+            serde_json::json!({"data": {"repository": {"id": "R_2"}}}),
+        ));
+        s.graphql.push((
+            "transferIssue".into(),
+            serde_json::json!({"data": {"transferIssue": {"issue": {"number": 77}}}}),
+        ));
+        s.graphql
+            .push(("pinIssue".into(), serde_json::json!({"data": {}})));
+    });
+    let c = &f.client;
+    c.lock_issue("octo", "repo-1", 5, Some(Some(LockReason::Resolved)))
+        .unwrap();
+    c.lock_issue("octo", "repo-1", 5, None).unwrap();
+    let writes = gh.with(|s| s.writes.clone());
+    assert_eq!(writes[0].2["lock_reason"], "resolved");
+    c.pin_issue("I_5", true).unwrap();
+    assert_eq!(c.transfer_issue("I_5", "octo", "repo-2").unwrap(), 77);
+    assert_eq!(c.sub_issues("octo", "repo-1", 5, true).unwrap()[0].id, 60);
+    c.add_sub_issue("octo", "repo-1", 5, 60).unwrap();
+    assert!(c.add_sub_issue("octo", "repo-1", 5, 0).is_err());
+    assert!(c.set_issue_type("octo", "repo-1", 5, Some(" ")).is_err());
+}

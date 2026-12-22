@@ -8,6 +8,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- Issues : verrouiller, épingler, transférer, supprimer, sous-issues et types d'issue, chacun après confirmation.
+
 - Revue de code des pull requests : commentaires sur une ligne ou une plage, suggestions de code, réponses et résolution des fils, fichiers marqués vus ; la revue en cours est gardée localement puis envoyée en commentaire, approbation ou demande de changements.
 
 - Pull requests : fusion selon les méthodes du dépôt avec message modifiable, suppression de la branche, fusion automatique une fois les checks passés et file de fusion ; raisons du blocage affichées (brouillon, conflits, branche en retard, règles), mise à jour de la branche et relance d'un check.

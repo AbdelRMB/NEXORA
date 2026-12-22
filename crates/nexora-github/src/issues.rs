@@ -95,6 +95,18 @@ pub struct Issue {
     /// Page on GitHub.
     #[serde(default)]
     pub html_url: String,
+    /// REST identifier (sub-issues).
+    #[serde(default)]
+    pub id: u64,
+    /// GraphQL identifier (pin, transfer, deletion).
+    #[serde(default)]
+    pub node_id: String,
+    /// Its type, in an organization that has some.
+    #[serde(default, rename = "type")]
+    pub issue_type: Option<crate::issue_admin::IssueType>,
+    /// Its sub-issues, counted.
+    #[serde(default)]
+    pub sub_issues_summary: Option<crate::issue_admin::SubIssues>,
     /// In fact a pull request, which GitHub lists with the issues.
     #[serde(default, rename = "pull_request", deserialize_with = "present")]
     pub is_pull: bool,
@@ -276,14 +288,14 @@ impl IssueEdit {
     }
 }
 
-fn issue_path(owner: &str, name: &str, number: u64) -> Result<String, AppError> {
+pub(crate) fn issue_path(owner: &str, name: &str, number: u64) -> Result<String, AppError> {
     if number == 0 {
         return Err(bad("number"));
     }
     Ok(format!("{}/issues/{number}", repo_path(owner, name)?))
 }
 
-fn no_answer() -> AppError {
+pub(crate) fn no_answer() -> AppError {
     AppError::new(ErrorCode::GitHubUnavailable)
 }
 
