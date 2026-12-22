@@ -87,3 +87,6 @@ files-trashFolderTitle = Move the folder “{ $name }” and its content to the 
 files-trashDescription = You can restore it from the Windows Recycle Bin.
 files-tabs = Open files
 files-saveAll = Save all (Ctrl+Shift+S)
+files-compare = Compare
+files-diskVersion = On disk
+files-myVersion = My changes

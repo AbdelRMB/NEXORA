@@ -13,6 +13,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Fichiers : `Ctrl+Maj+S` ou le bouton au bout des onglets enregistre tous les fichiers modifiés.
 - Fichiers : les fichiers ouverts, avec leur curseur, se rouvrent au lancement suivant. Ce qui n’était pas enregistré est gardé en lieu sûr pendant la frappe et revient tel quel, même après un arrêt brutal de NEXORA ou de Windows, sans toucher au fichier tant que vous n’enregistrez pas.
 - Paramètres : enregistrement automatique des fichiers, après une pause de frappe (durée réglable) ou quand l’éditeur perd le focus. Un fichier modifié ailleurs n’est jamais écrasé.
+- Fichiers : quand un fichier a changé sur le disque pendant que vous le modifiiez, « Comparer » montre côte à côte la version du disque et la vôtre avant de choisir.
 - Git : « Ouvrir dans NEXORA » dans le menu d’un fichier modifié l’ouvre dans l’onglet Fichiers.
 - Paramètres : l’éditeur « NEXORA (éditeur intégré) » ouvre dans NEXORA les fichiers cliqués dans un terminal, à leur ligne et colonne. Sans éditeur installé, ils s’y ouvrent aussi.
 - Fichiers : créer un fichier ou un dossier (boutons de la barre de l’arbre ou menu d’un dossier), renommer, dupliquer et mettre à la corbeille de Windows depuis le menu d’un fichier ou d’un dossier. Les noms refusés par Windows sont signalés pendant la saisie, rien n’est jamais écrasé, la corbeille demande une confirmation, et le fichier affiché comme les favoris suivent un renommage.

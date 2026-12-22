@@ -2,6 +2,7 @@
 //! only what is known of it.
 
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,6 +16,7 @@ use imara_diff::{Algorithm, Diff, InternedInput};
 use nexora_core::{AppError, ErrorCode};
 use nexora_editor::LineEnding;
 use nexora_files::{Content, Encoding, ImageKind, MAX_EDITABLE, Opened, Preview, Stamp};
+use nexora_git::{DiffLine, FileDiff, Hunk, LineKind};
 use nexora_i18n::{Msg, msg};
 use nexora_settings::{Registry, definitions as keys};
 use nexora_ui::i18n::{Format, t};
@@ -33,6 +35,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconNa
 
 use super::state::icon_of;
 use crate::files::Files;
+use crate::views::git::diff;
 use crate::views::git::model::split_path;
 
 /// What is asked from the preview.
@@ -113,6 +116,127 @@ fn marks_of(committed: &str, lines: &[String]) -> Vec<(Range<usize>, LineMark)> 
     marks
 }
 
+/// Lines kept around a change when comparing.
+const CONTEXT: usize = 3;
+
+fn context_lines(
+    old: &[&str],
+    lines: &mut Vec<DiffLine>,
+    (at_old, at_new): (&mut usize, &mut usize),
+    until: usize,
+) {
+    while *at_old < until {
+        lines.push(DiffLine {
+            kind: LineKind::Context,
+            text: old[*at_old].to_string(),
+            old: u32::try_from(*at_old + 1).unwrap_or(u32::MAX),
+            new: u32::try_from(*at_new + 1).unwrap_or(u32::MAX),
+            no_newline: false,
+        });
+        *at_old += 1;
+        *at_new += 1;
+    }
+}
+
+/// What differs between the text on the disk and the text typed.
+fn compare(path: &str, disk: &str, mine: &str) -> FileDiff {
+    let split = |text: &str| -> Vec<String> {
+        let mut lines: Vec<String> = text
+            .split('\n')
+            .map(|l| l.strip_suffix('\r').unwrap_or(l).to_string())
+            .collect();
+        if lines.last().is_some_and(String::is_empty) {
+            lines.pop();
+        }
+        lines
+    };
+    let (old, new) = (split(disk), split(mine));
+    let (old, new): (Vec<&str>, Vec<&str>) = (
+        old.iter().map(String::as_str).collect(),
+        new.iter().map(String::as_str).collect(),
+    );
+    let joined = |lines: &[&str]| {
+        let mut out = String::new();
+        for line in lines {
+            out.push_str(line);
+            out.push('\n');
+        }
+        out
+    };
+    let (before, after) = (joined(&old), joined(&new));
+    let input = InternedInput::new(before.as_str(), after.as_str());
+    let mut diff = Diff::compute(Algorithm::Histogram, &input);
+    diff.postprocess_lines(&input);
+    let changes: Vec<(Range<usize>, Range<usize>)> = diff
+        .hunks()
+        .map(|h| {
+            (
+                h.before.start as usize..h.before.end as usize,
+                h.after.start as usize..h.after.end as usize,
+            )
+        })
+        .collect();
+    let number = |i: usize| u32::try_from(i).unwrap_or(u32::MAX);
+    let mut file = FileDiff {
+        path: path.to_string(),
+        old_path: path.to_string(),
+        ..FileDiff::default()
+    };
+    let mut first = 0;
+    while first < changes.len() {
+        // Changes close together make one block.
+        let mut last = first;
+        while last + 1 < changes.len() && changes[last + 1].0.start - changes[last].0.end <= 2 * CONTEXT {
+            last += 1;
+        }
+        let old_start = changes[first].0.start.saturating_sub(CONTEXT);
+        let new_start = changes[first].1.start - (changes[first].0.start - old_start);
+        let old_end = (changes[last].0.end + CONTEXT).min(old.len());
+        let (mut at_old, mut at_new) = (old_start, new_start);
+        let mut lines = Vec::new();
+        for (before, after) in &changes[first..=last] {
+            context_lines(&old, &mut lines, (&mut at_old, &mut at_new), before.start);
+            for line in before.clone() {
+                lines.push(DiffLine {
+                    kind: LineKind::Deleted,
+                    text: old[line].to_string(),
+                    old: number(line + 1),
+                    new: 0,
+                    no_newline: false,
+                });
+            }
+            for line in after.clone() {
+                lines.push(DiffLine {
+                    kind: LineKind::Added,
+                    text: new[line].to_string(),
+                    old: 0,
+                    new: number(line + 1),
+                    no_newline: false,
+                });
+            }
+            file.deletions += number(before.len());
+            file.additions += number(after.len());
+            (at_old, at_new) = (before.end, after.end);
+        }
+        context_lines(&old, &mut lines, (&mut at_old, &mut at_new), old_end);
+        let (old_lines, new_lines) = (old_end - old_start, at_new - new_start);
+        file.hunks.push(Hunk {
+            header: format!(
+                "@@ -{},{old_lines} +{},{new_lines} @@",
+                old_start + 1,
+                new_start + 1
+            ),
+            old_start: number(old_start + 1),
+            old_lines: number(old_lines),
+            new_start: number(new_start + 1),
+            new_lines: number(new_lines),
+            lines,
+        });
+        first = last + 1;
+    }
+    file
+}
+
 enum State {
     Loading,
     Failed(AppError),
@@ -157,6 +281,8 @@ pub(super) struct FilePreview {
     /// Changes not saved to give back once the file is read.
     restore: Option<String>,
     settings: Arc<Registry>,
+    /// The disk and the text typed side by side, during a conflict.
+    comparing: Option<Rc<diff::Prepared>>,
     /// The automatic save waiting for typing to pause.
     auto_saving: Option<Task<()>>,
     epoch: usize,
@@ -251,6 +377,7 @@ impl FilePreview {
             at: None,
             restore: None,
             settings,
+            comparing: None,
             auto_saving: None,
             epoch: 0,
             _subscriptions: subscriptions,
@@ -575,8 +702,36 @@ impl FilePreview {
         cx.notify();
     }
 
+    /// Shows the text on the disk beside the text typed, or hides it.
+    fn compare(&mut self, cx: &mut Context<Self>) {
+        if self.comparing.take().is_some() {
+            cx.notify();
+            return;
+        }
+        let mine = self.editor.read(cx).text();
+        let (files, project, path) = (self.files.clone(), self.project.clone(), self.path.clone());
+        let asked = path.clone();
+        let task = cx.background_spawn(async move {
+            let disk = files
+                .open(&project, &asked)
+                .map_or_else(|_| String::new(), |o| o.text);
+            diff::prepare(vec![compare(&asked, &disk, &mine)], false)
+        });
+        cx.spawn(async move |this, cx| {
+            let prepared = task.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.path == path && this.conflict {
+                    this.comparing = Some(Rc::new(prepared));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     /// The change on the disk replaces the text typed.
     fn take_disk(&mut self, cx: &mut Context<Self>) {
+        self.comparing = None;
         self.conflict = false;
         self.editing = None;
         self.load(false, cx);
@@ -585,6 +740,7 @@ impl FilePreview {
 
     /// The text typed is kept; the next save writes over the disk.
     fn keep_mine(&mut self, cx: &mut Context<Self>) {
+        self.comparing = None;
         self.conflict = false;
         self.overwrite = true;
         cx.notify();
@@ -955,7 +1111,7 @@ impl FilePreview {
             .children(changes)
     }
 
-    fn conflict_bar(theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn conflict_bar(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         div()
             .flex()
             .flex_none()
@@ -977,6 +1133,16 @@ impl FilePreview {
                     .min_w_0()
                     .text_size(text_px(text::SM.size))
                     .child(t(&msg!("files-changedOnDisk"), cx)),
+            )
+            .child(
+                Button::new("file-compare", msg!("files-compare"))
+                    .size(ButtonSize::Sm)
+                    .variant(if self.comparing.is_some() {
+                        ButtonVariant::Secondary
+                    } else {
+                        ButtonVariant::Ghost
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| this.compare(cx))),
             )
             .child(
                 Button::new("file-take-disk", msg!("files-takeDisk"))
@@ -1147,9 +1313,36 @@ impl Render for FilePreview {
                         .child(t(&msg!("files-partial"), cx)),
                 )
             })
-            .when(self.conflict, |d| d.child(Self::conflict_bar(&theme, cx)))
+            .when(self.conflict, |d| d.child(self.conflict_bar(&theme, cx)))
             .when(self.finding, |d| d.child(self.find_bar(&theme, cx)))
-            .child(div().flex_1().min_h_0().child(content))
+            .child(
+                div().flex_1().min_h_0().child(match &self.comparing {
+                    Some(prepared) => div()
+                        .id("file-comparison")
+                        .size_full()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_none()
+                                .px(px(16.0))
+                                .py(px(4.0))
+                                .text_size(text_px(text::XS.size))
+                                .text_color(theme.palette.text_muted)
+                                .child(div().flex_1().child(t(&msg!("files-diskVersion"), cx)))
+                                .child(div().flex_1().child(t(&msg!("files-myVersion"), cx))),
+                        )
+                        .child(div().flex_1().min_h_0().child(diff::render(
+                            "file-comparison-rows",
+                            prepared,
+                            diff::Layout::Split,
+                            &theme,
+                        )))
+                        .into_any_element(),
+                    None => content,
+                }),
+            )
     }
 }
 
@@ -1169,6 +1362,38 @@ mod tests {
             assert_eq!(language_of(path), language, "{path}");
         }
         assert!(is_document("README.md") && !is_document("a.rs"));
+    }
+
+    #[test]
+    fn the_disk_and_the_text_typed_are_compared() {
+        use LineKind::{Added, Context, Deleted};
+        let disk = (1..=20)
+            .map(|i| format!("line {i}"))
+            .collect::<Vec<_>>()
+            .join("\r\n")
+            + "\r\n";
+        let mine = disk
+            .replace("line 2\r\n", "line two\r\n")
+            .replace("line 4\r\n", "")
+            .replace("line 18\r\n", "line 18\r\nnew\r\n");
+        let file = compare("a.txt", &disk, &mine);
+        assert_eq!((file.additions, file.deletions), (2, 2));
+        // Changes close together make one block, far ones another.
+        assert_eq!(file.hunks.len(), 2);
+        let first = &file.hunks[0];
+        assert_eq!(first.header, "@@ -1,7 +1,6 @@");
+        let kinds: Vec<LineKind> = first.lines.iter().map(|l| l.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                Context, Deleted, Added, Context, Deleted, Context, Context, Context
+            ]
+        );
+        assert_eq!(first.lines[2].text, "line two");
+        let second = &file.hunks[1];
+        assert_eq!(second.header, "@@ -16,5 +15,6 @@");
+        assert_eq!(second.lines.last().unwrap().text, "line 20");
+        assert_eq!(compare("a.txt", "same\n", "same\n").hunks, Vec::new());
     }
 
     #[test]
