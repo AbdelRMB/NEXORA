@@ -152,9 +152,9 @@ impl EditorElement {
             }
         });
         let editor = self.editor.clone();
-        window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+        window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
             if phase == DispatchPhase::Bubble && editor.read(cx).drag.is_some() {
-                editor.update(cx, |editor, _| editor.drag = None);
+                editor.update(cx, |editor, cx| editor.mouse_up(event, window, cx));
             }
         });
         let editor = self.editor.clone();
@@ -348,6 +348,12 @@ impl Editor {
                         .below
                         .push(outline(place, p.ansi[3], gpui::BorderStyle::Solid));
                 }
+            }
+            if let Some(to) = self.dropping().filter(|to| to.line == i) {
+                parts.above.push(fill(
+                    Bounds::new(point(x_of(to.col), top), size(px(2.0), row)),
+                    Hsla::from(theme.accent.color),
+                ));
             }
             if focused {
                 for c in cursors.iter().filter(|c| c.head.line == i) {

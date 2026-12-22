@@ -422,6 +422,25 @@ impl Document {
         });
     }
 
+    /// Moves the text `range` to `to` (copies it with `copy`), selected
+    /// there; false when `to` is inside it.
+    pub fn move_text(&mut self, range: Range<Pos>, to: Pos, copy: bool) -> bool {
+        let range = self.buffer.clip(range.start)..self.buffer.clip(range.end);
+        let to = self.buffer.clip(to);
+        if range.is_empty() || (range.start <= to && to <= range.end) {
+            return false;
+        }
+        let text = self.buffer.slice(range.clone());
+        let mut edits = vec![Edit::insert(to, text)];
+        if !copy {
+            edits.push(Edit::new(range, ""));
+        }
+        self.edit_with(&edits, Kind::Other, |m, _| {
+            vec![Cursor::select(m.map(to, false), m.map(to, true))]
+        });
+        true
+    }
+
     /// Undoes the last step; false when there is none.
     pub fn undo(&mut self) -> bool {
         let Some(step) = self.undo.pop() else {

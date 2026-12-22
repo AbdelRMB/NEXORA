@@ -292,6 +292,24 @@ fn a_reload_is_saved_and_can_be_undone() {
 }
 
 #[test]
+fn a_text_is_dragged_elsewhere_or_copied() {
+    let mut d = Document::new("one two\nthree");
+    let two = Pos::new(0, 4)..Pos::new(0, 7);
+    assert!(
+        !d.move_text(two.clone(), Pos::new(0, 5), false),
+        "dropped on itself"
+    );
+    assert!(d.move_text(two.clone(), Pos::new(1, 5), false));
+    assert_eq!(d.text(), "one \nthreetwo");
+    assert_eq!(d.main().range(), Pos::new(1, 5)..Pos::new(1, 8));
+    d.undo();
+    assert_eq!(d.text(), "one two\nthree");
+    assert!(d.move_text(two, Pos::new(0, 0), true));
+    assert_eq!(d.text(), "twoone two\nthree");
+    assert_eq!(d.main().range(), Pos::new(0, 0)..Pos::new(0, 3));
+}
+
+#[test]
 fn changes_restored_are_not_saved_and_can_be_undone() {
     let mut d = Document::new("a\r\nb\r\n");
     d.restore("a\r\nb\r\nc\r\n");

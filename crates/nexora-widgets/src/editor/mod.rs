@@ -108,6 +108,11 @@ enum Drag {
     },
     Words(Range<Pos>),
     Lines(usize),
+    /// The selected text, dropped at `to` (copied with Ctrl).
+    Move {
+        text: Range<Pos>,
+        to: Option<Pos>,
+    },
     /// The scroll bar, grabbed at `grab` below the top of its thumb.
     Bar(Pixels),
 }
@@ -834,6 +839,16 @@ impl Editor {
                 self.line_start(pos.line + 1),
             )]);
             self.drag = Some(Drag::Lines(pos.line));
+        } else if !m.alt && !m.shift && self.doc.cursors().len() == 1 && {
+            let selected = self.doc.main().range();
+            !selected.is_empty() && selected.start <= pos && pos < selected.end
+        } {
+            // A press in the selection: dragged, or a click once released.
+            self.drag = Some(Drag::Move {
+                text: self.doc.main().range(),
+                to: None,
+            });
+            return;
         } else if m.alt && m.shift {
             let from = self.doc.main().head;
             self.doc.select_columns(from, pos);
@@ -875,6 +890,11 @@ impl Editor {
                 self.drag_bar(event.position, grab, cx);
                 return;
             }
+            Drag::Move { text, .. } => {
+                self.drag = Some(Drag::Move { text, to: Some(pos) });
+                cx.notify();
+                return;
+            }
             Drag::Text { from, columns: true } => self.doc.select_columns(from, pos),
             Drag::Text { from, columns: false } => self.with_main(Cursor::select(from, pos)),
             Drag::Words(word) => {
@@ -894,6 +914,33 @@ impl Editor {
             }
         }
         self.moved(cx);
+    }
+
+    /// Where a dragged text would be dropped.
+    pub(super) fn dropping(&self) -> Option<Pos> {
+        match &self.drag {
+            Some(Drag::Move { text, to: Some(to) }) if !(text.start <= *to && *to <= text.end) => Some(*to),
+            _ => None,
+        }
+    }
+
+    fn mouse_up(&mut self, event: &gpui::MouseUpEvent, window: &Window, cx: &mut Context<Self>) {
+        let drag = self.drag.take();
+        let Some(Drag::Move { text, to }) = drag else {
+            return;
+        };
+        match to {
+            // Released where it was pressed: a click.
+            None => {
+                let at = self.pos_at(event.position, window);
+                self.doc.set_cursors(vec![Cursor::at(at)]);
+                self.moved(cx);
+            }
+            Some(to) if !self.read_only && self.doc.move_text(text, to, event.modifiers.control) => {
+                self.changed(true, cx);
+            }
+            Some(_) => cx.notify(),
+        }
     }
 
     fn drag_bar(&mut self, at: Point<Pixels>, grab: Pixels, cx: &mut Context<Self>) {
@@ -1495,6 +1542,41 @@ mod tests {
             e.text()
         });
         assert_eq!(back, "a\nb\nc");
+    }
+
+    #[gpui::test]
+    fn a_selection_is_dragged_and_dropped(cx: &mut gpui::TestAppContext) {
+        use gpui::{Modifiers, MouseButton};
+        cx.update(|cx| cx.set_global(nexora_ui::theme::Theme::default()));
+        let (view, cx) = cx.add_window_view(|window, cx| Editor::new(Text::data("Code"), window, cx));
+        cx.simulate_resize(gpui::size(gpui::px(800.0), gpui::px(400.0)));
+        view.update(cx, |e, cx| {
+            e.open("one two\nthree", "txt", false, &Format::default(), cx);
+            e.doc
+                .set_cursors(vec![Cursor::select(Pos::new(0, 4), Pos::new(0, 7))]);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let at = |pos: Pos, cx: &mut gpui::VisualTestContext| {
+            view.read_with(cx, |e, _| {
+                let x = e.x_at(pos).unwrap();
+                let y = e.area.top() + top_of(pos.line, e.row) - e.scroll.y + e.row / 2.0;
+                point(x + gpui::px(1.0), y)
+            })
+        };
+        let (from, to) = (at(Pos::new(0, 5), cx), at(Pos::new(1, 5), cx));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+        let text = view.read_with(cx, |e, _| e.text());
+        assert_eq!(text, "one \nthreetwo");
+        // A press in the selection without moving only places the cursor.
+        let inside = at(Pos::new(1, 7), cx);
+        cx.simulate_mouse_down(inside, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(inside, MouseButton::Left, Modifiers::none());
+        let (text, selected) = view.read_with(cx, |e, _| (e.text(), e.doc.main().range()));
+        assert_eq!(text, "one \nthreetwo");
+        assert!(selected.is_empty());
     }
 
     #[test]
