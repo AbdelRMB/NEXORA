@@ -1787,6 +1787,19 @@ fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
     );
     let bat = std::fs::read_to_string(dir.join("setup.bat")).unwrap();
     assert_eq!(bat, "exit 1\nx");
+    // The file shown runs from the Files tab, once allowed.
+    assert!(testing::click(f.cx, Role::Button, "Run"));
+    settle(f.cx);
+    assert!(
+        testing::click(f.cx, Role::MenuItem, "Run setup.bat"),
+        "{:?}",
+        Tree::capture(f.cx).names(Role::MenuItem)
+    );
+    settle(f.cx);
+    let dialogs = Tree::capture(f.cx).names(Role::Dialog);
+    assert!(!dialogs.is_empty(), "the run is asked first");
+    f.cx.simulate_keystrokes("escape");
+    settle(f.cx);
     // A folder renamed: the favourites inside follow it.
     let files = &f.services.files;
     files.set_favorite(&id, "src/ui/menu.rs", true).unwrap();

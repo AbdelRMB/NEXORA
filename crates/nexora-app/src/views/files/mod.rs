@@ -5,6 +5,7 @@
 mod changes;
 mod menus;
 mod preview;
+mod run;
 mod session;
 mod state;
 mod tabs;
@@ -100,6 +101,10 @@ pub struct FilesView {
     shown: bool,
     menu: Entity<Menu>,
     options: Entity<Menu>,
+    /// What can run, and the menu that lists it.
+    terminal: crate::terminals::TerminalService,
+    run_menu: Entity<Menu>,
+    runs: Vec<crate::terminals::Runnable>,
     /// The path the menu acts on.
     target: String,
     dialog: Option<(Entity<ConfirmDialog>, Subscription)>,
@@ -154,6 +159,7 @@ impl FilesView {
         let files = services.files.clone();
         let menu = cx.new(|cx| Menu::new(msg!("files-actions"), Vec::new(), cx));
         let options = cx.new(|cx| Menu::new(msg!("files-options"), Vec::new(), cx));
+        let run_menu = cx.new(|cx| Menu::new(msg!("files-runMenu"), Vec::new(), cx));
         let subscriptions = vec![
             cx.subscribe(&search, |this: &mut Self, _, _: &Changed, cx| this.look(cx)),
             cx.subscribe_in(
@@ -202,6 +208,7 @@ impl FilesView {
             }),
             cx.subscribe_in(&menu, window, Self::on_menu),
             cx.subscribe_in(&options, window, Self::on_options),
+            cx.subscribe_in(&run_menu, window, Self::on_run),
         ];
         let mine = project.clone();
         observe_events(
@@ -245,6 +252,9 @@ impl FilesView {
             shown: false,
             menu,
             options,
+            terminal: services.terminal.clone(),
+            run_menu,
+            runs: Vec::new(),
             target: String::new(),
             dialog: None,
             naming: None,
@@ -613,6 +623,13 @@ impl FilesView {
                     })),
             )
             .child(
+                IconButton::new("files-run", IconName::Play, msg!("files-runMenu"))
+                    .size(ButtonSize::Sm)
+                    .on_click(cx.listener(|this, e: &gpui::ClickEvent, window, cx| {
+                        this.open_runs(e.position(), window, cx);
+                    })),
+            )
+            .child(
                 IconButton::new(
                     "files-options",
                     IconName::SlidersHorizontal,
@@ -738,6 +755,7 @@ impl Render for FilesView {
             .child(body)
             .child(self.menu.clone())
             .child(self.options.clone())
+            .child(self.run_menu.clone())
             .children(self.dialog.as_ref().map(|(d, _)| d.clone()))
             .children(self.naming.as_ref().map(|(d, _)| d.clone()))
     }

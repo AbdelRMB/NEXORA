@@ -929,6 +929,13 @@ impl Shell {
     /// Runs a saved command where the terminals are shown, after asking
     /// when it is not approved.
     fn run_saved(&mut self, id: uuid::Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        let project = self.shown_project();
+        self.run_command(Runnable::Saved(id.to_string()), project, window, cx);
+    }
+
+    /// Runs a command of `project` where the terminals are shown, after
+    /// asking when it is not approved.
+    fn run_command(&mut self, what: Runnable, project: String, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = crate::views::terminal::workspace::workspace(&self.services, cx);
         let area = workspace
             .read(cx)
@@ -938,10 +945,7 @@ impl Shell {
             self.panels.bottom.update(cx, |p, cx| p.set_collapsed(false, cx));
         }
         let surface = area.read(cx).surface();
-        let project = self.shown_project();
-        workspace.update(cx, |w, cx| {
-            w.ask_run(surface, Runnable::Saved(id.to_string()), project, window, cx);
-        });
+        workspace.update(cx, |w, cx| w.ask_run(surface, what, project, window, cx));
     }
 
     /// Opens a terminal in a project folder, where the terminals are shown.
@@ -1357,5 +1361,17 @@ pub(crate) fn open_in_files(
     };
     window.defer(cx, move |window, cx| {
         shell.update(cx, |s, cx| s.open_in_files(project, &path, at, window, cx));
+    });
+}
+
+/// Runs a command of `project` in a terminal of NEXORA, after asking when
+/// it is not approved.
+pub(crate) fn run_in_terminal(project: &str, what: Runnable, window: &mut Window, cx: &mut App) {
+    let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+        return;
+    };
+    let project = project.to_string();
+    window.defer(cx, move |window, cx| {
+        shell.update(cx, |s, cx| s.run_command(what, project, window, cx));
     });
 }
