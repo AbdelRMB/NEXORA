@@ -10,7 +10,7 @@ use gpui::{
 };
 use nexora_ui::scale::px;
 
-use super::{BAR, Editor, GAP, LineMark, MARK, PAD, ROW, ScrollBar, Shown, shape_plain};
+use super::{BAR, Editor, GAP, LineMark, MARK, PAD, ScrollBar, Shown, shape_plain};
 use crate::code::style_of;
 use crate::style::theme;
 
@@ -107,7 +107,7 @@ impl Element for EditorElement {
             for quad in frame.below.drain(..) {
                 window.paint_quad(quad);
             }
-            let row = px(ROW);
+            let row = self.editor.read(cx).row;
             for (at, line) in frame.lines.drain(..) {
                 if let Err(e) = line.paint(at, row, gpui::TextAlign::Left, None, window, cx) {
                     tracing::warn!(error = %e, "editor line not painted");
@@ -121,8 +121,9 @@ impl Element for EditorElement {
             for quad in frame.gutter.drain(..) {
                 window.paint_quad(quad);
             }
+            let row = self.editor.read(cx).row;
             for (at, line) in frame.numbers.drain(..) {
-                if let Err(e) = line.paint(at, px(ROW), gpui::TextAlign::Left, None, window, cx) {
+                if let Err(e) = line.paint(at, row, gpui::TextAlign::Left, None, window, cx) {
                     tracing::warn!(error = %e, "editor line number not painted");
                 }
             }
@@ -215,7 +216,7 @@ impl Editor {
         let style = window.text_style();
         let font = style.font();
         let text_color: Hsla = p.text.into();
-        let row = px(ROW);
+        let row = px(self.look.row());
         self.row = row;
         self.view = bounds;
         let plain = |len: usize, color: Hsla| {

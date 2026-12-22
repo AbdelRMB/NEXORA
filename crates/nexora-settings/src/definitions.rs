@@ -70,6 +70,12 @@ pub const EDITOR_CUSTOM: &str = "editor.customCommand";
 /// When the built-in editor writes the files by itself: `off`, `delay`
 /// (once typing pauses) or `focus` (when it loses the focus).
 pub const EDITOR_AUTO_SAVE: &str = "editor.autoSave";
+/// The font of the built-in editor; empty: the monospace font of NEXORA.
+pub const EDITOR_FONT_FAMILY: &str = "editor.fontFamily";
+/// The size of its text, in pixels.
+pub const EDITOR_FONT_SIZE: &str = "editor.fontSize";
+/// The height of its lines, in percent of the size.
+pub const EDITOR_LINE_HEIGHT: &str = "editor.lineHeight";
 /// The pause, in milliseconds, before an automatic save.
 pub const EDITOR_AUTO_SAVE_DELAY: &str = "editor.autoSaveDelay";
 
@@ -172,6 +178,7 @@ const fn choice(
 
 /// Every setting of the application.
 #[must_use]
+#[allow(clippy::too_many_lines)] // One line per setting.
 pub fn all() -> Vec<Definition> {
     vec![
         // Core.
@@ -230,6 +237,9 @@ pub fn all() -> Vec<Definition> {
         text(EDITOR_CUSTOM, "", 1024, "editor"),
         choice(EDITOR_AUTO_SAVE, "off", &["off", "delay", "focus"], "editor"),
         int(EDITOR_AUTO_SAVE_DELAY, 1000, 200, 60_000, "editor"),
+        text(EDITOR_FONT_FAMILY, "", 128, "editor"),
+        int(EDITOR_FONT_SIZE, 13, 8, 32, "editor"),
+        int(EDITOR_LINE_HEIGHT, 150, 100, 300, "editor"),
         // Git and GitHub.
         text(GIT_PATH, "", 1024, "git"),
         choice(

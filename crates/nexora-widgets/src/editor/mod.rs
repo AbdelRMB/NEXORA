@@ -58,6 +58,35 @@ pub enum EditorEvent {
     MarkClicked(usize),
 }
 
+/// How the text is drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Look {
+    /// The font; `None`: the monospace one of the interface.
+    pub family: Option<gpui::SharedString>,
+    /// The size of the text, in pixels at 100 %.
+    pub size: f32,
+    /// The height of a line, in percent of the size.
+    pub line_height: f32,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            family: None,
+            size: text::SM.size,
+            line_height: 150.0,
+        }
+    }
+}
+
+impl Look {
+    /// The height of a line, in pixels at 100 %.
+    #[must_use]
+    pub fn row(&self) -> f32 {
+        (self.size * self.line_height / 100.0).round().max(self.size)
+    }
+}
+
 /// How lines differ from the last commit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineMark {
@@ -115,6 +144,7 @@ pub struct Editor {
     view: gpui::Bounds<Pixels>,
     area: gpui::Bounds<Pixels>,
     row: Pixels,
+    look: Look,
     char_width: Pixels,
     widest: Pixels,
     bar: ScrollBar,
@@ -238,6 +268,7 @@ impl Editor {
             view: gpui::Bounds::default(),
             area: gpui::Bounds::default(),
             row: px(ROW),
+            look: Look::default(),
             char_width: px(8.0),
             widest: Pixels::ZERO,
             bar: ScrollBar::default(),
@@ -391,6 +422,15 @@ impl Editor {
         if !edits.is_empty() {
             self.doc.edit(&edits, Kind::Other);
             self.changed(false, cx);
+        }
+    }
+
+    /// Draws the text with `look`.
+    pub fn set_look(&mut self, look: Look, cx: &mut Context<Self>) {
+        if self.look != look {
+            self.look = look;
+            self.reveal = true;
+            cx.notify();
         }
     }
 
@@ -1206,8 +1246,15 @@ impl Render for Editor {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .font(nexora_ui::fonts::mono())
-                    .text_size(text_px(text::SM.size))
+                    .font(match &self.look.family {
+                        Some(family) => {
+                            let mut font = gpui::font(family.clone());
+                            font.fallbacks = nexora_ui::fonts::mono().fallbacks;
+                            font
+                        }
+                        None => nexora_ui::fonts::mono(),
+                    })
+                    .text_size(text_px(self.look.size))
                     .text_color(theme.palette.text)
                     .child(EditorElement::new(cx.entity())),
             )
@@ -1448,6 +1495,25 @@ mod tests {
             e.text()
         });
         assert_eq!(back, "a\nb\nc");
+    }
+
+    #[test]
+    fn the_line_height_follows_the_size() {
+        assert!(
+            (Look::default().row() - ROW).abs() < f32::EPSILON,
+            "same as before"
+        );
+        let big = Look {
+            size: 20.0,
+            line_height: 120.0,
+            ..Look::default()
+        };
+        assert!((big.row() - 24.0).abs() < f32::EPSILON);
+        let tight = Look {
+            line_height: 50.0,
+            ..Look::default()
+        };
+        assert!((tight.row() - 13.0).abs() < f32::EPSILON, "never below the text");
     }
 
     #[test]

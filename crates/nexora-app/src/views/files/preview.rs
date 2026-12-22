@@ -26,7 +26,7 @@ use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::{Choice, SegmentedControl};
 use nexora_widgets::code_view::{CodeView, LineActivated};
 use nexora_widgets::data::{RelativeTime, now_millis};
-use nexora_widgets::editor::{Editor, EditorEvent, LineMark};
+use nexora_widgets::editor::{Editor, EditorEvent, LineMark, Look};
 use nexora_widgets::feedback::{EmptyState, ErrorState, Spinner};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::markdown::Markdown;
@@ -114,6 +114,17 @@ fn marks_of(committed: &str, lines: &[String]) -> Vec<(Range<usize>, LineMark)> 
         }
     }
     marks
+}
+
+/// How the settings ask the text of the editor to be drawn.
+fn look_of(settings: &Registry) -> Look {
+    let family = settings.string(keys::EDITOR_FONT_FAMILY).trim().to_string();
+    Look {
+        family: (!family.is_empty()).then(|| family.into()),
+        // Bounded by the settings: 8 to 32, 100 to 300.
+        size: f32::from(u16::try_from(settings.int(keys::EDITOR_FONT_SIZE)).unwrap_or(13)),
+        line_height: f32::from(u16::try_from(settings.int(keys::EDITOR_LINE_HEIGHT)).unwrap_or(150)),
+    }
 }
 
 /// A block of lines changed since the last commit.
@@ -376,6 +387,16 @@ impl FilePreview {
         let code = cx.new(|cx| CodeView::new(msg!("files-content"), cx));
         let find = cx.new(|cx| SearchInput::new(msg!("files-find"), msg!("files-find"), window, cx));
         let editor = cx.new(|cx| Editor::new(msg!("files-content"), window, cx));
+        let look = look_of(&settings);
+        editor.update(cx, |e, cx| e.set_look(look, cx));
+        nexora_ui::state::observe_events(
+            cx,
+            &[nexora_core::events::SETTINGS_CHANGED],
+            |this: &mut Self, _, cx| {
+                let look = look_of(&this.settings);
+                this.editor.update(cx, |e, cx| e.set_look(look, cx));
+            },
+        );
         let subscriptions = vec![
             cx.subscribe(&editor, |this: &mut Self, _, e: &EditorEvent, cx| match e {
                 EditorEvent::Save => this.save(cx),

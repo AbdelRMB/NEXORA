@@ -1075,6 +1075,9 @@ fn generic_keys(section: SettingsSection) -> Option<&'static [&'static str]> {
             definitions::START_PAGE,
             definitions::EDITOR_AUTO_SAVE,
             definitions::EDITOR_AUTO_SAVE_DELAY,
+            definitions::EDITOR_FONT_FAMILY,
+            definitions::EDITOR_FONT_SIZE,
+            definitions::EDITOR_LINE_HEIGHT,
         ]),
         _ => None,
     }
