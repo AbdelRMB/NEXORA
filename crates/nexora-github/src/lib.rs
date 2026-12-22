@@ -16,6 +16,7 @@ mod joblog;
 mod merging;
 mod pulls;
 mod repos;
+mod review;
 mod runs;
 mod slots;
 mod wire;
@@ -51,5 +52,6 @@ pub use repos::{
     Access, Collaborator, Comparison, Email, NewRepository, Organization, Repository, key, no_reply_email,
     valid_name,
 };
+pub use review::{DraftComment, ReviewEvent, ReviewState, ReviewThread, Side, ThreadComment, suggestion};
 pub use runs::{Job, JobLog, Run, RunFilter, RunRepository, RunState, RunStatusFilter, Step, branch_state};
 pub use workflows::{InputKind, Workflow, WorkflowInput, dispatch_inputs};

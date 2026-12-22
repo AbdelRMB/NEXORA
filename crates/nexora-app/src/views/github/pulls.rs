@@ -34,6 +34,7 @@ use crate::views::git::diff::{self, Layout, Prepared};
 mod actions;
 mod edit;
 mod merge;
+mod review;
 
 /// A pull request was chosen in the list.
 #[derive(Clone, Debug)]
@@ -455,6 +456,7 @@ pub struct PullView {
     /// Raised by each read: an older one that ends later is ignored.
     reading: u64,
     actions: actions::Actions,
+    review: review::Review,
 }
 
 impl EventEmitter<CheckoutPullRequested> for PullView {}
@@ -559,6 +561,7 @@ impl PullView {
             part: Part::Conversation,
             shown: Loading::Idle,
             actions: actions::Actions::new(window, cx),
+            review: review::Review::new(window, cx),
         }
     }
 
@@ -654,6 +657,9 @@ impl PullView {
                     }
                     Err(e) => Loading::Failed(e),
                 };
+                if this.part == Part::Files && matches!(this.shown, Loading::Ready(_)) {
+                    this.load_review(cx);
+                }
                 cx.notify();
             });
         })
@@ -883,6 +889,9 @@ impl PullView {
                     };
                     let _ = this.update(cx, |this, cx| {
                         this.part = part;
+                        if part == Part::Files {
+                            this.load_review(cx);
+                        }
                         cx.notify();
                     });
                 }),
@@ -1036,11 +1045,13 @@ impl PullView {
             .into_any_element()
     }
 
-    fn files(shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        div()
+    fn files(&self, shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let commenting = self.commenting(cx);
+        let diff = div()
             .flex()
             .flex_col()
             .flex_1()
+            .min_w_0()
             .min_h_0()
             .when(!shown.without_diff.is_empty(), |d| {
                 d.child(
@@ -1058,12 +1069,19 @@ impl PullView {
                         )),
                 )
             })
-            .child(diff::render(
+            .child(diff::render_commenting(
                 "github-pull-diff",
                 &shown.diff,
                 Layout::Unified,
+                commenting,
                 theme,
-            ))
+            ));
+        div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .child(diff)
+            .child(self.review_panel(shown, theme, cx))
             .into_any_element()
     }
 
@@ -1135,8 +1153,9 @@ impl PullView {
 }
 
 impl Render for PullView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
+        self.sync_summary(window, cx);
         if matches!(self.shown, Loading::Ready(_)) {
             return self.render_ready(&theme, cx);
         }
@@ -1178,7 +1197,7 @@ impl PullView {
                 .into_any_element(),
             _ if shown.stage == Stage::Preview => div().p(px(16.0)).child(Spinner::new()).into_any_element(),
             Part::Commits => Self::commits(&shown, theme),
-            Part::Files => Self::files(&shown, theme, cx),
+            Part::Files => self.files(&shown, theme, cx),
             Part::Checks => Self::checks(&shown, theme, cx),
         };
         let out = div()

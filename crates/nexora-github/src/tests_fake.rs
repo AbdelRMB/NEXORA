@@ -821,3 +821,64 @@ fn a_merge_sends_its_message_deletes_the_branch_and_can_wait_for_the_checks() {
     c.rerun_check("octo", "repo-1", Rerun::Job(9)).unwrap();
     assert_eq!(gh.count("/repos/octo/repo-1/actions/jobs/9/rerun"), 1);
 }
+
+#[test]
+fn a_review_is_sent_with_its_comments_and_threads_are_answered() {
+    use crate::{DraftComment, ReviewEvent, Side};
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let sha = "d".repeat(40);
+    gh.with(|s| {
+        s.write_routes
+            .insert("POST /repos/octo/repo-1/pulls/3/reviews".into(), (200, serde_json::json!({"id": 1})));
+        s.write_routes.insert(
+            "POST /repos/octo/repo-1/pulls/3/comments/11/replies".into(),
+            (201, serde_json::json!({"id": 12})),
+        );
+        s.graphql.push((
+            "reviewThreads".into(),
+            serde_json::json!({"data": {"repository": {"pullRequest": {
+                "reviewThreads": {"nodes": [{"id": "T_1", "path": "a.rs", "line": 2, "diffSide": "RIGHT",
+                    "isResolved": false, "isOutdated": false,
+                    "comments": {"nodes": [{"databaseId": 11, "author": {"login": "ana"}, "body": "?", "createdAt": "2026-01-01T00:00:00Z"}]}}]},
+                "files": {"nodes": [{"path": "a.rs", "viewerViewedState": "VIEWED"}]}}}}}),
+        ));
+        s.graphql.push(("resolveReviewThread".into(), serde_json::json!({"data": {}})));
+    });
+    let c = &f.client;
+    let state = c.review_state("octo", "repo-1", 3).unwrap();
+    assert_eq!(state.threads[0].comments[0].author, "ana");
+    assert_eq!(state.viewed.get("a.rs"), Some(&true));
+    c.reply_review_comment("octo", "repo-1", 3, 11, "Because")
+        .unwrap();
+    c.set_thread_resolved("T_1", true).unwrap();
+    let comment = DraftComment {
+        path: "a.rs".into(),
+        line: 5,
+        start_line: Some(3),
+        side: Side::Right,
+        body: "Shorter?".into(),
+    };
+    // Changes are not requested without a word.
+    let err = c
+        .submit_review(
+            "octo",
+            "repo-1",
+            3,
+            &sha,
+            ReviewEvent::RequestChanges,
+            " ",
+            std::slice::from_ref(&comment),
+        )
+        .unwrap_err();
+    assert_eq!(err.code(), ErrorCode::InvalidArgument);
+    c.submit_review("octo", "repo-1", 3, &sha, ReviewEvent::Approve, "", &[comment])
+        .unwrap();
+    let writes = gh.with(|s| s.writes.clone());
+    let (_, _, body) = writes.iter().find(|(_, p, _)| p.ends_with("/reviews")).unwrap();
+    assert_eq!(body["event"], "APPROVE");
+    assert_eq!(body["comments"][0]["start_line"], 3);
+    assert_eq!(body["comments"][0]["side"], "RIGHT");
+    assert!(body.get("body").is_none());
+}

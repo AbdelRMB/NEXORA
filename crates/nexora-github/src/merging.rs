@@ -134,7 +134,7 @@ pub fn job_of(details_url: &str) -> Option<u64> {
 }
 
 /// A GraphQL node identifier, checked before it is sent.
-fn node(id: &str) -> Result<&str, AppError> {
+pub(crate) fn node(id: &str) -> Result<&str, AppError> {
     if id.is_empty()
         || id.len() > 100
         || !id

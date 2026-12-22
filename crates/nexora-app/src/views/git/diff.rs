@@ -214,6 +214,112 @@ impl Picking {
     }
 }
 
+/// A line of a diff for a comment: its file, its side and its number in
+/// that version of the file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LineRef {
+    /// Index of the file in the diff.
+    pub file: usize,
+    /// The old version (a removed line).
+    pub left: bool,
+    /// Its number in that version.
+    pub line: u32,
+}
+
+/// Called with a line, whether Shift is held.
+type OnComment = Rc<dyn Fn(LineRef, bool, &mut Window, &mut App)>;
+
+/// Called with a file and whether it is now viewed.
+type OnViewed = Rc<dyn Fn(usize, bool, &mut Window, &mut App)>;
+
+/// Lets the lines of a diff be chosen to comment them, shows how many
+/// comments each has, and lets each file be marked viewed.
+#[derive(Clone)]
+pub struct Commenting {
+    /// The lines chosen: file, side (old), first and last.
+    pub chosen: Option<(usize, bool, u32, u32)>,
+    /// Comments by path, side (old) and line.
+    pub marks: Rc<HashMap<(String, bool, u32), usize>>,
+    /// The paths marked viewed.
+    pub viewed: Rc<HashSet<String>>,
+    /// A line is clicked.
+    pub on_line: OnComment,
+    /// The viewed box of a file is clicked.
+    pub on_viewed: OnViewed,
+}
+
+impl std::fmt::Debug for Commenting {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Commenting")
+            .field("chosen", &self.chosen)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The side and number a comment on `line` refers to.
+#[must_use]
+pub fn line_ref(file: usize, line: &DiffLine) -> LineRef {
+    let left = line.kind == LineKind::Deleted;
+    LineRef {
+        file,
+        left,
+        line: if left { line.old } else { line.new },
+    }
+}
+
+impl Commenting {
+    /// Makes `row` a line that can be commented.
+    fn line(&self, row: Div, path: &str, at: LineRef, colors: &Colors, cx: &App) -> AnyElement {
+        let chosen = self.chosen.is_some_and(|(f, left, from, to)| {
+            f == at.file && left == at.left && (from..=to).contains(&at.line)
+        });
+        let count = self
+            .marks
+            .get(&(path.to_string(), at.left, at.line))
+            .copied()
+            .unwrap_or(0);
+        let run = self.on_line.clone();
+        let side = if at.left { "l" } else { "r" };
+        row.id(SharedString::from(format!(
+            "github-line-{}-{side}{}",
+            at.file, at.line
+        )))
+        .accessible(
+            Role::Button,
+            t(
+                &msg!(
+                    "github-review-line",
+                    path = path.to_string(),
+                    line = i64::from(at.line)
+                ),
+                cx,
+            ),
+        )
+        .cursor_pointer()
+        .border_l_2()
+        .border_color(if chosen {
+            colors.accent
+        } else {
+            gpui::transparent_black()
+        })
+        .when(chosen, |d| d.bg(colors.chosen))
+        .when(count > 0, |d| {
+            d.child(
+                div()
+                    .flex_none()
+                    .px(px(6.0))
+                    .mr(px(6.0))
+                    .rounded_full()
+                    .bg(colors.accent)
+                    .text_color(colors.on_accent)
+                    .child(count.to_string()),
+            )
+        })
+        .on_click(move |event, window, cx| run(at, event.modifiers().shift, window, cx))
+        .into_any_element()
+    }
+}
+
 /// Height of a row.
 const ROW: f32 = 20.0;
 /// Width of a line number.
@@ -233,6 +339,7 @@ struct Colors {
     added: Hsla,
     deleted: Hsla,
     accent: Hsla,
+    on_accent: Hsla,
     chosen: Hsla,
 }
 
@@ -253,6 +360,7 @@ impl Colors {
             added: p.git_added.into(),
             deleted: p.git_deleted.into(),
             accent: p.info.into(),
+            on_accent: p.bg.into(),
             chosen: p.info.alpha(0.25).into(),
         }
     }
@@ -328,12 +436,17 @@ fn sign_of(kind: LineKind) -> &'static str {
 }
 
 /// One side of a row (or the whole row in the unified layout).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the line, then how it is drawn and chosen"
+)]
 fn cell(
     prepared: &Prepared,
     file: usize,
     at: Option<(usize, usize)>,
     unified: bool,
     picking: Option<&Picking>,
+    commenting: Option<&Commenting>,
     colors: &Colors,
     cx: &App,
 ) -> AnyElement {
@@ -393,8 +506,11 @@ fn cell(
                     .child(t(&msg!("git-diff-noNewline"), cx)),
             )
         });
-    match picking {
-        Some(p) if line.kind != LineKind::Context => p.line(row, (h, i), line, colors, cx),
+    match (picking, commenting) {
+        (Some(p), _) if line.kind != LineKind::Context => p.line(row, (h, i), line, colors, cx),
+        (_, Some(c)) if line_ref(file, line).line > 0 => {
+            c.line(row, &prepared.files[file].path, line_ref(file, line), colors, cx)
+        }
         _ => row.into_any_element(),
     }
 }
@@ -403,6 +519,7 @@ fn row_element(
     prepared: &Prepared,
     row: &Row,
     picking: Option<&Picking>,
+    commenting: Option<&Commenting>,
     colors: &Colors,
     cx: &App,
 ) -> AnyElement {
@@ -419,7 +536,23 @@ fn row_element(
             .border_color(colors.border)
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(colors.text)
-            .child(prepared.files[f].path.clone())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(prepared.files[f].path.clone()),
+            )
+            .children(commenting.map(|c| {
+                let path = &prepared.files[f].path;
+                let run = c.on_viewed.clone();
+                nexora_widgets::choice::Checkbox::new(
+                    SharedString::from(format!("github-viewed-{f}")),
+                    msg!("github-review-viewed"),
+                    c.viewed.contains(path),
+                )
+                .on_change(move |on, window, cx| run(f, on, window, cx))
+            }))
             .into_any_element(),
         Row::Note(f, note) => base
             .px(px(8.0))
@@ -442,12 +575,23 @@ fn row_element(
             .children(picking.into_iter().flat_map(|p| p.hunk_buttons(h)))
             .into_any_element(),
         Row::Line(f, h, i) => base
-            .child(cell(prepared, f, Some((h, i)), true, picking, colors, cx))
+            .child(cell(
+                prepared,
+                f,
+                Some((h, i)),
+                true,
+                picking,
+                commenting,
+                colors,
+                cx,
+            ))
             .into_any_element(),
         Row::Pair { file, left, right } => base
-            .child(cell(prepared, file, left, false, picking, colors, cx))
+            .child(cell(prepared, file, left, false, picking, commenting, colors, cx))
             .child(div().w(px(1.0)).h_full().bg(colors.border))
-            .child(cell(prepared, file, right, false, picking, colors, cx))
+            .child(cell(
+                prepared, file, right, false, picking, commenting, colors, cx,
+            ))
             .into_any_element(),
     }
 }
@@ -470,6 +614,28 @@ pub fn render_with(
     picking: Option<Picking>,
     theme: &Theme,
 ) -> AnyElement {
+    draw(id, prepared, layout, picking, None, theme)
+}
+
+/// The diff as a scrolling list whose lines can be commented.
+pub fn render_commenting(
+    id: impl Into<SharedString>,
+    prepared: &Rc<Prepared>,
+    layout: Layout,
+    commenting: Commenting,
+    theme: &Theme,
+) -> AnyElement {
+    draw(id, prepared, layout, None, Some(commenting), theme)
+}
+
+fn draw(
+    id: impl Into<SharedString>,
+    prepared: &Rc<Prepared>,
+    layout: Layout,
+    picking: Option<Picking>,
+    commenting: Option<Commenting>,
+    theme: &Theme,
+) -> AnyElement {
     let count = match layout {
         Layout::Unified => prepared.unified.len(),
         Layout::Split => prepared.split.len(),
@@ -483,7 +649,16 @@ pub fn render_with(
             Layout::Split => &prepared.split,
         };
         range
-            .map(|i| row_element(&prepared, &rows[i], picking.as_ref(), &colors, cx))
+            .map(|i| {
+                row_element(
+                    &prepared,
+                    &rows[i],
+                    picking.as_ref(),
+                    commenting.as_ref(),
+                    &colors,
+                    cx,
+                )
+            })
             .collect::<Vec<_>>()
     })
     .font(font)

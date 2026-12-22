@@ -24,7 +24,7 @@ use super::merge::{MergeChosen, MergeDialog, MergeOffer, MergePlan, When};
 use super::{Loading, PullChanged, PullView, Shown};
 
 /// What is sent to GitHub.
-enum Action {
+pub(super) enum Action {
     Comment(String),
     SetOpen(bool),
     /// Draft (`true`) or ready, with the GraphQL identifier.
@@ -35,6 +35,12 @@ enum Action {
     /// The branch brought up to date (from the commit seen).
     UpdateBranch(String),
     Rerun(nexora_github::Rerun),
+    /// An answer under a review comment.
+    Reply(u64, String),
+    /// A thread resolved (`true`) or opened again.
+    Resolve(String, bool),
+    /// The review being written, of the commit seen.
+    Review(String, nexora_github::ReviewEvent),
 }
 
 /// The state of the actions of a [`PullView`].
@@ -44,7 +50,7 @@ pub(super) struct Actions {
     merging: Option<Entity<MergeDialog>>,
     editing: Option<Entity<EditPullDialog>>,
     meta: Option<Entity<MetaDialog>>,
-    sending: bool,
+    pub(super) sending: bool,
     subscriptions: Vec<Subscription>,
 }
 
@@ -95,7 +101,7 @@ impl Actions {
 }
 
 impl PullView {
-    fn shown_pull(&self) -> Option<&nexora_github::PullRequest> {
+    pub(super) fn shown_pull(&self) -> Option<&nexora_github::PullRequest> {
         match &self.shown {
             Loading::Ready(shown) => Some(&shown.detail.pull),
             _ => None,
@@ -103,7 +109,13 @@ impl PullView {
     }
 
     /// Asks `spec`, then sends `action`.
-    fn ask(&mut self, spec: Confirmation, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn ask(
+        &mut self,
+        spec: Confirmation,
+        action: Action,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
         let mut action = Some(action);
         self.actions.subscriptions.push(cx.subscribe_in(
@@ -341,12 +353,17 @@ impl PullView {
         self.send(Action::Comment(body), window, cx);
     }
 
-    fn send(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn send(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         let Some(number) = self.number else {
             return;
         };
         self.actions.sending = true;
         let (github, project) = (self.github.clone(), self.project.clone());
+        let kind = match &action {
+            Action::Reply(..) => 1,
+            Action::Review(..) => 2,
+            _ => 0,
+        };
         let (done, comment) = match &action {
             Action::Comment(_) => (msg!("github-pulls-commented"), true),
             Action::SetOpen(true) => (msg!("github-pulls-reopened", number = number), false),
@@ -361,6 +378,18 @@ impl PullView {
             Action::CancelAuto(_) => (msg!("github-pulls-autoCancelled", number = number), false),
             Action::UpdateBranch(_) => (msg!("github-pulls-updated", number = number), false),
             Action::Rerun(_) => (msg!("github-pulls-rerunAsked"), false),
+            Action::Reply(..) => (msg!("github-review-replied"), false),
+            Action::Resolve(_, true) => (msg!("github-review-resolvedDone"), false),
+            Action::Resolve(_, false) => (msg!("github-review-unresolvedDone"), false),
+            Action::Review(_, nexora_github::ReviewEvent::Approve) => {
+                (msg!("github-review-approved", number = number), false)
+            }
+            Action::Review(_, nexora_github::ReviewEvent::RequestChanges) => {
+                (msg!("github-review-changesAsked", number = number), false)
+            }
+            Action::Review(_, nexora_github::ReviewEvent::Comment) => {
+                (msg!("github-review-sent", number = number), false)
+            }
         };
         let task = cx.background_spawn(async move {
             match action {
@@ -386,6 +415,9 @@ impl PullView {
                 Action::CancelAuto(node) => github.set_auto_merge(&node, None),
                 Action::UpdateBranch(sha) => github.update_pull_branch(&project, number, &sha),
                 Action::Rerun(rerun) => github.rerun_check(&project, rerun),
+                Action::Reply(comment, body) => github.reply_thread(&project, number, comment, &body),
+                Action::Resolve(thread, resolved) => github.resolve_thread(&thread, resolved),
+                Action::Review(sha, event) => github.submit_review(&project, number, &sha, event),
             }
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -399,6 +431,11 @@ impl PullView {
                             this.actions
                                 .comment
                                 .update(cx, |f, cx| f.set_text("", window, cx));
+                        }
+                        match kind {
+                            1 => this.replied(window, cx),
+                            2 => this.reviewed(window, cx),
+                            _ => {}
                         }
                         // GitHub has changed: read it again, here and in the list.
                         this.load(true, cx);
