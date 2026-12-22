@@ -8,6 +8,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- Éditeur : repliement des blocs par leur indentation (flèches dans la marge, `Ctrl+Maj+[` et `Ctrl+Maj+]`, `Ctrl+Alt+[` et `Ctrl+Alt+]` pour tout replier ou tout déplier) et retour à la ligne des lignes trop longues (réglage *Retour à la ligne*, `Alt+Z`).
+
 - Recherche plein texte : la palette (`Ctrl+K`) trouve les tâches et les notes par leur titre, leur texte ou leurs tags, accents ignorés et mots commencés (`t:` et `n:` pour s'y limiter) ; l'index se tient à jour seul et peut être reconstruit depuis la palette.
 - Workspaces : le sélecteur de la barre du haut (`Ctrl+Alt+W`) crée, renomme, duplique et supprime des workspaces. Chacun garde sa disposition (barre latérale, panneaux, page ouverte), et la liste des projets, les tâches, les notes et le dashboard ne montrent que ses projets, avec un bouton « Voir tout ». On y ajoute des projets depuis leur menu dans la liste. Supprimer un workspace ne supprime aucun projet, tâche ni note. Des règles automatiques (tag, langage, propriétaire GitHub, dossier) y ajoutent des projets ; la palette trouve les workspaces ; le dashboard et la liste des terminaux suivent le workspace actif, et un réglage permet de fermer les terminaux des autres workspaces à la bascule (rouverts au retour).
 - Environnements : la page *Environnements* liste les outils de développement trouvés (Node, Python, Go, Rust, Java, .NET, Docker, Git, WSL…) avec leur version, toutes leurs installations, et un lien pour installer ceux qui manquent ; NEXORA n'installe rien. Les alias vides du Microsoft Store sont signalés, et les dossiers du `PATH` en double ou introuvables aussi.

@@ -83,6 +83,8 @@ pub const WORKSPACE_TERMINALS: &str = "workspaces.terminalsOnSwitch";
 pub const EDITOR_WHITESPACE: &str = "editor.showWhitespace";
 /// A line at each level of indentation in the built-in editor.
 pub const EDITOR_INDENT_GUIDES: &str = "editor.indentGuides";
+/// Long lines wrap at the width of the built-in editor (Alt+Z).
+pub const EDITOR_WORD_WRAP: &str = "editor.wordWrap";
 /// The pause, in milliseconds, before an automatic save.
 pub const EDITOR_AUTO_SAVE_DELAY: &str = "editor.autoSaveDelay";
 
@@ -249,6 +251,7 @@ pub fn all() -> Vec<Definition> {
         int(EDITOR_LINE_HEIGHT, 150, 100, 300, "editor"),
         boolean(EDITOR_WHITESPACE, false, "editor"),
         boolean(EDITOR_INDENT_GUIDES, true, "editor"),
+        boolean(EDITOR_WORD_WRAP, false, "editor"),
         choice(WORKSPACE_TERMINALS, "keep", &["keep", "close"], "general"),
         // Git and GitHub.
         text(GIT_PATH, "", 1024, "git"),

@@ -126,6 +126,7 @@ fn look_of(settings: &Registry) -> Look {
         line_height: f32::from(u16::try_from(settings.int(keys::EDITOR_LINE_HEIGHT)).unwrap_or(150)),
         whitespace: settings.bool(keys::EDITOR_WHITESPACE),
         guides: settings.bool(keys::EDITOR_INDENT_GUIDES),
+        wrap: settings.bool(keys::EDITOR_WORD_WRAP),
     }
 }
 
@@ -414,6 +415,15 @@ impl FilePreview {
                     cx.notify();
                 }
                 EditorEvent::Moved => cx.notify(),
+                EditorEvent::ToggleWrap => {
+                    let on = !this.settings.bool(keys::EDITOR_WORD_WRAP);
+                    if let Err(e) = this
+                        .settings
+                        .set(&[(keys::EDITOR_WORD_WRAP, serde_json::json!(on))])
+                    {
+                        Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                    }
+                }
             }),
             cx.on_focus_out(&editor.focus_handle(cx), window, |this: &mut Self, _, _, cx| {
                 if this.settings.string(keys::EDITOR_AUTO_SAVE) == "focus" {

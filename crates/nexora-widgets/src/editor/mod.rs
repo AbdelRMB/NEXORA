@@ -4,6 +4,7 @@
 //! its commands are [`nexora_editor::Document`].
 
 mod element;
+mod layout;
 mod shown;
 
 use std::ops::Range;
@@ -32,6 +33,7 @@ use crate::input::TextField;
 use crate::style::{theme, tr};
 
 use element::EditorElement;
+use layout::Rows;
 use shown::Shown;
 
 /// Height of a line.
@@ -44,6 +46,8 @@ const MARK: f32 = 3.0;
 const PAD: f32 = 6.0;
 /// Width of the scroll bar.
 const BAR: f32 = 10.0;
+/// Width of the fold arrows beside the numbers.
+const FOLD: f32 = 14.0;
 
 /// What the editor tells its owner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +60,8 @@ pub enum EditorEvent {
     Save,
     /// A Git mark clicked: the first line of its block.
     MarkClicked(usize),
+    /// Alt+Z: long lines to wrap, or not (the owner keeps the choice).
+    ToggleWrap,
 }
 
 /// How the text is drawn.
@@ -71,6 +77,8 @@ pub struct Look {
     pub whitespace: bool,
     /// A line at each level of indentation.
     pub guides: bool,
+    /// Long lines wrap at the width of the view.
+    pub wrap: bool,
 }
 
 impl Default for Look {
@@ -81,6 +89,7 @@ impl Default for Look {
             line_height: 150.0,
             whitespace: false,
             guides: true,
+            wrap: false,
         }
     }
 }
@@ -95,7 +104,7 @@ impl Look {
 
 /// The columns drawn by the indentation of `line`; `None` for a blank
 /// line.
-fn indent_width(line: &str, tab: usize) -> Option<usize> {
+pub(super) fn indent_width(line: &str, tab: usize) -> Option<usize> {
     let mut width = 0;
     for c in line.chars() {
         match c {
@@ -106,6 +115,33 @@ fn indent_width(line: &str, tab: usize) -> Option<usize> {
         }
     }
     None
+}
+
+/// Whether line `i` opens a fold: the next line written is indented more.
+pub(super) fn opens_fold(doc: &Document, i: usize, tab: usize) -> bool {
+    let buffer = doc.buffer();
+    let Some(base) = indent_width(buffer.line(i), tab) else {
+        return false;
+    };
+    (i + 1..buffer.len().min(i + 200))
+        .find_map(|j| indent_width(buffer.line(j), tab))
+        .is_some_and(|w| w > base)
+}
+
+/// The last line folded by line `i`: the lines after it indented more
+/// (blank lines inside included).
+pub(super) fn fold_end(doc: &Document, i: usize, tab: usize) -> Option<usize> {
+    let buffer = doc.buffer();
+    let base = indent_width(buffer.line(i), tab)?;
+    let mut end = None;
+    for j in i + 1..buffer.len() {
+        match indent_width(buffer.line(j), tab) {
+            None => {}
+            Some(w) if w > base => end = Some(j),
+            Some(_) => break,
+        }
+    }
+    end
 }
 
 /// The indentation of line `i`: a blank line takes that of the next line
@@ -235,8 +271,17 @@ pub struct Editor {
     char_width: Pixels,
     widest: Pixels,
     bar: ScrollBar,
-    /// The lines drawn last.
-    drawn: Vec<(usize, Shown, ShapedLine)>,
+    /// The rows drawn last: row, piece of line, as drawn.
+    drawn: Vec<(usize, layout::Piece, Shown, ShapedLine)>,
+    /// The first lines of the folds closed.
+    folded: std::collections::BTreeSet<usize>,
+    /// The rows of the text, and the columns they wrap at.
+    rows: Rows,
+    rows_cols: Option<usize>,
+    /// The rows are to build again (the text or the folds changed).
+    rows_stale: bool,
+    /// Lines of the text at the last change, to move the folds below.
+    line_count: usize,
     drag: Option<Drag>,
     /// The text being composed (IME).
     marked: Option<Range<Pos>>,
@@ -361,6 +406,11 @@ impl Editor {
             widest: Pixels::ZERO,
             bar: ScrollBar::default(),
             drawn: Vec::new(),
+            folded: std::collections::BTreeSet::new(),
+            rows: Rows::default(),
+            rows_cols: None,
+            rows_stale: true,
+            line_count: 0,
             drag: None,
             marked: None,
             marks: Rc::default(),
@@ -408,8 +458,169 @@ impl Editor {
         self.found = Rc::default();
         self.current = None;
         self.stale = true;
+        self.folded.clear();
+        self.rows_stale = true;
+        self.line_count = self.doc.buffer().len();
         self.find_again(false, cx);
         cx.notify();
+    }
+
+    /// Closes the fold that starts at `line`, or opens it.
+    pub fn toggle_fold(&mut self, line: usize, cx: &mut Context<Self>) {
+        if !self.folded.remove(&line) && opens_fold(&self.doc, line, self.doc.indent.size) {
+            self.folded.insert(line);
+        }
+        self.rows_stale = true;
+        cx.notify();
+    }
+
+    /// Closes the fold the main cursor is in (its line, or the nearest
+    /// line above that opens one around it).
+    fn fold_here(&mut self, cx: &mut Context<Self>) {
+        let tab = self.doc.indent.size;
+        let line = self.doc.main().head.line;
+        let start = (0..=line).rev().find(|&s| {
+            !self.folded.contains(&s)
+                && opens_fold(&self.doc, s, tab)
+                && fold_end(&self.doc, s, tab).is_some_and(|end| end >= line)
+        });
+        if let Some(start) = start {
+            self.folded.insert(start);
+            if line != start {
+                self.doc.set_cursors(vec![Cursor::at(Pos::new(
+                    start,
+                    self.doc.buffer().line(start).len(),
+                ))]);
+            }
+            self.rows_stale = true;
+            self.moved(cx);
+        }
+    }
+
+    /// Opens the folds on the lines of the cursors.
+    fn unfold_here(&mut self, cx: &mut Context<Self>) {
+        let lines: Vec<usize> = self.doc.cursors().iter().map(|c| c.head.line).collect();
+        let before = self.folded.len();
+        self.folded.retain(|s| !lines.contains(s));
+        if self.folded.len() != before {
+            self.rows_stale = true;
+            cx.notify();
+        }
+    }
+
+    /// Closes every fold, or opens them all.
+    pub fn fold_all(&mut self, close: bool, cx: &mut Context<Self>) {
+        self.folded.clear();
+        if close {
+            let tab = self.doc.indent.size;
+            let mut i = 0;
+            let count = self.doc.buffer().len();
+            while i < count {
+                // The outer folds only: what they hold is hidden anyway.
+                if opens_fold(&self.doc, i, tab)
+                    && let Some(end) = fold_end(&self.doc, i, tab)
+                {
+                    self.folded.insert(i);
+                    i = end + 1;
+                } else {
+                    i += 1;
+                }
+            }
+            let line = self.doc.main().head.line;
+            if let Some(&start) = self.folded.range(..=line).next_back()
+                && line != start
+            {
+                self.doc.set_cursors(vec![Cursor::at(Pos::new(start, 0))]);
+            }
+        }
+        self.rows_stale = true;
+        self.moved(cx);
+    }
+
+    /// Opens the folds that hide a cursor.
+    fn reveal_cursors(&mut self) {
+        if self.folded.is_empty() {
+            return;
+        }
+        let tab = self.doc.indent.size;
+        let heads: Vec<usize> = self.doc.cursors().iter().map(|c| c.head.line).collect();
+        let hiding: Vec<usize> = self
+            .folded
+            .iter()
+            .copied()
+            .filter(|&s| {
+                fold_end(&self.doc, s, tab).is_none_or(|end| heads.iter().any(|h| (s + 1..=end).contains(h)))
+            })
+            .collect();
+        for s in hiding {
+            self.folded.remove(&s);
+            self.rows_stale = true;
+        }
+    }
+
+    /// Builds the rows again when the text, the folds or the width changed.
+    fn layout_rows(&mut self, cols: Option<usize>) {
+        self.reveal_cursors();
+        if !self.rows_stale && self.rows_cols == cols && self.rows.len() > 0 {
+            return;
+        }
+        let tab = self.doc.indent.size;
+        let doc = &self.doc;
+        self.rows = Rows::build(doc.buffer().lines(), tab, cols, &self.folded, |s| {
+            fold_end(doc, s, tab)
+        });
+        self.rows_cols = cols;
+        self.rows_stale = false;
+    }
+
+    /// Moves the cursors by `by` rows drawn (folds skipped, wrapped lines
+    /// walked piece by piece).
+    fn move_rows(&mut self, by: isize, extend: bool) {
+        let buffer = self.doc.buffer();
+        let tab = self.doc.indent.size;
+        let rows = &self.rows;
+        let last = rows.len().saturating_sub(1);
+        let cursors: Vec<Cursor> = self
+            .doc
+            .cursors()
+            .iter()
+            .map(|c| {
+                let r = rows.row_of(c.head);
+                let piece = rows.get(r);
+                let text = buffer.line(piece.line);
+                let to = piece.to.min(text.len());
+                let goal = c.goal.unwrap_or_else(|| {
+                    Shown::new(&text[piece.from..to], tab)
+                        .to_drawn(c.head.col.clamp(piece.from, to) - piece.from)
+                });
+                let target = r.saturating_add_signed(by);
+                let head = if by < 0 && r == 0 {
+                    Pos::new(0, 0)
+                } else if target > last {
+                    buffer.end()
+                } else {
+                    let p = rows.get(target);
+                    let line = buffer.line(p.line);
+                    let end = p.to.min(line.len());
+                    let mut col = p.from + Shown::new(&line[p.from..end], tab).col_at(goal);
+                    if col == end && end < line.len() {
+                        // The end of a wrapped piece is drawn at the start
+                        // of the next: stay on this one.
+                        col = line[..end]
+                            .char_indices()
+                            .next_back()
+                            .map_or(p.from, |(at, _)| at);
+                    }
+                    Pos::new(p.line, col)
+                };
+                Cursor {
+                    anchor: if extend { c.anchor } else { head },
+                    head,
+                    goal: Some(goal),
+                }
+            })
+            .collect();
+        self.doc.set_cursors(cursors);
     }
 
     /// The text read again from the disk: what was typed is replaced, and
@@ -590,6 +801,28 @@ impl Editor {
 
     fn changed(&mut self, reveal: bool, cx: &mut Context<Self>) {
         if let Some(line) = self.doc.take_changed() {
+            // The folds below the change follow the lines added or removed.
+            let count = self.doc.buffer().len();
+            if count != self.line_count && !self.folded.is_empty() {
+                let delta = count.cast_signed() - self.line_count.cast_signed();
+                let tab = self.doc.indent.size;
+                self.folded = std::mem::take(&mut self.folded)
+                    .into_iter()
+                    .filter_map(|s| {
+                        // On the line changed: it stays if it still opens
+                        // the fold, or else it was pushed down.
+                        let stays = s < line || (s == line && opens_fold(&self.doc, s, tab));
+                        if stays {
+                            Some(s)
+                        } else {
+                            s.checked_add_signed(delta)
+                        }
+                    })
+                    .filter(|&s| s < count && opens_fold(&self.doc, s, tab))
+                    .collect();
+            }
+            self.line_count = count;
+            self.rows_stale = true;
             self.depths.truncate(line + 1);
             if let Some(colours) = &mut self.colours {
                 colours.changed_from(line);
@@ -679,6 +912,10 @@ impl Editor {
                 cx.emit(EditorEvent::Save);
                 true
             }
+            ("z", false, false, true) => {
+                cx.emit(EditorEvent::ToggleWrap);
+                true
+            }
             ("escape", false, false, false) if self.panel.is_some() => {
                 self.close_panel(window, cx);
                 true
@@ -712,7 +949,12 @@ impl Editor {
                 true
             }
             ("up" | "down", false, _, false) => {
-                self.doc.move_lines_by(if key == "up" { -1 } else { 1 }, s);
+                let by = if key == "up" { -1 } else { 1 };
+                if self.look.wrap || !self.folded.is_empty() {
+                    self.move_rows(by, s);
+                } else {
+                    self.doc.move_lines_by(by, s);
+                }
                 self.moved(cx);
                 true
             }
@@ -737,7 +979,11 @@ impl Editor {
             }
             ("pageup" | "pagedown", false, _, false) => {
                 let by = if key == "pageup" { -page } else { page };
-                self.doc.move_lines_by(by, s);
+                if self.look.wrap || !self.folded.is_empty() {
+                    self.move_rows(by, s);
+                } else {
+                    self.doc.move_lines_by(by, s);
+                }
                 #[allow(clippy::cast_precision_loss, reason = "a page of lines")]
                 let shift = self.row * by as f32;
                 self.scroll.y += shift;
@@ -824,6 +1070,18 @@ impl Editor {
                 self.edit(window, cx, Document::delete_lines);
                 true
             }
+            ("[", true, true, false) => {
+                self.fold_here(cx);
+                true
+            }
+            ("]", true, true, false) => {
+                self.unfold_here(cx);
+                true
+            }
+            ("[" | "]", true, false, true) => {
+                self.fold_all(key == "[", cx);
+                true
+            }
             ("]" | "[", true, false, false) => {
                 self.edit(window, cx, |d| d.indent_lines(key == "]"));
                 true
@@ -849,23 +1107,43 @@ impl Editor {
         if y < Pixels::ZERO {
             return Pos::default();
         }
-        let line = line_at(y, self.row);
-        if line >= buffer.len() {
+        let r = line_at(y, self.row);
+        if r >= self.rows.len().max(1) || buffer.is_empty() {
             return buffer.end();
         }
         let x = at.x - self.area.left() - px(PAD) + self.scroll.x;
-        if let Some((_, shown, shaped)) = self.drawn.iter().find(|(i, _, _)| *i == line) {
-            return Pos::new(line, shown.col_at(shaped.closest_index_for_x(x)));
+        if let Some((_, piece, shown, shaped)) = self.drawn.iter().find(|(row, ..)| *row == r) {
+            return Pos::new(
+                piece.line,
+                piece.from + shown.col_at(shaped.closest_index_for_x(x)),
+            );
         }
-        let shown = Shown::new(buffer.line(line), self.doc.indent.size);
+        let piece = self.rows.get(r);
+        let text = buffer.line(piece.line);
+        let to = piece.to.min(text.len());
+        let shown = Shown::new(&text[piece.from..to], self.doc.indent.size);
         let shaped = shape_plain(&shown, window);
-        Pos::new(line, shown.col_at(shaped.closest_index_for_x(x)))
+        Pos::new(
+            piece.line,
+            piece.from + shown.col_at(shaped.closest_index_for_x(x)),
+        )
     }
 
-    /// Where `pos` is drawn, if its line is.
+    /// Where `pos` is drawn, if its row is.
     fn x_at(&self, pos: Pos) -> Option<Pixels> {
-        let (_, shown, shaped) = self.drawn.iter().find(|(i, _, _)| *i == pos.line)?;
-        Some(self.area.left() + px(PAD) - self.scroll.x + shaped.x_for_index(shown.to_drawn(pos.col)))
+        let (_, piece, shown, shaped) = self
+            .drawn
+            .iter()
+            .find(|(_, p, s, _)| p.line == pos.line && p.from <= pos.col && pos.col <= p.from + s.len())?;
+        Some(
+            self.area.left() + px(PAD) - self.scroll.x
+                + shaped.x_for_index(shown.to_drawn(pos.col - piece.from)),
+        )
+    }
+
+    /// The top of the row of `pos`, in the window.
+    fn top_at(&self, pos: Pos) -> Pixels {
+        self.area.top() + top_of(self.rows.row_of(pos), self.row) - self.scroll.y
     }
 
     fn line_start(&self, line: usize) -> Pos {
@@ -901,6 +1179,11 @@ impl Editor {
         let pos = self.pos_at(at, window);
         let m = event.modifiers;
         let marks = self.area.left() - px(MARK) - px(7.0);
+        let arrows = marks - px(FOLD);
+        if at.x >= arrows && at.x < marks && opens_fold(&self.doc, pos.line, self.doc.indent.size) {
+            self.toggle_fold(pos.line, cx);
+            return;
+        }
         if at.x >= marks
             && at.x < self.area.left()
             && let Some(line) = self.mark_at(pos.line)
@@ -1503,7 +1786,7 @@ impl EntityInputHandler for Editor {
         _: &mut Context<Self>,
     ) -> Option<gpui::Bounds<Pixels>> {
         let pos = self.on_main_line(&range);
-        let top = self.area.top() + top_of(pos.start.line, self.row) - self.scroll.y;
+        let top = self.top_at(pos.start);
         let (from, to) = (self.x_at(pos.start)?, self.x_at(pos.end)?);
         Some(gpui::Bounds::from_corners(
             point(from, top),
@@ -1721,6 +2004,75 @@ mod tests {
             ..Look::default()
         };
         assert!((tight.row() - 13.0).abs() < f32::EPSILON, "never below the text");
+    }
+
+    #[gpui::test]
+    fn folds_hide_lines_and_long_lines_wrap(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| cx.set_global(nexora_ui::theme::Theme::default()));
+        let (view, cx) = cx.add_window_view(|window, cx| Editor::new(Text::data("Code"), window, cx));
+        cx.simulate_resize(gpui::size(gpui::px(800.0), gpui::px(400.0)));
+        view.update(cx, |e, cx| {
+            e.open(
+                "fn a() {\n    one();\n\n    two();\n}\nend",
+                "rs",
+                false,
+                &Format::default(),
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        let shown = |cx: &mut gpui::VisualTestContext| {
+            view.read_with(cx, |e, _| {
+                e.drawn
+                    .iter()
+                    .map(|(_, p, s, _)| (p.line, s.text.to_string()))
+                    .collect::<Vec<_>>()
+            })
+        };
+        assert_eq!(shown(cx).len(), 6);
+        // The fold of line 1 closed: its body is hidden, then shown again.
+        view.update(cx, |e, cx| e.toggle_fold(0, cx));
+        cx.run_until_parked();
+        let lines: Vec<usize> = shown(cx).iter().map(|(l, _)| *l).collect();
+        assert_eq!(lines, [0, 4, 5]);
+        // Down from the fold goes past what it hides.
+        view.update(cx, |e, _| {
+            e.doc.set_cursors(vec![Cursor::at(Pos::new(0, 2))]);
+            e.move_rows(1, false);
+            assert_eq!(e.doc.main().head, Pos::new(4, 1));
+        });
+        // A cursor sent inside opens the fold.
+        view.update(cx, |e, cx| e.go_to_line(2, cx));
+        cx.run_until_parked();
+        assert_eq!(shown(cx).len(), 6);
+        // Folds follow the lines added above them.
+        view.update(cx, |e, cx| {
+            e.toggle_fold(0, cx);
+            e.replace_lines(0..0, &["// head".to_string()], cx);
+            assert!(e.folded.contains(&1));
+            e.fold_all(false, cx);
+        });
+        // Wrapping: a long line takes several rows, all of its text drawn.
+        let long = "word ".repeat(60);
+        view.update(cx, |e, cx| {
+            e.open(&long, "txt", false, &Format::default(), cx);
+            e.set_look(
+                Look {
+                    wrap: true,
+                    ..Look::default()
+                },
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        let rows = shown(cx);
+        assert!(rows.len() > 2, "{rows:?}");
+        assert_eq!(rows.iter().map(|(_, t)| t.as_str()).collect::<String>(), long);
+        view.update(cx, |e, _| {
+            e.doc.set_cursors(vec![Cursor::at(Pos::new(0, 2))]);
+            e.move_rows(1, false);
+            assert_eq!(e.rows.row_of(e.doc.main().head), 1);
+        });
     }
 
     #[test]

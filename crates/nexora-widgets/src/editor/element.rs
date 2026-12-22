@@ -10,7 +10,7 @@ use gpui::{
 };
 use nexora_ui::scale::px;
 
-use super::{BAR, Editor, GAP, LineMark, MARK, PAD, ScrollBar, Shown, shape_plain};
+use super::{BAR, Editor, FOLD, GAP, LineMark, MARK, PAD, ScrollBar, Shown, shape_plain};
 use crate::code::style_of;
 use crate::style::theme;
 
@@ -189,13 +189,17 @@ impl Editor {
     /// Scrolls to the main cursor.
     fn scroll_to_main(&mut self, window: &Window) {
         let head = self.doc.main().head;
-        #[allow(clippy::cast_precision_loss, reason = "line numbers")]
-        let y = self.row * head.line as f32;
+        #[allow(clippy::cast_precision_loss, reason = "row numbers")]
+        let y = self.row * self.rows.row_of(head) as f32;
         let height = self.area.size.height;
         if y < self.scroll.y {
             self.scroll.y = y;
         } else if y + self.row > self.scroll.y + height {
             self.scroll.y = y + self.row - height;
+        }
+        if self.look.wrap {
+            self.scroll.x = Pixels::ZERO;
+            return;
         }
         let shown = Shown::new(self.doc.buffer().line(head.line), self.doc.indent.size);
         let x = shape_plain(&shown, window).x_for_index(shown.to_drawn(head.col));
@@ -208,8 +212,59 @@ impl Editor {
         }
     }
 
-    #[allow(clippy::too_many_lines, reason = "one pass over the lines in sight")]
-    #[allow(clippy::cast_precision_loss, reason = "line numbers and digits")]
+    /// The tokens of line `i` in `from..to`, moved to the start of the
+    /// piece, with the brackets coloured by depth.
+    fn piece_tokens(
+        &self,
+        i: usize,
+        from: usize,
+        to: usize,
+        theme: &nexora_ui::theme::Theme,
+        pairs: &[Hsla; 3],
+    ) -> Vec<(Range<usize>, HighlightStyle)> {
+        let line_tokens = self.colours.as_ref().and_then(|c| c.line(i));
+        let clip = |r: &Range<usize>| {
+            let (a, b) = (r.start.max(from), r.end.min(to));
+            (a < b).then(|| a - from..b - from)
+        };
+        let mut tokens: Vec<(Range<usize>, HighlightStyle)> = line_tokens.map_or_else(Vec::new, |t| {
+            t.iter()
+                .filter_map(|(r, k)| clip(r).map(|r| (r, style_of(*k, theme))))
+                .collect()
+        });
+        // Pairs of brackets coloured by depth, once the depth is known.
+        if let Some(&start) = self.depths.get(i) {
+            let mut depth = start;
+            let text = self.doc.buffer().line(i);
+            for (at, opens) in super::brackets(text, line_tokens) {
+                let level = if opens {
+                    depth += 1;
+                    depth - 1
+                } else {
+                    depth = depth.saturating_sub(1);
+                    depth
+                };
+                if at < from || at >= to {
+                    continue;
+                }
+                let at = at - from;
+                if !tokens.iter().any(|(r, _)| r.contains(&at)) {
+                    tokens.push((
+                        at..at + 1,
+                        HighlightStyle {
+                            color: Some(pairs[level % pairs.len()]),
+                            ..HighlightStyle::default()
+                        },
+                    ));
+                }
+            }
+            tokens.sort_by_key(|(r, _)| r.start);
+        }
+        tokens
+    }
+
+    #[allow(clippy::too_many_lines, reason = "one pass over the rows in sight")]
+    #[allow(clippy::cast_precision_loss, reason = "row numbers and digits")]
     fn frame(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut gpui::Context<Self>) -> Parts {
         let theme = theme(cx);
         let p = theme.palette;
@@ -232,7 +287,7 @@ impl Editor {
         self.char_width = Self::shape("0".into(), &plain(1, text_color), window).width;
         let count = self.doc.buffer().len();
         let digits = count.to_string().len().max(3);
-        let gutter_width = self.char_width * digits as f32 + px(GAP) * 2.0 + px(MARK);
+        let gutter_width = self.char_width * digits as f32 + px(GAP) * 2.0 + px(MARK) + px(FOLD);
         let area = Bounds::new(
             point(bounds.left() + gutter_width, bounds.top()),
             size(
@@ -241,11 +296,25 @@ impl Editor {
             ),
         );
         self.area = area;
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "columns in sight, not negative"
+        )]
+        let cols = self.look.wrap.then(|| {
+            let room = area.size.width - px(PAD) - px(BAR) - self.char_width;
+            ((room / self.char_width).floor().max(10.0)) as usize
+        });
+        if cols.is_some() {
+            self.scroll.x = Pixels::ZERO;
+        }
+        self.layout_rows(cols);
         if self.reveal {
             self.reveal = false;
             self.scroll_to_main(window);
         }
-        let content = row * count as f32;
+        let total = self.rows.len();
+        let content = row * total as f32;
         let height = area.size.height;
         let max_y = if content > height {
             content - height + height / 2.0
@@ -255,10 +324,15 @@ impl Editor {
         self.scroll.y = self.scroll.y.clamp(Pixels::ZERO, max_y);
         let max_x = (self.widest + px(PAD) + self.char_width * 4.0 - area.size.width).max(Pixels::ZERO);
         self.scroll.x = self.scroll.x.min(max_x.max(self.scroll.x.min(self.widest)));
-        let first = super::line_at(self.scroll.y, row);
-        let last = (super::line_at(self.scroll.y + height, row) + 2).min(count);
+        let first = super::line_at(self.scroll.y, row).min(total);
+        let last = (super::line_at(self.scroll.y + height, row) + 2).min(total);
+        let last_line = if last > first {
+            (self.rows.get(last - 1).line + 1).min(count)
+        } else {
+            0
+        };
         if let Some(colours) = &mut self.colours
-            && !colours.colour(self.doc.buffer().lines(), last)
+            && !colours.colour(self.doc.buffer().lines(), last_line)
         {
             // The rest at the next frame.
             let editor = cx.entity();
@@ -279,50 +353,30 @@ impl Editor {
             bar: Vec::new(),
         };
         let found = self.found.clone();
-        let from = found.partition_point(|f| f.start.line < first);
-        self.read_depths(last);
+        self.read_depths(last_line);
         let pairs: [Hsla; 3] = [p.ansi[3].into(), p.ansi[5].into(), p.ansi[4].into()];
         let mut widest = Pixels::ZERO;
         self.drawn.clear();
-        for i in first..last {
-            let top = area.top() + row * i as f32 - self.scroll.y;
-            let shown = Shown::new(self.doc.buffer().line(i), tab);
-            let line_tokens = self.colours.as_ref().and_then(|c| c.line(i));
-            let mut tokens: Vec<(Range<usize>, HighlightStyle)> = line_tokens.map_or_else(Vec::new, |t| {
-                t.iter().map(|(r, k)| (r.clone(), style_of(*k, &theme))).collect()
-            });
-            // Pairs of brackets coloured by depth, once the depth is known.
-            if let Some(&start) = self.depths.get(i) {
-                let mut depth = start;
-                let text = self.doc.buffer().line(i);
-                for (at, opens) in super::brackets(text, line_tokens) {
-                    let level = if opens {
-                        depth += 1;
-                        depth - 1
-                    } else {
-                        depth = depth.saturating_sub(1);
-                        depth
-                    };
-                    if !tokens.iter().any(|(r, _)| r.contains(&at)) {
-                        tokens.push((
-                            at..at + 1,
-                            HighlightStyle {
-                                color: Some(pairs[level % pairs.len()]),
-                                ..HighlightStyle::default()
-                            },
-                        ));
-                    }
-                }
-                tokens.sort_by_key(|(r, _)| r.start);
-            }
+        let numbers_right = bounds.left() + px(GAP) + self.char_width * digits as f32;
+        for r in first..last {
+            let piece = self.rows.get(r);
+            let i = piece.line;
+            let full = self.doc.buffer().line(i);
+            let from = piece.from.min(full.len());
+            let to = piece.to.min(full.len());
+            let ends_line = to == full.len();
+            let top = area.top() + row * r as f32 - self.scroll.y;
+            let shown = Shown::new(&full[from..to], tab);
+            let tokens = self.piece_tokens(i, from, to, &theme, &pairs);
             let underline = self
                 .marked
                 .as_ref()
-                .filter(|m| m.start.line == i)
-                .map(|m| m.start.col..m.end.col);
+                .filter(|m| m.start.line == i && m.end.col > from && m.start.col < to.max(from + 1))
+                .map(|m| m.start.col.max(from) - from..m.end.col.min(to) - from);
             let runs = shown.runs(&font, text_color, &tokens, underline);
             let line = Self::shape(shown.text.clone(), &runs, window);
-            let x_of = |col: usize| left + line.x_for_index(shown.to_drawn(col));
+            let x_of = |col: usize| left + line.x_for_index(shown.to_drawn(col.clamp(from, to) - from));
+            let holds = |col: usize| from <= col && (col < to || (col == to && ends_line));
             widest = widest.max(line.width);
             let here = cursors.iter().any(|c| c.head.line == i);
             if here && !selecting {
@@ -331,38 +385,44 @@ impl Editor {
                     p.text.alpha(0.05),
                 ));
             }
+            let (row_start, row_end) = (nexora_editor::Pos::new(i, from), nexora_editor::Pos::new(i, to));
             for c in &cursors {
-                let r = c.range();
-                if r.start == r.end || i < r.start.line || i > r.end.line {
+                let range = c.range();
+                if range.start == range.end || range.end < row_start || range.start > row_end {
                     continue;
                 }
-                let from = if i == r.start.line {
-                    x_of(r.start.col)
+                if range.end == row_start && from > 0 {
+                    continue;
+                }
+                let start = if range.start > row_start {
+                    x_of(range.start.col)
                 } else {
                     left
                 };
-                let to = if i == r.end.line {
-                    x_of(r.end.col)
+                let end = if range.end < row_end || (range.end == row_end && !ends_line) {
+                    x_of(range.end.col)
                 } else {
                     left + line.width + self.char_width * 0.6
                 };
                 parts.below.push(fill(
-                    Bounds::from_corners(point(from, top), point(to, top + row)),
+                    Bounds::from_corners(point(start, top), point(end, top + row)),
                     theme.accent.color.alpha(0.30),
                 ));
             }
-            for (k, f) in found
-                .iter()
-                .enumerate()
-                .skip(from)
-                .take_while(|(_, f)| f.start.line <= i)
-            {
-                if f.start.line != i {
+            for (k, f) in found.iter().enumerate() {
+                if f.start.line > i {
+                    break;
+                }
+                if f.start.line != i || !holds(f.start.col) {
                     continue;
                 }
                 let current = self.current == Some(k);
-                let place =
-                    Bounds::from_corners(point(x_of(f.start.col), top), point(x_of(f.end.col), top + row));
+                let end = if f.end.line == i {
+                    x_of(f.end.col)
+                } else {
+                    left + line.width
+                };
+                let place = Bounds::from_corners(point(x_of(f.start.col), top), point(end, top + row));
                 parts
                     .below
                     .push(fill(place, p.ansi[3].alpha(if current { 0.45 } else { 0.18 })));
@@ -387,21 +447,21 @@ impl Editor {
             }
             if self.look.whitespace {
                 let faint: Hsla = p.text.alpha(0.30).into();
-                let text = self.doc.buffer().line(i);
-                for (col, c) in text.char_indices() {
-                    let (from, to) = (x_of(col), x_of(col + c.len_utf8()));
+                for (at, c) in full[from..to].char_indices() {
+                    let col = from + at;
+                    let (start, end) = (x_of(col), x_of(col + c.len_utf8()));
                     match c {
                         ' ' => parts.above.push(fill(
                             Bounds::new(
-                                point((from + to) / 2.0 - px(1.0), top + row / 2.0 - px(1.0)),
+                                point((start + end) / 2.0 - px(1.0), top + row / 2.0 - px(1.0)),
                                 size(px(2.0), px(2.0)),
                             ),
                             faint,
                         )),
                         '\t' => parts.above.push(fill(
                             Bounds::new(
-                                point(from + px(2.0), top + row / 2.0),
-                                size((to - from - px(4.0)).max(px(2.0)), px(1.0)),
+                                point(start + px(2.0), top + row / 2.0),
+                                size((end - start - px(4.0)).max(px(2.0)), px(1.0)),
                             ),
                             faint,
                         )),
@@ -409,33 +469,64 @@ impl Editor {
                     }
                 }
             }
-            if let Some(to) = self.dropping().filter(|to| to.line == i) {
+            if let Some(to) = self.dropping().filter(|to| to.line == i && holds(to.col)) {
                 parts.above.push(fill(
                     Bounds::new(point(x_of(to.col), top), size(px(2.0), row)),
                     Hsla::from(theme.accent.color),
                 ));
             }
             if focused {
-                for c in cursors.iter().filter(|c| c.head.line == i) {
+                for c in cursors.iter().filter(|c| c.head.line == i && holds(c.head.col)) {
                     parts.above.push(fill(
                         Bounds::new(point(x_of(c.head.col), top), size(px(2.0), row)),
                         text_color,
                     ));
                 }
             }
-            let number: SharedString = (i + 1).to_string().into();
-            let color = if here { p.text } else { p.text_faint };
-            let shaped = Self::shape(number.clone(), &plain(number.len(), color.into()), window);
-            let right = bounds.left() + px(GAP) + self.char_width * digits as f32;
-            parts.numbers.push((point(right - shaped.width, top), shaped));
+            let folded = self.folded.contains(&i);
+            if folded && ends_line {
+                // What the fold hides, as a mark after the line.
+                let dots = Self::shape("⋯".into(), &plain("⋯".len(), p.text_muted.into()), window);
+                let x = left + line.width + self.char_width;
+                parts.below.push(
+                    fill(
+                        Bounds::new(
+                            point(x - px(3.0), top + px(2.0)),
+                            size(dots.width + px(6.0), row - px(4.0)),
+                        ),
+                        p.text.alpha(0.10),
+                    )
+                    .corner_radii(px(3.0)),
+                );
+                parts.lines.push((point(x, top), dots));
+            }
+            if from == 0 {
+                let number: SharedString = (i + 1).to_string().into();
+                let color = if here { p.text } else { p.text_faint };
+                let shaped = Self::shape(number.clone(), &plain(number.len(), color.into()), window);
+                parts
+                    .numbers
+                    .push((point(numbers_right - shaped.width, top), shaped));
+                if folded || super::opens_fold(&self.doc, i, tab) {
+                    let arrow = if folded { "▸" } else { "▾" };
+                    let color: Hsla = if folded {
+                        p.text_muted.into()
+                    } else {
+                        p.text_faint.alpha(0.6).into()
+                    };
+                    let shaped = Self::shape(arrow.into(), &plain(arrow.len(), color), window);
+                    let x = numbers_right + px(GAP) / 2.0 + (px(FOLD) - shaped.width) / 2.0;
+                    parts.numbers.push((point(x, top), shaped));
+                }
+            }
             parts.lines.push((point(left, top), line.clone()));
-            self.drawn.push((i, shown, line));
+            self.drawn.push((r, piece, shown, line));
         }
         self.widest = widest;
         if focused && let Some((a, b)) = self.doc.matching_bracket() {
             for at in [a, b] {
                 if let (Some(x), Some(end)) = (self.x_at(at), self.x_at(self.doc.buffer().after(at))) {
-                    let top = area.top() + row * at.line as f32 - self.scroll.y;
+                    let top = self.top_at(at);
                     parts.below.push(outline(
                         Bounds::from_corners(point(x, top), point(end.max(x + self.char_width), top + row)),
                         p.text_faint,
@@ -445,31 +536,41 @@ impl Editor {
             }
         }
         let mark_x = bounds.left() + gutter_width - px(MARK) - px(5.0);
+        let top_of_row = |r: usize| area.top() + row * r as f32 - self.scroll.y;
         for (range, mark) in self.marks.iter() {
-            let top_of = |line: usize| area.top() + row * line as f32 - self.scroll.y;
+            let start = self.rows.row_of_line(range.start);
             match mark {
-                LineMark::Removed if (first..=last).contains(&range.start) => {
-                    let top = top_of(range.start) - px(3.0);
+                LineMark::Removed if (first..=last).contains(&start) => {
+                    let top = top_of_row(start) - px(3.0);
                     parts.gutter.push(fill(
                         Bounds::new(point(mark_x - px(2.0), top), size(px(MARK + 4.0), px(6.0))),
                         Hsla::from(p.git_deleted),
                     ));
                 }
-                LineMark::Added | LineMark::Modified if range.start < last && range.end > first => {
+                LineMark::Added | LineMark::Modified => {
+                    let end = if range.end >= count {
+                        total
+                    } else {
+                        self.rows.row_of_line(range.end)
+                    }
+                    .max(start + 1);
+                    if start >= last || end <= first {
+                        continue;
+                    }
                     let color: Hsla = if *mark == LineMark::Added {
                         p.git_added
                     } else {
                         p.git_modified
                     }
                     .into();
-                    let top = top_of(range.start.max(first));
-                    let bottom = top_of(range.end.min(last));
+                    let top = top_of_row(start.max(first));
+                    let bottom = top_of_row(end.min(last));
                     parts.gutter.push(fill(
                         Bounds::from_corners(point(mark_x, top), point(mark_x + px(MARK), bottom)),
                         color,
                     ));
                 }
-                _ => {}
+                LineMark::Removed => {}
             }
         }
         self.bar = ScrollBar::default();

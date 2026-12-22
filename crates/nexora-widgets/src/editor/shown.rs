@@ -42,6 +42,11 @@ impl Shown {
         }
     }
 
+    /// Bytes of the line drawn.
+    pub fn len(&self) -> usize {
+        self.cut
+    }
+
     /// Where the column `col` of the line is drawn.
     pub fn to_drawn(&self, col: usize) -> usize {
         let col = col.min(self.cut);
