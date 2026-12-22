@@ -229,6 +229,8 @@ pub struct Shell {
     )>,
     /// The removal confirmation of the workspace selector.
     pub(crate) workspace_confirm: Option<(Entity<ConfirmDialog>, Subscription)>,
+    /// The rules dialog of the workspace selector.
+    pub(crate) workspace_rules: Option<(Entity<crate::views::workspace_rules::RulesDialog>, Subscription)>,
     pub(crate) terminal_panel: Entity<crate::views::terminal::TerminalArea>,
     overlay: Option<Overlay>,
     quit: Quit,
@@ -388,6 +390,7 @@ impl Shell {
             workspace_menu,
             workspace_naming: None,
             workspace_confirm: None,
+            workspace_rules: None,
             terminal_panel,
             overlay: None,
             quit: Quit::default(),
@@ -554,13 +557,15 @@ impl Shell {
     }
 
     /// Runs a command.
+    #[allow(clippy::too_many_lines, reason = "one arm per command")]
     pub fn run(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
             Action::Palette => {
                 if self.overlay_kind() == Some(OverlayKind::Palette) {
                     self.close_overlay(window, cx);
                 } else {
-                    let saved = self.saved_commands();
+                    let mut saved = self.saved_commands();
+                    saved.extend(self.workspace_commands(cx));
                     let commands = if saved.is_empty() {
                         self.commands.clone()
                     } else {
@@ -598,6 +603,10 @@ impl Shell {
             Action::Terminal(command) => self.run_terminal(command, window, cx),
             Action::RunSaved(id) => self.run_saved(id, window, cx),
             Action::Workspaces => self.open_workspaces(true, window, cx),
+            Action::SwitchWorkspace(id) => {
+                let id = id.map_or_else(|| nexora_workspaces::ALL.to_string(), |id| id.to_string());
+                self.switch_workspace(&id, window, cx);
+            }
             Action::GoToProject => {
                 if self.overlay_kind() == Some(OverlayKind::GoToProject) {
                     self.close_overlay(window, cx);
@@ -1326,6 +1335,7 @@ impl Render for Shell {
         let external = self.external.as_ref().map(|(d, _)| d.clone());
         let naming = self.workspace_naming.as_ref().map(|(d, _)| d.clone());
         let confirm = self.workspace_confirm.as_ref().map(|(d, _)| d.clone());
+        let rules = self.workspace_rules.as_ref().map(|(d, _)| d.clone());
         div()
             .id("shell")
             .track_focus(&self.focus)
@@ -1346,6 +1356,7 @@ impl Render for Shell {
             .when_some(external, ParentElement::child)
             .when_some(naming, ParentElement::child)
             .when_some(confirm, ParentElement::child)
+            .when_some(rules, ParentElement::child)
             .child(self.toaster.clone())
     }
 }

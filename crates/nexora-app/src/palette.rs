@@ -69,6 +69,8 @@ pub struct Palette {
     input: Entity<TextInput>,
     commands: Rc<Vec<Command>>,
     projects: Vec<Project>,
+    /// The projects of the active workspace, ranked higher; `None`: all.
+    members: Option<std::collections::HashSet<String>>,
     snippets: Vec<Snippet>,
     frecency: Frecency,
     groups: Vec<(Msg, Vec<Row>)>,
@@ -144,7 +146,10 @@ impl Palette {
             let (catalogue, snippets) = task.await;
             let _ = this.update(cx, |this, cx| {
                 match catalogue {
-                    Ok(list) => this.projects = list,
+                    Ok(list) => {
+                        this.members = this.services.workspaces.members(&list);
+                        this.projects = list;
+                    }
                     Err(e) => tracing::warn!(error = %e, "cannot read the projects"),
                 }
                 match snippets {
@@ -162,6 +167,7 @@ impl Palette {
             input,
             commands,
             projects: Vec::new(),
+            members: None,
             snippets: Vec::new(),
             frecency,
             groups: Vec::new(),
@@ -340,7 +346,7 @@ impl Palette {
                         base,
                         self.frecency.score(&project_key(project), now),
                         project.id == self.shown_project,
-                    ),
+                    ) + search::workspace_bonus(self.members.as_ref(), &project.id),
                     item: Row {
                         item: Item::Project(row.index),
                         matched: row.matched.title,

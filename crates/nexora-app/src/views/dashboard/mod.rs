@@ -137,7 +137,7 @@ impl Dashboard {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let file = layout::file(&services.paths.data);
+        let file = layout::file_for(&services.paths.data, &services.workspaces.active_id());
         let add_menu = cx.new(|cx| Menu::new(msg!("views-dashboard-add"), Vec::new(), cx));
         let shortcut_menu = cx.new(|cx| Menu::new(msg!("views-dashboard-shortcuts-add"), Vec::new(), cx));
         let subscriptions = vec![

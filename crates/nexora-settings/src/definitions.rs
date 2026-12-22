@@ -76,6 +76,9 @@ pub const EDITOR_FONT_FAMILY: &str = "editor.fontFamily";
 pub const EDITOR_FONT_SIZE: &str = "editor.fontSize";
 /// The height of its lines, in percent of the size.
 pub const EDITOR_LINE_HEIGHT: &str = "editor.lineHeight";
+/// What a workspace switch does to the terminals of the workspace left:
+/// `keep` them running, or `close` them (reopened on the way back).
+pub const WORKSPACE_TERMINALS: &str = "workspaces.terminalsOnSwitch";
 /// Spaces and tabs drawn in the built-in editor.
 pub const EDITOR_WHITESPACE: &str = "editor.showWhitespace";
 /// A line at each level of indentation in the built-in editor.
@@ -246,6 +249,7 @@ pub fn all() -> Vec<Definition> {
         int(EDITOR_LINE_HEIGHT, 150, 100, 300, "editor"),
         boolean(EDITOR_WHITESPACE, false, "editor"),
         boolean(EDITOR_INDENT_GUIDES, true, "editor"),
+        choice(WORKSPACE_TERMINALS, "keep", &["keep", "close"], "general"),
         // Git and GitHub.
         text(GIT_PATH, "", 1024, "git"),
         choice(

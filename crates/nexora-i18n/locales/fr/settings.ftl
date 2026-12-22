@@ -356,3 +356,7 @@ settings-keys-editor-showWhitespace = Espaces visibles
 settings-keyDescriptions-editor-showWhitespace = Montre les espaces par des points et les tabulations par des traits dans l'éditeur intégré.
 settings-keys-editor-indentGuides = Guides d'indentation
 settings-keyDescriptions-editor-indentGuides = Trace une ligne verticale à chaque niveau d'indentation.
+settings-keys-workspaces-terminalsOnSwitch = Terminaux au changement de workspace
+settings-keyDescriptions-workspaces-terminalsOnSwitch = Les garder actifs en arrière-plan, ou fermer ceux des projets du workspace quitté ; ils sont rouverts (sans relancer de commande) au retour.
+settings-options-workspaces-terminalsOnSwitch-keep = Les garder actifs
+settings-options-workspaces-terminalsOnSwitch-close = Les fermer

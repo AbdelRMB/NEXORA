@@ -144,6 +144,26 @@ impl WorkspaceService {
         }
     }
 
+    /// Keeps the terminals closed when leaving a workspace (JSON).
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn keep_terminals(&self, id: &str, json: &str) -> Result<(), AppError> {
+        self.set_meta(&format!("workspace.{id}.terminals"), json)
+    }
+
+    /// The terminals closed when leaving a workspace, forgotten once read.
+    #[must_use]
+    pub fn take_terminals(&self, id: &str) -> String {
+        let key = format!("workspace.{id}.terminals");
+        let json = self.meta(&key);
+        if !json.is_empty() {
+            let _ = self.set_meta(&key, "");
+        }
+        json
+    }
+
     /// Makes `id` the active workspace.
     ///
     /// # Errors

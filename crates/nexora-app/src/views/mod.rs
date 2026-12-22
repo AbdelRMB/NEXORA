@@ -20,6 +20,7 @@ pub mod snippets;
 pub mod tasks;
 pub mod terminal;
 pub mod update_status;
+pub mod workspace_rules;
 
 use std::sync::Arc;
 

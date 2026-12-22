@@ -57,3 +57,4 @@ commands-zoom-in = Zoom in
 commands-zoom-out = Zoom out
 commands-zoom-reset = Reset zoom
 commands-workspaces-switch = Switch workspace
+commands-workspaces-to = Workspace: { $name }

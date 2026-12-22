@@ -245,6 +245,20 @@ pub fn file(data: &Path) -> PathBuf {
     data.join("dashboard.json")
 }
 
+/// The file of the layout of a workspace: `dashboard.json` for "All
+/// projects"; another one starts as a copy of it.
+#[must_use]
+pub fn file_for(data: &Path, workspace: &str) -> PathBuf {
+    if workspace == nexora_workspaces::ALL {
+        return file(data);
+    }
+    let own = data.join(format!("dashboard-{workspace}.json"));
+    if !own.exists() {
+        let _ = std::fs::copy(file(data), &own);
+    }
+    own
+}
+
 impl Layout {
     /// The layout saved in `path`; the default one when it is missing or
     /// unreadable.

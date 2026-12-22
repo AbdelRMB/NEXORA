@@ -356,3 +356,7 @@ settings-keys-editor-showWhitespace = Visible whitespace
 settings-keyDescriptions-editor-showWhitespace = Shows spaces as dots and tabs as lines in the built-in editor.
 settings-keys-editor-indentGuides = Indent guides
 settings-keyDescriptions-editor-indentGuides = Draws a vertical line at each level of indentation.
+settings-keys-workspaces-terminalsOnSwitch = Terminals on a workspace switch
+settings-keyDescriptions-workspaces-terminalsOnSwitch = Keep them running in the background, or close those of the projects of the workspace left; they are reopened (no command run) on the way back.
+settings-options-workspaces-terminalsOnSwitch-keep = Keep them running
+settings-options-workspaces-terminalsOnSwitch-close = Close them

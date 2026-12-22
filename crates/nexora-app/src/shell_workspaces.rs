@@ -15,6 +15,15 @@ use crate::layout::Layout;
 use crate::shell::Shell;
 use crate::views::projects::name_dialog::{NameDialog, NameSpec, Named};
 
+/// A terminal closed when leaving a workspace, reopened on its folder.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+struct KeptTerminal {
+    dir: std::path::PathBuf,
+    shell: String,
+    name: String,
+    project: String,
+}
+
 /// What the name dialog of the selector is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Naming {
@@ -65,6 +74,9 @@ impl Shell {
                 MenuItem::new("rename", msg!("shell-workspace-rename")).icon(IconName::Pencil),
             ));
             entries.push(MenuEntry::Item(
+                MenuItem::new("rules", msg!("shell-workspace-rules")).icon(IconName::SlidersHorizontal),
+            ));
+            entries.push(MenuEntry::Item(
                 MenuItem::new("duplicate", msg!("shell-workspace-duplicate")).icon(IconName::Copy),
             ));
             entries.push(MenuEntry::Item(
@@ -90,6 +102,7 @@ impl Shell {
             "rename" => self.ask_workspace_name(Naming::Rename(active), window, cx),
             "duplicate" => self.ask_workspace_name(Naming::Duplicate(active), window, cx),
             "delete" => self.ask_delete_workspace(active, window, cx),
+            "rules" => self.ask_workspace_rules(active, window, cx),
             other => {
                 if let Some(id) = other.strip_prefix("ws:") {
                     self.switch_workspace(id, window, cx);
@@ -152,6 +165,47 @@ impl Shell {
         }
     }
 
+    fn ask_workspace_rules(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::views::workspace_rules::{RulesChosen, RulesDialog};
+        let service = self.services().workspaces.clone();
+        let rules = service.active().rules;
+        let tags = self.services().projects.tags().unwrap_or_default();
+        let dialog = cx.new(|cx| RulesDialog::new(&rules, tags, window, cx));
+        let done = cx.subscribe(&dialog, move |this: &mut Self, _, chosen: &RulesChosen, cx| {
+            this.workspace_rules = None;
+            if let Some(rules) = &chosen.0
+                && let Err(e) = service.set_rules(&id, rules)
+            {
+                Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+            }
+            cx.notify();
+        });
+        self.workspace_rules = Some((dialog, done));
+        cx.notify();
+    }
+
+    /// One palette command per workspace, to find and switch to it.
+    pub(crate) fn workspace_commands(&self, cx: &gpui::App) -> Vec<crate::commands::Command> {
+        let active = self.services().workspaces.active_id();
+        self.services()
+            .workspaces
+            .list()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|w| w.id != active)
+            .filter_map(|w| {
+                let name = nexora_ui::i18n::text(&title(&w), cx).to_string();
+                if w.is_all() {
+                    Some(crate::commands::Command::switch_workspace(None, &name))
+                } else {
+                    uuid::Uuid::parse_str(&w.id)
+                        .ok()
+                        .map(|id| crate::commands::Command::switch_workspace(Some(id), &name))
+                }
+            })
+            .collect()
+    }
+
     fn ask_delete_workspace(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let mut spec = Confirmation::new(
             msg!("shell-workspace-deleteTitle"),
@@ -200,7 +254,68 @@ impl Shell {
         }
         let target = service.layout_of(id);
         self.apply_workspace_layout(&target, window, cx);
+        self.switch_terminals(&current, id, window, cx);
         cx.notify();
+    }
+
+    /// With the setting "close", closes the terminals of the projects the
+    /// new workspace does not hold and keeps them to reopen them on the way
+    /// back; then reopens those kept for the new workspace. Nothing is run:
+    /// a terminal reopens on its folder only.
+    fn switch_terminals(&mut self, left: &str, entered: &str, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::views::terminal::workspace::{Place, Surface, workspace};
+        let services = self.services().clone();
+        let terminals = workspace(&services, cx);
+        let close = services
+            .settings
+            .string(nexora_settings::definitions::WORKSPACE_TERMINALS)
+            == "close";
+        if close && let Ok(Some(visible)) = services.workspaces.visible() {
+            let leaving: Vec<_> = services
+                .terminals
+                .list()
+                .into_iter()
+                .filter(|s| s.exit_code().is_none())
+                .filter(|s| !s.origin.project_id.is_empty() && !visible.contains(&s.origin.project_id))
+                .collect();
+            let kept: Vec<KeptTerminal> = leaving
+                .iter()
+                .map(|s| KeptTerminal {
+                    dir: s.dir.clone(),
+                    shell: s.shell.id.clone(),
+                    name: s.name(),
+                    project: s.origin.project_id.clone(),
+                })
+                .collect();
+            if !kept.is_empty() {
+                let json = serde_json::to_string(&kept).unwrap_or_default();
+                if let Err(e) = services.workspaces.keep_terminals(left, &json) {
+                    tracing::warn!(error = %e, "workspace terminals not kept");
+                }
+                terminals.update(cx, |w, cx| {
+                    for s in &leaving {
+                        w.close(&s.id, window, cx);
+                    }
+                });
+            }
+        }
+        let back: Vec<KeptTerminal> =
+            serde_json::from_str(&services.workspaces.take_terminals(entered)).unwrap_or_default();
+        terminals.update(cx, |w, cx| {
+            for t in back {
+                let options = nexora_terminal::Options {
+                    shell_id: t.shell,
+                    dir: Some(t.dir),
+                    name: t.name,
+                    origin: nexora_terminal::Origin {
+                        project_id: t.project,
+                        ..Default::default()
+                    },
+                    ..nexora_terminal::Options::default()
+                };
+                w.open(Surface::Bottom, options, Place::Tab, window, cx);
+            }
+        });
     }
 
     fn apply_workspace_layout(&mut self, json: &str, window: &mut Window, cx: &mut Context<Self>) {

@@ -134,6 +134,20 @@ pub fn final_score(base: f64, frecency: f64, shown: bool) -> f64 {
     base + (0.1 * (1.0 + frecency).ln()).min(0.25) + if shown { 0.1 } else { 0.0 }
 }
 
+/// The bonus of a project of the active workspace (none when every
+/// project is in it).
+#[must_use]
+pub fn workspace_bonus<S: std::hash::BuildHasher>(
+    members: Option<&std::collections::HashSet<String, S>>,
+    id: &str,
+) -> f64 {
+    if members.is_some_and(|m| m.contains(id)) {
+        0.15
+    } else {
+        0.0
+    }
+}
+
 /// A result being ranked.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit<T> {

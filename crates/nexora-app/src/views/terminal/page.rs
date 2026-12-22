@@ -44,6 +44,10 @@ pub struct TerminalsPage {
     search: Entity<SearchInput>,
     query: String,
     names: HashMap<String, String>,
+    /// The projects of the active workspace; `None` when it holds them all.
+    visible: Option<std::collections::HashSet<String>>,
+    /// Every terminal listed despite the workspace.
+    show_all: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -80,8 +84,25 @@ impl TerminalsPage {
             search,
             query: String::new(),
             names: HashMap::new(),
+            visible: None,
+            show_all: false,
             _subscriptions: subscriptions,
         }
+        .with_workspace(cx)
+    }
+
+    /// Reads the projects of the active workspace, now and at each switch.
+    fn with_workspace(mut self, cx: &mut Context<Self>) -> Self {
+        self.visible = self.services.workspaces.visible().unwrap_or_default();
+        nexora_ui::state::observe_events(
+            cx,
+            &[crate::workspaces::WORKSPACE_SWITCHED],
+            |this: &mut Self, _: &nexora_core::Event, cx| {
+                this.visible = this.services.workspaces.visible().unwrap_or_default();
+                cx.notify();
+            },
+        );
+        self
     }
 
     fn project_name(&mut self, id: &str) -> String {
@@ -206,6 +227,13 @@ impl Render for TerminalsPage {
         };
         let mut groups: Vec<(String, Vec<Row>)> = Vec::new();
         for (project, row) in rows {
+            // The terminals of the other workspaces keep running, unlisted.
+            if let (Some(visible), false) = (&self.visible, self.show_all)
+                && !project.is_empty()
+                && !visible.contains(&project)
+            {
+                continue;
+            }
             if !self.query.is_empty()
                 && !row.title.to_lowercase().contains(&self.query)
                 && !row.dir.to_lowercase().contains(&self.query)
@@ -271,7 +299,17 @@ impl Render for TerminalsPage {
             .min_h_0()
             .child(
                 ViewHeader::new(IconName::SquareTerminal, msg!("shell-nav-terminals"))
-                    .description(msg!("terminal-view-description")),
+                    .description(msg!("terminal-view-description"))
+                    .action(div().when(self.visible.is_some(), |d| {
+                        d.child(
+                            crate::views::workspace_toggle("terminals-show-all", self.show_all).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.show_all = !this.show_all;
+                                    cx.notify();
+                                }),
+                            ),
+                        )
+                    })),
             )
             .child(
                 div()

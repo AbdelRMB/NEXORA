@@ -1080,6 +1080,7 @@ fn generic_keys(section: SettingsSection) -> Option<&'static [&'static str]> {
             definitions::EDITOR_LINE_HEIGHT,
             definitions::EDITOR_WHITESPACE,
             definitions::EDITOR_INDENT_GUIDES,
+            definitions::WORKSPACE_TERMINALS,
         ]),
         _ => None,
     }

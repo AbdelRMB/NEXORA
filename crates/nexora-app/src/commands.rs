@@ -55,6 +55,8 @@ pub enum Action {
     GoToProject,
     /// Opens the workspace selector.
     Workspaces,
+    /// Makes a workspace active; `None` is "All projects".
+    SwitchWorkspace(Option<uuid::Uuid>),
     /// Searches the computer for projects again.
     RefreshProjects,
     /// Asks for a folder, then searches it for projects.
@@ -146,6 +148,19 @@ impl Command {
             msg!("commands-groups-terminal"),
             IconName::Play,
             Action::RunSaved(id),
+        )
+    }
+
+    /// "Workspace: name", to switch from the palette.
+    #[must_use]
+    pub fn switch_workspace(id: Option<uuid::Uuid>, name: &str) -> Self {
+        let key = id.map_or_else(|| "all".to_string(), |id| id.to_string());
+        Self::new(
+            &format!("workspaces.switch.{key}"),
+            msg!("commands-workspaces-to", name = name.to_string()),
+            msg!("commands-groups-projects"),
+            IconName::Layers,
+            Action::SwitchWorkspace(id),
         )
     }
 

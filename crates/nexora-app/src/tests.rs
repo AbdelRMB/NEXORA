@@ -2120,3 +2120,39 @@ fn a_workspace_filters_the_projects_and_keeps_its_layout(cx: &mut TestAppContext
             .any(|p| p.id == first)
     );
 }
+
+#[gpui::test]
+fn a_workspace_is_found_in_the_palette_and_its_rules_add_projects(cx: &mut TestAppContext) {
+    let f = open(cx);
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    let dir = tempfile::tempdir().unwrap();
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.path().display().to_string())
+        .unwrap();
+    let workspaces = f.services.workspaces.clone();
+    let work = workspaces.create("Client").unwrap();
+    let rules = nexora_workspaces::Rules {
+        folders: vec![dir.path().display().to_string()],
+        ..nexora_workspaces::Rules::default()
+    };
+    workspaces.set_rules(&work, &rules).unwrap();
+    testing::keys(f.cx, "ctrl-k");
+    f.cx.simulate_input("workspace: client");
+    f.cx.executor()
+        .advance_clock(std::time::Duration::from_millis(100));
+    f.cx.run_until_parked();
+    let options = Tree::capture(f.cx).names(Role::ListBoxOption);
+    assert_eq!(
+        options.first().map(String::as_str),
+        Some("Workspace: Client"),
+        "{options:?}"
+    );
+    testing::keys(f.cx, "enter");
+    f.cx.run_until_parked();
+    assert_eq!(workspaces.active_id(), work);
+    assert_eq!(workspaces.visible().unwrap(), Some(std::iter::once(id).collect()));
+}
