@@ -22,7 +22,7 @@ Le propriétaire du projet choisit de construire l'interface avec **GPUI**, le f
 
 ## Décision
 
-L'interface de NEXORA est écrite avec **GPUI**, et **tous les composants sont écrits dans le projet** sur GPUI (`nexora-widgets`), sans bibliothèque de composants tierce. Le reste de l'ADR-0011 est inchangé : Rust, backend, base de données au format goose, terminal `alacritty_terminal`, sobriété, données conservées.
+L'interface de NEXORA est écrite avec **GPUI**, et **tous les composants sont écrits dans le projet** sur GPUI (`nexora-widgets`), sans bibliothèque de composants tierce. Le reste de l'ADR-0011 est inchangé : Rust, backend, base de données, terminal `alacritty_terminal`, sobriété, données conservées.
 
 ### Ce qui change dans la stack
 

@@ -294,6 +294,7 @@ pub struct IconButton {
     variant: ButtonVariant,
     size: ButtonSize,
     tooltip: bool,
+    color: Option<Hsla>,
     loading: bool,
     disabled: bool,
     pressed: bool,
@@ -321,12 +322,20 @@ impl IconButton {
             variant: ButtonVariant::Ghost,
             size: ButtonSize::Sm,
             tooltip: true,
+            color: None,
             loading: false,
             disabled: false,
             pressed: false,
             focus: None,
             on_click: None,
         }
+    }
+
+    /// The colour of the icon, instead of the one of the variant.
+    #[must_use]
+    pub fn color(mut self, color: Hsla) -> Self {
+        self.color = Some(color);
+        self
     }
 
     /// The shortcut shown in the tooltip (`Mod+Shift+P`).
@@ -411,7 +420,9 @@ impl RenderOnce for IconButton {
                 .color(c.fg)
                 .spin()
         } else {
-            Icon::new(self.icon).size(icon_size).color(c.fg)
+            Icon::new(self.icon)
+                .size(icon_size)
+                .color(self.color.unwrap_or(c.fg))
         };
         let hover_fg: Hsla = theme.palette.text.into();
         let ghost = self.variant == ButtonVariant::Ghost;

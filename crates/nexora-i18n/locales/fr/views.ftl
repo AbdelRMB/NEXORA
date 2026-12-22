@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 views-dashboard-commit = Commit
 views-dashboard-description = Vue d'ensemble de votre espace de travail
 views-dashboard-platform = Plateforme
@@ -135,8 +133,6 @@ views-project-settings-editor = Éditeur
 views-project-settings-editorDefault = Éditeur par défaut
 views-project-settings-name = Nom affiché
 views-project-settings-nameDescription = Le dossier reste { $folder }. Laissez vide pour afficher le nom du dossier.
-views-project-settings-notes = Notes courtes
-views-project-settings-notesDescription = Affichées dans la vue d'ensemble : commandes à retenir, liens, rappels.
 views-project-settings-removeTag = Retirer le tag { $tag }
 views-project-settings-removeTitle = Retirer de NEXORA
 views-project-settings-reset = Annuler les modifications
@@ -145,10 +141,7 @@ views-project-settings-saved = Projet enregistré
 views-project-settings-status = Statut
 views-project-settings-statusDescription = Les projets archivés quittent la liste par défaut mais restent trouvables ; les projets masqués n'apparaissent que dans la vue Masqués.
 views-project-settings-tags = Tags
-views-project-soon-files = Parcourir et prévisualiser les fichiers du projet, puis les ouvrir dans votre éditeur.
 views-project-soon-git = Modifications, commits, branches et historique du dépôt, sans quitter NEXORA.
-views-project-soon-notes = Des notes en Markdown liées au projet.
-views-project-soon-tasks = Les tâches du projet, en liste ou en tableau.
 views-project-soonTitle = { $module } : bientôt disponible
 views-project-tabs-files = Fichiers
 views-project-tabs-git = Git

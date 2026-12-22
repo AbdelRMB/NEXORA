@@ -198,6 +198,21 @@ impl Projects {
         }
     }
 
+    /// Identifier and title of every project, by title.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn names(&self) -> Result<Vec<(String, String)>, AppError> {
+        let mut names: Vec<(String, String)> = self
+            .catalogue()?
+            .into_iter()
+            .map(|p| (p.id.clone(), p.title().to_string()))
+            .collect();
+        names.sort_by_key(|(_, title)| title.to_lowercase());
+        Ok(names)
+    }
+
     /// The tags with their number of projects.
     ///
     /// # Errors

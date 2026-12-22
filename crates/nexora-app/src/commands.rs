@@ -39,6 +39,18 @@ pub enum Action {
     Terminal(TerminalCommand),
     /// Runs a saved command (after approval) in the project shown.
     RunSaved(uuid::Uuid),
+    /// Opens the quick entry of a task.
+    NewTask,
+    /// Creates a note and opens it.
+    NewNote,
+    /// Opens the note of the day.
+    TodayNote,
+    /// Opens the form of a new snippet.
+    NewSnippet,
+    /// Shows a snippet.
+    ShowSnippet(uuid::Uuid),
+    /// Searches a file of the project shown.
+    GoToFile,
     /// Opens "Go to a project".
     GoToProject,
     /// Searches the computer for projects again.
@@ -294,6 +306,59 @@ pub fn all() -> Vec<Command> {
         )
         .keys("Mod+P")
         .keywords(&["project", "open", "switch"]),
+    );
+    list.push(
+        Command::new(
+            "tasks.new",
+            msg!("commands-tasks-new"),
+            msg!("commands-groups-tasks"),
+            IconName::ListTodo,
+            Action::NewTask,
+        )
+        .keys("Mod+Shift+N")
+        .keywords(&["task", "todo", "add", "create"]),
+    );
+    list.push(
+        Command::new(
+            "notes.new",
+            msg!("commands-notes-new"),
+            msg!("commands-groups-notes"),
+            IconName::NotebookPen,
+            Action::NewNote,
+        )
+        .keys("Mod+Alt+N")
+        .keywords(&["note", "write", "add", "create", "quick"]),
+    );
+    list.push(
+        Command::new(
+            "notes.today",
+            msg!("commands-notes-today"),
+            msg!("commands-groups-notes"),
+            IconName::Calendar,
+            Action::TodayNote,
+        )
+        .keywords(&["note", "today", "daily", "journal", "day"]),
+    );
+    list.push(
+        Command::new(
+            "snippets.new",
+            msg!("commands-snippets-new"),
+            msg!("commands-groups-snippets"),
+            IconName::Braces,
+            Action::NewSnippet,
+        )
+        .keywords(&["snippet", "code", "add", "create"]),
+    );
+    list.push(
+        Command::new(
+            "projects.goToFile",
+            msg!("commands-projects-goToFile"),
+            projects(),
+            IconName::File,
+            Action::GoToFile,
+        )
+        .keys("Mod+P")
+        .keywords(&["file", "search", "find", "open"]),
     );
     list.push(
         Command::new(

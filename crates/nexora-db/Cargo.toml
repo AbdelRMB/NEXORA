@@ -1,6 +1,6 @@
 [package]
 name = "nexora-db"
-description = "SQLite connections, goose-compatible migrations, typed queries and backups"
+description = "SQLite connections, migrations, typed queries and backups"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

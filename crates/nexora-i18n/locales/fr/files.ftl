@@ -1,0 +1,72 @@
+files-label = Fichiers
+files-content = Contenu du fichier
+files-search = Chercher un fichier
+files-options = Affichage
+files-actions = Actions
+files-width = Largeur de l'arbre
+files-favorites = Favoris
+files-favorite = Ajouter aux favoris
+files-unfavorite = Retirer des favoris
+files-onlyChanged = Fichiers modifiés seulement
+files-showHidden = Fichiers cachés
+files-showIgnored = Fichiers ignorés par Git
+files-collapse = Fermer tous les dossiers
+files-reload = Actualiser
+files-truncated = Ce dossier a trop de fichiers : la suite n'est pas affichée
+files-noResult = Aucun fichier trouvé
+files-noChange = Aucun fichier modifié
+files-emptyFolder = Ce dossier est vide
+files-choose = Choisissez un fichier
+files-chooseDescription = Son contenu s'affiche ici.
+files-back = Revenir aux fichiers
+files-find = Chercher dans le fichier
+files-findClose = Fermer la recherche
+files-previous = Résultat précédent
+files-next = Résultat suivant
+files-copy = Copier le contenu
+files-copied = Contenu copié
+files-display = Affichage
+files-rendered = Aperçu
+files-source = Source
+files-editor = Ouvrir
+files-openEditor = Ouvrir dans l'éditeur
+files-openSystem = Ouvrir avec l'application par défaut
+files-reveal = Afficher dans l'Explorateur
+files-copyPath = Copier le chemin
+files-copyRelative = Copier le chemin relatif
+files-pathCopied = Chemin copié
+files-showChanges = Voir les modifications
+files-showHistory = Voir l'historique
+files-lines =
+    { $count ->
+        [one] { $count } ligne
+       *[other] { $count } lignes
+    }
+files-partial = Ce fichier est long : seuls ses 2 premiers Mo sont affichés.
+files-empty = Ce fichier est vide
+files-binary = Ce fichier n'a pas d'aperçu
+files-imageTooLarge = Cette image est trop grande pour être affichée
+files-gone = Ce fichier n'existe plus
+files-outside = Ce lien mène hors du projet
+files-outsideDescription = NEXORA ne lit que les fichiers du projet.
+files-runTitle = Exécuter « { $name } » ?
+files-run = Exécuter
+files-runDescription = Ce fichier est un programme ou un script : l'ouvrir l'exécute sur votre ordinateur. Continuez seulement si vous lui faites confiance.
+files-noProject = Ouvrez un projet pour chercher dans ses fichiers.
+files-unsaved = Modifications non enregistrées
+files-save = Enregistrer
+files-indentTabs = Tabulations : { $size }
+files-indentSpaces = Espaces : { $size }
+files-position = Ln { $line }, col { $column }
+files-cursors = { $count } curseurs
+files-readOnly = Lecture seule
+files-changedOnDisk = Ce fichier a changé sur le disque pendant que vous le modifiiez.
+files-takeDisk = Prendre la version du disque
+files-keepMine = Garder mes modifications
+files-discardTitle = Abandonner les modifications de { $name } ?
+files-discard = Abandonner
+files-discardDescription = Elles ne sont pas enregistrées. Annulez, puis appuyez sur Ctrl+S pour les garder.
+files-quitUnsaved = { $count ->
+    [one] 1 fichier a des modifications non enregistrées
+   *[other] { $count } fichiers ont des modifications non enregistrées
+}

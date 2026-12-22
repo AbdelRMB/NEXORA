@@ -1,0 +1,1370 @@
+//! The editor of a file: its lines drawn as they are scrolled to, numbered
+//! and coloured, several cursors, find and replace, go to a line, and the
+//! lines changed since the last commit beside their numbers. The text and
+//! its commands are [`nexora_editor::Document`].
+
+mod element;
+mod shown;
+
+use std::ops::Range;
+use std::rc::Rc;
+
+use gpui::{
+    App, AppContext as _, ClipboardItem, Context, Entity, EntityInputHandler, EventEmitter, FocusHandle,
+    Focusable, InteractiveElement, IntoElement, KeyDownEvent, MouseDownEvent, MouseMoveEvent, ParentElement,
+    Pixels, Point, Render, Role, ScrollEvent, ShapedLine, Styled, Subscription, UTF16Selection, Window, div,
+    point, prelude::FluentBuilder,
+};
+use nexora_editor::search::nearest;
+use nexora_editor::{
+    Cursor, Document, Edit, Finder, Format, Indent, Kind, LineEnding, Pos, Query, QueryError,
+};
+use nexora_i18n::{Text, msg};
+use nexora_ui::a11y::Accessible;
+use nexora_ui::scale::{px, text_px};
+use nexora_ui::text_input::{Changed, Submitted, count_as_field, keep_keys};
+use nexora_ui::theme::text;
+
+use crate::IconName;
+use crate::button::{ButtonSize, IconButton};
+use crate::code::LineColours;
+use crate::input::TextField;
+use crate::style::{theme, tr};
+
+use element::EditorElement;
+use shown::Shown;
+
+/// Height of a line.
+const ROW: f32 = 20.0;
+/// Room around the numbers of the lines.
+const GAP: f32 = 12.0;
+/// Width of the Git marks beside the numbers.
+const MARK: f32 = 3.0;
+/// Room before the text.
+const PAD: f32 = 6.0;
+/// Width of the scroll bar.
+const BAR: f32 = 10.0;
+
+/// What the editor tells its owner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditorEvent {
+    /// The text changed.
+    Changed,
+    /// The cursors moved.
+    Moved,
+    /// Ctrl+S: save the file.
+    Save,
+}
+
+/// How lines differ from the last commit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineMark {
+    /// New lines.
+    Added,
+    /// Changed lines.
+    Modified,
+    /// Lines removed before this one (the range is empty).
+    Removed,
+}
+
+/// What the mouse is dragging.
+#[derive(Clone, Debug)]
+enum Drag {
+    /// A selection from `from`: by character, word or line, or columns.
+    Text {
+        from: Pos,
+        columns: bool,
+    },
+    Words(Range<Pos>),
+    Lines(usize),
+    /// The scroll bar, grabbed at `grab` below the top of its thumb.
+    Bar(Pixels),
+}
+
+/// The bar above the text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Panel {
+    Find,
+    Replace,
+    GoTo,
+}
+
+/// The scroll bar as drawn: its track, thumb height and the scroll it covers.
+#[derive(Clone, Copy, Debug, Default)]
+struct ScrollBar {
+    top: Pixels,
+    track: Pixels,
+    thumb: Pixels,
+    max: Pixels,
+}
+
+/// The editor.
+#[allow(clippy::struct_excessive_bools, reason = "independent states of the view")]
+pub struct Editor {
+    label: Text,
+    doc: Document,
+    colours: Option<LineColours>,
+    read_only: bool,
+    focus: FocusHandle,
+    scroll: Point<Pixels>,
+    /// The main cursor is shown at the next frame.
+    reveal: bool,
+    /// The whole view and the text, as drawn last.
+    view: gpui::Bounds<Pixels>,
+    area: gpui::Bounds<Pixels>,
+    row: Pixels,
+    char_width: Pixels,
+    widest: Pixels,
+    bar: ScrollBar,
+    /// The lines drawn last.
+    drawn: Vec<(usize, Shown, ShapedLine)>,
+    drag: Option<Drag>,
+    /// The text being composed (IME).
+    marked: Option<Range<Pos>>,
+    marks: Rc<Vec<(Range<usize>, LineMark)>>,
+    /// The text copied last as whole lines.
+    copied_lines: Option<String>,
+    panel: Option<Panel>,
+    query: Entity<TextField>,
+    replacement: Entity<TextField>,
+    line: Entity<TextField>,
+    case: bool,
+    word: bool,
+    regex: bool,
+    found: Rc<Vec<Range<Pos>>>,
+    current: Option<usize>,
+    invalid: bool,
+    /// The places found are to look for again.
+    stale: bool,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl std::fmt::Debug for Editor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Editor")
+            .field("lines", &self.doc.buffer().len())
+            .field("read_only", &self.read_only)
+            .finish_non_exhaustive()
+    }
+}
+
+impl EventEmitter<EditorEvent> for Editor {}
+
+impl Focusable for Editor {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+/// The editors alive, to tell their unsaved changes before quitting.
+#[derive(Default)]
+struct OpenEditors(Vec<gpui::WeakEntity<Editor>>);
+
+impl gpui::Global for OpenEditors {}
+
+/// How many editors hold changes not saved.
+#[must_use]
+pub fn unsaved(cx: &App) -> usize {
+    cx.try_global::<OpenEditors>().map_or(0, |open| {
+        open.0
+            .iter()
+            .filter_map(gpui::WeakEntity::upgrade)
+            .filter(|e| e.read(cx).is_modified())
+            .count()
+    })
+}
+
+/// The keys the editor keeps from the shortcuts of the window.
+fn kept(key: &gpui::Keystroke) -> bool {
+    let m = key.modifiers;
+    (key.key == "tab" && !m.control && !m.alt) || (m.control && key.key == "/")
+}
+
+impl Editor {
+    /// An empty editor, named `label` for screen readers.
+    pub fn new(label: impl Into<Text>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle().tab_stop(true);
+        count_as_field(&focus, cx);
+        keep_keys(&focus, |key, _| kept(key), cx);
+        let me = cx.weak_entity();
+        let open = cx.default_global::<OpenEditors>();
+        open.0.retain(|e| e.upgrade().is_some());
+        open.0.push(me);
+        let field = |name: Text, hint: Text, window: &mut Window, cx: &mut Context<Self>| {
+            cx.new(|cx| TextField::new(name, hint, window, cx))
+        };
+        let query = field(
+            msg!("ui-textEditor-find").into(),
+            msg!("ui-textEditor-find").into(),
+            window,
+            cx,
+        );
+        let replacement = field(
+            msg!("ui-textEditor-replace").into(),
+            msg!("ui-textEditor-replace").into(),
+            window,
+            cx,
+        );
+        let line = field(
+            msg!("ui-textEditor-goTo").into(),
+            msg!("ui-textEditor-goToHint").into(),
+            window,
+            cx,
+        );
+        let subscriptions = vec![
+            cx.subscribe(&query, |this, _, _: &Changed, cx| {
+                this.stale = true;
+                this.find_again(true, cx);
+            }),
+            cx.subscribe_in(&query, window, |this, _, _: &Submitted, window, cx| {
+                let back = window.modifiers().shift;
+                this.step(if back { -1 } else { 1 }, cx);
+            }),
+            cx.subscribe(&replacement, |this, _, _: &Submitted, cx| this.replace_one(cx)),
+            cx.subscribe_in(&line, window, |this, _, _: &Submitted, window, cx| {
+                this.go_to_typed(window, cx);
+            }),
+        ];
+        Self {
+            label: label.into(),
+            doc: Document::new(""),
+            colours: None,
+            read_only: false,
+            focus,
+            scroll: Point::default(),
+            reveal: false,
+            view: gpui::Bounds::default(),
+            area: gpui::Bounds::default(),
+            row: px(ROW),
+            char_width: px(8.0),
+            widest: Pixels::ZERO,
+            bar: ScrollBar::default(),
+            drawn: Vec::new(),
+            drag: None,
+            marked: None,
+            marks: Rc::default(),
+            copied_lines: None,
+            panel: None,
+            query,
+            replacement,
+            line,
+            case: false,
+            word: false,
+            regex: false,
+            found: Rc::default(),
+            current: None,
+            invalid: false,
+            stale: false,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    /// Shows `text`, written in `language` (an extension or a name), laid
+    /// out as `format` asks; history and scroll start again.
+    pub fn open(
+        &mut self,
+        text: &str,
+        language: &str,
+        read_only: bool,
+        format: &Format,
+        cx: &mut Context<Self>,
+    ) {
+        let mut doc = Document::new(text);
+        let found = doc.indent;
+        doc.indent = Indent {
+            tabs: format.tabs.unwrap_or(found.tabs),
+            size: format.size.unwrap_or(found.size).clamp(1, 16),
+        };
+        doc.comments = nexora_editor::Comments::of(language);
+        self.doc = doc;
+        self.colours = LineColours::new(language);
+        self.read_only = read_only;
+        self.scroll = Point::default();
+        self.marked = None;
+        self.marks = Rc::default();
+        self.drag = None;
+        self.found = Rc::default();
+        self.current = None;
+        self.stale = true;
+        self.find_again(false, cx);
+        cx.notify();
+    }
+
+    /// The text read again from the disk: what was typed is replaced, and
+    /// Ctrl+Z gives it back.
+    pub fn reload(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.doc.reload(text);
+        self.changed(false, cx);
+    }
+
+    /// The text, as written in the file.
+    #[must_use]
+    pub fn text(&self) -> String {
+        self.doc.text()
+    }
+
+    /// The lines, without their ends.
+    #[must_use]
+    pub fn lines(&self) -> &[String] {
+        self.doc.buffer().lines()
+    }
+
+    /// Changed since opened or saved.
+    #[must_use]
+    pub fn is_modified(&self) -> bool {
+        self.doc.is_modified()
+    }
+
+    /// Shown only.
+    #[must_use]
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
+    /// The line endings written.
+    #[must_use]
+    pub fn ending(&self) -> LineEnding {
+        self.doc.buffer().ending()
+    }
+
+    /// Writes other line endings.
+    pub fn set_ending(&mut self, ending: LineEnding, cx: &mut Context<Self>) {
+        self.doc.set_ending(ending);
+        cx.emit(EditorEvent::Changed);
+        cx.notify();
+    }
+
+    /// How a level is indented.
+    #[must_use]
+    pub fn indent(&self) -> Indent {
+        self.doc.indent
+    }
+
+    /// The main cursor: line and column, from 1, the column in characters;
+    /// and the number of cursors.
+    #[must_use]
+    pub fn position(&self) -> (usize, usize, usize) {
+        let head = self.doc.main().head;
+        let line = self.doc.buffer().line(head.line);
+        let col = line.get(..head.col).map_or(head.col, |l| l.chars().count());
+        (head.line + 1, col + 1, self.doc.cursors().len())
+    }
+
+    /// The text is as on the disk now.
+    pub fn mark_saved(&mut self, cx: &mut Context<Self>) {
+        self.doc.mark_saved();
+        cx.notify();
+    }
+
+    /// Before writing: spaces at the ends of lines removed and the last
+    /// line ended, if `format` asks for it (one step of history).
+    pub fn prepare_save(&mut self, format: &Format, cx: &mut Context<Self>) {
+        let buffer = self.doc.buffer();
+        let mut edits = Vec::new();
+        if format.trim == Some(true) {
+            for (i, line) in buffer.lines().iter().enumerate() {
+                let body = line.strip_suffix('\r').unwrap_or(line);
+                let kept = body.trim_end_matches([' ', '\t']).len();
+                if kept < body.len() {
+                    edits.push(Edit::new(Pos::new(i, kept)..Pos::new(i, body.len()), ""));
+                }
+            }
+        }
+        let last = buffer.len() - 1;
+        match format.final_newline {
+            Some(true) if !buffer.line(last).is_empty() => edits.push(Edit::insert(buffer.end(), "\n")),
+            Some(false) if last > 0 && buffer.line(last).is_empty() => {
+                let before = Pos::new(last - 1, buffer.line(last - 1).len());
+                edits.push(Edit::new(before..buffer.end(), ""));
+            }
+            _ => {}
+        }
+        if !edits.is_empty() {
+            self.doc.edit(&edits, Kind::Other);
+            self.changed(false, cx);
+        }
+    }
+
+    /// The lines changed since the last commit.
+    pub fn set_marks(&mut self, marks: Vec<(Range<usize>, LineMark)>, cx: &mut Context<Self>) {
+        self.marks = Rc::new(marks);
+        cx.notify();
+    }
+
+    /// Opens the search in the text.
+    pub fn show_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_panel(Panel::Find, window, cx);
+    }
+
+    /// Puts the cursor at the start of `line` (from 1) and shows it.
+    pub fn go_to_line(&mut self, line: usize, cx: &mut Context<Self>) {
+        let line = line.clamp(1, self.doc.buffer().len()) - 1;
+        self.doc.set_cursors(vec![Cursor::at(Pos::new(line, 0))]);
+        self.moved(cx);
+    }
+
+    fn changed(&mut self, reveal: bool, cx: &mut Context<Self>) {
+        if let Some(line) = self.doc.take_changed()
+            && let Some(colours) = &mut self.colours
+        {
+            colours.changed_from(line);
+        }
+        self.stale = true;
+        if self.panel.is_some() {
+            self.find_again(false, cx);
+        }
+        self.reveal |= reveal;
+        cx.emit(EditorEvent::Changed);
+        cx.notify();
+    }
+
+    fn moved(&mut self, cx: &mut Context<Self>) {
+        self.reveal = true;
+        cx.emit(EditorEvent::Moved);
+        cx.notify();
+    }
+
+    fn bell(window: &Window) {
+        window.play_system_bell();
+    }
+
+    /// Runs an edit unless the text is shown only.
+    fn edit(&mut self, window: &Window, cx: &mut Context<Self>, run: impl FnOnce(&mut Document)) {
+        if self.read_only {
+            Self::bell(window);
+            return;
+        }
+        self.marked = None;
+        run(&mut self.doc);
+        self.changed(true, cx);
+    }
+
+    fn copy(&mut self, cx: &mut Context<Self>) {
+        let (text, whole) = self.doc.copied();
+        let text = match self.ending() {
+            LineEnding::CrLf => text.replace('\n', "\r\n"),
+            LineEnding::Lf => text,
+        };
+        cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+        self.copied_lines = whole.then_some(text);
+    }
+
+    fn paste(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+            return;
+        };
+        let whole = self.copied_lines.as_deref() == Some(text.as_str());
+        let text = text.replace("\r\n", "\n");
+        self.edit(window, cx, |doc| doc.paste(&text, whole));
+    }
+
+    #[allow(clippy::too_many_lines, reason = "one table of keys")]
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let m = event.keystroke.modifiers;
+        let key = event.keystroke.key.as_str();
+        let (c, s, a) = (m.control, m.shift, m.alt);
+        let panel_keys = match (key, c, s, a) {
+            ("f", true, false, false) => {
+                self.show_panel(Panel::Find, window, cx);
+                true
+            }
+            ("h", true, false, false) => {
+                self.show_panel(
+                    if self.read_only {
+                        Panel::Find
+                    } else {
+                        Panel::Replace
+                    },
+                    window,
+                    cx,
+                );
+                true
+            }
+            ("g", true, false, false) => {
+                self.show_panel(Panel::GoTo, window, cx);
+                true
+            }
+            ("f3", false, _, false) => {
+                self.find_again(false, cx);
+                self.step(if s { -1 } else { 1 }, cx);
+                true
+            }
+            ("s", true, false, false) => {
+                cx.emit(EditorEvent::Save);
+                true
+            }
+            ("escape", false, false, false) if self.panel.is_some() => {
+                self.close_panel(window, cx);
+                true
+            }
+            _ => false,
+        };
+        if panel_keys {
+            cx.stop_propagation();
+            return;
+        }
+        if !self.focus.is_focused(window) {
+            return;
+        }
+        let page = isize::try_from(line_at(self.area.size.height, self.row).max(2) - 1).unwrap_or(1);
+        let handled = match (key, c, s, a) {
+            ("escape", false, false, false) => {
+                let several = self.doc.cursors().len() > 1 || self.doc.main().has_selection();
+                if several {
+                    self.doc.single_cursor();
+                    self.moved(cx);
+                }
+                several
+            }
+            ("left" | "right", _, _, false) => {
+                if c {
+                    self.doc.move_word(key == "right", s);
+                } else {
+                    self.doc.move_char(key == "right", s);
+                }
+                self.moved(cx);
+                true
+            }
+            ("up" | "down", false, _, false) => {
+                self.doc.move_lines_by(if key == "up" { -1 } else { 1 }, s);
+                self.moved(cx);
+                true
+            }
+            ("up" | "down", false, false, true) => {
+                self.edit(window, cx, |d| d.move_lines(key == "down"));
+                true
+            }
+            ("up" | "down", false, true, true) => {
+                self.edit(window, cx, Document::duplicate_lines);
+                true
+            }
+            ("up" | "down", true, false, true) => {
+                self.doc.add_cursor_vertically(key == "down");
+                self.moved(cx);
+                true
+            }
+            ("up" | "down", true, false, false) => {
+                let by = if key == "up" { -self.row } else { self.row };
+                self.scroll.y += by;
+                cx.notify();
+                true
+            }
+            ("pageup" | "pagedown", false, _, false) => {
+                let by = if key == "pageup" { -page } else { page };
+                self.doc.move_lines_by(by, s);
+                #[allow(clippy::cast_precision_loss, reason = "a page of lines")]
+                let shift = self.row * by as f32;
+                self.scroll.y += shift;
+                self.moved(cx);
+                true
+            }
+            ("home" | "end", _, _, false) => {
+                let last = key == "end";
+                if c {
+                    self.doc.edge(last, s);
+                } else if last {
+                    self.doc.end(s);
+                } else {
+                    self.doc.home(s);
+                }
+                self.moved(cx);
+                true
+            }
+            ("backspace", _, _, false) => {
+                self.edit(
+                    window,
+                    cx,
+                    |d| if c { d.delete_word(false) } else { d.backspace() },
+                );
+                true
+            }
+            ("delete", _, false, false) => {
+                self.edit(window, cx, |d| if c { d.delete_word(true) } else { d.delete() });
+                true
+            }
+            ("enter", false, _, false) => {
+                self.edit(window, cx, Document::newline);
+                true
+            }
+            ("tab", false, _, false) => {
+                self.edit(window, cx, |d| if s { d.indent_lines(false) } else { d.tab() });
+                true
+            }
+            ("a", true, false, false) => {
+                self.doc.select_all();
+                cx.notify();
+                true
+            }
+            ("l", true, false, false) => {
+                self.doc.select_line();
+                self.moved(cx);
+                true
+            }
+            ("d", true, false, false) => {
+                self.doc.add_next();
+                self.moved(cx);
+                true
+            }
+            ("c" | "insert", true, false, false) => {
+                self.copy(cx);
+                true
+            }
+            ("x", true, false, false) => {
+                self.copy(cx);
+                self.edit(window, cx, Document::cut);
+                true
+            }
+            ("v", true, false, false) | ("insert", false, true, false) => {
+                self.paste(window, cx);
+                true
+            }
+            ("z", true, false, false) => {
+                self.edit(window, cx, |d| {
+                    d.undo();
+                });
+                true
+            }
+            ("y", true, false, false) | ("z", true, true, false) => {
+                self.edit(window, cx, |d| {
+                    d.redo();
+                });
+                true
+            }
+            ("/", true, _, false) => {
+                self.edit(window, cx, Document::toggle_comment);
+                true
+            }
+            ("k", true, true, false) => {
+                self.edit(window, cx, Document::delete_lines);
+                true
+            }
+            ("]" | "[", true, false, false) => {
+                self.edit(window, cx, |d| d.indent_lines(key == "]"));
+                true
+            }
+            ("\\", true, true, false) => {
+                if let Some((_, other)) = self.doc.matching_bracket() {
+                    self.doc.set_cursors(vec![Cursor::at(other)]);
+                    self.moved(cx);
+                }
+                true
+            }
+            _ => false,
+        };
+        if handled {
+            cx.stop_propagation();
+        }
+    }
+
+    /// The place drawn at `at` (window coordinates).
+    fn pos_at(&self, at: Point<Pixels>, window: &Window) -> Pos {
+        let buffer = self.doc.buffer();
+        let y = at.y - self.area.top() + self.scroll.y;
+        if y < Pixels::ZERO {
+            return Pos::default();
+        }
+        let line = line_at(y, self.row);
+        if line >= buffer.len() {
+            return buffer.end();
+        }
+        let x = at.x - self.area.left() - px(PAD) + self.scroll.x;
+        if let Some((_, shown, shaped)) = self.drawn.iter().find(|(i, _, _)| *i == line) {
+            return Pos::new(line, shown.col_at(shaped.closest_index_for_x(x)));
+        }
+        let shown = Shown::new(buffer.line(line), self.doc.indent.size);
+        let shaped = shape_plain(&shown, window);
+        Pos::new(line, shown.col_at(shaped.closest_index_for_x(x)))
+    }
+
+    /// Where `pos` is drawn, if its line is.
+    fn x_at(&self, pos: Pos) -> Option<Pixels> {
+        let (_, shown, shaped) = self.drawn.iter().find(|(i, _, _)| *i == pos.line)?;
+        Some(self.area.left() + px(PAD) - self.scroll.x + shaped.x_for_index(shown.to_drawn(pos.col)))
+    }
+
+    fn line_start(&self, line: usize) -> Pos {
+        if line < self.doc.buffer().len() {
+            Pos::new(line, 0)
+        } else {
+            self.doc.buffer().end()
+        }
+    }
+
+    fn with_main(&mut self, main: Cursor) {
+        let mut cursors = self.doc.cursors().to_vec();
+        cursors.pop();
+        cursors.push(main);
+        self.doc.set_cursors(cursors);
+    }
+
+    fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        self.marked = None;
+        let at = event.position;
+        if self.bar.max > Pixels::ZERO && at.x >= self.view.right() - px(BAR) {
+            let top = self.bar.top + (self.bar.track - self.bar.thumb) * (self.scroll.y / self.bar.max);
+            let grab = if at.y >= top && at.y <= top + self.bar.thumb {
+                at.y - top
+            } else {
+                self.bar.thumb / 2.0
+            };
+            self.drag = Some(Drag::Bar(grab));
+            self.drag_bar(at, grab, cx);
+            return;
+        }
+        let pos = self.pos_at(at, window);
+        let m = event.modifiers;
+        if at.x < self.area.left() {
+            self.doc.set_cursors(vec![Cursor::select(
+                Pos::new(pos.line, 0),
+                self.line_start(pos.line + 1),
+            )]);
+            self.drag = Some(Drag::Lines(pos.line));
+        } else if event.click_count == 2 {
+            let word = self.doc.word_at(pos);
+            self.with_main(Cursor::select(word.start, word.end));
+            self.drag = Some(Drag::Words(word));
+        } else if event.click_count >= 3 {
+            self.doc.set_cursors(vec![Cursor::select(
+                Pos::new(pos.line, 0),
+                self.line_start(pos.line + 1),
+            )]);
+            self.drag = Some(Drag::Lines(pos.line));
+        } else if m.alt && m.shift {
+            let from = self.doc.main().head;
+            self.doc.select_columns(from, pos);
+            self.drag = Some(Drag::Text { from, columns: true });
+        } else if m.alt {
+            let mut cursors = self.doc.cursors().to_vec();
+            cursors.push(Cursor::at(pos));
+            self.doc.set_cursors(cursors);
+            self.drag = Some(Drag::Text {
+                from: pos,
+                columns: false,
+            });
+        } else if m.shift {
+            let anchor = self.doc.main().anchor;
+            self.doc.set_cursors(vec![Cursor::select(anchor, pos)]);
+            self.drag = Some(Drag::Text {
+                from: anchor,
+                columns: false,
+            });
+        } else {
+            self.doc.set_cursors(vec![Cursor::at(pos)]);
+            self.drag = Some(Drag::Text {
+                from: pos,
+                columns: false,
+            });
+        }
+        self.moved(cx);
+    }
+
+    fn mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(drag) = self.drag.clone() else { return };
+        if !event.dragging() {
+            self.drag = None;
+            return;
+        }
+        let pos = self.pos_at(event.position, window);
+        match drag {
+            Drag::Bar(grab) => {
+                self.drag_bar(event.position, grab, cx);
+                return;
+            }
+            Drag::Text { from, columns: true } => self.doc.select_columns(from, pos),
+            Drag::Text { from, columns: false } => self.with_main(Cursor::select(from, pos)),
+            Drag::Words(word) => {
+                let here = self.doc.word_at(pos);
+                if pos < word.start {
+                    self.with_main(Cursor::select(word.end, here.start));
+                } else {
+                    self.with_main(Cursor::select(word.start, here.end.max(word.end)));
+                }
+            }
+            Drag::Lines(from) => {
+                if pos.line >= from {
+                    self.with_main(Cursor::select(Pos::new(from, 0), self.line_start(pos.line + 1)));
+                } else {
+                    self.with_main(Cursor::select(self.line_start(from + 1), Pos::new(pos.line, 0)));
+                }
+            }
+        }
+        self.moved(cx);
+    }
+
+    fn drag_bar(&mut self, at: Point<Pixels>, grab: Pixels, cx: &mut Context<Self>) {
+        let room = self.bar.track - self.bar.thumb;
+        if room > Pixels::ZERO {
+            let ratio = ((at.y - self.bar.top - grab) / room).clamp(0.0, 1.0);
+            self.scroll.y = self.bar.max * ratio;
+            cx.notify();
+        }
+    }
+
+    fn on_scroll(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        let mut delta = event.delta.pixel_delta(self.row * 3.0);
+        if event.modifiers.shift && delta.x == Pixels::ZERO {
+            delta = point(delta.y, Pixels::ZERO);
+        }
+        self.scroll.x = (self.scroll.x - delta.x).max(Pixels::ZERO);
+        self.scroll.y = (self.scroll.y - delta.y).max(Pixels::ZERO);
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    // Find, replace, go to.
+
+    fn show_panel(&mut self, panel: Panel, window: &mut Window, cx: &mut Context<Self>) {
+        self.panel = Some(panel);
+        let field = if panel == Panel::GoTo {
+            &self.line
+        } else {
+            &self.query
+        };
+        let main = self.doc.main();
+        if panel != Panel::GoTo && main.has_selection() && main.anchor.line == main.head.line {
+            let text = self.doc.buffer().slice(main.range());
+            self.query.update(cx, |q, cx| q.set_text(&text, window, cx));
+        }
+        let input = field.read(cx).input().clone();
+        input.update(cx, nexora_ui::text_input::TextInput::select_all);
+        window.focus(&input.focus_handle(cx), cx);
+        self.stale = true;
+        self.find_again(true, cx);
+        cx.notify();
+    }
+
+    fn close_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.panel = None;
+        self.found = Rc::default();
+        self.current = None;
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    fn finder(&self, cx: &App) -> Result<Finder, QueryError> {
+        Finder::new(&Query {
+            text: self.query.read(cx).text(cx).to_string(),
+            case: self.case,
+            word: self.word,
+            regex: self.regex,
+        })
+    }
+
+    /// Looks again for the query; `select` selects the place nearest the
+    /// cursor.
+    fn find_again(&mut self, select: bool, cx: &mut Context<Self>) {
+        if !self.stale || !matches!(self.panel, Some(Panel::Find | Panel::Replace)) {
+            return;
+        }
+        self.stale = false;
+        let found = match self.finder(cx) {
+            Ok(finder) => {
+                self.invalid = false;
+                finder.find(self.doc.buffer())
+            }
+            Err(e) => {
+                self.invalid = e == QueryError::Invalid;
+                Vec::new()
+            }
+        };
+        let start = self.doc.main().range().start;
+        self.current = nearest(&found, start, true);
+        self.found = Rc::new(found);
+        if select && let Some(i) = self.current {
+            let range = self.found[i].clone();
+            self.doc.set_cursors(vec![Cursor::select(range.start, range.end)]);
+            self.reveal = true;
+        }
+        cx.notify();
+    }
+
+    fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        let count = self.found.len();
+        if count == 0 {
+            return;
+        }
+        let main = self.doc.main().range();
+        // From the selection, unless it is the place found.
+        let next = match self.current {
+            Some(i) if self.found[i] == main => i.checked_add_signed(by).map_or(count - 1, |n| n % count),
+            _ => nearest(&self.found, if by < 0 { main.start } else { main.end }, by > 0).unwrap_or(0),
+        };
+        self.current = Some(next);
+        let range = self.found[next].clone();
+        self.doc.set_cursors(vec![Cursor::select(range.start, range.end)]);
+        self.moved(cx);
+    }
+
+    fn replace_one(&mut self, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        let Ok(finder) = self.finder(cx) else { return };
+        let Some(range) = self.current.and_then(|i| self.found.get(i)).cloned() else {
+            return;
+        };
+        let with = self.replacement.read(cx).text(cx).to_string();
+        let text = finder.replacement(self.doc.buffer(), &range, &with);
+        self.doc.set_cursors(vec![Cursor::at(range.start)]);
+        self.doc.edit(&[Edit::new(range, text)], Kind::Other);
+        self.changed(true, cx);
+        self.step(1, cx);
+    }
+
+    fn replace_all(&mut self, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        let Ok(finder) = self.finder(cx) else { return };
+        let with = self.replacement.read(cx).text(cx).to_string();
+        let edits = finder.replace_all(self.doc.buffer(), &with);
+        self.doc.edit(&edits, Kind::Other);
+        self.changed(true, cx);
+    }
+
+    fn toggle(&mut self, which: u8, cx: &mut Context<Self>) {
+        match which {
+            0 => self.case = !self.case,
+            1 => self.word = !self.word,
+            _ => self.regex = !self.regex,
+        }
+        self.stale = true;
+        self.find_again(true, cx);
+    }
+
+    fn go_to_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typed = self.line.read(cx).text(cx).trim().to_string();
+        let mut parts = typed.splitn(2, [':', ',']);
+        let Some(Ok(line)) = parts.next().map(str::parse::<usize>) else {
+            Self::bell(window);
+            return;
+        };
+        self.go_to_line(line, cx);
+        if let Some(Ok(col)) = parts.next().map(str::parse::<usize>) {
+            let pos = self.doc.main().head;
+            let text = self.doc.buffer().line(pos.line);
+            let byte = text
+                .char_indices()
+                .nth(col.saturating_sub(1))
+                .map_or(text.len(), |(at, _)| at);
+            self.doc.set_cursors(vec![Cursor::at(Pos::new(pos.line, byte))]);
+        }
+        self.close_panel(window, cx);
+        self.moved(cx);
+    }
+
+    #[allow(clippy::too_many_lines, reason = "the two bars")]
+    fn panel(&self, panel: Panel, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme = theme(cx);
+        let button =
+            |id: &'static str, icon, label: Text| IconButton::new(id, icon, label).size(ButtonSize::Sm);
+        let row = || div().flex().items_center().gap(px(4.0));
+        let lines = self.doc.buffer().len();
+        if panel == Panel::GoTo {
+            return div()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .child(
+                    row()
+                        .child(div().w(px(220.0)).child(self.line.clone()))
+                        .child(
+                            div()
+                                .text_size(text_px(text::SM.size))
+                                .text_color(theme.palette.text_muted)
+                                .child(tr(&msg!("ui-textEditor-lines", count = lines).into(), cx)),
+                        )
+                        .child(div().flex_1())
+                        .child(
+                            button("editor-close", IconName::X, msg!("ui-textEditor-close").into())
+                                .on_click(cx.listener(|this, _, window, cx| this.close_panel(window, cx))),
+                        ),
+                )
+                .into_any_element();
+        }
+        let count = self.found.len();
+        let status = if self.invalid {
+            tr(&msg!("ui-textEditor-invalid").into(), cx)
+        } else if count == 0 {
+            tr(&msg!("ui-textEditor-none").into(), cx)
+        } else {
+            tr(
+                &msg!(
+                    "ui-textEditor-count",
+                    at = self.current.map_or(0, |i| i + 1),
+                    count = count
+                )
+                .into(),
+                cx,
+            )
+        };
+        let replacing = panel == Panel::Replace;
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .child(
+                row()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .max_w(px(360.0))
+                            .child(self.query.clone()),
+                    )
+                    .child(
+                        button(
+                            "editor-case",
+                            IconName::CaseSensitive,
+                            msg!("ui-textEditor-case").into(),
+                        )
+                        .pressed(self.case)
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle(0, cx))),
+                    )
+                    .child(
+                        button(
+                            "editor-word",
+                            IconName::WholeWord,
+                            msg!("ui-textEditor-word").into(),
+                        )
+                        .pressed(self.word)
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle(1, cx))),
+                    )
+                    .child(
+                        button(
+                            "editor-regex",
+                            IconName::Regex,
+                            msg!("ui-textEditor-regex").into(),
+                        )
+                        .pressed(self.regex)
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle(2, cx))),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .px(px(4.0))
+                            .text_size(text_px(text::SM.size))
+                            .text_color(
+                                if self.invalid || (count == 0 && !self.query.read(cx).text(cx).is_empty()) {
+                                    theme.palette.danger
+                                } else {
+                                    theme.palette.text_muted
+                                },
+                            )
+                            .child(status),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        button(
+                            "editor-previous",
+                            IconName::ChevronUp,
+                            msg!("ui-textEditor-previous").into(),
+                        )
+                        .disabled(count == 0)
+                        .on_click(cx.listener(|this, _, _, cx| this.step(-1, cx))),
+                    )
+                    .child(
+                        button(
+                            "editor-next",
+                            IconName::ChevronDown,
+                            msg!("ui-textEditor-next").into(),
+                        )
+                        .disabled(count == 0)
+                        .on_click(cx.listener(|this, _, _, cx| this.step(1, cx))),
+                    )
+                    .child(
+                        button("editor-close", IconName::X, msg!("ui-textEditor-close").into())
+                            .on_click(cx.listener(|this, _, window, cx| this.close_panel(window, cx))),
+                    ),
+            )
+            .when(replacing, |d| {
+                d.child(
+                    row()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .max_w(px(360.0))
+                                .child(self.replacement.clone()),
+                        )
+                        .child(
+                            button(
+                                "editor-replace",
+                                IconName::Replace,
+                                msg!("ui-textEditor-replaceOne").into(),
+                            )
+                            .disabled(count == 0)
+                            .on_click(cx.listener(|this, _, _, cx| this.replace_one(cx))),
+                        )
+                        .child(
+                            button(
+                                "editor-replace-all",
+                                IconName::ReplaceAll,
+                                msg!("ui-textEditor-replaceAll").into(),
+                            )
+                            .disabled(count == 0)
+                            .on_click(cx.listener(|this, _, _, cx| this.replace_all(cx))),
+                        ),
+                )
+            })
+            .into_any_element()
+    }
+}
+
+impl Render for Editor {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = theme(cx);
+        let label = tr(&self.label, cx);
+        let panel = self.panel.map(|p| self.panel(p, cx));
+        let _ = window;
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .on_key_down(cx.listener(Self::on_key))
+            .when_some(panel, |d, panel| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .px(px(12.0))
+                        .py(px(6.0))
+                        .border_b_1()
+                        .border_color(theme.palette.border)
+                        .child(panel),
+                )
+            })
+            .child(
+                div()
+                    .id("text-editor")
+                    .accessible(Role::MultilineTextInput, label)
+                    .track_focus(&self.focus)
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .font(nexora_ui::fonts::mono())
+                    .text_size(text_px(text::SM.size))
+                    .text_color(theme.palette.text)
+                    .child(EditorElement::new(cx.entity())),
+            )
+    }
+}
+
+/// The IME works on the line of the main cursor: offsets count UTF-16 units
+/// in it.
+impl EntityInputHandler for Editor {
+    fn text_for_range(
+        &mut self,
+        range: Range<usize>,
+        actual: &mut Option<Range<usize>>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<String> {
+        let line = self.doc.buffer().line(self.doc.main().head.line);
+        let bytes = from_utf16(line, &range);
+        actual.replace(to_utf16(line, &bytes));
+        Some(line[bytes].to_string())
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _: bool,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        let main = self.doc.main();
+        let line = self.doc.buffer().line(main.head.line);
+        let range = if main.anchor.line == main.head.line {
+            let r = main.range();
+            r.start.col..r.end.col
+        } else {
+            main.head.col..main.head.col
+        };
+        Some(UTF16Selection {
+            range: to_utf16(line, &range),
+            reversed: main.head < main.anchor,
+        })
+    }
+
+    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
+        let marked = self.marked.as_ref()?;
+        let line = self.doc.buffer().line(marked.start.line);
+        Some(to_utf16(line, &(marked.start.col..marked.end.col)))
+    }
+
+    fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.marked = None;
+        cx.notify();
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.read_only {
+            Self::bell(window);
+            return;
+        }
+        let target = self
+            .marked
+            .take()
+            .or_else(|| range.map(|r| self.on_main_line(&r)));
+        match target {
+            Some(target) => {
+                let end = after_text(target.start, text);
+                self.doc.edit(&[Edit::new(target, text)], Kind::Typing);
+                self.doc.set_cursors(vec![Cursor::at(end)]);
+            }
+            None => self.doc.insert(text),
+        }
+        self.changed(true, cx);
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        selected: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.read_only {
+            Self::bell(window);
+            return;
+        }
+        let target = self
+            .marked
+            .take()
+            .or_else(|| range.map(|r| self.on_main_line(&r)))
+            .unwrap_or_else(|| self.doc.main().range());
+        let start = target.start;
+        self.doc.edit(&[Edit::new(target, text)], Kind::Typing);
+        let end = after_text(start, text);
+        self.marked = (!text.is_empty() && end.line == start.line).then_some(start..end);
+        let cursor = selected.map_or(end, |r| {
+            let bytes = from_utf16(text, &r);
+            Pos::new(start.line, start.col + bytes.end)
+        });
+        self.doc.set_cursors(vec![Cursor::at(cursor)]);
+        self.changed(true, cx);
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        range: Range<usize>,
+        _: gpui::Bounds<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<gpui::Bounds<Pixels>> {
+        let pos = self.on_main_line(&range);
+        let top = self.area.top() + top_of(pos.start.line, self.row) - self.scroll.y;
+        let (from, to) = (self.x_at(pos.start)?, self.x_at(pos.end)?);
+        Some(gpui::Bounds::from_corners(
+            point(from, top),
+            point(to.max(from), top + self.row),
+        ))
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        at: Point<Pixels>,
+        window: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<usize> {
+        let pos = self.pos_at(at, window);
+        let main = self.doc.main().head.line;
+        (pos.line == main).then(|| to_utf16(self.doc.buffer().line(main), &(0..pos.col)).end)
+    }
+}
+
+impl Editor {
+    /// A range of UTF-16 units of the line of the main cursor.
+    fn on_main_line(&self, range: &Range<usize>) -> Range<Pos> {
+        let line = self.doc.main().head.line;
+        let bytes = from_utf16(self.doc.buffer().line(line), range);
+        Pos::new(line, bytes.start)..Pos::new(line, bytes.end)
+    }
+}
+
+/// The line at `y` below the top of the text, lines being `row` high.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a line number, not negative"
+)]
+fn line_at(y: Pixels, row: Pixels) -> usize {
+    (y / row).floor().max(0.0) as usize
+}
+
+/// The top of `line` below the top of the text.
+#[allow(clippy::cast_precision_loss, reason = "line numbers")]
+fn top_of(line: usize, row: Pixels) -> Pixels {
+    row * line as f32
+}
+
+/// `shown` laid out in the font of the text, without colours.
+fn shape_plain(shown: &Shown, window: &Window) -> ShapedLine {
+    let style = window.text_style();
+    let runs = shown.runs(&style.font(), style.color, &[], None);
+    window.text_system().shape_line(
+        shown.text.clone(),
+        style.font_size.to_pixels(window.rem_size()),
+        &runs,
+        None,
+    )
+}
+
+/// Where `text` ends once written at `start`.
+fn after_text(start: Pos, text: &str) -> Pos {
+    match text.rfind('\n') {
+        Some(at) => Pos::new(start.line + text.matches('\n').count(), text.len() - at - 1),
+        None => Pos::new(start.line, start.col + text.len()),
+    }
+}
+
+fn from_utf16(text: &str, range: &Range<usize>) -> Range<usize> {
+    let to_bytes = |units: usize| {
+        let mut count = 0;
+        for (at, c) in text.char_indices() {
+            if count >= units {
+                return at;
+            }
+            count += c.len_utf16();
+        }
+        text.len()
+    };
+    to_bytes(range.start)..to_bytes(range.end)
+}
+
+fn to_utf16(text: &str, range: &Range<usize>) -> Range<usize> {
+    let units = |bytes: usize| {
+        text.get(..bytes.min(text.len()))
+            .map_or(0, |t| t.encode_utf16().count())
+    };
+    units(range.start)..units(range.end)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ime_offsets_count_utf16_units() {
+        let line = "a😀é";
+        assert_eq!(to_utf16(line, &(0..line.len())), 0..4);
+        assert_eq!(from_utf16(line, &(1..3)), 1..5);
+        assert_eq!(from_utf16(line, &(3..9)), 5..line.len());
+        assert_eq!(after_text(Pos::new(2, 3), "ab"), Pos::new(2, 5));
+        assert_eq!(after_text(Pos::new(2, 3), "a\nbc"), Pos::new(3, 2));
+    }
+
+    #[test]
+    fn the_editor_keeps_tab_and_comment_keys() {
+        let key = |text: &'static str| gpui::Keystroke::parse(text).unwrap();
+        assert!(kept(&key("tab")) && kept(&key("shift-tab")) && kept(&key("ctrl-/")));
+        assert!(!kept(&key("ctrl-tab")) && !kept(&key("ctrl-k")));
+    }
+}

@@ -69,7 +69,10 @@ fn syntax_for(language: &str) -> Option<&'static SyntaxReference> {
         "" => return None,
         "ts" | "typescript" | "tsx" | "jsx" | "mjs" | "cjs" => "js",
         "jsonc" | "json5" => "json",
-        "sh" | "shell" | "zsh" => "bash",
+        // No grammar of their own: the closest one.
+        "sh" | "shell" | "zsh" | "powershell" | "ps1" | "dockerfile" => "bash",
+        "toml" | "ini" | "env" => "properties",
+        "kotlin" | "kt" | "swift" => "scala",
         "golang" => "go",
         "rs" => "rust",
         "py" => "python",
@@ -129,36 +132,104 @@ pub fn highlight(code: &str, language: &str) -> Option<Vec<Vec<Token>>> {
         return None;
     }
     let syntax = syntax_for(language)?;
-    let set = syntaxes();
     let mut state = ParseState::new(syntax);
     let mut stack = ScopeStack::new();
-    let mut out = Vec::new();
-    for line in split_lines(code) {
-        // The grammars expect the end of line.
-        let with_newline = format!("{line}\n");
-        let ops = state.parse_line(&with_newline, set).ok()?;
-        let mut tokens: Vec<Token> = Vec::new();
-        let mut start = 0;
-        let mut push = |end: usize, stack: &ScopeStack, tokens: &mut Vec<Token>| {
-            let end = end.min(line.len());
-            if end > start
-                && let Some(kind) = kind_of(stack.as_slice())
-            {
-                match tokens.last_mut() {
-                    Some((range, k)) if *k == kind && range.end == start => range.end = end,
-                    _ => tokens.push((start..end, kind)),
-                }
+    split_lines(code)
+        .into_iter()
+        .map(|line| tokens_of_line(&mut state, &mut stack, line))
+        .collect()
+}
+
+/// The tokens of `line`, the parser being where the line before left it.
+fn tokens_of_line(state: &mut ParseState, stack: &mut ScopeStack, line: &str) -> Option<Vec<Token>> {
+    // The grammars expect the end of line.
+    let with_newline = format!("{line}\n");
+    let ops = state.parse_line(&with_newline, syntaxes()).ok()?;
+    let mut tokens: Vec<Token> = Vec::new();
+    let mut start = 0;
+    let mut push = |end: usize, stack: &ScopeStack, tokens: &mut Vec<Token>| {
+        let end = end.min(line.len());
+        if end > start
+            && let Some(kind) = kind_of(stack.as_slice())
+        {
+            match tokens.last_mut() {
+                Some((range, k)) if *k == kind && range.end == start => range.end = end,
+                _ => tokens.push((start..end, kind)),
             }
-            start = start.max(end);
-        };
-        for (at, op) in ops {
-            push(at, &stack, &mut tokens);
-            stack.apply(&op).ok()?;
         }
-        push(line.len(), &stack, &mut tokens);
-        out.push(tokens);
+        start = start.max(end);
+    };
+    for (at, op) in ops {
+        push(at, stack, &mut tokens);
+        stack.apply(&op).ok()?;
     }
-    Some(out)
+    push(line.len(), stack, &mut tokens);
+    Some(tokens)
+}
+
+/// Most lines coloured at once by [`LineColours::colour`]: the rest waits
+/// for the next frame, so that typing never waits.
+pub const LINES_PER_PASS: usize = 2000;
+
+/// The colours of a text being edited, line by line: only the lines up to
+/// those drawn are coloured, and a change colours again from its line.
+pub struct LineColours {
+    syntax: &'static SyntaxReference,
+    /// Per line coloured: its tokens and the parser after it.
+    done: Vec<(Vec<Token>, ParseState, ScopeStack)>,
+}
+
+impl std::fmt::Debug for LineColours {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LineColours")
+            .field("done", &self.done.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl LineColours {
+    /// The colours of a text in `language` (a name or an extension), if
+    /// known.
+    #[must_use]
+    pub fn new(language: &str) -> Option<Self> {
+        Some(Self {
+            syntax: syntax_for(language)?,
+            done: Vec::new(),
+        })
+    }
+
+    /// The lines from `line` changed.
+    pub fn changed_from(&mut self, line: usize) {
+        self.done.truncate(line);
+    }
+
+    /// Colours `lines` up to `until` (excluded), [`LINES_PER_PASS`] at
+    /// most; true when they all are.
+    pub fn colour<S: AsRef<str>>(&mut self, lines: &[S], until: usize) -> bool {
+        let until = until.min(lines.len());
+        let stop = until.min(self.done.len() + LINES_PER_PASS);
+        while self.done.len() < stop {
+            let (mut state, mut stack) = self.done.last().map_or_else(
+                || (ParseState::new(self.syntax), ScopeStack::new()),
+                |(_, p, s)| (p.clone(), s.clone()),
+            );
+            let line = lines[self.done.len()].as_ref();
+            // Grammars are slow on huge lines, which are rarely code to read.
+            let tokens = if line.len() > 4096 {
+                Vec::new()
+            } else {
+                tokens_of_line(&mut state, &mut stack, line).unwrap_or_default()
+            };
+            self.done.push((tokens, state, stack));
+        }
+        self.done.len() >= until
+    }
+
+    /// The tokens of the line `i`, once coloured.
+    #[must_use]
+    pub fn line(&self, i: usize) -> Option<&[Token]> {
+        self.done.get(i).map(|(t, _, _)| t.as_slice())
+    }
 }
 
 /// The lines of `code` (`\n` or `\r\n`), without a last empty line.
@@ -175,7 +246,7 @@ pub fn split_lines(code: &str) -> Vec<&str> {
 }
 
 /// The colour and style of a kind of token in a theme.
-fn style_of(kind: TokenKind, theme: &Theme) -> HighlightStyle {
+pub(crate) fn style_of(kind: TokenKind, theme: &Theme) -> HighlightStyle {
     let p = theme.palette;
     let (color, italic, bold) = match kind {
         TokenKind::Comment => (p.text_faint, true, false),

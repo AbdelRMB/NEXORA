@@ -1,5 +1,5 @@
 //! Logos of languages and technologies: SVG paths from Simple Icons 16.41.0
-//! (CC0-1.0), the same set as the Go version, embedded (nothing is loaded
+//! (CC0-1.0), embedded (nothing is loaded
 //! from the network). Technologies without a logo get a generic icon. The
 //! logos remain trademarks of their owners and only identify a technology.
 

@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 github-access-accessible = Accessible
 github-access-archived = Archived
 github-access-forbidden = Access refused
@@ -503,3 +501,21 @@ github-actions-log-notReady = This log is not available on GitHub.
 github-actions-log-empty = The log is empty.
 github-actions-log-startMissing = Long log: only its last lines are shown.
 github-actions-log-endMissing = Very long log: its end is only on GitHub.
+github-actions-cancel = Stop the run
+github-actions-cancelTitle = Stop { $workflow } #{ $number }?
+github-actions-cancelWhat = The running jobs stop on GitHub.
+github-actions-cancelDone = Stop requested
+github-actions-start = Run a workflow
+github-actions-startRun = Run
+github-actions-startDone = Workflow started
+github-actions-inputNumber = Enter a number.
+github-actions-noWorkflow = This repository has no workflow.
+github-actions-workflowOff = This workflow is turned off: it does not run.
+github-actions-notOnBranch = This workflow is not on this branch.
+github-actions-notByHand = On this branch, this workflow does not start by hand (no workflow_dispatch event).
+github-actions-turnOn = Turn on
+github-actions-turnOff = Turn off
+github-actions-turnOffAsk = Turn off…
+github-actions-turnOffTitle = Turn off this workflow?
+github-actions-turnOffWhat = { $workflow } will no longer run on GitHub, for anyone, until it is turned on again.
+github-ci-label = GitHub Actions: { $state }

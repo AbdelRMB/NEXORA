@@ -4,7 +4,7 @@ members = ["crates/*", "prototypes/*", "xtask"]
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0-alpha.12"
+version = "0.1.0-alpha.15"
 edition = "2024"
 rust-version = "1.100"
 license = "LicenseRef-PolyForm-Strict-1.0.0"
@@ -20,6 +20,11 @@ nexora-db = { path = "crates/nexora-db" }
 nexora-git = { path = "crates/nexora-git" }
 nexora-github = { path = "crates/nexora-github" }
 nexora-projects = { path = "crates/nexora-projects" }
+nexora-tasks = { path = "crates/nexora-tasks" }
+nexora-notes = { path = "crates/nexora-notes" }
+nexora-snippets = { path = "crates/nexora-snippets" }
+nexora-editor = { path = "crates/nexora-editor" }
+nexora-files = { path = "crates/nexora-files" }
 nexora-discovery = { path = "crates/nexora-discovery" }
 nexora-settings = { path = "crates/nexora-settings" }
 nexora-jobs = { path = "crates/nexora-jobs" }
@@ -38,6 +43,7 @@ gpui = "0.3"
 unicode-segmentation = "1"
 gpui_platform = "0.3"
 notify = { version = "8", default-features = false }
+resvg = { version = "0.49", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
 regex = "1"
 rusqlite = { version = "0.44", features = ["bundled"] }
 tempfile = "3"

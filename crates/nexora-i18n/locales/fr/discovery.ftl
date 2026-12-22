@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 discovery-exclusions-add = Ajouter
 discovery-exclusions-added = Exclusion ajoutée
 discovery-exclusions-builtIn =

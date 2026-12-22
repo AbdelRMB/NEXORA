@@ -1,4 +1,4 @@
--- +goose Up
+-- +migrate Up
 -- Conventions: identifiers are TEXT UUIDv7, dates are INTEGER milliseconds
 -- since the epoch (UTC), booleans are INTEGER 0/1. No column ever holds a
 -- secret. Discovery columns of projects arrive with the discovery tables.
@@ -71,7 +71,7 @@ CREATE TABLE recent_activity (
 CREATE INDEX idx_activity_time ON recent_activity (occurred_at DESC);
 CREATE INDEX idx_activity_project ON recent_activity (project_id, occurred_at DESC);
 
--- +goose Down
+-- +migrate Down
 DROP TABLE recent_activity;
 DROP TABLE project_tags;
 DROP TABLE tags;

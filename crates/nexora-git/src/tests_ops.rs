@@ -2,7 +2,7 @@
 #![allow(
     clippy::many_single_char_names,
     clippy::too_many_lines,
-    reason = "scenarios ported from the Go tests, step by step"
+    reason = "scenarios told step by step"
 )]
 //! branch, stash and remote parsers.
 

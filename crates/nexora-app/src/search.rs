@@ -23,6 +23,8 @@ pub enum Source {
     Saved,
     /// Projects of the catalogue.
     Project,
+    /// Snippets.
+    Snippet,
 }
 
 /// What the query is limited to.
@@ -34,8 +36,10 @@ pub enum Scope {
     Commands,
     /// `p:`: projects.
     Projects,
-    /// A prefix of a source not available yet (`f:`, `t:`, `n:`, `s:`,
-    /// `c:`, `b:`, `@`).
+    /// `s:`: snippets.
+    Snippets,
+    /// A prefix of a source not available yet (`f:`, `t:`, `n:`, `c:`,
+    /// `b:`, `@`).
     Unavailable(&'static str),
 }
 
@@ -47,6 +51,7 @@ impl Scope {
             Scope::All => true,
             Scope::Commands => matches!(source, Source::Command | Source::Saved),
             Scope::Projects => source == Source::Project,
+            Scope::Snippets => source == Source::Snippet,
             Scope::Unavailable(_) => false,
         }
     }
@@ -58,13 +63,14 @@ impl Scope {
             Scope::All => "",
             Scope::Commands => ">",
             Scope::Projects => "p:",
+            Scope::Snippets => "s:",
             Scope::Unavailable(prefix) => prefix,
         }
     }
 }
 
 /// Prefixes of sources planned but not searchable yet.
-const UNAVAILABLE: [&str; 7] = ["f:", "t:", "n:", "s:", "c:", "b:", "@"];
+const UNAVAILABLE: [&str; 6] = ["f:", "t:", "n:", "c:", "b:", "@"];
 
 /// A query: its scope and the text searched.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,6 +90,8 @@ pub fn parse(input: &str) -> Query {
         (Scope::Commands, rest)
     } else if lower.starts_with("p:") {
         (Scope::Projects, &trimmed[2..])
+    } else if lower.starts_with("s:") {
+        (Scope::Snippets, &trimmed[2..])
     } else if let Some(prefix) = UNAVAILABLE.into_iter().find(|p| lower.starts_with(p)) {
         (Scope::Unavailable(prefix), &trimmed[prefix.len()..])
     } else {
@@ -275,6 +283,7 @@ mod tests {
             }
         );
         assert_eq!(parse("f:main.rs").scope, Scope::Unavailable("f:"));
+        assert_eq!(parse("s: undo").scope, Scope::Snippets);
         assert_eq!(parse("@font").scope, Scope::Unavailable("@"));
         assert_eq!(parse("pnpm").scope, Scope::All);
         assert!(Scope::Commands.includes(Source::Saved));

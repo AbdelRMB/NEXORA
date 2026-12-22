@@ -1,6 +1,6 @@
 # ADR-0005 : Barre de titre native
 
-- **Statut** : Accepté (reconduit dans la version Rust, [ADR-0011](./0011-migration-rust-skia.md))
+- **Statut** : Accepté
 - **Date** : 2026-12-15
 - **Tâche** : FOUND-021
 

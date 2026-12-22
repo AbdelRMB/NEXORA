@@ -8,6 +8,7 @@ use gpui::{
     ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
     prelude::FluentBuilder,
 };
+use nexora_core::AppError;
 use nexora_github::{ACCOUNT_CHANGED, Job, Run, RunState, Step};
 use nexora_i18n::{Msg, msg};
 use nexora_ui::i18n::t;
@@ -209,17 +210,58 @@ impl RunView {
         cx.notify();
     }
 
+    /// Asks before cancelling.
+    fn ask_cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(run) = self.run.as_ref().filter(|_| self.dialog.is_none()) else {
+            return;
+        };
+        let title = msg!(
+            "github-actions-cancelTitle",
+            workflow = run.workflow().to_string(),
+            number = run.run_number.to_string()
+        );
+        let mut spec = Confirmation::new(title, msg!("github-actions-cancel"));
+        spec.consequences = vec![msg!("github-actions-cancelWhat").into()];
+        let id = run.id;
+        let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
+        let done = cx.subscribe(
+            &dialog,
+            move |this: &mut Self, _, outcome: &ConfirmOutcome, cx| {
+                this.dialog = None;
+                if *outcome == ConfirmOutcome::Confirmed {
+                    let (github, project) = (this.github.clone(), this.project.clone());
+                    let work = move || github.cancel_run(&project, id);
+                    this.send(work, msg!("github-actions-cancelDone"), cx);
+                }
+                cx.notify();
+            },
+        );
+        self.dialog = Some((dialog, done));
+        cx.notify();
+    }
+
     fn rerun(&mut self, id: u64, failed_only: bool, cx: &mut Context<Self>) {
-        self.sending = true;
         let (github, project) = (self.github.clone(), self.project.clone());
-        let task = cx.background_spawn(async move { github.rerun(&project, id, failed_only) });
+        let work = move || github.rerun(&project, id, failed_only);
+        self.send(work, msg!("github-actions-rerunDone"), cx);
+    }
+
+    /// Sends a change of the run to GitHub, says `done`, then reads it again.
+    fn send(
+        &mut self,
+        work: impl FnOnce() -> Result<(), AppError> + Send + 'static,
+        done: Msg,
+        cx: &mut Context<Self>,
+    ) {
+        self.sending = true;
+        let task = cx.background_spawn(async move { work() });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.sending = false;
                 match result {
                     Ok(()) => {
-                        Toasts::success(msg!("github-actions-rerunDone"), ToastOptions::default(), cx);
+                        Toasts::success(done, ToastOptions::default(), cx);
                         this.log = None;
                         this.load(true, cx);
                         cx.emit(RunChanged);
@@ -270,6 +312,18 @@ impl RunView {
                         div()
                             .flex()
                             .gap(px(8.0))
+                            .when(!again, |d| {
+                                d.child(
+                                    Button::new("github-run-cancel", msg!("github-actions-cancel"))
+                                        .icon(IconName::CircleX)
+                                        .size(ButtonSize::Sm)
+                                        .variant(ButtonVariant::Ghost)
+                                        .disabled(self.sending)
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.ask_cancel(window, cx);
+                                        })),
+                                )
+                            })
                             .when(again, |d| {
                                 d.child(
                                     div()

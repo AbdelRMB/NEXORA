@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 ui-codeBlock-copied = Copied
 ui-codeBlock-copy = Copy the code
 ui-combobox-empty = No result
@@ -28,3 +26,38 @@ ui-tabs-close = Close { $label }
 ui-toast-dismiss = Dismiss
 ui-toast-region = Notifications
 ui-tree-loadError = Failed to load
+ui-date-previous = Previous month
+ui-date-next = Next month
+ui-date-today = Today
+ui-date-tomorrow = Tomorrow
+ui-date-none = No date
+
+ui-editor-bar = Formatting
+ui-editor-heading = Heading
+ui-editor-bold = Bold (Ctrl+B)
+ui-editor-italic = Italic (Ctrl+I)
+ui-editor-link = Link (Ctrl+K)
+ui-editor-code = Code
+ui-editor-list = List
+ui-editor-tasks = Checklist
+ui-editor-quote = Quote
+ui-editor-suggestions = Notes with this title
+ui-textEditor-find = Find
+ui-textEditor-replace = Replace
+ui-textEditor-goTo = Go to line
+ui-textEditor-goToHint = Line, or line:column
+ui-textEditor-lines = { $count ->
+    [one] 1 line
+   *[other] { $count } lines
+}
+ui-textEditor-close = Close
+ui-textEditor-invalid = Invalid expression
+ui-textEditor-none = No results
+ui-textEditor-count = { $at } of { $count }
+ui-textEditor-case = Match case
+ui-textEditor-word = Match whole word
+ui-textEditor-regex = Use a regular expression
+ui-textEditor-previous = Previous match
+ui-textEditor-next = Next match
+ui-textEditor-replaceOne = Replace
+ui-textEditor-replaceAll = Replace all

@@ -659,7 +659,7 @@ pub(crate) fn bad(field: &str) -> AppError {
 }
 
 /// A branch name GitHub can receive.
-fn valid_branch(b: &str) -> bool {
+pub(crate) fn valid_branch(b: &str) -> bool {
     !b.is_empty()
         && b.len() <= 255
         && !b.starts_with('-')

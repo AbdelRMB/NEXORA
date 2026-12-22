@@ -11,7 +11,7 @@ pub(crate) mod name_dialog;
 pub mod project;
 pub mod state;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -62,6 +62,7 @@ pub(crate) const RELOAD_ON: &[nexora_core::EventName] = &[
     discovery_events::COMPLETED,
     PROJECT_OPENED,
     CATALOGUE_CHANGED,
+    crate::github::REPOSITORIES_CHANGED,
 ];
 
 /// The events of a scan, for the header.
@@ -88,6 +89,8 @@ pub(crate) struct Item {
     pub id: SharedString,
     pub matched: Rc<ProjectMatch>,
     pub group: SharedString,
+    /// Where the last runs of its branch stand on GitHub.
+    pub ci: Option<nexora_github::RunState>,
 }
 
 /// How the catalogue was read.
@@ -107,6 +110,8 @@ pub struct ProjectsView {
     state: ListState,
     catalogue: Vec<Rc<Project>>,
     tags: Vec<TagInfo>,
+    /// Where the last runs stand, by project.
+    ci: HashMap<String, nexora_github::RunState>,
     loaded: Loaded,
     loading: bool,
     reload: bool,
@@ -266,6 +271,7 @@ impl ProjectsView {
             state,
             catalogue: Vec::new(),
             tags: Vec::new(),
+            ci: HashMap::new(),
             loaded: Loaded::Loading,
             loading: false,
             reload: false,
@@ -305,15 +311,20 @@ impl ProjectsView {
             return;
         }
         self.loading = true;
-        let actions = self.actions.clone();
-        let task =
-            cx.background_spawn(async move { actions.catalogue().and_then(|p| Ok((p, actions.tags()?))) });
+        let (actions, github) = (self.actions.clone(), self.services.github.clone());
+        let task = cx.background_spawn(async move {
+            let projects = actions.catalogue()?;
+            // Only an icon of the list: it never hides the projects.
+            let ci = github.ci_states().unwrap_or_default();
+            Ok::<_, AppError>((projects, actions.tags()?, ci))
+        });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.loading = false;
                 match result {
-                    Ok((projects, tags)) => {
+                    Ok((projects, tags, ci)) => {
+                        this.ci = ci;
                         this.catalogue = projects.into_iter().map(Rc::new).collect();
                         this.tags = tags;
                         this.loaded = Loaded::Ready;
@@ -353,11 +364,13 @@ impl ProjectsView {
                 let project = self.catalogue[row.index].clone();
                 let key = group_of(&project, group);
                 let label = group_label(&key, cx);
+                let ci = self.ci.get(&project.id).copied();
                 Item {
                     id: project.id.clone().into(),
                     project,
                     matched: Rc::new(row.matched),
                     group: label,
+                    ci,
                 }
             })
             .collect();
@@ -758,9 +771,9 @@ impl ProjectsView {
                 Button::new("projects-bulk-actions", msg!("projects-bulk-actions"))
                     .size(ButtonSize::Sm)
                     .icon(IconName::MoreHorizontal)
-                    .on_click(cx.listener(|this, _, window, cx| {
+                    .on_click(cx.listener(|this, e: &gpui::ClickEvent, window, cx| {
                         let targets = this.selected();
-                        let position = window.mouse_position();
+                        let position = e.position();
                         this.open_row_menu(targets, position, window, cx);
                     })),
             )

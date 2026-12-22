@@ -11,7 +11,7 @@ use crate::format;
 use crate::{Arg, Lang, Msg, pseudo};
 
 /// The namespaces, one `.ftl` file each, in every language.
-pub const NAMESPACES: [&str; 13] = [
+pub const NAMESPACES: [&str; 17] = [
     "commands",
     "common",
     "dev",
@@ -22,6 +22,10 @@ pub const NAMESPACES: [&str; 13] = [
     "projects",
     "settings",
     "shell",
+    "tasks",
+    "notes",
+    "snippets",
+    "files",
     "terminal",
     "ui",
     "views",
@@ -40,6 +44,10 @@ macro_rules! catalogue {
             include_str!(concat!("../locales/", $lang, "/projects.ftl")),
             include_str!(concat!("../locales/", $lang, "/settings.ftl")),
             include_str!(concat!("../locales/", $lang, "/shell.ftl")),
+            include_str!(concat!("../locales/", $lang, "/tasks.ftl")),
+            include_str!(concat!("../locales/", $lang, "/notes.ftl")),
+            include_str!(concat!("../locales/", $lang, "/snippets.ftl")),
+            include_str!(concat!("../locales/", $lang, "/files.ftl")),
             include_str!(concat!("../locales/", $lang, "/terminal.ftl")),
             include_str!(concat!("../locales/", $lang, "/ui.ftl")),
             include_str!(concat!("../locales/", $lang, "/views.ftl")),
@@ -47,8 +55,8 @@ macro_rules! catalogue {
     };
 }
 
-const EN: [&str; 13] = catalogue!("en");
-const FR: [&str; 13] = catalogue!("fr");
+const EN: [&str; 17] = catalogue!("en");
+const FR: [&str; 17] = catalogue!("fr");
 
 type Bundle = FluentBundle<FluentResource>;
 

@@ -618,6 +618,10 @@ pub fn upsert_ssh_alias(conn: &Connection, arg: &UpsertSSHAliasParams) -> rusqli
 /// Every query of the file, for the test that prepares them.
 #[cfg(test)]
 pub(crate) const ALL: &[(&str, &str)] = &[
+    ("ListGitHubCi", LIST_GITHUB_CI),
+    ("SetGitHubCi", SET_GITHUB_CI),
+    ("DeleteGitHubCi", DELETE_GITHUB_CI),
+    ("ClearGitHubCi", CLEAR_GITHUB_CI),
     ("ClearGitHubCache", CLEAR_GITHUB_CACHE),
     ("ClearGitHubRepositories", CLEAR_GITHUB_REPOSITORIES),
     ("CountLocalOnlyRepositories", COUNT_LOCAL_ONLY_REPOSITORIES),
@@ -639,3 +643,73 @@ pub(crate) const ALL: &[(&str, &str)] = &[
     ("UpsertGitHubRepository", UPSERT_GITHUB_REPOSITORY),
     ("UpsertSSHAlias", UPSERT_SSH_ALIAS),
 ];
+
+/// How the last runs of a branch stand.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GithubCi {
+    /// `github.com/owner/name`, lower case.
+    pub repo_key: String,
+    /// The branch.
+    pub branch: String,
+    /// `queued`, `running`, `success`, `failure`…
+    pub state: String,
+}
+
+const LIST_GITHUB_CI: &str = r"SELECT repo_key, branch, state FROM github_ci";
+
+/// The state of the runs of every branch known.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn list_github_ci(conn: &Connection) -> rusqlite::Result<Vec<GithubCi>> {
+    let mut stmt = conn.prepare_cached(LIST_GITHUB_CI)?;
+    let rows = stmt.query_map(rusqlite::params![], |r| {
+        Ok(GithubCi {
+            repo_key: r.get(0)?,
+            branch: r.get(1)?,
+            state: r.get(2)?,
+        })
+    })?;
+    rows.collect()
+}
+
+const SET_GITHUB_CI: &str = r"INSERT INTO github_ci (repo_key, branch, state, checked_at) VALUES (?, ?, ?, ?)
+ON CONFLICT (repo_key, branch) DO UPDATE SET state = excluded.state, checked_at = excluded.checked_at";
+
+/// Writes the state of the runs of a branch.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn set_github_ci(conn: &Connection, ci: &GithubCi, checked_at: i64) -> rusqlite::Result<()> {
+    let mut stmt = conn.prepare_cached(SET_GITHUB_CI)?;
+    stmt.execute(rusqlite::params![ci.repo_key, ci.branch, ci.state, checked_at])?;
+    Ok(())
+}
+
+const DELETE_GITHUB_CI: &str = r"DELETE FROM github_ci WHERE repo_key = ? AND branch = ?";
+
+/// Forgets the runs of a branch (it has none any more).
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn delete_github_ci(conn: &Connection, repo_key: &str, branch: &str) -> rusqlite::Result<()> {
+    let mut stmt = conn.prepare_cached(DELETE_GITHUB_CI)?;
+    stmt.execute(rusqlite::params![repo_key, branch])?;
+    Ok(())
+}
+
+const CLEAR_GITHUB_CI: &str = r"DELETE FROM github_ci";
+
+/// Forgets the runs of every branch.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn clear_github_ci(conn: &Connection) -> rusqlite::Result<()> {
+    let mut stmt = conn.prepare_cached(CLEAR_GITHUB_CI)?;
+    stmt.execute(rusqlite::params![])?;
+    Ok(())
+}

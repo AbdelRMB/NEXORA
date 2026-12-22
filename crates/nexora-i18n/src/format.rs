@@ -1,5 +1,5 @@
 //! Numbers, sizes, durations and dates for each language, written like
-//! `Intl` writes them in the Go version (`shared/i18n/format.ts`).
+//! `Intl` writes them in a browser.
 //!
 //! French uses a narrow no-break space (U+202F) to group thousands and a
 //! no-break space (U+00A0) between a number and its unit.
@@ -75,11 +75,14 @@ pub fn bytes(bytes: u64, lang: Lang) -> String {
         unit += 1;
     }
     let max_fraction = usize::from(unit != 0);
+    // `1 byte`, `2 bytes`; the other units do not change.
+    let plural = unit == 0 && lang.base() != Lang::Fr && !is_singular(value, lang);
     format!(
-        "{}{}{}",
+        "{}{}{}{}",
         number_with(value, lang, max_fraction),
         unit_space(lang),
-        units[unit]
+        units[unit],
+        if plural { "s" } else { "" }
     )
 }
 
@@ -241,6 +244,74 @@ pub fn date(at_millis: i64, offset_minutes: i32, lang: Lang) -> String {
     }
 }
 
+/// A calendar day (days since 1970-01-01), medium style.
+#[must_use]
+pub fn day(days: i64, lang: Lang) -> String {
+    date(days * 86_400_000, 0, lang)
+}
+
+/// A calendar day without its year: `Dec 17` / `17 déc.`.
+#[must_use]
+pub fn day_month(days: i64, lang: Lang) -> String {
+    let (_, month, day) = nexora_core::clock::civil_from_days(days);
+    let index = month.clamp(1, 12) as usize - 1;
+    match lang.base() {
+        Lang::Fr => format!("{day} {}", MONTHS_FR[index]),
+        _ => format!("{} {day}", MONTHS_EN[index]),
+    }
+}
+
+/// The month of a calendar day: `December 2026` / `Décembre 2026`.
+#[must_use]
+pub fn month(days: i64, lang: Lang) -> String {
+    const EN: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    const FR: [&str; 12] = [
+        "Janvier",
+        "Février",
+        "Mars",
+        "Avril",
+        "Mai",
+        "Juin",
+        "Juillet",
+        "Août",
+        "Septembre",
+        "Octobre",
+        "Novembre",
+        "Décembre",
+    ];
+    let (year, month, _) = nexora_core::clock::civil_from_days(days);
+    let index = month.clamp(1, 12) as usize - 1;
+    let names = if lang.base() == Lang::Fr { FR } else { EN };
+    format!("{} {year}", names[index])
+}
+
+/// The day of the week of a calendar day, short: `Mon` / `lun.`.
+#[must_use]
+pub fn weekday(days: i64, lang: Lang) -> &'static str {
+    const EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const FR: [&str; 7] = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
+    // 1970-01-01 was a Thursday.
+    let index = usize::try_from((days + 3).rem_euclid(7)).unwrap_or(0);
+    if lang.base() == Lang::Fr {
+        FR[index]
+    } else {
+        EN[index]
+    }
+}
+
 /// A time, short style: `3:04 PM` / `15:04`.
 #[must_use]
 pub fn time(at_millis: i64, offset_minutes: i32, lang: Lang) -> String {
@@ -287,7 +358,8 @@ mod tests {
 
     #[test]
     fn sizes_use_base_1024_and_the_units_of_the_language() {
-        assert_eq!(bytes(512, EN), "512 byte");
+        assert_eq!(bytes(512, EN), "512 bytes");
+        assert_eq!(bytes(1, EN), "1 byte");
         assert_eq!(bytes(512, FR), "512\u{a0}o");
         assert_eq!(bytes(1536, EN), "1.5 kB");
         assert_eq!(bytes(1536, FR), "1,5\u{a0}ko");
@@ -331,5 +403,23 @@ mod tests {
         assert_eq!(date_time(at, 60, FR), "17 déc. 2026, 15:04");
         assert_eq!(time(at, -14 * 60 - 4, EN), "12:00\u{202f}AM");
         assert_eq!(date(at, 10 * 60, FR), "18 déc. 2026");
+    }
+}
+
+#[cfg(test)]
+mod day_tests {
+    use super::*;
+
+    #[test]
+    fn calendar_days_are_named() {
+        // 2026-12-21, a Monday.
+        let at = 20_808;
+        assert_eq!(day(at, Lang::Fr), "21 déc. 2026");
+        assert_eq!(day_month(at, Lang::En), "Dec 21");
+        assert_eq!(month(at, Lang::Fr), "Décembre 2026");
+        assert_eq!(
+            (weekday(at, Lang::En), weekday(at + 6, Lang::Fr)),
+            ("Mon", "dim.")
+        );
     }
 }

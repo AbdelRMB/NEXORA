@@ -1,6 +1,6 @@
 # ADR-0007 : Git en ligne de commande uniquement
 
-- **Statut** : Accepté (reconduit dans la version Rust, [ADR-0011](./0011-migration-rust-skia.md))
+- **Statut** : Accepté
 - **Date** : 2026-12-16
 - **Tâche** : GIT-006
 
@@ -8,7 +8,7 @@
 
 Le module Git lit l'état des dépôts (statut, historique, diff, branches) et les modifie (stage, commit, push…). Il exécute déjà le Git installé sur l'ordinateur pour toutes les écritures : hooks, signature, Git Credential Manager et configuration de l'utilisateur ne sont respectés que par le vrai Git.
 
-La question était d'utiliser une bibliothèque Go (`go-git`) pour certaines lectures, l'historique paginé et la lecture d'objets, afin d'éviter le coût de lancement d'un processus.
+La question était d'utiliser une bibliothèque Git pour certaines lectures, l'historique paginé et la lecture d'objets, afin d'éviter le coût de lancement d'un processus.
 
 ## Mesures
 
@@ -29,7 +29,7 @@ Le lancement du processus représente l'essentiel du temps : la lecture elle-mê
 ## Options envisagées
 
 1. **Git CLI uniquement** : un seul comportement de référence, identique à celui de l'utilisateur dans son terminal (configuration, `insteadOf`, formats de dépôt, `safe.directory`). Coût : environ 30 ms par appel.
-2. **`go-git` pour les lectures** : supprime le coût de lancement. Mais il ajoute une dépendance importante, diffère du CLI sur des cas réels (configuration incluse, formats récents, sparse-checkout, fsmonitor) et impose de vérifier en double chaque lecture.
+2. **Une bibliothèque pour les lectures** : supprime le coût de lancement. Mais il ajoute une dépendance importante, diffère du CLI sur des cas réels (configuration incluse, formats récents, sparse-checkout, fsmonitor) et impose de vérifier en double chaque lecture.
 
 ## Décision
 
@@ -39,6 +39,6 @@ Les mesures montrent qu'une page d'historique de 500 commits s'affiche en moins 
 
 ## Conséquences
 
-- Un seul chemin d'exécution à tester et à sécuriser (`internal/git/exec.go` : arguments séparés, `--`, références validées, `GIT_LITERAL_PATHSPECS`).
+- Un seul chemin d'exécution à tester et à sécuriser (`nexora-git`, module `exec` : arguments séparés, `--`, références validées, `GIT_LITERAL_PATHSPECS`).
 - Les lectures très fréquentes doivent être regroupées : pas d'appel par ligne affichée.
 - À revoir si un usage demande des milliers de lectures rapprochées (graphe des branches en Bêta, GIT-062) : mesurer alors avec `git cat-file --batch` (un seul processus) avant d'envisager une bibliothèque.

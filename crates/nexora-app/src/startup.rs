@@ -17,7 +17,7 @@ use nexora_settings::{DbStore, Registry, definitions};
 use crate::discovery::{Discovery, app_dirs, home_dir};
 
 /// Identifies the application (single-instance lock, taskbar). Never
-/// changes: the Go version uses the same identifier. A development build is
+/// changes: every version uses the same identifier. A development build is
 /// another application, which never wakes or blocks the installed one.
 pub const APP_ID: &str = if cfg!(debug_assertions) {
     "com.nexora.app.dev"
@@ -48,6 +48,12 @@ pub struct DatabaseDamaged {
 
 /// Background jobs run at once.
 const JOB_SLOTS: usize = 2;
+/// How often the tasks and notes deleted long ago are removed for good.
+const TRASH_CHECK: Duration = Duration::from_hours(12);
+/// How often the tasks due are looked for, and the wait before the first
+/// time.
+const REMINDERS: Duration = Duration::from_mins(15);
+const REMINDERS_FIRST: Duration = Duration::from_secs(30);
 /// How often the scheduler looks at its tasks.
 const SCHEDULER_TICK: Duration = Duration::from_secs(5);
 /// How often the daily backup is checked, and the wait before the first check.
@@ -79,6 +85,14 @@ pub struct Services {
     pub discovery: Arc<Discovery>,
     /// The actions on projects.
     pub projects: crate::projects::Projects,
+    /// Tasks.
+    pub tasks: crate::tasks::Tasks,
+    /// Notes.
+    pub notes: crate::notes::Notes,
+    /// The files of the projects, read-only.
+    pub files: crate::files::Files,
+    /// The snippets.
+    pub snippets: crate::snippets::Snippets,
     /// Git.
     pub git: crate::git::GitService,
     /// GitHub.
@@ -144,12 +158,8 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     ));
     let projects =
         crate::projects::Projects::new(db.clone(), discovery.clone(), settings.clone(), bus.clone());
-    // Tests never touch the vault of the machine, nor Google.
-    let store = Arc::new(if cfg!(test) {
-        nexora_secrets::Store::memory()
-    } else {
-        nexora_secrets::Store::system()
-    });
+    let store = Arc::new(vault());
+    // Tests never touch Google.
     let server = cfg!(test).then(|| "http://127.0.0.1:1".to_string());
     let assistant = crate::assistant::Assistant::new(store.clone(), server);
     let git = crate::git::GitService::new(crate::git::Deps {
@@ -184,6 +194,10 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     terminal.follow(&bus);
     let updates = updates_service(&paths, &db, &bus, &settings, &jobs);
     Ok(Services {
+        tasks: crate::tasks::Tasks::new(db.clone(), projects.clone(), bus.clone()),
+        notes: crate::notes::Notes::new(db.clone(), projects.clone(), bus.clone()),
+        files: crate::files::Files::new(db.clone(), projects.clone(), git.clone(), bus.clone()),
+        snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
         assistant,
         updates,
         terminals,
@@ -200,6 +214,15 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         settings,
         restored,
     })
+}
+
+/// The vault of the machine; tests never touch it.
+fn vault() -> nexora_secrets::Store {
+    if cfg!(test) {
+        nexora_secrets::Store::memory()
+    } else {
+        nexora_secrets::Store::system()
+    }
 }
 
 /// The updates of this build and this copy.
@@ -332,6 +355,22 @@ impl Services {
                 INTEGRITY_FIRST
             }),
         );
+        let tasks = self.tasks.clone();
+        self.scheduler.add(
+            Task::new("tasks.reminders", || REMINDERS, move |_| tasks.remind()).first_delay(REMINDERS_FIRST),
+        );
+        let tasks = self.tasks.clone();
+        self.scheduler.add(Task::new(
+            "tasks.trash",
+            || TRASH_CHECK,
+            move |_| tasks.purge().map(|_| ()),
+        ));
+        let notes = self.notes.clone();
+        self.scheduler.add(Task::new(
+            "notes.trash",
+            || TRASH_CHECK,
+            move |_| notes.purge().map(|_| ()),
+        ));
         self.start_discovery();
         self.git.start_background(&self.scheduler);
         self.github.start_background(&self.scheduler);

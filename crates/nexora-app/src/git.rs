@@ -71,8 +71,8 @@ const AUTO_FETCH_FIRST: Duration = Duration::from_mins(2);
 const AUTO_FETCH_CHECK: Duration = Duration::from_mins(1);
 /// Git processes run at the same time.
 const PROCESS_LIMIT: usize = 8;
-/// Start of a stash made when leaving a branch with changes (same text as
-/// the Go version, so the stashes stay recognisable).
+/// Start of a stash made when leaving a branch with changes (never
+/// changes, so the stashes stay recognisable).
 pub const LEFT_CHANGES_PREFIX: &str = "NEXORA: changes left on ";
 
 /// Whether git is usable.
@@ -263,6 +263,24 @@ impl GitService {
     fn dir(&self, project_id: &str) -> Result<String, AppError> {
         check_project(project_id)?;
         self.inner.statuses.dir(project_id)
+    }
+
+    /// Reads the status of a project's repository without announcing it nor
+    /// saving it: for a view that reloads on [`nexora_git::STATUS_CHANGED`].
+    pub(crate) fn peek_status(&self, project_id: &str) -> Result<Status, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git().status(&dir, &CancelToken::new())
+    }
+
+    /// The files of a project's repository that git does not ignore.
+    pub(crate) fn list_files(&self, project_id: &str, cancel: &CancelToken) -> Result<Vec<String>, AppError> {
+        self.git().list_files(&self.dir(project_id)?, cancel)
+    }
+
+    /// Which of `paths` git ignores in a project's repository.
+    pub(crate) fn ignored(&self, project_id: &str, paths: &[String]) -> Result<HashSet<String>, AppError> {
+        self.git()
+            .ignored(&self.dir(project_id)?, paths, &CancelToken::new())
     }
 
     /// Opens a file of a project's repository (`path`, relative to it) in
@@ -529,6 +547,17 @@ impl GitService {
         }
         let dir = self.dir(project_id)?;
         self.git().file_versions(&dir, path, staged, &CancelToken::new())
+    }
+
+    /// A file as of the last commit; `None` without a repository or when
+    /// the file is not in it.
+    #[must_use]
+    pub fn committed(&self, project_id: &str, path: &str) -> Option<Vec<u8>> {
+        let dir = self.dir(project_id).ok()?;
+        self.git()
+            .file_versions(&dir, path, true, &CancelToken::new())
+            .ok()?
+            .0
     }
 
     /// Runs a change, announces its end and reads the status again.

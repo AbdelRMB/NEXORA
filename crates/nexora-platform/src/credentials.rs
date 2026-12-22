@@ -1,8 +1,8 @@
 //! Windows Credential Manager: generic credentials of the current user.
 //!
-//! Same format as the Go version (`go-keyring`): target `<service>:<user>`,
+//! Format, which never changes: target `<service>:<user>`,
 //! user name `<user>`, value stored as UTF-8 bytes, persisted on this
-//! machine. Secrets of a user of the Go version are kept.
+//! machine.
 
 use windows::Win32::Foundation::{ERROR_NOT_FOUND, GetLastError};
 use windows::Win32::Security::Credentials::{

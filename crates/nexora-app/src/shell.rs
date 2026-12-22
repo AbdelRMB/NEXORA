@@ -34,6 +34,7 @@ use crate::palette::Palette;
 use crate::placement;
 use crate::startup::Services;
 use crate::terminals::Runnable;
+use crate::views::snippets::SnippetsView;
 
 /// The shortcut registry of the application.
 #[derive(Debug, Default)]
@@ -133,9 +134,14 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
             }
             let quitting = weak.upgrade().is_some_and(|s| s.read(cx).quit.confirmed);
             let busy = if quitting { 0 } else { busy_terminals(&services) };
-            if busy > 0 {
+            let unsaved = if quitting {
+                0
+            } else {
+                nexora_widgets::editor::unsaved(cx)
+            };
+            if busy > 0 || unsaved > 0 {
                 let file = state_file.clone();
-                let _ = weak.update(cx, |s, cx| s.ask_quit(busy, file, window, cx));
+                let _ = weak.update(cx, |s, cx| s.ask_quit((busy, unsaved), file, window, cx));
                 return false;
             }
             placement::save_state(window, &state_file);
@@ -162,6 +168,7 @@ pub(crate) enum OverlayKind {
     Shortcuts,
     CustomizeSidebar,
     GoToProject,
+    NewTask,
 }
 
 pub(crate) struct Overlay {
@@ -532,6 +539,12 @@ impl Shell {
         .detach();
     }
 
+    fn refresh_projects(&self, cx: &mut Context<Self>) {
+        if let Err(e) = self.services.discovery.start() {
+            Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+        }
+    }
+
     /// Runs a command.
     pub fn run(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
@@ -586,13 +599,23 @@ impl Shell {
                     self.show_overlay(OverlayKind::GoToProject, dialog, window, cx);
                 }
             }
-            Action::RefreshProjects => {
-                if let Err(e) = self.services.discovery.start() {
-                    Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+            Action::NewTask => {
+                if self.overlay_kind() == Some(OverlayKind::NewTask) {
+                    self.close_overlay(window, cx);
+                } else {
+                    let tasks = self.services.tasks.clone();
+                    let dialog = cx.new(|cx| crate::views::tasks::quick::QuickAdd::new(tasks, window, cx));
+                    self.show_overlay(OverlayKind::NewTask, dialog, window, cx);
                 }
             }
+            Action::NewNote => self.with_notes(crate::views::notes::NotesView::create, window, cx),
+            Action::NewSnippet => self.with_snippets(SnippetsView::create, window, cx),
+            Action::ShowSnippet(id) => self.with_snippets(|v, cx| v.show(id.to_string(), cx), window, cx),
+            Action::TodayNote => self.with_notes(crate::views::notes::NotesView::today, window, cx),
+            Action::RefreshProjects => self.refresh_projects(cx),
             Action::ScanFolder => Self::scan_folder(cx),
             Action::SwitchBranch => self.switch_branch(window, cx),
+            Action::GoToFile => self.go_to_file(window, cx),
             Action::ProjectEditor(id) => {
                 let projects = self.services.projects.clone();
                 let task = cx.background_spawn(async move {
@@ -730,6 +753,26 @@ impl Shell {
         }
     }
 
+    /// Opens the files of the project shown, the cursor in their search.
+    fn go_to_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Route::Project(id, tab) = self.history.current() else {
+            Toasts::info(msg!("files-noProject"), ToastOptions::default(), cx);
+            return;
+        };
+        if tab != crate::nav::ProjectTab::Files {
+            self.navigate(Route::Project(id, crate::nav::ProjectTab::Files), window, cx);
+        }
+        let files = self
+            .view
+            .clone()
+            .downcast::<crate::views::projects::project::ProjectView>()
+            .ok()
+            .and_then(|v| v.read(cx).files_view());
+        if let Some(files) = files {
+            files.update(cx, |f, cx| f.focus_search(window, cx));
+        }
+    }
+
     /// Opens the workflow runs of a project in the GitHub section.
     fn show_actions(&mut self, project: String, window: &mut Window, cx: &mut Context<Self>) {
         self.navigate(Route::of(Page::GitHub), window, cx);
@@ -739,6 +782,42 @@ impl Shell {
             .downcast::<crate::views::github::page::GitHubPage>()
         {
             page.update(cx, |p, cx| p.show_actions(project, window, cx));
+        }
+    }
+
+    /// Opens the notes, and acts there.
+    fn with_notes(
+        &mut self,
+        act: fn(&mut crate::views::notes::NotesView, &mut Context<crate::views::notes::NotesView>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.navigate(Route::of(Page::Notes), window, cx);
+        if let Ok(view) = self.view.clone().downcast::<crate::views::notes::NotesView>() {
+            view.update(cx, act);
+        }
+    }
+
+    /// Opens the snippets, and acts there.
+    fn with_snippets(
+        &mut self,
+        act: impl FnOnce(&mut SnippetsView, &mut Context<SnippetsView>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.navigate(Route::of(Page::Snippets), window, cx);
+        if let Ok(view) = self.view.clone().downcast::<SnippetsView>() {
+            view.update(cx, act);
+        }
+    }
+
+    /// Opens the tasks, and one of them.
+    fn show_tasks(&mut self, task: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.navigate(Route::of(Page::Tasks), window, cx);
+        if let Some(task) = task
+            && let Ok(view) = self.view.clone().downcast::<crate::views::tasks::TasksView>()
+        {
+            view.update(cx, |v, cx| v.show(task, cx));
         }
     }
 
@@ -871,8 +950,8 @@ impl Shell {
         workspace.update(cx, |w, cx| w.focus(session, window, cx));
     }
 
-    /// Asks before quitting while `busy` terminals run a program, as the
-    /// version in Go did; once confirmed the window closes.
+    /// Asks before quitting while `busy` terminals run a program;
+    /// once confirmed the window closes.
     /// Closes the window without asking (the update installer waits for
     /// NEXORA to end, then starts it again).
     pub(crate) fn quit_for_update(&mut self, window: &mut Window, _: &mut Context<Self>) {
@@ -881,12 +960,27 @@ impl Shell {
         window.remove_window();
     }
 
-    fn ask_quit(&mut self, busy: usize, state_file: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    /// Asks before quitting with `busy` terminals running and `unsaved`
+    /// files changed.
+    fn ask_quit(
+        &mut self,
+        (busy, unsaved): (usize, usize),
+        state_file: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.quit.dialog.is_some() {
             return;
         }
         let mut spec = Confirmation::new(msg!("terminal-close-appTitle"), msg!("terminal-close-quit"));
-        spec.consequences = vec![msg!("terminal-close-appBusy", count = busy).into()];
+        if busy > 0 {
+            spec.consequences
+                .push(msg!("terminal-close-appBusy", count = busy).into());
+        }
+        if unsaved > 0 {
+            spec.consequences
+                .push(msg!("files-quitUnsaved", count = unsaved).into());
+        }
         let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
         let done = cx.subscribe_in(
             &dialog,
@@ -1005,6 +1099,10 @@ impl Shell {
             self.zoom(zoom, cx);
             return;
         }
+        // An editor uses some keys itself (Ctrl+B, Tab in a list).
+        if nexora_ui::text_input::field_takes(&event.keystroke, window, cx) {
+            return;
+        }
         let in_dialog = cx.try_global::<Modals>().is_some_and(Modals::any_open);
         // Tab moves the focus, and stays inside an open dialog; a terminal
         // types it, and keeps its keys except the shortcuts of the window.
@@ -1094,6 +1192,8 @@ fn toast(n: &crate::notifications::Notification, shell: gpui::WeakEntity<Shell>,
             Target::Projects => msg!("notifications-actions-projects"),
             Target::GitHubSettings => msg!("notifications-actions-github"),
             Target::Actions(_) => msg!("notifications-actions-runs"),
+            Target::Tasks(None) => msg!("notifications-actions-tasks"),
+            Target::Tasks(Some(_)) => msg!("notifications-actions-task"),
         };
         let run: nexora_widgets::toast::ToastRun = Rc::new(move |window, cx| {
             let target = target.clone();
@@ -1106,6 +1206,7 @@ fn toast(n: &crate::notifications::Notification, shell: gpui::WeakEntity<Shell>,
                 Target::Terminal(id) => shell.show_terminal(&id, window, cx),
                 Target::Projects => shell.navigate(Route::of(Page::Projects), window, cx),
                 Target::Actions(id) => shell.show_actions(id, window, cx),
+                Target::Tasks(id) => shell.show_tasks(id, window, cx),
                 Target::GitHubSettings => {
                     shell.navigate(Route::Settings(crate::nav::SettingsSection::GitHub), window, cx);
                 }

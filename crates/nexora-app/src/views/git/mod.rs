@@ -172,6 +172,18 @@ impl Focusable for GitView {
     }
 }
 
+/// What the next Git tab opened shows first: a project, one of its files,
+/// and whether its history is wanted rather than its changes.
+#[derive(Default)]
+struct Asked(Option<(String, String, bool)>);
+
+impl gpui::Global for Asked {}
+
+/// Asks the Git tab of `project`, about to open, for a file.
+pub(crate) fn ask_for(project: &str, path: String, history: bool, cx: &mut App) {
+    cx.set_global(Asked(Some((project.to_string(), path, history))));
+}
+
 /// Reloads coming in a burst are grouped.
 const RELOAD_DELAY: Duration = Duration::from_millis(150);
 
@@ -256,6 +268,13 @@ impl GitView {
             subscriptions,
         };
         view.load_info(cx);
+        if let Some((_, path, history)) = cx.default_global::<Asked>().0.take_if(|(id, ..)| *id == view.id) {
+            if history {
+                view.history_of(path, window, cx);
+            } else {
+                view.changes.wish = Some((path, window.window_handle()));
+            }
+        }
         view.load(cx);
         view
     }

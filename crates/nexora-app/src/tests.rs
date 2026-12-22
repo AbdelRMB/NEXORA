@@ -1197,3 +1197,401 @@ fn the_gemini_key_is_saved_tested_and_removed(cx: &mut TestAppContext) {
             .is_none()
     );
 }
+
+#[gpui::test]
+fn a_task_is_typed_opened_finished_and_restored(cx: &mut TestAppContext) {
+    use nexora_tasks::{Priority, Status};
+    let f = open(cx);
+    // From anywhere: the quick entry.
+    testing::keys(f.cx, "ctrl-shift-n");
+    assert!(Tree::capture(f.cx).find(Role::Dialog, "New task").is_some());
+    f.cx.simulate_input("Write the guide !high #docs tomorrow");
+    testing::keys(f.cx, "enter");
+    f.cx.run_until_parked();
+    assert!(Tree::capture(f.cx).find(Role::Dialog, "New task").is_none());
+    let read = || f.services.tasks.catalogue().unwrap().tasks;
+    let task = read().remove(0);
+    assert_eq!(
+        (task.title.as_str(), task.priority),
+        ("Write the guide", Priority::High)
+    );
+    assert_eq!(task.due, Some(crate::tasks::today().plus(1)));
+    assert_eq!(task.tags[0].name, "docs");
+    // The list changes it in place.
+    assert!(testing::click(f.cx, Role::Link, "Tasks"));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Button, "Priority: High"));
+    assert!(testing::click(f.cx, Role::MenuItem, "Low"));
+    f.cx.run_until_parked();
+    assert_eq!(read()[0].priority, Priority::Low);
+    assert!(testing::click(
+        f.cx,
+        Role::Button,
+        "Mark “Write the guide” as done"
+    ));
+    f.cx.run_until_parked();
+    assert_eq!(read()[0].status, Status::Done);
+    // Finished: hidden until asked for, then deleted and taken back.
+    assert!(testing::click(f.cx, Role::Button, "Show done"));
+    f.cx.run_until_parked();
+    f.services.tasks.delete(&[task.id]).unwrap();
+    assert!(testing::click(f.cx, Role::Button, "Trash"));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Button, "Restore"));
+    f.cx.run_until_parked();
+    assert_eq!(read().len(), 1);
+}
+
+/// Drags what is at the centre of `from` to the centre of `to`.
+fn drag(cx: &mut VisualTestContext, from: gpui::Bounds<gpui::Pixels>, to: gpui::Bounds<gpui::Pixels>) {
+    use gpui::{Modifiers, MouseButton, point, px};
+    let (from, to) = (from.center(), to.center());
+    let none = Modifiers::default();
+    cx.simulate_mouse_down(from, MouseButton::Left, none);
+    cx.simulate_mouse_move(from + point(px(20.0), px(6.0)), Some(MouseButton::Left), none);
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), none);
+    cx.simulate_mouse_up(to, MouseButton::Left, none);
+    cx.run_until_parked();
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn tasks_are_dragged_on_the_board_and_the_calendar(cx: &mut TestAppContext) {
+    use nexora_tasks::{NewTask, Status};
+    let f = open(cx);
+    // The view follows the events of the changes.
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(900.0)));
+    let tasks = f.services.tasks.clone();
+    for title in ["First", "Second"] {
+        let new = NewTask {
+            title: title.into(),
+            status: Status::Todo,
+            ..NewTask::default()
+        };
+        tasks.create(&new).unwrap();
+    }
+    let read = |title: &str| {
+        let all = tasks.catalogue().unwrap().tasks;
+        all.into_iter().find(|t| t.title == title).unwrap()
+    };
+    assert!(testing::click(f.cx, Role::Link, "Tasks"));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::RadioButton, "Board"));
+    f.cx.run_until_parked();
+    let at = |cx: &mut VisualTestContext, role, name: &str| {
+        testing::bounds(cx, role, name).unwrap_or_else(|| panic!("{name} not shown"))
+    };
+    // Before another card of the same column, then to another column.
+    let first = at(f.cx, Role::Button, "First");
+    let second = at(f.cx, Role::Button, "Second");
+    let (from, to) = if first.top() < second.top() {
+        (second, first)
+    } else {
+        (first, second)
+    };
+    let before = read("First").sort_key < read("Second").sort_key;
+    drag(f.cx, from, to);
+    assert_eq!(read("First").sort_key < read("Second").sort_key, !before);
+    let card = at(f.cx, Role::Button, "First");
+    let column = at(f.cx, Role::Group, "In progress");
+    drag(f.cx, card, column);
+    assert_eq!(read("First").status, Status::InProgress);
+    // From the side of the calendar to today, and back.
+    assert!(testing::click(f.cx, Role::RadioButton, "Calendar"));
+    f.cx.run_until_parked();
+    let today = crate::tasks::today();
+    let name = nexora_i18n::format::day(today.0, Lang::En);
+    let (chip, day) = (at(f.cx, Role::Button, "First"), at(f.cx, Role::Group, &name));
+    drag(f.cx, chip, day);
+    assert_eq!(read("First").due, Some(today));
+    let (chip, side) = (
+        at(f.cx, Role::Button, "First"),
+        at(f.cx, Role::Group, "No due date"),
+    );
+    drag(f.cx, chip, side);
+    assert_eq!(read("First").due, None);
+}
+
+#[gpui::test]
+fn a_note_is_written_linked_and_put_away(cx: &mut TestAppContext) {
+    let f = open(cx);
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(900.0)));
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1200));
+        cx.run_until_parked();
+    };
+    let notes = f.services.notes.clone();
+    let titles = || -> Vec<String> {
+        let all = notes.catalogue().unwrap().notes;
+        all.into_iter().map(|n| n.title).collect()
+    };
+    assert!(testing::click(f.cx, Role::Link, "Notes"));
+    settle(f.cx);
+    // The title of a new note is selected: it is typed over.
+    assert!(testing::click(f.cx, Role::Button, "New note"));
+    settle(f.cx);
+    f.cx.simulate_input("Plan");
+    f.cx.simulate_keystrokes("enter");
+    f.cx.simulate_input("See [[Budget]]");
+    settle(f.cx);
+    assert_eq!(titles(), ["Plan"]);
+    let plan = notes.catalogue().unwrap().notes.remove(0);
+    assert_eq!(plan.body, "See [[Budget]]");
+    // Ctrl+B is bold in the text, not the sidebar.
+    f.cx.simulate_keystrokes("ctrl-b");
+    f.cx.simulate_input("x");
+    settle(f.cx);
+    assert_eq!(notes.get(&plan.id).unwrap().body, "See [[Budget]]**x**");
+    // Changed elsewhere: the open note follows, then a conflict asks.
+    let version = notes.get(&plan.id).unwrap().version;
+    notes.save(&plan.id, "Plan", "Other [[Budget]]", version).unwrap();
+    settle(f.cx);
+    f.cx.simulate_keystrokes("ctrl-end");
+    f.cx.simulate_input("!");
+    settle(f.cx);
+    assert_eq!(notes.get(&plan.id).unwrap().body, "Other [[Budget]]!");
+    // The missing note is created from its link, and links back.
+    assert!(testing::click(f.cx, Role::Button, "Budget"));
+    settle(f.cx);
+    assert_eq!(titles().len(), 2);
+    let budget = notes.catalogue().unwrap().notes;
+    let budget = budget.into_iter().find(|n| n.title == "Budget").unwrap();
+    assert_eq!(notes.links(&budget.id, "Budget").unwrap().back[0].id, plan.id);
+    assert!(testing::click(f.cx, Role::Button, "Plan"), "linked from");
+    settle(f.cx);
+    // Closed while typing: written.
+    f.cx.simulate_keystrokes("ctrl-end");
+    f.cx.simulate_input("?");
+    assert!(testing::click(f.cx, Role::Link, "Dashboard"));
+    f.cx.run_until_parked();
+    assert_eq!(notes.get(&plan.id).unwrap().body, "Other [[Budget]]!?");
+    // An earlier text is compared, then comes back.
+    notes.save_over(&plan.id, "Plan", "Lost").unwrap();
+    assert!(testing::click(f.cx, Role::Link, "Notes"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::ListBoxOption, "Plan"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Actions"));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::MenuItem, "History"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Restore this version"));
+    settle(f.cx);
+    assert_eq!(notes.get(&plan.id).unwrap().body, "Other [[Budget]]!?");
+    // The note of the day is the same one all day.
+    for _ in 0..2 {
+        f.shell.update_in(f.cx, |s, window, cx| {
+            s.run(crate::commands::Action::TodayNote, window, cx);
+        });
+        settle(f.cx);
+    }
+    let today = crate::tasks::today().iso();
+    assert_eq!(titles().iter().filter(|t| **t == today).count(), 1);
+}
+
+#[gpui::test]
+fn a_snippet_is_written_found_and_copied(cx: &mut TestAppContext) {
+    let f = open(cx);
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(900.0)));
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1200));
+        cx.run_until_parked();
+    };
+    let snippets = f.services.snippets.clone();
+    let copied =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+    assert!(testing::click(f.cx, Role::Link, "Snippets"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "New snippet"));
+    settle(f.cx);
+    // Without a code, nothing is saved.
+    f.cx.simulate_input("Undo the last commit");
+    f.cx.simulate_keystrokes("enter");
+    settle(f.cx);
+    assert_eq!(snippets.list().unwrap(), []);
+    // Left, then found again as it was typed.
+    assert!(testing::click(f.cx, Role::Link, "Notes"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Link, "Snippets"));
+    settle(f.cx);
+    f.cx.simulate_input("git reset --soft HEAD~1");
+    f.cx.simulate_keystrokes("ctrl-enter");
+    settle(f.cx);
+    let all = snippets.list().unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(
+        (all[0].title.as_str(), all[0].language.as_str()),
+        ("Undo the last commit", "bash")
+    );
+    // Copied from the page, then from the palette.
+    assert!(testing::click(f.cx, Role::Button, "Copy"));
+    settle(f.cx);
+    assert_eq!(copied(f.cx).as_deref(), Some("git reset --soft HEAD~1"));
+    assert_eq!(snippets.list().unwrap()[0].uses, 1);
+    f.cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string("x".into())));
+    f.cx.simulate_keystrokes("ctrl-k");
+    settle(f.cx);
+    f.cx.simulate_input("s:reset soft");
+    settle(f.cx);
+    f.cx.simulate_keystrokes("enter");
+    settle(f.cx);
+    assert_eq!(copied(f.cx).as_deref(), Some("git reset --soft HEAD~1"));
+    assert_eq!(snippets.list().unwrap()[0].uses, 2);
+    // What is typed is not lost by a click elsewhere without a question.
+    assert!(testing::click(f.cx, Role::Button, "Edit"));
+    settle(f.cx);
+    f.cx.simulate_input("# ");
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "New snippet"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Discard"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Cancel"));
+    settle(f.cx);
+    assert_eq!(snippets.list().unwrap()[0].code, "git reset --soft HEAD~1");
+    // Written in a file, then read again: everything is already there.
+    let file = f.services.paths.data.join("export.json");
+    snippets.export(&file).unwrap();
+    let (library, plan) = snippets.read_file(&file).unwrap();
+    assert_eq!((library.len(), plan.new, plan.duplicates), (1, 0, 1));
+    std::fs::write(&file, [0xff, 0xfe]).unwrap();
+    assert!(snippets.read_file(&file).is_err());
+    // Deleted from the list, once confirmed.
+    f.cx.simulate_keystrokes("delete");
+    settle(f.cx);
+    assert_eq!(snippets.list().unwrap().len(), 1);
+    assert!(testing::click(f.cx, Role::Button, "Delete"));
+    settle(f.cx);
+    assert_eq!(snippets.list().unwrap(), []);
+}
+
+#[gpui::test]
+#[allow(clippy::too_many_lines)]
+fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(900.0)));
+    let repo = tempfile::tempdir().unwrap();
+    let dir = repo.path();
+    git(dir, &["init", "-q", "-b", "main"]);
+    std::fs::create_dir_all(dir.join("src/ui")).unwrap();
+    std::fs::write(dir.join(".gitignore"), "*.log\n").unwrap();
+    std::fs::write(dir.join("debug.log"), "x").unwrap();
+    std::fs::write(dir.join("src/ui/button.rs"), "fn draw() {}\n").unwrap();
+    std::fs::write(dir.join("setup.bat"), "exit 1\n").unwrap();
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+    let uuid = uuid::Uuid::parse_str(&id).unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Overview), window, cx);
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+    };
+    let rows = |cx: &mut VisualTestContext| Tree::capture(cx).names(Role::TreeItem);
+    let copied =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Tab, "Files"));
+    settle(f.cx);
+    // What git ignores is hidden.
+    assert_eq!(rows(f.cx), ["src", ".gitignore", "setup.bat"]);
+    for folder in ["src", "ui"] {
+        assert!(testing::click(f.cx, Role::TreeItem, folder));
+        settle(f.cx);
+    }
+    assert!(testing::click(f.cx, Role::TreeItem, "button.rs"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Copy the content"));
+    assert_eq!(copied(f.cx).as_deref(), Some("fn draw() {}\n"));
+    // Changed on the disk: read again, the folders stay open.
+    std::fs::write(dir.join("src/ui/button.rs"), "fn draw() { again() }\n").unwrap();
+    std::fs::write(dir.join("src/ui/menu.rs"), "").unwrap();
+    bus.publish(
+        crate::files::FILES_CHANGED,
+        crate::files::FilesChanged {
+            project_id: id.clone(),
+            folders: Some(vec!["src/ui".into()]),
+        },
+    );
+    settle(f.cx);
+    assert!(rows(f.cx).contains(&"menu.rs".to_string()), "{:?}", rows(f.cx));
+    assert!(testing::click(f.cx, Role::Button, "Copy the content"));
+    assert_eq!(copied(f.cx).as_deref(), Some("fn draw() { again() }\n"));
+    // Favourite, first in the tree.
+    assert!(testing::click(f.cx, Role::Button, "Add to favorites"));
+    settle(f.cx);
+    assert_eq!(f.services.files.favorites(&id).unwrap(), ["src/ui/button.rs"]);
+    assert_eq!(rows(f.cx)[..2], ["Favorites", "button.rs"]);
+    // Typed in the editor, written by Ctrl+S.
+    assert!(testing::click(
+        f.cx,
+        Role::MultilineTextInput,
+        "Content of the file"
+    ));
+    f.cx.simulate_keystrokes("ctrl-home");
+    f.cx.simulate_input("// x\n");
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Save"));
+    settle(f.cx);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("src/ui/button.rs")).unwrap(),
+        "// x\nfn draw() { again() }\n"
+    );
+    assert!(!testing::click(f.cx, Role::Button, "Save"));
+    // Ctrl+P, a part of the name, Enter.
+    f.cx.simulate_keystrokes("ctrl-p");
+    settle(f.cx);
+    f.cx.simulate_input("mnu");
+    settle(f.cx);
+    assert_eq!(rows(f.cx), ["menu.rs"]);
+    f.cx.simulate_keystrokes("escape");
+    settle(f.cx);
+    // The changes of the file, in the Git tab, and back where it was.
+    assert!(testing::click(f.cx, Role::Button, "Show changes"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::CheckBox, "Added line 1"));
+    assert!(testing::click(f.cx, Role::Tab, "Files"));
+    settle(f.cx);
+    assert!(rows(f.cx).contains(&"menu.rs".to_string()), "{:?}", rows(f.cx));
+    // Gone from the disk: nothing left to copy.
+    std::fs::remove_file(dir.join("src/ui/button.rs")).unwrap();
+    bus.publish(
+        crate::files::FILES_CHANGED,
+        crate::files::FilesChanged {
+            project_id: id.clone(),
+            folders: None,
+        },
+    );
+    settle(f.cx);
+    assert!(!testing::click(f.cx, Role::Button, "Copy the content"));
+    // A script is not run without a confirmation, nor a file outside read.
+    let refused = f
+        .services
+        .files
+        .open_default(&id, "setup.bat", false)
+        .unwrap_err();
+    assert_eq!(refused.params()["field"], "program");
+    assert!(f.services.files.preview(&id, "../x").is_err());
+}

@@ -1,4 +1,4 @@
--- +goose Up
+-- +migrate Up
 -- Monorepos: the tool declaring the workspace and its internal modules
 -- (folders relative to the project).
 
@@ -10,6 +10,6 @@ CREATE TABLE project_modules (
     PRIMARY KEY (project_id, path)
 ) STRICT;
 
--- +goose Down
+-- +migrate Down
 DROP TABLE project_modules;
 ALTER TABLE projects DROP COLUMN workspace_kind;

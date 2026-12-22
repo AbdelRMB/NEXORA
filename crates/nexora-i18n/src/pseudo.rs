@@ -38,7 +38,7 @@ fn accent(c: char) -> char {
     }
 }
 
-/// The pseudo-localised form of `text`, like `pseudoLocalize` of the Go version.
+/// The pseudo-localised form of `text`.
 #[must_use]
 pub fn localize(text: &str) -> String {
     // JavaScript counted UTF-16 units; for the texts of NEXORA it is the same.

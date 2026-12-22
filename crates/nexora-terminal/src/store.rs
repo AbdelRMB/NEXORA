@@ -1,6 +1,5 @@
 //! The profiles, the saved commands, the history of the commands run by
-//! the application and the terminals to restore, in the database (same
-//! tables and rules as the Go version).
+//! the application and the terminals to restore, in the database.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

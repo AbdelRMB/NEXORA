@@ -203,6 +203,8 @@ pub struct Repo {
     pub remote_behind: i64,
     /// Local clones of the same repository.
     pub clones: usize,
+    /// Where the last runs of the current branch stand, if it has any.
+    pub ci: Option<nexora_github::RunState>,
 }
 
 /// Every local repository linked to GitHub.
@@ -419,6 +421,7 @@ fn repo_item(
         verified_at: 0,
         remote_behind: 0,
         clones: 1,
+        ci: None,
     };
     let empty = GithubRepository::default();
     if let Some(c) = cache {
@@ -604,7 +607,19 @@ impl GitHubService {
             *clones.entry(repo_key.clone()).or_default() += 1;
             items.push(repo_item(list[i], owner, name, cache.get(&repo_key), now));
         }
+        let ci: HashMap<(String, String), String> = self
+            .inner
+            .db
+            .read(|c| q::list_github_ci(c).db())?
+            .into_iter()
+            .map(|c| ((c.repo_key, c.branch), c.state))
+            .collect();
         for item in &mut items {
+            if !item.detached {
+                item.ci = ci
+                    .get(&(key(&item.owner, &item.name), item.branch.clone()))
+                    .and_then(|s| nexora_github::RunState::parse(s));
+            }
             item.clones = clones.get(&key(&item.owner, &item.name)).copied().unwrap_or(1);
         }
         Ok(items)
@@ -653,6 +668,7 @@ impl GitHubService {
     fn refresh_one(&self, p: Priority, item: &Repo, force: bool) -> Result<(), AppError> {
         let client = &self.inner.client;
         client.repository(p, &item.owner, &item.name, force)?;
+        self.read_ci(p, item, force);
         let Some((remote, branch)) = item.upstream.split_once('/') else {
             return Ok(());
         };
@@ -1084,7 +1100,7 @@ pub use new_pull::{PullChoices, PullDraft, PushFirst};
 
 #[path = "github_actions.rs"]
 mod actions;
-pub use actions::{FOLLOW_EVERY, LogView, RunDetail, WORKFLOW_COMPLETED, WorkflowCompleted};
+pub use actions::{FOLLOW_EVERY, LogView, RunDetail, WORKFLOW_COMPLETED, WorkflowChoices, WorkflowCompleted};
 
 #[path = "github_issues.rs"]
 mod issues;

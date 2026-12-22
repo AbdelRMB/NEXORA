@@ -11,7 +11,7 @@ pub const APP_DIR_NAME: &str = "NEXORA";
 /// from the installed application.
 pub const ENV_DATA_DIR: &str = "NEXORA_DATA_DIR";
 
-/// The application folders (the same as the Go version: data is kept).
+/// The application folders (they never change: data is kept).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppPaths {
     /// Database and window state.

@@ -1,4 +1,4 @@
--- +goose Up
+-- +migrate Up
 -- Key/value metadata about the database itself (creation time, app version
 -- that last opened it). Domain tables arrive with their own migrations.
 CREATE TABLE app_meta (
@@ -7,5 +7,5 @@ CREATE TABLE app_meta (
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 ) STRICT;
 
--- +goose Down
+-- +migrate Down
 DROP TABLE app_meta;

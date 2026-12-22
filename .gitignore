@@ -5,16 +5,14 @@
 
 # Build Rust
 /target/
-
-# Ancien build de la version Go
 /bin/
 
 # Bases et logs locaux
 *.db
 *.db-shm
 *.db-wal
-# Exception : base produite par la version Go pour le test de compatibilité (MIG-035)
-!crates/nexora-db/tests/fixtures/go-v11.db
+# Exception : base d’une ancienne version, pour le test de compatibilité
+!crates/nexora-db/tests/fixtures/v11.db
 *.log
 
 # IDE

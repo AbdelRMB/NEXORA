@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 github-access-accessible = Accessible
 github-access-archived = Archivé
 github-access-forbidden = Accès refusé
@@ -503,3 +501,21 @@ github-actions-log-notReady = Ce log n’est pas disponible sur GitHub.
 github-actions-log-empty = Le log est vide.
 github-actions-log-startMissing = Log long : seules ses dernières lignes sont affichées.
 github-actions-log-endMissing = Log très long : sa fin n’est visible que sur GitHub.
+github-actions-cancel = Arrêter l’exécution
+github-actions-cancelTitle = Arrêter { $workflow } #{ $number } ?
+github-actions-cancelWhat = Les jobs en cours s’arrêtent sur GitHub.
+github-actions-cancelDone = Arrêt demandé
+github-actions-start = Lancer un workflow
+github-actions-startRun = Lancer
+github-actions-startDone = Workflow lancé
+github-actions-inputNumber = Entrez un nombre.
+github-actions-noWorkflow = Ce dépôt n’a aucun workflow.
+github-actions-workflowOff = Ce workflow est désactivé : il ne s’exécute pas.
+github-actions-notOnBranch = Ce workflow n’est pas sur cette branche.
+github-actions-notByHand = Sur cette branche, ce workflow ne se lance pas à la main (pas d’événement workflow_dispatch).
+github-actions-turnOn = Activer
+github-actions-turnOff = Désactiver
+github-actions-turnOffAsk = Désactiver…
+github-actions-turnOffTitle = Désactiver ce workflow ?
+github-actions-turnOffWhat = { $workflow } ne s’exécutera plus sur GitHub, pour personne, jusqu’à sa réactivation.
+github-ci-label = GitHub Actions : { $state }

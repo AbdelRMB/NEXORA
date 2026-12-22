@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 projects-actions = Actions pour { $name }
 projects-add-action = Ajouter un dossier
 projects-add-dialogTitle = Choisir un dossier de projet

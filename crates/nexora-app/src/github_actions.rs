@@ -2,14 +2,18 @@
 //! log of a job, running again; and, after a push, the runs it started
 //! followed until they end ([`WORKFLOW_COMPLETED`]).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 use nexora_core::{AppError, CancelToken, EventName};
-use nexora_github::{Job, LogLine, Priority, Run, RunState, log_lines};
+use nexora_db::DbResultExt as _;
+use nexora_db::queries::github as q;
+use nexora_github::{
+    Job, LogLine, Priority, Run, RunState, Workflow, WorkflowInput, branch_state, key, log_lines,
+};
 use nexora_jobs::{Scheduler, Task};
 
-use super::GitHubService;
+use super::{GitHubService, REPOSITORIES_CHANGED, Repo, RepositoriesChanged};
 use crate::git::joined;
 use crate::github::lock;
 
@@ -59,6 +63,17 @@ pub struct LogView {
     pub end_missing: bool,
     /// Its first lines are left out.
     pub start_missing: bool,
+}
+
+/// What can be started by hand in a repository.
+#[derive(Clone, Debug, Default)]
+pub struct WorkflowChoices {
+    /// Its workflows, by name; GitHub's own are left out.
+    pub workflows: Vec<Workflow>,
+    /// Its branches on GitHub.
+    pub branches: Vec<String>,
+    /// The branch to start with: the current one when GitHub has it.
+    pub branch: String,
 }
 
 /// A push whose runs are followed.
@@ -118,9 +133,72 @@ impl GitHubService {
     /// `NOT_FOUND` (not a GitHub repository), `GITHUB_*`.
     pub fn runs(&self, project_id: &str, force: bool) -> Result<Vec<Run>, AppError> {
         let item = self.project(project_id)?;
-        self.inner
+        let runs = self
+            .inner
             .client
-            .runs(Priority::View, &item.owner, &item.name, force)
+            .runs(Priority::View, &item.owner, &item.name, force)?;
+        // Without a run of the branch among them, nothing is known.
+        if let Some(state) = branch_state(&runs, &item.branch) {
+            self.keep_ci(&item, Some(state), true);
+        }
+        Ok(runs)
+    }
+
+    /// Reads where the runs of the current branch of `item` stand. A
+    /// repository without Actions, or whose runs are refused, is left alone.
+    pub(super) fn read_ci(&self, p: Priority, item: &Repo, force: bool) {
+        if item.detached || item.branch.is_empty() {
+            return;
+        }
+        match self
+            .inner
+            .client
+            .branch_runs(p, &item.owner, &item.name, &item.branch, force)
+        {
+            Ok(runs) => self.keep_ci(item, branch_state(&runs, &item.branch), false),
+            Err(e) => tracing::debug!(project = %item.project_id, error = %e, "runs not read"),
+        }
+    }
+
+    /// Keeps where the runs of the current branch of `item` stand; tells
+    /// the views when it changed and `announce` is set.
+    fn keep_ci(&self, item: &Repo, state: Option<RunState>, announce: bool) {
+        if state == item.ci || item.detached {
+            return;
+        }
+        let ci = q::GithubCi {
+            repo_key: key(&item.owner, &item.name),
+            branch: item.branch.clone(),
+            state: state.map_or_default(|s| s.as_str().to_string()),
+        };
+        let now = self.now();
+        let kept = self.inner.db.write(|tx| match state {
+            Some(_) => q::set_github_ci(tx, &ci, now).db(),
+            None => q::delete_github_ci(tx, &ci.repo_key, &ci.branch).db(),
+        });
+        match kept {
+            Ok(()) if announce => self.inner.bus.publish(
+                REPOSITORIES_CHANGED,
+                RepositoriesChanged {
+                    project_ids: vec![item.project_id.clone()],
+                },
+            ),
+            Ok(()) => {}
+            Err(e) => tracing::warn!(error = %e, "state of the runs not kept"),
+        }
+    }
+
+    /// Where the runs of the current branch of each project stand.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn ci_states(&self) -> Result<HashMap<String, RunState>, AppError> {
+        Ok(self
+            .items()?
+            .into_iter()
+            .filter_map(|i| Some((i.project_id, i.ci?)))
+            .collect())
     }
 
     /// A run and its jobs.
@@ -170,6 +248,97 @@ impl GitHubService {
         self.inner.client.rerun(&item.owner, &item.name, run, failed_only)
     }
 
+    /// Cancels a run.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GITHUB_FORBIDDEN`, `GITHUB_*`.
+    pub fn cancel_run(&self, project_id: &str, run: u64) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        self.inner.client.cancel_run(&item.owner, &item.name, run)
+    }
+
+    /// The workflows and branches of a project's repository.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GITHUB_*`.
+    pub fn workflow_choices(&self, project_id: &str) -> Result<WorkflowChoices, AppError> {
+        let item = self.project(project_id)?;
+        let (owner, name, c, p) = (&item.owner, &item.name, &self.inner.client, Priority::User);
+        let (workflows, branches) = std::thread::scope(|s| {
+            let branches = s.spawn(|| c.branches(p, owner, name));
+            (c.workflows(p, owner, name, true), joined(branches))
+        });
+        let (mut workflows, mut branches) = (workflows?, branches?);
+        workflows.retain(Workflow::has_file);
+        workflows.sort_by_key(|w| w.name.to_lowercase());
+        // The default branch may be past the first hundred.
+        let default = item.default_branch;
+        if !default.is_empty() && !branches.contains(&default) {
+            branches.insert(0, default.clone());
+        }
+        let branch = [item.branch, default]
+            .into_iter()
+            .find(|b| branches.contains(b))
+            .or_else(|| branches.first().cloned())
+            .unwrap_or_default();
+        Ok(WorkflowChoices {
+            workflows,
+            branches,
+            branch,
+        })
+    }
+
+    /// The inputs of a workflow on a branch; `None`: not started by hand.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GITHUB_NOT_FOUND` (not on this branch), `GITHUB_*`.
+    pub fn workflow_inputs(
+        &self,
+        project_id: &str,
+        workflow: &Workflow,
+        branch: &str,
+    ) -> Result<Option<Vec<WorkflowInput>>, AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .workflow_inputs(Priority::User, &item.owner, &item.name, workflow, branch)
+    }
+
+    /// Starts a workflow on a branch, and follows it until it ends.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GITHUB_FORBIDDEN`, `GITHUB_VALIDATION`, `GITHUB_*`.
+    pub fn start_workflow(
+        &self,
+        project_id: &str,
+        workflow: u64,
+        branch: &str,
+        inputs: &BTreeMap<String, String>,
+    ) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .dispatch(&item.owner, &item.name, workflow, branch, inputs)?;
+        self.follow_push(project_id);
+        Ok(())
+    }
+
+    /// Turns a workflow on or off.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GITHUB_FORBIDDEN`, `GITHUB_*`.
+    pub fn enable_workflow(&self, project_id: &str, workflow: u64, on: bool) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        self.inner
+            .client
+            .enable_workflow(&item.owner, &item.name, workflow, on)
+    }
+
     /// Follows the runs a push just made may start.
     pub(super) fn follow_push(&self, project_id: &str) {
         let now = self.now();
@@ -188,9 +357,14 @@ impl GitHubService {
                 break;
             }
             let runs = self.project(&project).and_then(|item| {
-                self.inner
+                let runs = self
+                    .inner
                     .client
-                    .runs(Priority::Background, &item.owner, &item.name, true)
+                    .runs(Priority::Background, &item.owner, &item.name, true)?;
+                if let Some(state) = branch_state(&runs, &item.branch) {
+                    self.keep_ci(&item, Some(state), true);
+                }
+                Ok(runs)
             });
             // Without an answer, the age of the push still ends the wait.
             let runs = runs.unwrap_or_else(|e| {

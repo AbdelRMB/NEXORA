@@ -1,6 +1,5 @@
-//! Migrations compatible with goose: the same `NNNNN_name.sql` files and the
-//! same `goose_db_version` table, so a database migrated by the Go version is
-//! recognised as it is.
+//! Migrations: numbered SQL files (`NNNNN_name.sql`) and a table that records
+//! the ones applied.
 //!
 //! The files of `migrations/` are never modified once released: a change
 //! of schema is a new numbered file.
@@ -14,8 +13,9 @@ use rusqlite::{Connection, TransactionBehavior, params};
 
 use crate::{Db, err};
 
-/// The goose version table.
-const VERSION_TABLE: &str = "goose_db_version";
+/// The table of the migrations applied. Every installed database has it under
+/// this name: renaming it would make them unreadable by earlier versions.
+pub(crate) const VERSION_TABLE: &str = "goose_db_version";
 
 macro_rules! migration {
     ($file:literal) => {
@@ -37,6 +37,13 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("00010_github.sql"),
     migration!("00011_terminal.sql"),
     migration!("00012_notifications.sql"),
+    migration!("00013_github_ci.sql"),
+    migration!("00014_tasks.sql"),
+    migration!("00015_task_reminders.sql"),
+    migration!("00016_notes.sql"),
+    migration!("00017_project_notes.sql"),
+    migration!("00018_snippets.sql"),
+    migration!("00019_file_favorites.sql"),
 ];
 
 /// A parsed migration.
@@ -44,13 +51,13 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
 pub struct Migration {
     /// The number at the start of the file name.
     pub version: i64,
-    /// The statements of the `-- +goose Up` section.
+    /// The statements of the `-- +migrate Up` section.
     pub up: String,
-    /// `-- +goose NO TRANSACTION`: run outside a transaction.
+    /// `-- +migrate NO TRANSACTION`: run outside a transaction.
     pub no_transaction: bool,
 }
 
-/// Reads a goose SQL file: the `Up` section up to `-- +goose Down`.
+/// Reads a migration file: the `Up` section up to `-- +migrate Down`.
 ///
 /// # Errors
 ///
@@ -71,13 +78,13 @@ pub fn parse(file: &str, text: &str) -> Result<Migration, AppError> {
     let mut section = None;
     let mut no_transaction = false;
     for line in text.lines() {
-        let annotation = line.trim().strip_prefix("-- +goose ").map(str::trim);
+        let annotation = line.trim().strip_prefix("-- +migrate ").map(str::trim);
         match annotation {
             Some("Up") => section = Some(true),
             Some("Down") => section = Some(false),
             Some("NO TRANSACTION") => no_transaction = true,
-            // StatementBegin/End only group statements for goose's splitter:
-            // the whole section runs as one batch here.
+            // StatementBegin/End only group statements for a reader: the
+            // whole section runs as one batch here.
             Some("StatementBegin" | "StatementEnd") | None => {
                 if section == Some(true) {
                     up.push_str(line);
@@ -121,8 +128,12 @@ fn failed(e: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> AppError {
     AppError::new(ErrorCode::DbMigrationFailed).with_cause(e)
 }
 
-/// Creates the version table as goose does: with version 0, in one
-/// transaction.
+/// Records a version.
+fn record_version() -> String {
+    format!("INSERT INTO {VERSION_TABLE} (version_id, is_applied) VALUES (?, ?)")
+}
+
+/// Creates the version table, with version 0, in one transaction.
 fn ensure_version_table(conn: &mut Connection) -> Result<(), AppError> {
     let exists: bool = conn
         .query_row(
@@ -137,31 +148,27 @@ fn ensure_version_table(conn: &mut Connection) -> Result<(), AppError> {
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(err)?;
-    tx.execute_batch(
-        "CREATE TABLE goose_db_version (
+    tx.execute_batch(&format!(
+        "CREATE TABLE {VERSION_TABLE} (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		version_id INTEGER NOT NULL,
 		is_applied INTEGER NOT NULL,
 		tstamp TIMESTAMP DEFAULT (datetime('now'))
-	)",
-    )
+	)"
+    ))
     .map_err(failed)?;
-    tx.execute(
-        "INSERT INTO goose_db_version (version_id, is_applied) VALUES (?, ?)",
-        params![0, true],
-    )
-    .map_err(failed)?;
+    tx.execute(&record_version(), params![0, true]).map_err(failed)?;
     tx.commit().map_err(err)
 }
 
-/// The schema version: the highest version recorded by goose.
+/// The schema version: the highest version recorded.
 ///
 /// # Errors
 ///
 /// Database errors.
 pub fn current_version(conn: &mut Connection) -> Result<i64, AppError> {
     ensure_version_table(conn)?;
-    conn.query_row("SELECT MAX(version_id) FROM goose_db_version", [], |r| {
+    conn.query_row(&format!("SELECT MAX(version_id) FROM {VERSION_TABLE}"), [], |r| {
         r.get::<_, Option<i64>>(0)
     })
     .map(Option::unwrap_or_default)
@@ -204,7 +211,7 @@ pub fn migrate(db: &Db, backup_dir: &Path, now: SystemTime) -> Result<MigrationR
         }
         for m in all.iter().filter(|m| m.version > current) {
             tracing::info!(version = m.version, "applying migration");
-            let record = "INSERT INTO goose_db_version (version_id, is_applied) VALUES (?, ?)";
+            let record = &record_version();
             if m.no_transaction {
                 conn.execute_batch(&m.up).map_err(failed)?;
                 conn.execute(record, params![m.version, true]).map_err(failed)?;

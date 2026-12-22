@@ -86,9 +86,18 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
     ),
     ("nexora-updates", &["nexora-core"]),
     ("nexora-ai", &["nexora-core"]),
+    ("nexora-tasks", &["nexora-core", "nexora-db"]),
+    ("nexora-notes", &["nexora-core", "nexora-db"]),
+    ("nexora-snippets", &["nexora-core", "nexora-db"]),
+    ("nexora-files", &["nexora-core", "nexora-platform", "nexora-db"]),
     // Interface
     ("nexora-ui", &["nexora-core", "nexora-platform", "nexora-i18n"]),
-    ("nexora-widgets", &["nexora-core", "nexora-i18n", "nexora-ui"]),
+    // A text library, without a domain: the interface may use it.
+    ("nexora-editor", &[]),
+    (
+        "nexora-widgets",
+        &["nexora-core", "nexora-i18n", "nexora-ui", "nexora-editor"],
+    ),
     // Application: may use every crate.
     (
         "nexora-app",
@@ -104,12 +113,17 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "nexora-i18n",
             "nexora-discovery",
             "nexora-projects",
+            "nexora-tasks",
+            "nexora-notes",
+            "nexora-snippets",
+            "nexora-files",
             "nexora-git",
             "nexora-github",
             "nexora-terminal",
             "nexora-updates",
             "nexora-ui",
             "nexora-widgets",
+            "nexora-editor",
         ],
     ),
     // Release tools: the update signing and the vault of the signing key.

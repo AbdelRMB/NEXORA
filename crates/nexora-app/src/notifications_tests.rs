@@ -243,3 +243,32 @@ fn events_of_the_bus_become_kept_notifications() {
         .unwrap();
     assert_eq!(kept, 1);
 }
+
+#[test]
+fn tasks_due_are_told_together() {
+    use crate::tasks::{TASKS_DUE, TasksDue, When};
+    let task = |id: &str| (id.to_string(), format!("Task {id}"));
+    let one = TasksDue {
+        when: When::Tomorrow,
+        tasks: vec![task("t1")],
+    };
+    let draft = draft_of(&event(TASKS_DUE, one), 0, &Fake::default()).unwrap();
+    assert_eq!(draft.message.key().to_string(), "notifications-tasks-tomorrow");
+    assert_eq!(draft.target, Some(Target::Tasks(Some("t1".into()))));
+    assert!(!draft.persistent);
+    let several = TasksDue {
+        when: When::Late,
+        tasks: vec![task("t1"), task("t2")],
+    };
+    let draft = draft_of(&event(TASKS_DUE, several), 0, &Fake::default()).unwrap();
+    assert_eq!(draft.message.key().to_string(), "notifications-tasks-lateMany");
+    assert_eq!(draft.target, Some(Target::Tasks(None)));
+    assert_eq!(draft.severity, Severity::Warning);
+    // The database takes the category.
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(&dir.path().join("t.db")).unwrap();
+    nexora_db::migrate::migrate(&db, &dir.path().join("b"), std::time::SystemTime::now()).unwrap();
+    for n in Batcher::default().push(draft, 1) {
+        store(&db, &n).unwrap();
+    }
+}

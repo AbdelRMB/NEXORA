@@ -1,0 +1,283 @@
+//! The files of the projects for the views, read-only: nothing here writes
+//! in a project. Every path is relative to the project and checked by
+//! [`nexora_files::Root`].
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use nexora_core::{AppError, Bus, CancelToken, ErrorCode, EventName, SystemClock};
+use nexora_db::Db;
+use nexora_files::{
+    Encoding, Entry, Favorites, Opened, Preview, Root, Stamp, WATCH_DEBOUNCE, Watcher, is_heavy, is_program,
+};
+use nexora_git::Status;
+
+use crate::git::GitService;
+use crate::projects::Projects;
+
+/// Files of the project watched changed on the disk. Payload:
+/// [`FilesChanged`].
+pub const FILES_CHANGED: EventName = EventName::new("files.changed");
+
+/// Payload of [`FILES_CHANGED`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilesChanged {
+    /// The project.
+    pub project_id: String,
+    /// The folders whose content changed (empty path: the project);
+    /// `None`: any of them.
+    pub folders: Option<Vec<String>>,
+}
+
+/// An entry of a folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Item {
+    /// What is on the disk.
+    pub entry: Entry,
+    /// Ignored by git.
+    pub ignored: bool,
+}
+
+impl Item {
+    /// Shown pale: ignored, or a folder of dependencies or builds.
+    #[must_use]
+    pub fn is_pale(&self) -> bool {
+        self.ignored || is_heavy(&self.entry.name)
+    }
+}
+
+/// The content of a folder.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Folder {
+    /// Folders first, then by name.
+    pub items: Vec<Item>,
+    /// There are more entries than those given.
+    pub truncated: bool,
+}
+
+/// The files of the projects.
+#[derive(Clone, Debug)]
+pub struct Files {
+    projects: Projects,
+    git: GitService,
+    favorites: Favorites,
+    bus: Bus,
+}
+
+impl Files {
+    /// The files of the projects of `projects`.
+    #[must_use]
+    pub fn new(db: Arc<Db>, projects: Projects, git: GitService, bus: Bus) -> Self {
+        Self {
+            projects,
+            git,
+            favorites: Favorites::new(db, Arc::new(SystemClock)),
+            bus,
+        }
+    }
+
+    fn root(&self, project: &str) -> Result<Root, AppError> {
+        nexora_core::Id::parse(project)?;
+        Root::new(&self.projects.repository().get(project)?.path)
+    }
+
+    /// The content of the folder `path` of a project (empty: the project).
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, the `PATH_*` codes.
+    pub fn folder(&self, project: &str, path: &str) -> Result<Folder, AppError> {
+        let listing = self.root(project)?.list(path)?;
+        let paths: Vec<String> = listing.entries.iter().map(|e| e.path.clone()).collect();
+        // Not a repository, or no git: nothing is ignored.
+        let ignored = self.git.ignored(project, &paths).unwrap_or_default();
+        Ok(Folder {
+            items: listing
+                .entries
+                .into_iter()
+                .map(|entry| Item {
+                    ignored: ignored.contains(&entry.path),
+                    entry,
+                })
+                .collect(),
+            truncated: listing.truncated,
+        })
+    }
+
+    /// The path of every file worth finding: what git does not ignore, or
+    /// everything but dependencies and builds without a repository.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::folder`].
+    pub fn names(&self, project: &str, cancel: &CancelToken) -> Result<Vec<String>, AppError> {
+        match self.git.list_files(project, cancel) {
+            Ok(files) => Ok(self.root(project)?.without_linked(files)),
+            Err(e) if e.code() == ErrorCode::Cancelled => Err(e),
+            Err(_) => self.root(project)?.walk(&|| cancel.is_cancelled()),
+        }
+    }
+
+    /// The Git state of a project, read without announcing it; `None`
+    /// without a repository.
+    #[must_use]
+    pub fn status(&self, project: &str) -> Option<Status> {
+        self.git.peek_status(project).ok()
+    }
+
+    /// `paths` without those reached through a link.
+    #[must_use]
+    pub fn without_linked(&self, project: &str, paths: Vec<String>) -> Vec<String> {
+        match self.root(project) {
+            Ok(root) => root.without_linked(paths),
+            Err(_) => paths,
+        }
+    }
+
+    /// The preview of a file.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, the `PATH_*` codes.
+    pub fn preview(&self, project: &str, path: &str) -> Result<Preview, AppError> {
+        self.root(project)?.preview(path)
+    }
+
+    /// The whole text of a file, to edit it.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::preview`].
+    pub fn open(&self, project: &str, path: &str) -> Result<Opened, AppError> {
+        self.root(project)?.open(path)
+    }
+
+    /// Writes a file edited, in its encoding; `expected`: its state when
+    /// read (`None`: written over a change made meanwhile).
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::preview`], `CONFLICT`, `INVALID_ARGUMENT`
+    /// (`encoding`).
+    pub fn save(
+        &self,
+        project: &str,
+        path: &str,
+        text: &str,
+        encoding: Encoding,
+        expected: Option<Stamp>,
+    ) -> Result<Stamp, AppError> {
+        self.root(project)?.save(path, text, encoding, expected)
+    }
+
+    /// How a file is to be laid out, from the `.editorconfig` of its folders.
+    #[must_use]
+    pub fn format(&self, project: &str, path: &str) -> nexora_editor::Format {
+        match self.root(project) {
+            Ok(root) => nexora_editor::format_for(path, |folder| root.editorconfig(folder)),
+            Err(_) => nexora_editor::Format::default(),
+        }
+    }
+
+    /// The text of a file at the last commit, if it was in it as UTF-8.
+    #[must_use]
+    pub fn committed(&self, project: &str, path: &str) -> Option<String> {
+        let bytes = self.git.committed(project, path)?;
+        let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+        String::from_utf8(bytes.to_vec()).ok()
+    }
+
+    /// The full path of a file or a folder.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::preview`].
+    pub fn full_path(&self, project: &str, path: &str) -> Result<PathBuf, AppError> {
+        self.root(project)?.shown_path(path)
+    }
+
+    /// Opens a file in the editor, at `line` (0: none).
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::preview`], `EDITOR_NOT_FOUND`.
+    pub fn open_in_editor(&self, project: &str, path: &str, line: u32) -> Result<(), AppError> {
+        let root = self.root(project)?;
+        self.projects
+            .open_file(root.path(), &root.resolve(path)?, line, 0)
+    }
+
+    /// Shows a file or a folder in the Explorer of Windows.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::preview`], the errors of the shell.
+    pub fn reveal(&self, project: &str, path: &str) -> Result<(), AppError> {
+        nexora_platform::shell::reveal(&self.full_path(project, path)?)
+    }
+
+    /// Opens a file with the application Windows has for it. What may run
+    /// ([`is_program`]) is refused unless `confirmed` by the user.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::preview`], `INVALID_ARGUMENT` (`field`: `program`),
+    /// the errors of the shell.
+    pub fn open_default(&self, project: &str, path: &str, confirmed: bool) -> Result<(), AppError> {
+        // The target of a link decides, not its name.
+        let file = self.root(project)?.resolve(path)?;
+        if !confirmed && (is_program(path) || is_program(&file.to_string_lossy())) {
+            return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "program"));
+        }
+        nexora_platform::shell::open_default(&file)
+    }
+
+    /// The paths of the favourite files of a project.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, database errors.
+    pub fn favorites(&self, project: &str) -> Result<Vec<String>, AppError> {
+        self.favorites.list(project)
+    }
+
+    /// Adds a file to the favourites, or removes it.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::favorites`]; to add it, those of
+    /// [`Files::preview`].
+    pub fn set_favorite(&self, project: &str, path: &str, favorite: bool) -> Result<(), AppError> {
+        if favorite {
+            self.root(project)?.resolve(path)?;
+        }
+        self.favorites.set(project, path, favorite)?;
+        self.bus.publish(
+            FILES_CHANGED,
+            FilesChanged {
+                project_id: project.to_string(),
+                folders: Some(Vec::new()),
+            },
+        );
+        Ok(())
+    }
+
+    /// Announces the changes on the disk ([`FILES_CHANGED`]) until the
+    /// watcher is dropped.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::preview`], `INTERNAL` when Windows refuses.
+    pub fn watch(&self, project: &str) -> Result<Watcher, AppError> {
+        let (bus, project_id) = (self.bus.clone(), project.to_string());
+        Watcher::new(&self.root(project)?, WATCH_DEBOUNCE, move |folders| {
+            bus.publish(
+                FILES_CHANGED,
+                FilesChanged {
+                    project_id: project_id.clone(),
+                    folders: folders.map(|f| f.into_iter().collect()),
+                },
+            );
+        })
+    }
+}

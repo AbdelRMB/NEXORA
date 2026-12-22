@@ -1,12 +1,14 @@
 //! What the status does not say: operation in progress, last fetch,
 //! identity, remotes, size.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::time::SystemTime;
 
 use nexora_core::{AppError, CancelToken, ErrorCode};
 
 use crate::exec::{Command, Git, OpKind, redact};
+use crate::paths::check_relative;
 use crate::status::MalformedOutput;
 
 /// An operation in progress, left by git when it stops for the user.
@@ -259,6 +261,67 @@ impl Git {
     pub fn remotes(&self, dir: &str, cancel: &CancelToken) -> Result<Vec<GitRemote>, AppError> {
         let out = self.run(&Command::new(OpKind::Read, Some(dir), &["remote", "-v"]), cancel)?;
         Ok(parse_remotes(&out.stdout_text()))
+    }
+
+    /// The files of the working tree that git knows or could add (what is
+    /// ignored is left out), sorted; `/`-separated.
+    ///
+    /// # Errors
+    ///
+    /// The `GIT_*` codes.
+    pub fn list_files(&self, dir: &str, cancel: &CancelToken) -> Result<Vec<String>, AppError> {
+        let out = self.run(
+            &Command::new(
+                OpKind::Read,
+                Some(dir),
+                &["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            )
+            .raw()
+            .max_output(256 << 20),
+            cancel,
+        )?;
+        let mut files: Vec<String> = out
+            .stdout
+            .split(|b| *b == 0)
+            .filter(|name| !name.is_empty())
+            .filter_map(|name| String::from_utf8(name.to_vec()).ok())
+            .collect();
+        files.sort_unstable();
+        // A file in conflict is listed once per side.
+        files.dedup();
+        Ok(files)
+    }
+
+    /// Which of `paths` (relative to `dir`) git ignores.
+    ///
+    /// # Errors
+    ///
+    /// `PATH_INVALID`, the `GIT_*` codes.
+    pub fn ignored(
+        &self,
+        dir: &str,
+        paths: &[String],
+        cancel: &CancelToken,
+    ) -> Result<HashSet<String>, AppError> {
+        if paths.is_empty() {
+            return Ok(HashSet::new());
+        }
+        paths.iter().try_for_each(|p| check_relative(p))?;
+        let out = self.run(
+            &Command::new(OpKind::Read, Some(dir), &["check-ignore", "--stdin", "-z"])
+                .stdin(paths.join("\0"))
+                // 1: none of them is ignored.
+                .exit_ok(&[1])
+                .raw()
+                .max_output(64 << 20),
+            cancel,
+        )?;
+        Ok(out
+            .stdout
+            .split(|b| *b == 0)
+            .filter(|name| !name.is_empty())
+            .filter_map(|name| String::from_utf8(name.to_vec()).ok())
+            .collect())
     }
 
     /// Counts the tracked files and the size of the objects.

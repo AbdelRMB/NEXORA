@@ -10,6 +10,8 @@
 //!   it failed).
 //! - Terminals: a command started by NEXORA failed, or ran more than
 //!   30 seconds and ended.
+//! - Tasks: due today or tomorrow, or late, each once (persistent, except
+//!   for tomorrow); several at once are told together.
 //! - Discovery: new projects found, many folders refused, search failed.
 
 use std::collections::{BTreeMap, HashMap};
@@ -51,6 +53,7 @@ pub const RULE_EVENTS: &[EventName] = &[
     nexora_terminal::manager::SESSION_EXITED,
     nexora_discovery::events::COMPLETED,
     nexora_discovery::events::FAILED,
+    crate::tasks::TASKS_DUE,
 ];
 
 /// What a notification is about.
@@ -64,6 +67,8 @@ pub enum Category {
     Terminal,
     /// The search for projects.
     Discovery,
+    /// The tasks.
+    Tasks,
 }
 
 impl Category {
@@ -73,6 +78,7 @@ impl Category {
             Category::GitHub => "github",
             Category::Terminal => "terminal",
             Category::Discovery => "discovery",
+            Category::Tasks => "tasks",
         }
     }
 }
@@ -114,6 +120,8 @@ pub enum Target {
     GitHubSettings,
     /// The workflow runs of a project.
     Actions(String),
+    /// The tasks, and one of them.
+    Tasks(Option<String>),
 }
 
 impl Target {
@@ -124,6 +132,8 @@ impl Target {
             Target::Projects => "projects".into(),
             Target::GitHubSettings => "settings:github".into(),
             Target::Actions(id) => format!("project:{id}:actions"),
+            Target::Tasks(None) => "tasks".into(),
+            Target::Tasks(Some(id)) => format!("task:{id}"),
         }
     }
 }
@@ -224,6 +234,8 @@ pub fn draft_of(event: &Event, now: i64, lookup: &dyn Lookup) -> Option<Draft> {
         workflow_completed(event.payload()?, lookup)
     } else if name == nexora_terminal::manager::SESSION_EXITED {
         terminal_exit(event.payload()?, now, lookup)
+    } else if name == crate::tasks::TASKS_DUE {
+        tasks_due(event.payload()?)
     } else if name == nexora_discovery::events::COMPLETED {
         discovery_done(event.payload()?)
     } else if name == nexora_discovery::events::FAILED {
@@ -242,6 +254,39 @@ pub fn draft_of(event: &Event, now: i64, lookup: &dyn Lookup) -> Option<Draft> {
     } else {
         None
     }
+}
+
+fn tasks_due(due: &crate::tasks::TasksDue) -> Option<Draft> {
+    use crate::tasks::When;
+    let (id, title) = due.tasks.first()?.clone();
+    let count = i64::try_from(due.tasks.len()).unwrap_or(i64::MAX);
+    let one = count == 1;
+    let (code, message) = match (due.when, one) {
+        (When::Late, true) => ("late", msg!("notifications-tasks-late", title = title)),
+        (When::Late, false) => ("late", msg!("notifications-tasks-lateMany", count = count)),
+        (When::Today, true) => ("today", msg!("notifications-tasks-today", title = title)),
+        (When::Today, false) => ("today", msg!("notifications-tasks-todayMany", count = count)),
+        (When::Tomorrow, true) => ("tomorrow", msg!("notifications-tasks-tomorrow", title = title)),
+        (When::Tomorrow, false) => (
+            "tomorrow",
+            msg!("notifications-tasks-tomorrowMany", count = count),
+        ),
+    };
+    Some(Draft {
+        key: format!("tasks.{code}.{id}"),
+        category: Category::Tasks,
+        severity: if due.when == When::Late {
+            Severity::Warning
+        } else {
+            Severity::Info
+        },
+        message,
+        many: None,
+        description: None,
+        target: Some(Target::Tasks(one.then_some(id))),
+        persistent: due.when != When::Tomorrow,
+        source: crate::tasks::TASKS_DUE,
+    })
 }
 
 fn conflict_detected(detected: &nexora_git::ConflictDetected, lookup: &dyn Lookup) -> Draft {

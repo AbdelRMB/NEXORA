@@ -257,14 +257,12 @@ fn metadata_is_validated_and_saved() {
     let metadata = Metadata {
         display_name: "  Alpha app ".into(),
         color: "#FF0000".into(),
-        notes: "remember".into(),
         ..Metadata::default()
     };
     f.repo.update(&id, &metadata).unwrap();
     let project = f.repo.get(&id).unwrap();
     assert_eq!(project.title(), "Alpha app");
     assert_eq!(project.color, "#ff0000");
-    assert_eq!(project.notes, "remember");
     let bad = Metadata {
         color: "red".into(),
         ..Metadata::default()

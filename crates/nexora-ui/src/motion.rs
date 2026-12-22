@@ -1,4 +1,4 @@
-//! Animations, with the curve of the Go version (`--nx-ease`) and the
+//! Animations, with one curve and the
 //! "reduce animations" setting: when it is on, elements appear in their final
 //! state at once.
 

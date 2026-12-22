@@ -2,13 +2,21 @@
 
 use std::time::SystemTime;
 
-use gpui::{App, IntoElement, ParentElement, Styled, div};
+use gpui::{
+    App, InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled, div,
+};
 use nexora_core::clock::unix_millis;
-use nexora_i18n::{Msg, msg};
+use nexora_github::RunState;
+use nexora_i18n::{Msg, Text, msg};
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{Format, t};
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::feedback::{StatusText, Tone};
+use nexora_widgets::tooltip::tooltip;
+use nexora_widgets::{Icon, IconSize};
+
+use super::actions::{state_label, state_look};
 
 use crate::github::{Level, Repo, SyncSource, SyncState};
 
@@ -52,6 +60,19 @@ pub(crate) fn access_badge(repo: &Repo) -> (Msg, Tone) {
             (msg, Tone::Danger)
         }
     }
+}
+
+/// Where the last runs of the current branch stand: an icon that says it.
+pub(crate) fn ci(id: gpui::ElementId, state: RunState, cx: &App) -> impl IntoElement + use<> {
+    let (icon, color) = state_look(state, cx.global::<Theme>());
+    let state = t(&state_label(state), cx).to_string();
+    let label = t(&msg!("github-ci-label", state = state), cx);
+    div()
+        .id(id)
+        .flex_none()
+        .accessible(Role::Image, label.clone())
+        .tooltip(tooltip(Text::data(label), None))
+        .child(Icon::new(icon).size(IconSize::Sm).color(color))
 }
 
 /// Where the sync state comes from, and when.

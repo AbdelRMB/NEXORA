@@ -1,5 +1,4 @@
-//! Keyboard shortcuts, with the behaviour of the Go version's
-//! `shared/shortcuts`: scopes, chords, conflicts, keys reserved in the
+//! Keyboard shortcuts: scopes, chords, conflicts, keys reserved in the
 //! terminal, physical letter and digit keys.
 //!
 //! Keys are written like `Mod+Shift+K`; a chord is several combinations

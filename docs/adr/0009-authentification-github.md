@@ -1,6 +1,6 @@
 # ADR-0009 : Authentification GitHub
 
-- **Statut** : Accepté (reconduit dans la version Rust, [ADR-0011](./0011-migration-rust-skia.md))
+- **Statut** : Accepté
 - **Date** : 2026-12-16
 - **Tâche** : GITHUB-030, GITHUB-170
 

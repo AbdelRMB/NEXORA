@@ -1,5 +1,5 @@
-//! Icons: the only way to draw an icon, with the normalised sizes of the Go
-//! version. Without a label an icon is decorative; with one it is an image
+//! Icons: the only way to draw an icon, with the normalised sizes.
+//! Without a label an icon is decorative; with one it is an image
 //! named for screen readers.
 
 use gpui::{

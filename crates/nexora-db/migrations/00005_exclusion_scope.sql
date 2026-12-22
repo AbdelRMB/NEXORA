@@ -1,4 +1,4 @@
--- +goose Up
+-- +migrate Up
 -- Exclusions: every rule kind (built-in kinds included, to switch a
 -- built-in rule off), and a scope folder instead of a volume. A NULL
 -- scope_path applies everywhere; scope_key is its comparison key ('' when
@@ -24,7 +24,7 @@ DROP INDEX idx_exclusions_unique;
 DROP TABLE discovery_exclusions;
 ALTER TABLE discovery_exclusions_new RENAME TO discovery_exclusions;
 
--- +goose Down
+-- +migrate Down
 CREATE TABLE discovery_exclusions_old (
     id              TEXT PRIMARY KEY NOT NULL,
     kind            TEXT NOT NULL CHECK (kind IN ('path', 'name', 'glob')),

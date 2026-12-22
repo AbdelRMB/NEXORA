@@ -131,6 +131,37 @@ impl Format {
         format::date_time(at_millis, self.offset, self.lang)
     }
 
+    /// The day it is, counted from 1970-01-01.
+    #[must_use]
+    pub fn today(self) -> i64 {
+        let now = nexora_core::clock::unix_millis(std::time::SystemTime::now());
+        (now + i64::from(self.offset) * 60_000).div_euclid(86_400_000)
+    }
+
+    /// A calendar day (counted from 1970-01-01): `Dec 17, 2026`.
+    #[must_use]
+    pub fn day(self, days: i64) -> String {
+        format::day(days, self.lang)
+    }
+
+    /// A calendar day without its year: `Dec 17`.
+    #[must_use]
+    pub fn day_month(self, days: i64) -> String {
+        format::day_month(days, self.lang)
+    }
+
+    /// The month of a calendar day: `December 2026`.
+    #[must_use]
+    pub fn month(self, days: i64) -> String {
+        format::month(days, self.lang)
+    }
+
+    /// The day of the week of a calendar day, short: `Mon`.
+    #[must_use]
+    pub fn weekday(self, days: i64) -> &'static str {
+        format::weekday(days, self.lang)
+    }
+
     /// A local date: `Dec 17, 2026` / `17 déc. 2026`.
     #[must_use]
     pub fn date(self, at_millis: i64) -> String {

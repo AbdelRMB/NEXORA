@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 ui-codeBlock-copied = Copié
 ui-codeBlock-copy = Copier le code
 ui-combobox-empty = Aucun résultat
@@ -28,3 +26,38 @@ ui-tabs-close = Fermer { $label }
 ui-toast-dismiss = Fermer
 ui-toast-region = Notifications
 ui-tree-loadError = Échec du chargement
+ui-date-previous = Mois précédent
+ui-date-next = Mois suivant
+ui-date-today = Aujourd’hui
+ui-date-tomorrow = Demain
+ui-date-none = Aucune date
+
+ui-editor-bar = Mise en forme
+ui-editor-heading = Titre
+ui-editor-bold = Gras (Ctrl+B)
+ui-editor-italic = Italique (Ctrl+I)
+ui-editor-link = Lien (Ctrl+K)
+ui-editor-code = Code
+ui-editor-list = Liste
+ui-editor-tasks = Liste à cocher
+ui-editor-quote = Citation
+ui-editor-suggestions = Notes portant ce titre
+ui-textEditor-find = Rechercher
+ui-textEditor-replace = Remplacer
+ui-textEditor-goTo = Aller à la ligne
+ui-textEditor-goToHint = Ligne, ou ligne:colonne
+ui-textEditor-lines = { $count ->
+    [one] 1 ligne
+   *[other] { $count } lignes
+}
+ui-textEditor-close = Fermer
+ui-textEditor-invalid = Expression invalide
+ui-textEditor-none = Aucun résultat
+ui-textEditor-count = { $at } sur { $count }
+ui-textEditor-case = Respecter la casse
+ui-textEditor-word = Mot entier
+ui-textEditor-regex = Expression régulière
+ui-textEditor-previous = Résultat précédent
+ui-textEditor-next = Résultat suivant
+ui-textEditor-replaceOne = Remplacer
+ui-textEditor-replaceAll = Tout remplacer

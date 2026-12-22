@@ -1,9 +1,11 @@
 //! The views of the main area, one per route.
 
 pub mod dashboard;
+pub mod files;
 pub mod git;
 pub mod github;
 pub mod module;
+pub mod notes;
 pub mod projects;
 pub mod settings;
 pub mod settings_editor;
@@ -13,6 +15,8 @@ pub mod settings_projects;
 pub mod settings_tags;
 pub mod settings_terminal;
 pub mod settings_updates;
+pub mod snippets;
+pub mod tasks;
 pub mod terminal;
 pub mod update_status;
 
@@ -68,6 +72,15 @@ pub fn build(
             cx.new(|cx| terminal::page::TerminalsPage::new(services, window, cx))
                 .into()
         }
+        Route::Page(Page::Tasks) => cx
+            .new(|cx| tasks::TasksView::new(None, services, window, cx))
+            .into(),
+        Route::Page(Page::Notes) => cx
+            .new(|cx| notes::NotesView::new(None, services, window, cx))
+            .into(),
+        Route::Page(Page::Snippets) => cx
+            .new(|cx| snippets::SnippetsView::new(services, window, cx))
+            .into(),
         other @ Route::Page(_) => cx.new(|_| module::ModuleView::new(other.page())).into(),
     }
 }

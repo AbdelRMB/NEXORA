@@ -1,7 +1,7 @@
 ; NSIS installer of NEXORA, built by `cargo xtask package`.
 ;
-; Same identity as the installer of the Go version (folder, uninstall key,
-; executable name): installing it over the Go version updates it in place.
+; The folder, the uninstall key and the executable name never change:
+; installing it over an earlier version updates it in place.
 ; The data of the user (%APPDATA%\NEXORA, %LOCALAPPDATA%\NEXORA and the
 ; secrets of the system vault) are never touched, neither by the update nor by
 ; the uninstallation.
@@ -31,7 +31,7 @@ SetCompressor /SOLID lzma
 
 !define PRODUCT "NEXORA"
 !define EXE "nexora.exe"
-; Key written by the installer of the Go version (company + product).
+; Company + product. Never changes.
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXORANEXORA"
 
 !ifdef SCOPE
@@ -124,20 +124,8 @@ Function .onInit
     ${IfNot} ${Errors}
         StrCpy $Updating "1"
     ${EndIf}
-    ; Update in place: reuse the folder of an installed version (Go or Rust).
+    ; Update in place: reuse the folder of an installed version.
     ReadRegStr $0 ${ROOT} "${UNINST_KEY}" "InstallLocation"
-    ${If} $0 == ""
-        ; The Go installer wrote no InstallLocation: use its uninstaller.
-        ReadRegStr $0 ${ROOT} "${UNINST_KEY}" "UninstallString"
-        ${If} $0 != ""
-            StrCpy $1 $0 1
-            ${If} $1 == '"'
-                StrCpy $0 $0 "" 1
-                StrCpy $0 $0 -1
-            ${EndIf}
-            ${GetParent} $0 $0
-        ${EndIf}
-    ${EndIf}
     ${If} $0 != ""
     ${AndIf} ${FileExists} "$0\*.*"
         StrCpy $INSTDIR $0
@@ -173,11 +161,6 @@ Section "Install"
     ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
     IntFmt $0 "0x%08X" $0
     WriteRegDWORD ${ROOT} "${UNINST_KEY}" "EstimatedSize" "$0"
-
-    ; Cache of the WebView2 of the Go version, useless to the Rust version.
-    SetShellVarContext current
-    RMDir /r "$APPDATA\${EXE}\EBWebView"
-    RMDir "$APPDATA\${EXE}"
 
     ; After an update, start NEXORA again, through the shell so that it
     ; never runs with the rights of an elevated installer.

@@ -394,6 +394,7 @@ impl Auth {
         self.cfg.db.write(|tx| {
             q::delete_github_accounts(tx).db()?;
             q::clear_github_cache(tx).db()?;
+            q::clear_github_ci(tx).db()?;
             q::clear_github_repositories(tx).db()
         })?;
         *lock(&self.token) = None;

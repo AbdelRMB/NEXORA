@@ -1,0 +1,1083 @@
+//! The file shown beside the tree: its text, its document, its image, or
+//! only what is known of it.
+
+use std::ops::Range;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui::{
+    AnyElement, AppContext, ClipboardItem, Context, Entity, EventEmitter, Focusable, FontWeight, Image,
+    ImageFormat, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Pixels, Point,
+    Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription, Task,
+    Window, div, img, prelude::FluentBuilder,
+};
+use imara_diff::{Algorithm, Diff, InternedInput};
+use nexora_core::{AppError, ErrorCode};
+use nexora_editor::LineEnding;
+use nexora_files::{Content, Encoding, ImageKind, MAX_EDITABLE, Opened, Preview, Stamp};
+use nexora_i18n::{Msg, msg};
+use nexora_ui::i18n::{Format, t};
+use nexora_ui::scale::{px, text_px};
+use nexora_ui::text_input::{Changed, Submitted};
+use nexora_ui::theme::{Theme, text};
+use nexora_widgets::choice::{Choice, SegmentedControl};
+use nexora_widgets::code_view::{CodeView, LineActivated};
+use nexora_widgets::data::{RelativeTime, now_millis};
+use nexora_widgets::editor::{Editor, EditorEvent, LineMark};
+use nexora_widgets::feedback::{EmptyState, ErrorState, Spinner};
+use nexora_widgets::input::SearchInput;
+use nexora_widgets::markdown::Markdown;
+use nexora_widgets::toast::{ToastOptions, Toasts};
+use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
+
+use super::state::icon_of;
+use crate::files::Files;
+use crate::views::git::model::split_path;
+
+/// What is asked from the preview.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum PreviewEvent {
+    /// Open the file in the editor, at a line (0: none).
+    Editor(u32),
+    /// Open the file with the application of Windows.
+    System,
+    /// Open its menu.
+    Menu(Point<Pixels>),
+    /// Add it to the favourites, or remove it.
+    Favorite,
+    /// Show its changes.
+    Changes,
+    /// Back to the tree, in a narrow window.
+    Back,
+}
+
+/// The content, ready to draw.
+enum Body {
+    Text {
+        encoding: Encoding,
+        partial: bool,
+    },
+    Image(Arc<Image>),
+    /// Why nothing is drawn, and whether another application may do it.
+    Nothing {
+        why: Msg,
+        opens: bool,
+    },
+}
+
+/// A text file being edited.
+struct Editing {
+    encoding: Encoding,
+    /// Its state on the disk when read or saved.
+    stamp: Stamp,
+    format: nexora_editor::Format,
+    read_only: bool,
+}
+
+/// What a file read gives.
+type Loaded = (Preview, Option<Opened>, nexora_editor::Format);
+
+/// The lines of `lines` changed since `committed`, for the margin.
+fn marks_of(committed: &str, lines: &[String]) -> Vec<(Range<usize>, LineMark)> {
+    let joined = |lines: &mut dyn Iterator<Item = &str>| {
+        let mut out = String::new();
+        for line in lines {
+            out.push_str(line.strip_suffix('\r').unwrap_or(line));
+            out.push('\n');
+        }
+        out
+    };
+    let old = joined(&mut committed.split('\n'));
+    let new = joined(&mut lines.iter().map(String::as_str));
+    let input = InternedInput::new(old.as_str(), new.as_str());
+    let mut diff = Diff::compute(Algorithm::Histogram, &input);
+    diff.postprocess_lines(&input);
+    let mut marks = Vec::new();
+    for hunk in diff.hunks() {
+        let after = hunk.after.start as usize..hunk.after.end as usize;
+        let before = (hunk.before.end - hunk.before.start) as usize;
+        if after.is_empty() {
+            marks.push((after, LineMark::Removed));
+            continue;
+        }
+        // The lines that replace others are changed, the rest is new.
+        let changed = after.start + before.min(after.len());
+        if changed > after.start {
+            marks.push((after.start..changed, LineMark::Modified));
+        }
+        if changed < after.end {
+            marks.push((changed..after.end, LineMark::Added));
+        }
+    }
+    marks
+}
+
+enum State {
+    Loading,
+    Failed(AppError),
+    Ready { size: u64, modified: i64, body: Body },
+}
+
+/// The file shown.
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "independent switches of the display"
+)]
+pub(super) struct FilePreview {
+    files: Files,
+    project: String,
+    path: String,
+    state: State,
+    /// Its text, to copy; empty without one.
+    text: SharedString,
+    code: Entity<CodeView>,
+    /// A Markdown file, drawn.
+    document: Option<(Entity<Markdown>, ScrollHandle)>,
+    /// Shows the text of a document or of a drawing.
+    source: bool,
+    find: Entity<SearchInput>,
+    finding: bool,
+    editor: Entity<Editor>,
+    editing: Option<Editing>,
+    /// The file at the last commit, for the marks of the margin.
+    committed: Option<Arc<String>>,
+    marking: Option<Task<()>>,
+    saving: bool,
+    /// Changed on the disk while changed here too.
+    conflict: bool,
+    /// The next save writes over the change made on the disk.
+    overwrite: bool,
+    /// Told by the view: the letter of git, favourite, alone on screen.
+    pub(super) letter: Option<char>,
+    pub(super) favorite: bool,
+    pub(super) alone: bool,
+    epoch: usize,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<PreviewEvent> for FilePreview {}
+
+fn format_of(kind: ImageKind) -> ImageFormat {
+    match kind {
+        ImageKind::Png => ImageFormat::Png,
+        ImageKind::Jpeg => ImageFormat::Jpeg,
+        ImageKind::Gif => ImageFormat::Gif,
+        ImageKind::Webp => ImageFormat::Webp,
+        ImageKind::Bmp => ImageFormat::Bmp,
+        ImageKind::Ico => ImageFormat::Ico,
+    }
+}
+
+/// The language of a file, for its colours: its extension, or its name.
+fn language_of(path: &str) -> String {
+    let (_, name) = split_path(path);
+    let lower = name.to_lowercase();
+    match lower.as_str() {
+        "dockerfile" | "makefile" => lower,
+        ".gitignore" | ".dockerignore" | ".env" | ".editorconfig" => "ini".into(),
+        "cargo.lock" => "toml".into(),
+        _ => lower.rsplit_once('.').map_or_default(|(_, ext)| ext.to_string()),
+    }
+}
+
+fn is_document(path: &str) -> bool {
+    matches!(language_of(path).as_str(), "md" | "markdown")
+}
+
+impl FilePreview {
+    pub(super) fn new(files: Files, project: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let code = cx.new(|cx| CodeView::new(msg!("files-content"), cx));
+        let find = cx.new(|cx| SearchInput::new(msg!("files-find"), msg!("files-find"), window, cx));
+        let editor = cx.new(|cx| Editor::new(msg!("files-content"), window, cx));
+        let subscriptions = vec![
+            cx.subscribe(&editor, |this: &mut Self, _, e: &EditorEvent, cx| match e {
+                EditorEvent::Save => this.save(cx),
+                EditorEvent::Changed => {
+                    this.mark_later(cx);
+                    cx.notify();
+                }
+                EditorEvent::Moved => cx.notify(),
+            }),
+            cx.subscribe(&code, |_, _, e: &LineActivated, cx| {
+                cx.emit(PreviewEvent::Editor(e.0));
+            }),
+            cx.subscribe(&find, |this: &mut Self, _, e: &Changed, cx| {
+                this.code.update(cx, |c, cx| c.find(&e.0, cx));
+                cx.notify();
+            }),
+            cx.subscribe(&find, |this: &mut Self, _, _: &Submitted, cx| this.step(1, cx)),
+        ];
+        Self {
+            files,
+            project,
+            path: String::new(),
+            state: State::Loading,
+            text: SharedString::default(),
+            code,
+            document: None,
+            source: false,
+            find,
+            finding: false,
+            editor,
+            editing: None,
+            committed: None,
+            marking: None,
+            saving: false,
+            conflict: false,
+            overwrite: false,
+            letter: None,
+            favorite: false,
+            alone: false,
+            epoch: 0,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    pub(super) fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// The line selected, 0 without one.
+    pub(super) fn line(&self, cx: &gpui::App) -> u32 {
+        if self.editing.is_some() {
+            return u32::try_from(self.editor.read(cx).position().0).unwrap_or(0);
+        }
+        self.code.read(cx).selected_line().unwrap_or(0)
+    }
+
+    /// The document drawn again from the text edited.
+    fn refresh_document(&mut self, cx: &mut Context<Self>) {
+        if self.editing.is_none() {
+            return;
+        }
+        let text = self.editor.read(cx).text();
+        if let Some((document, _)) = &self.document {
+            document.update(cx, |d, cx| {
+                d.replace(nexora_widgets::markdown::parse(&text), None, cx);
+            });
+        }
+    }
+
+    /// Changes typed and not saved.
+    pub(super) fn is_modified(&self, cx: &gpui::App) -> bool {
+        self.editing.is_some() && self.editor.read(cx).is_modified()
+    }
+
+    /// Shows another file.
+    pub(super) fn show(&mut self, path: &str, cx: &mut Context<Self>) {
+        self.path = path.to_string();
+        self.state = State::Loading;
+        self.source = false;
+        self.forget();
+        self.editing = None;
+        self.editor.update(cx, |e, cx| {
+            e.open("", "", true, &nexora_editor::Format::default(), cx);
+        });
+        self.committed = None;
+        self.marking = None;
+        self.conflict = false;
+        self.overwrite = false;
+        self.load(true, cx);
+        cx.notify();
+    }
+
+    /// Reads the file again: it may have changed on the disk.
+    pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
+        self.load(false, cx);
+    }
+
+    fn load(&mut self, fresh: bool, cx: &mut Context<Self>) {
+        self.epoch += 1;
+        let epoch = self.epoch;
+        let (files, project, path) = (self.files.clone(), self.project.clone(), self.path.clone());
+        let known = match &self.state {
+            State::Ready { size, modified, .. } if !fresh => Some((*size, *modified)),
+            _ => None,
+        };
+        let task = cx.background_spawn(async move {
+            let preview = files.preview(&project, &path)?;
+            let text = matches!(preview.content, Content::Text { .. }) && preview.size <= MAX_EDITABLE;
+            let opened = if text {
+                files.open(&project, &path).ok()
+            } else {
+                None
+            };
+            let format = if opened.is_some() {
+                files.format(&project, &path)
+            } else {
+                nexora_editor::Format::default()
+            };
+            Ok::<Loaded, AppError>((preview, opened, format))
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.epoch != epoch {
+                    return;
+                }
+                match result {
+                    Ok((p, ..)) if known == Some((p.size, p.modified)) => return,
+                    Ok((preview, opened, format)) => {
+                        if let Some(opened) = opened {
+                            if !this.edit(&opened, format, fresh, cx) {
+                                return;
+                            }
+                        } else {
+                            this.editing = None;
+                        }
+                        this.ready(preview, fresh, cx);
+                    }
+                    // Gone or unreadable while changed here: the text typed
+                    // stays, the user chooses.
+                    Err(_) if !fresh && this.is_modified(cx) => this.conflict = true,
+                    Err(e) => {
+                        this.state = State::Failed(e);
+                        this.editing = None;
+                        this.forget();
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Shows `opened` in the editor; false when the text typed is kept over
+    /// a change on the disk.
+    fn edit(
+        &mut self,
+        opened: &Opened,
+        format: nexora_editor::Format,
+        fresh: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let language = language_of(&self.path);
+        let editing = Editing {
+            encoding: opened.encoding,
+            stamp: opened.stamp,
+            format,
+            read_only: opened.read_only,
+        };
+        let same = self.editing.as_ref().is_some_and(|e| e.stamp == opened.stamp);
+        if fresh || self.editing.is_none() {
+            self.editor.update(cx, |e, cx| {
+                e.open(&opened.text, &language, opened.read_only, &editing.format, cx);
+            });
+            self.read_committed(cx);
+        } else if same {
+            return true;
+        } else if self.editor.read(cx).is_modified() {
+            // Both changed: the user chooses.
+            self.conflict = true;
+            cx.notify();
+            return false;
+        } else {
+            self.editor.update(cx, |e, cx| e.reload(&opened.text, cx));
+        }
+        self.editing = Some(editing);
+        true
+    }
+
+    /// Reads the file as of the last commit, then marks the lines changed.
+    fn read_committed(&mut self, cx: &mut Context<Self>) {
+        self.committed = None;
+        let utf8 = self
+            .editing
+            .as_ref()
+            .is_none_or(|e| matches!(e.encoding, Encoding::Utf8 | Encoding::Utf8Bom));
+        if !utf8 {
+            return;
+        }
+        let (files, project, path) = (self.files.clone(), self.project.clone(), self.path.clone());
+        let asked = path.clone();
+        let task = cx.background_spawn(async move { files.committed(&project, &asked) });
+        cx.spawn(async move |this, cx| {
+            let committed = task.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.path == path {
+                    this.committed = committed.map(Arc::new);
+                    this.mark_later(cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Marks the lines changed since the last commit, once typing pauses.
+    fn mark_later(&mut self, cx: &mut Context<Self>) {
+        let Some(committed) = self.committed.clone() else {
+            self.editor.update(cx, |e, cx| e.set_marks(Vec::new(), cx));
+            return;
+        };
+        self.marking = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(250)).await;
+            let Ok(lines) = this.update(cx, |this, cx| this.editor.read(cx).lines().to_vec()) else {
+                return;
+            };
+            let marks = cx
+                .background_spawn(async move { marks_of(&committed, &lines) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.editor.update(cx, |e, cx| e.set_marks(marks, cx));
+            });
+        }));
+    }
+
+    /// Writes the text edited.
+    fn save(&mut self, cx: &mut Context<Self>) {
+        let Some(editing) = &self.editing else { return };
+        if editing.read_only || self.saving {
+            return;
+        }
+        let format = editing.format;
+        self.editor.update(cx, |e, cx| e.prepare_save(&format, cx));
+        let text = self.editor.read(cx).text();
+        let expected = (!self.overwrite).then_some(editing.stamp);
+        let encoding = editing.encoding;
+        self.saving = true;
+        let (files, project, path) = (self.files.clone(), self.project.clone(), self.path.clone());
+        let asked = path.clone();
+        let task = cx.background_spawn(async move {
+            let stamp = files.save(&project, &asked, &text, encoding, expected);
+            (stamp, text)
+        });
+        cx.spawn(async move |this, cx| {
+            let (result, text) = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.saving = false;
+                if this.path != path {
+                    return;
+                }
+                match result {
+                    Ok(stamp) => {
+                        if let Some(editing) = &mut this.editing {
+                            editing.stamp = stamp;
+                        }
+                        if let State::Ready { size, modified, .. } = &mut this.state {
+                            (*size, *modified) = (stamp.size, stamp.modified);
+                        }
+                        this.conflict = false;
+                        this.overwrite = false;
+                        this.text = text.into();
+                        this.editor.update(cx, Editor::mark_saved);
+                    }
+                    Err(e) if e.code() == ErrorCode::Conflict => this.conflict = true,
+                    Err(e) => crate::views::tasks::detail::failed(&e, cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// The change on the disk replaces the text typed.
+    fn take_disk(&mut self, cx: &mut Context<Self>) {
+        self.conflict = false;
+        self.editing = None;
+        self.load(false, cx);
+        cx.notify();
+    }
+
+    /// The text typed is kept; the next save writes over the disk.
+    fn keep_mine(&mut self, cx: &mut Context<Self>) {
+        self.conflict = false;
+        self.overwrite = true;
+        cx.notify();
+    }
+
+    /// Nothing of the last file is copied or searched.
+    fn forget(&mut self) {
+        self.text = SharedString::default();
+        self.document = None;
+        self.finding = false;
+    }
+
+    fn ready(&mut self, preview: Preview, fresh: bool, cx: &mut Context<Self>) {
+        let mut source = None;
+        let body = match preview.content {
+            Content::Text { text, .. } if text.is_empty() => Body::Nothing {
+                why: msg!("files-empty"),
+                opens: false,
+            },
+            Content::Text {
+                text,
+                encoding,
+                partial,
+            } => {
+                source = Some(text);
+                Body::Text { encoding, partial }
+            }
+            Content::Image {
+                kind,
+                bytes,
+                source: drawing,
+            } => {
+                source = drawing;
+                Body::Image(Arc::new(Image::from_bytes(format_of(kind), bytes)))
+            }
+            Content::TooLarge => Body::Nothing {
+                why: msg!("files-imageTooLarge"),
+                opens: true,
+            },
+            Content::Binary => Body::Nothing {
+                why: msg!("files-binary"),
+                opens: true,
+            },
+        };
+        let text = source.unwrap_or_default();
+        if matches!(body, Body::Text { partial: false, .. }) && is_document(&self.path) {
+            let old = self.document.take().filter(|_| !fresh);
+            self.document = Some(if let Some((document, scroll)) = old {
+                document.update(cx, |d, cx| {
+                    d.replace(nexora_widgets::markdown::parse(&text), None, cx);
+                });
+                (document, scroll)
+            } else {
+                let scroll = ScrollHandle::new();
+                let handle = scroll.clone();
+                let document = cx.new(|cx| {
+                    Markdown::new(&text, cx)
+                        .windowed(handle)
+                        .on_link(|url, _, cx| crate::views::github::external::open(url, cx))
+                });
+                (document, scroll)
+            });
+        } else {
+            self.document = None;
+        }
+        let language = language_of(&self.path);
+        self.code
+            .update(cx, |c, cx| c.set_text(&text, &language, fresh, cx));
+        self.text = text.into();
+        self.state = State::Ready {
+            size: preview.size,
+            modified: preview.modified,
+            body,
+        };
+    }
+
+    /// The text of the file is on screen.
+    fn reads_text(&self) -> bool {
+        match &self.state {
+            State::Ready { body, .. } => match body {
+                Body::Text { .. } => self.document.is_none() || self.source,
+                Body::Image(_) => self.source,
+                Body::Nothing { .. } => false,
+            },
+            _ => false,
+        }
+    }
+
+    fn step(&mut self, by: isize, cx: &mut Context<Self>) {
+        self.code.update(cx, |c, cx| c.step(by, cx));
+        cx.notify();
+    }
+
+    /// Opens the search in the file, or closes it.
+    fn set_finding(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editing.is_some() {
+            self.source = on || self.source;
+            if on {
+                self.editor.update(cx, |e, cx| e.show_find(window, cx));
+            }
+            cx.notify();
+            return;
+        }
+        self.finding = on;
+        if on {
+            // It looks in the text.
+            self.source = true;
+            window.focus(&self.find.focus_handle(cx), cx);
+        } else {
+            self.find.update(cx, |f, cx| f.clear(window, cx));
+            window.focus(&self.code.focus_handle(cx), cx);
+        }
+        cx.notify();
+    }
+
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let m = event.keystroke.modifiers;
+        match event.keystroke.key.as_str() {
+            "f" if m.control && !m.alt && !m.shift && !self.text.is_empty() => {
+                self.set_finding(true, window, cx);
+            }
+            "escape" if self.finding => self.set_finding(false, window, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
+    fn copy(&self, cx: &mut Context<Self>) {
+        let text = if self.editing.is_some() {
+            self.editor.read(cx).text()
+        } else {
+            self.text.to_string()
+        };
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        Toasts::success(msg!("files-copied"), ToastOptions::default(), cx);
+    }
+
+    #[allow(clippy::too_many_lines, reason = "one row of buttons")]
+    fn head(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (folder, name) = split_path(&self.path);
+        let button = |id: &'static str, icon, label| IconButton::new(id, icon, label).size(ButtonSize::Sm);
+        let star = button(
+            "file-favorite",
+            IconName::Star,
+            if self.favorite {
+                msg!("files-unfavorite")
+            } else {
+                msg!("files-favorite")
+            },
+        )
+        .pressed(self.favorite);
+        let star = if self.favorite {
+            star.color(theme.palette.warning.into())
+        } else {
+            star
+        };
+        let has_text = !self.text.is_empty() || self.editing.is_some();
+        let modified = self.is_modified(cx);
+        let can_save = modified && !self.saving && self.editing.as_ref().is_some_and(|e| !e.read_only);
+        let both = self.document.is_some()
+            || (has_text
+                && matches!(
+                    &self.state,
+                    State::Ready {
+                        body: Body::Image(_),
+                        ..
+                    }
+                ));
+        let this = cx.entity().downgrade();
+        let views = both.then(|| {
+            SegmentedControl::new(
+                "file-source",
+                msg!("files-display"),
+                vec![
+                    Choice::new("rendered", msg!("files-rendered")),
+                    Choice::new("source", msg!("files-source")),
+                ],
+                if self.source { "source" } else { "rendered" },
+            )
+            .on_change(move |value, _, cx| {
+                let source = value.as_ref() == "source";
+                let _ = this.update(cx, |this, cx| {
+                    this.source = source;
+                    this.finding &= source;
+                    if !source {
+                        this.refresh_document(cx);
+                    }
+                    cx.notify();
+                });
+            })
+        });
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(4.0))
+            .h(px(44.0))
+            .px(px(12.0))
+            .border_b_1()
+            .border_color(theme.palette.border)
+            .when(self.alone, |d| {
+                d.child(
+                    button("file-back", IconName::ArrowLeft, msg!("files-back"))
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(PreviewEvent::Back))),
+                )
+            })
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        Icon::new(icon_of(name))
+                            .size(IconSize::Sm)
+                            .color(theme.palette.text_muted),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink(1.0)
+                            .min_w_0()
+                            .truncate()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(name.to_string()),
+                    )
+                    .when(modified, |d| {
+                        d.child(
+                            div()
+                                .id("file-modified-dot")
+                                .flex_none()
+                                .size(px(8.0))
+                                .rounded_full()
+                                .bg(theme.palette.warning)
+                                .tooltip(nexora_widgets::tooltip::tooltip(
+                                    msg!("files-unsaved"),
+                                    Some("ctrl-s"),
+                                )),
+                        )
+                    })
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(text_px(text::XS.size))
+                            .text_color(theme.palette.text_faint)
+                            .child(folder.to_string()),
+                    ),
+            )
+            .children(views.map(|v| div().flex().flex_none().items_center().mr(px(4.0)).child(v)))
+            .when(has_text, |d| {
+                d.child(
+                    button("file-find", IconName::Search, msg!("files-find"))
+                        .pressed(self.finding)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.set_finding(!this.finding, window, cx);
+                        })),
+                )
+                .child(
+                    button("file-copy", IconName::Copy, msg!("files-copy"))
+                        .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
+                )
+            })
+            .child(star.on_click(cx.listener(|_, _, _, cx| cx.emit(PreviewEvent::Favorite))))
+            .when(modified, |d| {
+                d.child(
+                    Button::new("file-save", msg!("files-save"))
+                        .size(ButtonSize::Sm)
+                        .variant(ButtonVariant::Primary)
+                        .icon(IconName::Save)
+                        .disabled(!can_save)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.save(cx);
+                            window.focus(&this.editor.focus_handle(cx), cx);
+                        })),
+                )
+            })
+            .child(
+                button("file-more", IconName::MoreHorizontal, msg!("files-actions"))
+                    .no_tooltip()
+                    .on_click(cx.listener(|_, e: &gpui::ClickEvent, _, cx| {
+                        cx.emit(PreviewEvent::Menu(e.position()));
+                    })),
+            )
+            .child(
+                Button::new("file-editor", msg!("files-editor"))
+                    .size(ButtonSize::Sm)
+                    .icon(IconName::ExternalLink)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let line = if this.reads_text() { this.line(cx) } else { 0 };
+                        cx.emit(PreviewEvent::Editor(line));
+                    })),
+            )
+    }
+
+    /// Size, date, encoding and lines.
+    fn facts(
+        &self,
+        size: u64,
+        modified: i64,
+        body: &Body,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let mut facts = vec![Format::of(cx).bytes(size)];
+        if let Body::Text { encoding, .. } = body {
+            facts.push(encoding.name().to_string());
+        }
+        if let Some(editing) = &self.editing {
+            let editor = self.editor.read(cx);
+            let (line, column, cursors) = editor.position();
+            let indent = editor.indent();
+            facts.push(t(&msg!("files-lines", count = editor.lines().len()), cx).to_string());
+            facts.push(
+                match editor.ending() {
+                    LineEnding::Lf => "LF",
+                    LineEnding::CrLf => "CRLF",
+                }
+                .to_string(),
+            );
+            facts.push(
+                t(
+                    &if indent.tabs {
+                        msg!("files-indentTabs", size = indent.size)
+                    } else {
+                        msg!("files-indentSpaces", size = indent.size)
+                    },
+                    cx,
+                )
+                .to_string(),
+            );
+            facts.push(t(&msg!("files-position", line = line, column = column), cx).to_string());
+            if cursors > 1 {
+                facts.push(t(&msg!("files-cursors", count = cursors), cx).to_string());
+            }
+            if editing.read_only {
+                facts.push(t(&msg!("files-readOnly"), cx).to_string());
+            }
+        } else if !self.text.is_empty() && !matches!(body, Body::Text { partial: true, .. }) {
+            let count = self.code.read(cx).line_count();
+            facts.push(t(&msg!("files-lines", count = count), cx).to_string());
+        }
+        let changes = self.letter.map(|_| {
+            Button::new("file-changes", msg!("files-showChanges"))
+                .size(ButtonSize::Xs)
+                .icon(IconName::FileDiff)
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(PreviewEvent::Changes)))
+        });
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(12.0))
+            .h(px(28.0))
+            .px(px(16.0))
+            .border_b_1()
+            .border_color(theme.palette.border)
+            .text_size(text_px(text::XS.size))
+            .text_color(theme.palette.text_faint)
+            .children(facts)
+            .when(modified > 0, |d| {
+                d.child(RelativeTime::new("file-modified", modified).now(now_millis()))
+            })
+            .child(div().flex_1())
+            .children(changes)
+    }
+
+    fn conflict_bar(theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(16.0))
+            .py(px(6.0))
+            .border_b_1()
+            .border_color(theme.palette.border)
+            .bg(theme.palette.warning.alpha(0.12))
+            .child(
+                Icon::new(IconName::AlertTriangle)
+                    .size(IconSize::Sm)
+                    .color(theme.palette.warning),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(text_px(text::SM.size))
+                    .child(t(&msg!("files-changedOnDisk"), cx)),
+            )
+            .child(
+                Button::new("file-take-disk", msg!("files-takeDisk"))
+                    .size(ButtonSize::Sm)
+                    .on_click(cx.listener(|this, _, _, cx| this.take_disk(cx))),
+            )
+            .child(
+                Button::new("file-keep-mine", msg!("files-keepMine"))
+                    .size(ButtonSize::Sm)
+                    .on_click(cx.listener(|this, _, _, cx| this.keep_mine(cx))),
+            )
+    }
+
+    fn find_bar(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (at, count) = self.code.read(cx).results();
+        let button = |id: &'static str, icon, label| IconButton::new(id, icon, label).size(ButtonSize::Sm);
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(12.0))
+            .py(px(6.0))
+            .border_b_1()
+            .border_color(theme.palette.border)
+            .child(div().flex_1().min_w_0().child(self.find.clone()))
+            .child(
+                div()
+                    .px(px(4.0))
+                    .text_size(text_px(text::SM.size))
+                    .text_color(theme.palette.text_muted)
+                    .child(format!("{at}/{count}")),
+            )
+            .child(
+                button("file-find-previous", IconName::ChevronUp, msg!("files-previous"))
+                    .disabled(count == 0)
+                    .on_click(cx.listener(|this, _, _, cx| this.step(-1, cx))),
+            )
+            .child(
+                button("file-find-next", IconName::ChevronDown, msg!("files-next"))
+                    .disabled(count == 0)
+                    .on_click(cx.listener(|this, _, _, cx| this.step(1, cx))),
+            )
+            .child(
+                button("file-find-close", IconName::X, msg!("files-findClose"))
+                    .on_click(cx.listener(|this, _, window, cx| this.set_finding(false, window, cx))),
+            )
+    }
+
+    fn body(&self, body: &Body, cx: &Context<Self>) -> AnyElement {
+        if self.reads_text() {
+            if self.editing.is_some() {
+                return self.editor.clone().into_any_element();
+            }
+            return self.code.clone().into_any_element();
+        }
+        match body {
+            Body::Image(image) => div()
+                .size_full()
+                .p(px(16.0))
+                .child(img(image.clone()).size_full().object_fit(ObjectFit::ScaleDown))
+                .into_any_element(),
+            Body::Text { .. } => {
+                let Some((document, scroll)) = &self.document else {
+                    return div().into_any_element();
+                };
+                div()
+                    .id(SharedString::from(format!("file-document-{}", self.path)))
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(scroll)
+                    .p(px(20.0))
+                    .child(document.clone())
+                    .into_any_element()
+            }
+            Body::Nothing { why, opens } => {
+                let state = EmptyState::new(IconName::File, why.clone());
+                center(if *opens {
+                    state.action(
+                        Button::new("file-system", msg!("files-openSystem"))
+                            .size(ButtonSize::Sm)
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(PreviewEvent::System))),
+                    )
+                } else {
+                    state
+                })
+            }
+        }
+    }
+
+    fn failed(&self, error: &AppError, cx: &Context<Self>) -> AnyElement {
+        if error.code() == ErrorCode::PathNotFound {
+            let state = EmptyState::new(IconName::File, msg!("files-gone"));
+            return center(if self.letter.is_some() {
+                state.action(
+                    Button::new("file-gone-changes", msg!("files-showChanges"))
+                        .size(ButtonSize::Sm)
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(PreviewEvent::Changes))),
+                )
+            } else {
+                state
+            });
+        }
+        if error.code() == ErrorCode::PathOutsideRoot {
+            return center(
+                EmptyState::new(IconName::Link, msg!("files-outside"))
+                    .description(msg!("files-outsideDescription")),
+            );
+        }
+        ErrorState::new("file-error", error)
+            .on_retry(cx.listener(|this, _, _, cx| {
+                let path = this.path.clone();
+                this.show(&path, cx);
+            }))
+            .into_any_element()
+    }
+}
+
+fn center(child: impl IntoElement) -> AnyElement {
+    div()
+        .flex()
+        .size_full()
+        .items_center()
+        .justify_center()
+        .child(child)
+        .into_any_element()
+}
+
+impl Render for FilePreview {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.global::<Theme>().clone();
+        let view = div()
+            .id("file-preview")
+            .flex()
+            .flex_col()
+            .size_full()
+            .min_h_0()
+            .on_key_down(cx.listener(Self::on_key))
+            .child(self.head(&theme, cx));
+        let content = match &self.state {
+            State::Loading => center(Spinner::new()),
+            State::Failed(e) => self.failed(e, cx),
+            State::Ready { body, .. } => self.body(body, cx),
+        };
+        let facts = match &self.state {
+            State::Ready { size, modified, body } => {
+                Some(self.facts(*size, *modified, body, &theme, cx).into_any_element())
+            }
+            _ => None,
+        };
+        let partial = self.editing.is_none()
+            && matches!(
+                &self.state,
+                State::Ready {
+                    body: Body::Text { partial: true, .. },
+                    ..
+                }
+            );
+        view.children(facts)
+            .when(partial, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .px(px(16.0))
+                        .py(px(6.0))
+                        .text_size(text_px(text::XS.size))
+                        .text_color(theme.palette.warning)
+                        .child(t(&msg!("files-partial"), cx)),
+                )
+            })
+            .when(self.conflict, |d| d.child(Self::conflict_bar(&theme, cx)))
+            .when(self.finding, |d| d.child(self.find_bar(&theme, cx)))
+            .child(div().flex_1().min_h_0().child(content))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_language_comes_from_the_name() {
+        for (path, language) in [
+            ("src/main.rs", "rs"),
+            ("Dockerfile", "dockerfile"),
+            (".gitignore", "ini"),
+            ("a/README.MD", "md"),
+            ("LICENSE", ""),
+        ] {
+            assert_eq!(language_of(path), language, "{path}");
+        }
+        assert!(is_document("README.md") && !is_document("a.rs"));
+    }
+
+    #[test]
+    fn lines_changed_since_the_commit_are_marked() {
+        let lines = |text: &str| text.split('\n').map(ToString::to_string).collect::<Vec<_>>();
+        let committed = "a\r\nb\r\nc\r\nd\r\n";
+        assert_eq!(marks_of(committed, &lines("a\nb\nc\nd\n")), []);
+        assert_eq!(
+            marks_of(committed, &lines("a\nB\nc\nnew\nd\n")),
+            [(1..2, LineMark::Modified), (3..4, LineMark::Added)]
+        );
+        assert_eq!(
+            marks_of(committed, &lines("a\nB\nB2\nc\nd\n")),
+            [(1..2, LineMark::Modified), (2..3, LineMark::Added)]
+        );
+        assert_eq!(marks_of(committed, &lines("a\nd\n")), [(1..1, LineMark::Removed)]);
+    }
+}

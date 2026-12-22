@@ -7,7 +7,7 @@ use regex::Regex;
 
 use crate::MASKED;
 
-/// The patterns of the Go version (GitHub tokens, authorization headers,
+/// The patterns of the secrets (GitHub tokens, authorization headers,
 /// bearer tokens and private keys) and the keys of Google.
 static PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     [
@@ -50,7 +50,6 @@ pub fn redact(text: &str) -> Cow<'_, str> {
 mod tests {
     use super::*;
 
-    /// The corpus of the Go version.
     #[test]
     fn masks_every_known_secret() {
         let token = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcd0123";

@@ -38,7 +38,11 @@ fn mount_point_buffer(substitute: &str, print: &str) -> io::Result<Vec<u8>> {
 }
 
 /// Creates the folder `link` as a junction to the folder `target`.
-pub(crate) fn create(target: &Path, link: &Path) -> io::Result<()> {
+///
+/// # Errors
+///
+/// Those of the file system.
+pub fn create(target: &Path, link: &Path) -> io::Result<()> {
     std::fs::create_dir(link)?;
     let target = target.to_string_lossy();
     let buf = mount_point_buffer(&format!(r"\??\{target}"), &target)?;

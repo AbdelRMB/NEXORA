@@ -1,6 +1,6 @@
 //! The project list engine: fuzzy search, combinable filters, sorts and
 //! groups, run on the whole catalogue in memory (a few thousand projects at
-//! most), as the Go version does in the page.
+//! most).
 
 use std::cmp::Ordering;
 
@@ -556,7 +556,6 @@ mod tests {
             last_opened_at: 0,
             last_modified_at: 0,
             submodules: 0,
-            notes: String::new(),
             editor: String::new(),
             color: String::new(),
             icon: String::new(),

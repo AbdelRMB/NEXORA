@@ -298,7 +298,18 @@ fn columns() -> Vec<Column<Rc<Repo>>> {
                     .flex()
                     .flex_col()
                     .min_w_0()
-                    .child(small(branch, false, cx))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .min_w_0()
+                            .gap(px(6.0))
+                            .child(small(branch, false, cx))
+                            .when_some(r.ci, |d, state| {
+                                let id = format!("github-ci-{}", r.project_id);
+                                d.child(badges::ci(gpui::ElementId::Name(id.into()), state, cx))
+                            }),
+                    )
                     .child(small(upstream, true, cx))
                     .into_any_element()
             },

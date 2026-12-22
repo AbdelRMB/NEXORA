@@ -53,6 +53,8 @@ pub(super) struct State {
     tree: bool,
     collapsed: HashSet<String>,
     active: Option<String>,
+    /// A file to show once the changes are read.
+    pub(super) wish: Option<(String, gpui::AnyWindowHandle)>,
     pub(super) shown: Option<Shown>,
     /// The assistants opened, by path: their choices stay while another
     /// file is shown.
@@ -80,6 +82,7 @@ impl State {
             tree: false,
             collapsed: HashSet::new(),
             active: None,
+            wish: None,
             shown: None,
             conflicts: HashMap::new(),
             picked: Picked::default(),
@@ -184,6 +187,17 @@ impl GitView {
                 v.set_rebasing(rebasing);
                 v.refresh(cx);
             });
+        }
+        if let Some((path, window)) = self.changes.wish.take()
+            && let Some(item) = items.iter().rev().find(|i| i.path == path).cloned()
+        {
+            let view = cx.entity().downgrade();
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, cx| {
+                    let _ = view.update(cx, |v, cx| v.select(&item, window, cx));
+                });
+            });
+            return;
         }
         let Some(active) = self.changes.active.clone() else {
             return;

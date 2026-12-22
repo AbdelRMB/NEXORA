@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 shell-breadcrumb = Emplacement
 shell-customizeSidebar-description = Faites glisser les entrées pour les réordonner, ou désactivez-les pour les masquer. Paramètres reste toujours visible.
 shell-customizeSidebar-done = Terminé

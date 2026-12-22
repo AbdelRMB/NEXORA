@@ -3,17 +3,19 @@
 //! alternative text, and only `http`, `https` and `mailto` links are
 //! followed, by the caller.
 
+use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext as _, Context, Entity, FontStyle, FontWeight, HighlightStyle, Hsla,
-    InteractiveElement as _, InteractiveText, IntoElement, ParentElement, Render, SharedString,
-    StrikethroughStyle, Styled, StyledText, UnderlineStyle, Window, div, prelude::FluentBuilder,
+    App, AppContext as _, Bounds, Context, Entity, FontStyle, FontWeight, HighlightStyle, Hsla,
+    InteractiveElement as _, InteractiveText, IntoElement, ParentElement, Pixels, Render, ScrollHandle,
+    SharedString, StrikethroughStyle, Styled, StyledText, UnderlineStyle, Window, div,
+    prelude::FluentBuilder,
 };
 use nexora_ui::scale::px;
 use nexora_ui::theme::{Theme, text};
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 
 use crate::code::CodeBlock;
 use crate::style::{text_size, theme};
@@ -42,7 +44,13 @@ pub struct Inline {
     pub styles: Vec<(Range<usize>, InlineStyle)>,
     /// Link byte ranges and their (safe) targets.
     pub links: Vec<(Range<usize>, String)>,
+    /// Checkboxes: their byte range, and where they are in the source.
+    pub tasks: Vec<(Range<usize>, usize)>,
 }
+
+/// What the target of a link between notes starts with. No other link of a
+/// document can: it is not a safe one.
+pub const NOTE_LINK: &str = "note:";
 
 /// A block of a document.
 #[derive(Clone, Debug, PartialEq)]
@@ -146,12 +154,22 @@ impl Builder {
 /// Parses Markdown into blocks.
 #[must_use]
 pub fn parse(markdown: &str) -> Vec<Block> {
-    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    parse_with(markdown, false)
+}
+
+/// [`parse`], with the links between notes (`[[Title]]`) when `notes`:
+/// their target is the title after [`NOTE_LINK`].
+#[must_use]
+pub fn parse_with(markdown: &str, notes: bool) -> Vec<Block> {
+    let mut options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    if notes {
+        options |= Options::ENABLE_WIKILINKS;
+    }
     let mut b = Builder {
         stack: vec![(Container::Root, Vec::new())],
         ..Builder::default()
     };
-    for event in Parser::new_ext(markdown, options) {
+    for (event, at) in Parser::new_ext(markdown, options).into_offset_iter() {
         match event {
             // Raw HTML is never drawn, nor its text.
             Event::Html(_) | Event::InlineHtml(_) | Event::FootnoteReference(_) => {}
@@ -175,7 +193,12 @@ pub fn parse(markdown: &str) -> Vec<Block> {
                 b.close_paragraph();
                 b.push_block(Block::Rule);
             }
-            Event::TaskListMarker(done) => b.text(if done { "☑ " } else { "☐ " }),
+            Event::TaskListMarker(done) => {
+                let inline = b.inline();
+                let start = inline.text.len();
+                inline.text.push_str(if done { "☑ " } else { "☐ " });
+                inline.tasks.push((start..start + "☐".len(), at.start));
+            }
             Event::InlineMath(m) | Event::DisplayMath(m) => b.text(&m),
         }
     }
@@ -208,6 +231,14 @@ fn start(b: &mut Builder, tag: Tag<'_>) {
         Tag::Emphasis => b.start_style(InlineStyle::Emphasis),
         Tag::Strong => b.start_style(InlineStyle::Strong),
         Tag::Strikethrough => b.start_style(InlineStyle::Strike),
+        Tag::Link {
+            link_type: LinkType::WikiLink { .. },
+            dest_url,
+            ..
+        } => {
+            let at = b.inline().text.len();
+            b.link = Some((at, Some(format!("{NOTE_LINK}{}", dest_url.trim()))));
+        }
         Tag::Link { dest_url, .. } => {
             let at = b.inline().text.len();
             b.link = Some((at, safe_link(&dest_url).then(|| dest_url.trim().to_string())));
@@ -311,11 +342,81 @@ fn end(b: &mut Builder, tag: TagEnd) {
 /// Opens a safe link target.
 pub type OnLink = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
+/// Checks or unchecks the box at this byte of the source.
+pub type OnTask = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+/// Whether a note has this title.
+pub type NoteExists = Rc<dyn Fn(&str) -> bool>;
+
 /// A Markdown document; code blocks are coloured like [`CodeBlock`].
 pub struct Markdown {
     blocks: Vec<Block>,
     codes: Vec<Entity<CodeBlock>>,
     on_link: Option<OnLink>,
+    on_task: Option<OnTask>,
+    exists: Option<NoteExists>,
+    /// Only what this scroll shows is drawn.
+    scroll: Option<ScrollHandle>,
+    heights: Rc<RefCell<Heights>>,
+}
+
+/// The heights of the blocks already drawn, at a width.
+#[derive(Debug, Default)]
+struct Heights {
+    width: Pixels,
+    blocks: Vec<Option<Pixels>>,
+}
+
+/// Space between two blocks.
+const GAP: f32 = 12.0;
+/// What is drawn above and below what is seen.
+const MARGIN: f32 = 400.0;
+
+/// Something drawn in a windowed document: a block, or the space of some that
+/// are not seen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Shown {
+    Block(usize),
+    Space(Pixels),
+}
+
+/// What to draw of blocks of these heights between `top` and `bottom`: a
+/// block never measured always is.
+fn window_of(heights: &[Option<Pixels>], gap: Pixels, top: Pixels, bottom: Pixels) -> Vec<Shown> {
+    let mut shown = Vec::new();
+    let mut y = px(0.0);
+    for (index, height) in heights.iter().enumerate() {
+        match height {
+            Some(h) if y + *h < top || y > bottom => {
+                if let Some(Shown::Space(space)) = shown.last_mut() {
+                    *space += gap + *h;
+                } else {
+                    shown.push(Shown::Space(*h));
+                }
+            }
+            _ => shown.push(Shown::Block(index)),
+        }
+        y += height.unwrap_or_default() + gap;
+    }
+    shown
+}
+
+/// How many blocks are the same at the start and at the end of two documents.
+fn common(old: &[Block], new: &[Block]) -> (usize, usize) {
+    let start = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+    let rest = old.len().min(new.len()) - start;
+    let end = old.iter().rev().zip(new.iter().rev()).take(rest);
+    (start, end.take_while(|(a, b)| a == b).count())
+}
+
+fn codes_in(blocks: &[Block]) -> usize {
+    let count = |block: &Block| match block {
+        Block::Code(..) => 1,
+        Block::Quote(inner) => codes_in(inner),
+        Block::List(_, items) => items.iter().map(|item| codes_in(item)).sum(),
+        _ => 0,
+    };
+    blocks.iter().map(count).sum()
 }
 
 impl std::fmt::Debug for Markdown {
@@ -340,18 +441,74 @@ fn codes_of(blocks: &[Block], out: &mut Vec<(String, String)>) {
 impl Markdown {
     /// The document `markdown`.
     pub fn new(markdown: &str, cx: &mut Context<Self>) -> Self {
-        let blocks = parse(markdown);
+        Self::of(parse(markdown), cx)
+    }
+
+    /// A document already parsed.
+    pub fn of(blocks: Vec<Block>, cx: &mut Context<Self>) -> Self {
         let mut found = Vec::new();
         codes_of(&blocks, &mut found);
         let codes = found
             .into_iter()
             .map(|(language, code)| cx.new(|cx| CodeBlock::new(code, language, cx)))
             .collect();
+        let heights = Heights {
+            width: px(0.0),
+            blocks: vec![None; blocks.len()],
+        };
         Self {
             blocks,
             codes,
             on_link: None,
+            on_task: None,
+            exists: None,
+            scroll: None,
+            heights: Rc::new(RefCell::new(heights)),
         }
+    }
+
+    /// Draws only what `scroll` shows, for a long document that fills it.
+    #[must_use]
+    pub fn windowed(mut self, scroll: ScrollHandle) -> Self {
+        self.scroll = Some(scroll);
+        self
+    }
+
+    /// Shows a later version of the document: the blocks that did not change
+    /// keep what was computed for them.
+    pub fn replace(&mut self, blocks: Vec<Block>, exists: Option<NoteExists>, cx: &mut Context<Self>) {
+        let (start, end) = common(&self.blocks, &blocks);
+        let (old_end, new_end) = (self.blocks.len() - end, blocks.len() - end);
+        let first = codes_in(&self.blocks[..start]);
+        let last = first + codes_in(&self.blocks[start..old_end]);
+        let mut found = Vec::new();
+        codes_of(&blocks[start..new_end], &mut found);
+        let codes: Vec<_> = found
+            .into_iter()
+            .map(|(language, code)| cx.new(|cx| CodeBlock::new(code, language, cx)))
+            .collect();
+        self.codes.splice(first..last, codes);
+        self.heights
+            .borrow_mut()
+            .blocks
+            .splice(start..old_end, vec![None; new_end - start]);
+        self.blocks = blocks;
+        self.exists = exists;
+        cx.notify();
+    }
+
+    /// Makes the checkboxes clickable.
+    #[must_use]
+    pub fn on_task(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_task = Some(Rc::new(handler));
+        self
+    }
+
+    /// Shows apart the links to titles no note has.
+    #[must_use]
+    pub fn notes(mut self, exists: NoteExists) -> Self {
+        self.exists = Some(exists);
+        self
     }
 
     /// Called with the target of a clicked link (only safe targets).
@@ -374,6 +531,8 @@ struct Painter<'a> {
     codes: &'a [Entity<CodeBlock>],
     code: usize,
     on_link: Option<OnLink>,
+    on_task: Option<OnTask>,
+    exists: Option<NoteExists>,
     next_id: usize,
 }
 
@@ -415,20 +574,48 @@ impl Painter<'_> {
                         ..HighlightStyle::default()
                     },
                 };
+                let missing = *style == InlineStyle::Link
+                    && inline.links.iter().any(|(r, target)| {
+                        r == range
+                            && target.strip_prefix(NOTE_LINK).is_some_and(|title| {
+                                self.exists.as_ref().is_some_and(|exists| !exists(title))
+                            })
+                    });
+                let s = if missing {
+                    HighlightStyle {
+                        color: Some(Hsla::from(p.text_faint)),
+                        ..s
+                    }
+                } else {
+                    s
+                };
                 (range.clone(), s)
             })
             .collect();
         let styled = StyledText::new(SharedString::from(inline.text.clone())).with_highlights(highlights);
-        if inline.links.is_empty() {
+        let on_task = self.on_task.clone().filter(|_| !inline.tasks.is_empty());
+        if inline.links.is_empty() && on_task.is_none() {
             return styled.into_any_element();
         }
         self.next_id += 1;
-        let ranges: Vec<Range<usize>> = inline.links.iter().map(|(r, _)| r.clone()).collect();
+        let tasks = if on_task.is_some() {
+            inline.tasks.as_slice()
+        } else {
+            &[]
+        };
+        let ranges: Vec<Range<usize>> = tasks
+            .iter()
+            .map(|(r, _)| r.clone())
+            .chain(inline.links.iter().map(|(r, _)| r.clone()))
+            .collect();
+        let boxes: Vec<usize> = tasks.iter().map(|(_, at)| *at).collect();
         let targets: Vec<String> = inline.links.iter().map(|(_, t)| t.clone()).collect();
         let on_link = self.on_link.clone();
         InteractiveText::new(("md-text", self.next_id), styled)
             .on_click(ranges, move |index, window, cx| {
-                if let (Some(on_link), Some(target)) = (&on_link, targets.get(index)) {
+                if let (Some(on_task), Some(at)) = (&on_task, boxes.get(index)) {
+                    on_task(*at, window, cx);
+                } else if let (Some(on_link), Some(target)) = (&on_link, targets.get(index - boxes.len())) {
                     on_link(target, window, cx);
                 }
             })
@@ -439,6 +626,7 @@ impl Painter<'_> {
         blocks.iter().map(|b| self.block(b)).collect()
     }
 
+    #[allow(clippy::too_many_lines, reason = "one arm per kind of block")]
     fn block(&mut self, block: &Block) -> gpui::AnyElement {
         let p = self.theme.palette;
         match block {
@@ -477,26 +665,27 @@ impl Painter<'_> {
                     .iter()
                     .enumerate()
                     .map(|(i, item)| {
+                        // Its checkbox is the marker.
+                        let task = matches!(item.first(), Some(Block::Paragraph(p)) if !p.tasks.is_empty());
                         let marker = first.map_or_else(|| "•".to_string(), |n| format!("{}.", n + i as u64));
                         div()
                             .flex()
                             .gap(px(8.0))
-                            .child(
-                                div()
-                                    .flex_shrink_0()
-                                    .min_w(px(16.0))
-                                    .text_color(p.text_muted)
-                                    .child(marker),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(4.0))
-                                    .flex_1()
-                                    .min_w_0()
-                                    .children(self.blocks(item)),
-                            )
+                            .when(!task, |d| {
+                                d.child(
+                                    div()
+                                        .flex_shrink_0()
+                                        .min_w(px(16.0))
+                                        .text_color(p.text_muted)
+                                        .child(marker),
+                                )
+                            })
+                            .child(div().flex().flex_col().gap(px(4.0)).flex_1().min_w_0().children(
+                                self.blocks(item).into_iter().enumerate().map(|(i, b)| {
+                                    // What follows a checkbox is under its text.
+                                    div().when(task && i > 0, |d| d.pl(px(18.0))).child(b)
+                                }),
+                            ))
                     })
                     .collect();
                 div()
@@ -550,21 +739,100 @@ impl Render for Markdown {
             codes: &self.codes,
             code: 0,
             on_link: self.on_link.clone(),
+            on_task: self.on_task.clone(),
+            exists: self.exists.clone(),
             next_id: 0,
         };
-        let children = painter.blocks(&self.blocks);
-        text_size(div(), text::SM)
-            .id("markdown")
+        let document = text_size(div(), text::SM)
             .flex()
             .flex_col()
-            .gap(px(12.0))
-            .text_color(theme.palette.text)
+            .w_full()
+            .gap(px(GAP))
+            .text_color(theme.palette.text);
+        let Some(scroll) = &self.scroll else {
+            return document.id("markdown").children(painter.blocks(&self.blocks));
+        };
+        let top = -scroll.offset().y - px(MARGIN);
+        let bottom = -scroll.offset().y + scroll.bounds().size.height + px(MARGIN);
+        let shown = window_of(&self.heights.borrow().blocks, px(GAP), top, bottom);
+        let mut children = Vec::with_capacity(shown.len());
+        let (mut counted, mut code) = (0, 0);
+        for part in &shown {
+            children.push(match *part {
+                Shown::Space(height) => div().flex_none().h(height).into_any_element(),
+                Shown::Block(index) => {
+                    // The code blocks and the ids of those not drawn count.
+                    code += codes_in(&self.blocks[counted..index]);
+                    counted = index;
+                    painter.code = code;
+                    painter.next_id = index << 16;
+                    div()
+                        .flex_none()
+                        .child(painter.block(&self.blocks[index]))
+                        .into_any_element()
+                }
+            });
+        }
+        let (heights, view) = (self.heights.clone(), cx.entity().downgrade());
+        document
             .children(children)
+            .on_children_prepainted(move |bounds: Vec<Bounds<Pixels>>, window, _| {
+                let mut heights = heights.borrow_mut();
+                let width = bounds.first().map_or(heights.width, |b| b.size.width);
+                let resized = heights.width != width;
+                if resized {
+                    // Lines wrap elsewhere: what is not drawn is measured again.
+                    heights.width = width;
+                    heights.blocks.fill(None);
+                }
+                for (part, bounds) in shown.iter().zip(&bounds) {
+                    if let Shown::Block(index) = part
+                        && let Some(height) = heights.blocks.get_mut(*index)
+                    {
+                        *height = Some(bounds.size.height);
+                    }
+                }
+                if resized && shown.iter().any(|s| matches!(s, Shown::Space(_))) {
+                    let view = view.clone();
+                    window.on_next_frame(move |_, cx| {
+                        let _ = view.update(cx, |_, cx| cx.notify());
+                    });
+                }
+            })
+            .id("markdown")
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_what_is_seen_is_drawn() {
+        let h = |n: f32| Some(px(n));
+        // Blocks at 0, 110, 220, 330 and 440.
+        let all = [h(100.0), h(100.0), h(100.0), h(100.0), h(100.0)];
+        assert_eq!(
+            window_of(&all, px(10.0), px(230.0), px(300.0)),
+            [Shown::Space(px(210.0)), Shown::Block(2), Shown::Space(px(210.0))]
+        );
+        // Never measured: drawn wherever it is.
+        let some = [h(100.0), None, h(100.0)];
+        let shown = window_of(&some, px(10.0), px(500.0), px(600.0));
+        assert_eq!(
+            shown,
+            [Shown::Space(px(100.0)), Shown::Block(1), Shown::Space(px(100.0))]
+        );
+    }
+
+    #[test]
+    fn a_change_keeps_the_blocks_around_it() {
+        let (a, b) = (parse("a\n\nb\n\nc\n\nc"), parse("a\n\nx\n\ny\n\nc\n\nc"));
+        assert_eq!(common(&a, &b), (1, 2));
+        assert_eq!(common(&a, &a), (4, 0));
+        let less = parse("a\n\nb\n\nc");
+        assert_eq!(common(&a, &less), (3, 0));
+        assert_eq!(common(&less, &a), (3, 0));
+    }
+
     fn inlines(blocks: &[Block], out: &mut Vec<Inline>) {
         for b in blocks {
             match b {
@@ -620,6 +888,23 @@ mod tests {
     fn raw_html_and_images_are_never_drawn() {
         let blocks = parse("<script>alert(1)</script>\n\nHi <b>there</b> ![logo](x.png)\n");
         assert_eq!(blocks, [para("Hi there logo")]);
+    }
+
+    #[test]
+    fn links_between_notes_and_checkboxes_are_found() {
+        let source = "- [ ] a\n- [x] [[Plan b|le plan]] [x](note:y)\n";
+        let blocks = parse_with(source, true);
+        let Some(Block::List(_, items)) = blocks.first() else {
+            panic!("a list: {blocks:?}");
+        };
+        let Block::Paragraph(second) = &items[1][0] else {
+            panic!("a paragraph");
+        };
+        assert_eq!(second.text, "☑ le plan x");
+        assert_eq!(second.links, [(4..11, "note:Plan b".to_string())]);
+        assert_eq!(second.tasks, [(0..3, 10)]);
+        assert_eq!(&source[10..13], "[x]");
+        assert!(matches!(&parse("[[a]]")[0], Block::Paragraph(i) if i.links.is_empty()));
     }
 
     #[test]

@@ -6,6 +6,55 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.15] - 2026-12-21
+
+### Ajouté
+
+- Fichiers : un fichier texte s’ouvre dans un éditeur et se modifie sur place. Coloration, numéros de ligne, curseurs multiples (`Ctrl+D`, `Alt`+clic), commenter, déplacer ou dupliquer des lignes, rechercher et remplacer (`Ctrl+F`, `Ctrl+H`, expressions régulières), aller à une ligne (`Ctrl+G`). `Ctrl+S` enregistre en gardant l’encodage et les fins de ligne du fichier, et suit le `.editorconfig` du projet. La marge montre les lignes modifiées depuis le dernier commit. Si le fichier change sur le disque pendant la modification, vous choisissez quelle version garder ; changer de fichier ou quitter NEXORA avec des modifications non enregistrées demande une confirmation.
+
+### Corrigé
+
+- Les tailles en anglais s’écrivent au pluriel (« 512 bytes »).
+
+## [0.1.0-alpha.14] - 2026-12-21
+
+### Ajouté
+
+- Notes : page « Notes » et onglet du même nom dans chaque projet. Dossiers, étiquettes, favoris, notes épinglées, recherche et corbeille de 30 jours. L’éditeur colore le Markdown et s’enregistre tout seul ; l’aperçu s’affiche seul ou à côté du texte, avec des cases à cocher cliquables.
+- Notes : `[[Titre]]` mène à une autre note, créée si elle n’existe pas ; chaque note montre celles qui la citent.
+- Notes : nouvelle note partout avec Ctrl+Alt+N, et « Note du jour » dans la palette.
+- Notes : les titres sont proposés après `[[`.
+- Notes : l’historique d’une note montre ce qui a changé depuis chaque version et permet d’y revenir.
+- Snippets : page « Snippets » pour garder des extraits de code. Langage deviné tout seul, coloration, catégories, étiquettes, favoris, projet, recherche dans tout le contenu, tri par date, par nombre de copies ou par nom. Un bouton copie le code depuis la liste.
+- Fichiers : l'onglet « Fichiers » d'un projet montre son arborescence avec l'état Git de chaque fichier. Aperçu du code en couleurs, des documents Markdown et des images ; recherche d'un fichier avec `Ctrl+P` et dans un fichier avec `Ctrl+F` ; fichiers favoris ; ouverture dans l'éditeur, avec l'application par défaut ou dans l'Explorateur ; accès direct aux modifications et à l'historique d'un fichier. Rien n'est modifié dans le projet, et un script n'est jamais lancé sans confirmation.
+- Snippets : `s:` dans la palette retrouve un snippet, Entrée le copie, Ctrl+Entrée l’affiche.
+- Snippets : export et import dans un fichier JSON, avec un résumé avant d’importer et le choix de garder, remplacer ou doubler ceux qui existent déjà.
+
+### Modifié
+
+- Projets : les notes courtes d’un projet deviennent une note épinglée de ce projet ; le champ disparaît de ses paramètres.
+
+### Corrigé
+
+- Projets : dans « Dépôts Git », le nom et le chemin des dépôts ne sont plus coupés.
+- Menus : ouvert au clavier, un menu apparaît sous son bouton et non plus près de la souris.
+- Arbres : un nom trop long se termine par des points de suspension.
+
+### Supprimé
+
+- Installateur : la reprise d’une installation antérieure à la 0.1.0 (dossier retrouvé par son désinstallateur, ancien cache). Les versions 0.1.0 et suivantes se mettent toujours à jour en place.
+
+## [0.1.0-alpha.13] - 2026-12-21
+
+### Ajouté
+
+- GitHub Actions : lancer un workflow à la main sur une branche, avec ses entrées ; l’activer ou le désactiver ; annuler une exécution en cours.
+- GitHub Actions : l’état de la branche courante est visible dans la liste des projets et la page des dépôts.
+- Tâches : page « Tâches » et onglet du même nom dans chaque projet. Liste groupée (statut, projet, priorité, échéance), triée et filtrée, vues enregistrées, sélection multiple ; statut, priorité et échéance se changent depuis la liste. Un panneau montre une tâche : description Markdown, dates, répétition, étiquettes, sous-tâches et historique. Les tâches supprimées restent 30 jours dans la corbeille.
+- Tâches : tableau Kanban (une colonne par statut, cartes glissées d’une colonne à l’autre ou réordonnées, limite de tâches au choix par colonne) et calendrier par mois ou par semaine (glisser une tâche change son échéance ; les tâches sans échéance sont sur le côté).
+- Tâches : notification quand une tâche est à finir aujourd’hui ou demain, ou en retard, avec un bouton pour l’ouvrir.
+- Tâches : création rapide partout avec Ctrl+Maj+N, sur une seule ligne (`!haute #étiquette @projet demain`).
+
 ## [0.1.0-alpha.12] - 2026-12-21
 
 ### Corrigé

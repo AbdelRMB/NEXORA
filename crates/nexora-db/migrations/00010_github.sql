@@ -1,4 +1,4 @@
--- +goose Up
+-- +migrate Up
 -- GitHub: the connected account (never its token, kept in the system
 -- vault), the HTTP cache of the API, what is known of each repository and
 -- the SSH host aliases resolved to their real host.
@@ -60,7 +60,7 @@ CREATE TABLE github_ssh_aliases (
     checked_at  INTEGER NOT NULL
 ) STRICT;
 
--- +goose Down
+-- +migrate Down
 DROP TABLE github_ssh_aliases;
 DROP TABLE github_repositories;
 DROP INDEX idx_github_cache_expires;

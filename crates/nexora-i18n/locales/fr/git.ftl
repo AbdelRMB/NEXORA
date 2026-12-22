@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 git-all-columns-branch = Branche
 git-all-columns-changes = Modifications
 git-all-columns-lastCommit = Dernier commit

@@ -1,14 +1,17 @@
-//! One function per query, by domain. The SQL text and the names come from
-//! the Go version (sqlc), so its databases are read as they are.
+//! One function per query, by domain. The SQL text is next to it.
 
 pub mod app_meta;
 pub mod discovery;
+pub mod files;
 pub mod git;
 pub mod github;
 pub mod models;
+pub mod notes;
 pub mod notifications;
 pub mod projects;
 pub mod settings;
+pub mod snippets;
+pub mod tasks;
 pub mod terminal;
 
 /// Every query, by name, for the test that prepares them.
@@ -19,9 +22,13 @@ pub(crate) fn all() -> Vec<(&'static str, &'static str)> {
         discovery::ALL,
         git::ALL,
         github::ALL,
+        notes::ALL,
         notifications::ALL,
         projects::ALL,
         settings::ALL,
+        files::ALL,
+        snippets::ALL,
+        tasks::ALL,
         terminal::ALL,
     ]
     .concat()

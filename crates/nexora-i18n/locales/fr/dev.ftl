@@ -1,5 +1,3 @@
-# Generated from the ICU catalogue of the Go version by `cargo xtask i18n-convert`.
-
 dev-gallery-added = Ajouté
 dev-gallery-buttons = Boutons
 dev-gallery-checkbox = Case à cocher

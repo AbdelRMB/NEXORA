@@ -631,6 +631,9 @@ impl Client {
             b = b.header("Authorization", format!("Bearer {}", token.reveal()));
         }
         let invalid = |e: ureq::http::Error| AppError::new(ErrorCode::InvalidArgument).with_cause(e);
+        // A write without a body says it is empty, or it would be sent in
+        // chunks whose end the server may not wait for.
+        let payload = payload.or(matches!(method, "POST" | "PUT" | "PATCH").then_some(&[]));
         let sent = match payload {
             Some(body) => {
                 let req = b
