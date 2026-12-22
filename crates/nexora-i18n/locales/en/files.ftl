@@ -125,3 +125,28 @@ files-content-truncated = More than { $hits } lines: only the first ones are sho
 files-content-wrong = Cannot search
 files-content-empty = Search in the files
 files-content-emptyDescription = Type a text: files ignored by Git, binary or too large are left out.
+files-content-replace = Replace (Ctrl+Shift+H)
+files-content-with = Replace with
+files-content-replaceAll = Replace all
+files-content-replaceTitle = Replace in { $files ->
+    [one] one file
+   *[other] { $files } files
+}?
+files-content-replaceConfirm = Replace
+files-content-replaceDescription = The { $lines } lines shown are changed and the files written now. Ctrl+Z does not undo it: Git keeps the previous version.
+files-content-replaceUnsaved = { $count ->
+    [one] One open file with unsaved changes is left out.
+   *[other] { $count } open files with unsaved changes are left out.
+} The others are written now.
+files-content-replaceMore = … and { $count } more
+files-content-replaced = { $count ->
+    [one] One replacement
+   *[other] { $count } replacements
+} in { $files ->
+    [one] one file
+   *[other] { $files } files
+}
+files-content-replaceFailed = { $count ->
+    [one] One file could not be written: { $path }
+   *[other] { $count } files could not be written, including { $path }
+}

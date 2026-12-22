@@ -43,6 +43,7 @@ nexora-ui.workspace = true
 nexora-widgets.workspace = true
 uuid.workspace = true
 futures.workspace = true
+regex.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 tracing.workspace = true

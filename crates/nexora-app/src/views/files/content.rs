@@ -11,20 +11,23 @@ use futures::StreamExt as _;
 use gpui::{
     AnyElement, AppContext, Context, Entity, Focusable, FontWeight, HighlightStyle, InteractiveElement,
     IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled, StyledText, Task, Window, div,
-    uniform_list,
+    prelude::FluentBuilder, uniform_list,
 };
 use nexora_core::{AppError, CancelToken, ErrorCode};
-use nexora_files::{FileHits, Query, Searched};
-use nexora_i18n::{Msg, msg};
+use nexora_files::{FileHits, Query, Searched, replacement};
+use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, text};
+use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::feedback::{EmptyState, Spinner};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::scroll::Scrollable as _;
+use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{ButtonSize, IconButton, IconName};
+use regex::Regex;
 
 use super::FilesView;
 use super::state::icon_of;
@@ -62,6 +65,11 @@ pub(super) struct ContentSearch {
     regex: bool,
     include: Entity<SearchInput>,
     exclude: Entity<SearchInput>,
+    /// The replacement is shown, and what replaces the matches.
+    pub(super) replacing: bool,
+    with: Entity<SearchInput>,
+    /// The search whose lines are shown, to replace them.
+    asked: Option<(Query, Regex)>,
     found: Vec<FileHits>,
     rows: Rc<Vec<Row>>,
     progress: Progress,
@@ -93,6 +101,10 @@ impl ContentSearch {
             })
             .detach();
         }
+        let with =
+            cx.new(|cx| SearchInput::new(msg!("files-content-with"), msg!("files-content-with"), window, cx));
+        cx.subscribe(&with, |_: &mut FilesView, _, _: &Changed, cx| cx.notify())
+            .detach();
         Self {
             on: false,
             case: false,
@@ -100,6 +112,9 @@ impl ContentSearch {
             regex: false,
             include,
             exclude,
+            replacing: false,
+            with,
+            asked: None,
             found: Vec::new(),
             rows: Rc::default(),
             progress: Progress::Idle,
@@ -117,6 +132,7 @@ impl ContentSearch {
 
     fn clear(&mut self) {
         self.stop();
+        self.asked = None;
         self.found.clear();
         self.rows = Rc::default();
         self.progress = Progress::Idle;
@@ -131,6 +147,44 @@ impl ContentSearch {
         self.rows = Rc::new(rows);
         self.found.push(file);
     }
+}
+
+/// `line` with each match struck out and followed by what replaces it.
+fn preview(
+    line: &str,
+    ranges: &[Range<usize>],
+    replace: impl Fn(&str) -> String,
+    theme: &Theme,
+) -> (String, Vec<(Range<usize>, HighlightStyle)>) {
+    let removed = HighlightStyle {
+        background_color: Some(theme.palette.git_deleted.alpha(0.3).into()),
+        strikethrough: Some(gpui::StrikethroughStyle {
+            thickness: gpui::px(1.0),
+            color: None,
+        }),
+        ..HighlightStyle::default()
+    };
+    let added = HighlightStyle {
+        background_color: Some(theme.palette.git_added.alpha(0.3).into()),
+        ..HighlightStyle::default()
+    };
+    let mut out = String::with_capacity(line.len());
+    let mut styles = Vec::new();
+    let mut last = 0;
+    for range in ranges {
+        out.push_str(&line[last..range.start]);
+        let start = out.len();
+        out.push_str(&line[range.clone()]);
+        styles.push((start..out.len(), removed));
+        let start = out.len();
+        out.push_str(&replace(&line[range.clone()]));
+        if out.len() > start {
+            styles.push((start..out.len(), added));
+        }
+        last = range.end;
+    }
+    out.push_str(&line[last..]);
+    (out, styles)
 }
 
 impl FilesView {
@@ -167,6 +221,9 @@ impl FilesView {
             include: self.content.include.read(cx).text(cx).to_string(),
             exclude: self.content.exclude.read(cx).text(cx).to_string(),
         };
+        self.content.asked = nexora_files::matcher(&query)
+            .ok()
+            .map(|regex| (query.clone(), regex));
         let cancel = CancelToken::new();
         self.content.cancel = Some(cancel.clone());
         self.content.progress = Progress::Running;
@@ -202,6 +259,115 @@ impl FilesView {
             });
         }));
         cx.notify();
+    }
+
+    /// Shows the replacement, or hides it.
+    pub(super) fn toggle_replace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let on = !self.content.replacing;
+        if !self.content.on {
+            self.toggle_content(true, window, cx);
+        }
+        self.content.replacing = on;
+        if on {
+            window.focus(&self.content.with.focus_handle(cx), cx);
+        }
+        cx.notify();
+    }
+
+    /// Asks before replacing every line found.
+    fn ask_replace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        const LISTED: usize = 8;
+        let Some((query, _)) = self.content.asked.clone() else {
+            return;
+        };
+        let with = self.content.with.read(cx).text(cx).to_string();
+        // A file typed in and not saved is left: its tab would differ.
+        let unsaved: Vec<String> = self
+            .tabs
+            .iter()
+            .map(|t| t.preview.read(cx))
+            .filter(|p| p.is_modified(cx))
+            .map(|p| p.path().to_string())
+            .collect();
+        let (paths, left): (Vec<String>, Vec<String>) = self
+            .content
+            .found
+            .iter()
+            .map(|f| f.path.clone())
+            .partition(|p| !unsaved.contains(p));
+        if paths.is_empty() {
+            return;
+        }
+        let lines: usize = self
+            .content
+            .found
+            .iter()
+            .filter(|f| paths.contains(&f.path))
+            .map(|f| f.hits.len())
+            .sum();
+        let mut spec = Confirmation::new(
+            msg!("files-content-replaceTitle", files = paths.len()),
+            msg!("files-content-replaceConfirm"),
+        );
+        spec.description = Some(if left.is_empty() {
+            msg!("files-content-replaceDescription", lines = lines).into()
+        } else {
+            msg!("files-content-replaceUnsaved", count = left.len()).into()
+        });
+        spec.consequences = paths.iter().take(LISTED).map(|p| Text::data(p.clone())).collect();
+        if paths.len() > LISTED {
+            spec.consequences
+                .push(msg!("files-content-replaceMore", count = paths.len() - LISTED).into());
+        }
+        let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
+        let done = cx.subscribe(
+            &dialog,
+            move |this: &mut Self, _, outcome: &ConfirmOutcome, cx| {
+                this.dialog = None;
+                if *outcome == ConfirmOutcome::Confirmed {
+                    this.replace_all(paths.clone(), query.clone(), with.clone(), cx);
+                }
+                cx.notify();
+            },
+        );
+        self.dialog = Some((dialog, done));
+        cx.notify();
+    }
+
+    fn replace_all(&mut self, paths: Vec<String>, query: Query, with: String, cx: &mut Context<Self>) {
+        let (files, project) = (self.files.clone(), self.project.clone());
+        let task = cx.background_spawn(async move { files.replace(&project, &paths, &query, &with) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok(done) => {
+                        if let Some((path, e)) = done.failed.first() {
+                            tracing::warn!(error = %e, "a file was not replaced");
+                            Toasts::error(
+                                msg!(
+                                    "files-content-replaceFailed",
+                                    count = done.failed.len(),
+                                    path = path.clone()
+                                ),
+                                ToastOptions::default(),
+                                cx,
+                            );
+                        }
+                        Toasts::success(
+                            msg!("files-content-replaced", count = done.count, files = done.files),
+                            ToastOptions::default(),
+                            cx,
+                        );
+                    }
+                    Err(e) => {
+                        Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                    }
+                }
+                this.search_content(cx);
+            });
+        })
+        .detach();
     }
 
     fn toggle_option(&mut self, option: fn(&mut ContentSearch) -> &mut bool, cx: &mut Context<Self>) {
@@ -271,6 +437,15 @@ impl FilesView {
                         )
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_option(|c| &mut c.regex, cx))),
                     )
+                    .child(
+                        toggle(
+                            "files-content-replace",
+                            IconName::Replace,
+                            msg!("files-content-replace"),
+                            self.content.replacing,
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| this.toggle_replace(window, cx))),
+                    )
                     .children(summary.map(|s| {
                         div()
                             .flex_1()
@@ -282,8 +457,30 @@ impl FilesView {
                             .child(t(&s, cx))
                     })),
             )
+            .when(self.content.replacing, |d| d.child(self.replace_row(cx)))
             .child(self.content.include.clone())
             .child(self.content.exclude.clone())
+            .into_any_element()
+    }
+
+    /// The replacement and its button.
+    fn replace_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let ready = matches!(&self.content.progress, Progress::Done(s) if s.hits > 0);
+        div()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .child(div().flex_1().min_w_0().child(self.content.with.clone()))
+            .child(
+                IconButton::new(
+                    "files-content-replace-all",
+                    IconName::ReplaceAll,
+                    msg!("files-content-replaceAll"),
+                )
+                .size(ButtonSize::Sm)
+                .disabled(!ready)
+                .on_click(cx.listener(|this, _, window, cx| this.ask_replace(window, cx))),
+            )
             .into_any_element()
     }
 
@@ -388,8 +585,18 @@ impl FilesView {
                     .ranges
                     .iter()
                     .filter(|r| r.start >= cut)
-                    .map(|r| (r.start - cut..r.end - cut, highlight))
+                    .map(|r| r.start - cut..r.end - cut)
                     .collect();
+                let (shown, ranges) = match (&self.content.asked, self.content.replacing) {
+                    (Some((query, regex)), true) => {
+                        let with = self.content.with.read(cx).text(cx);
+                        preview(shown, &ranges, |m| replacement(regex, query, m, with), theme)
+                    }
+                    _ => (
+                        shown.to_string(),
+                        ranges.into_iter().map(|r| (r, highlight)).collect(),
+                    ),
+                };
                 base.accessible(
                     Role::ListItem,
                     format!("{}:{} {}", file.path, hit.line, hit.text.trim()),
@@ -410,7 +617,7 @@ impl FilesView {
                         .overflow_hidden()
                         .whitespace_nowrap()
                         .font(nexora_ui::fonts::mono())
-                        .child(StyledText::new(shown.to_string()).with_highlights(ranges)),
+                        .child(StyledText::new(shown).with_highlights(ranges)),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.open_file(&path, Some(at), window, cx);

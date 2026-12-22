@@ -202,6 +202,7 @@ impl FilesView {
             "w" if !m.shift => self.ask_close(self.active, window, cx),
             "s" if m.shift => self.save_all(cx),
             "f" if m.shift => self.toggle_content(true, window, cx),
+            "h" if m.shift => self.toggle_replace(window, cx),
             "tab" => {
                 let next = if m.shift {
                     (self.active + len - 1) % len

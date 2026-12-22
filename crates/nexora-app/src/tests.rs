@@ -1809,6 +1809,18 @@ fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
     ));
     settle(f.cx);
     assert!(tabs(f.cx).contains(&"menu.rs".to_string()), "{:?}", tabs(f.cx));
+    // Replaced in the whole project, after a confirmation.
+    assert!(testing::click(f.cx, Role::Button, "Replace (Ctrl+Shift+H)"));
+    f.cx.simulate_input("paint");
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Replace all"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Replace"));
+    settle(f.cx);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("src/ui/menu.rs")).unwrap(),
+        "// menu\nfn paint() {}\n"
+    );
     assert!(testing::click(
         f.cx,
         Role::Button,

@@ -193,7 +193,68 @@ fn hits_in(text: &str, regex: &Regex, room: usize) -> Vec<Hit> {
     hits
 }
 
+/// What replaces one match: `with`, where an expression may name its
+/// groups (`$1`, `${name}`); a literal text is taken as is.
+#[must_use]
+pub fn replacement(regex: &Regex, query: &Query, matched: &str, with: &str) -> String {
+    if query.regex {
+        regex.replace(matched, with).into_owned()
+    } else {
+        with.to_string()
+    }
+}
+
+/// `text` with every match of `regex` replaced by `with`, line by line as
+/// the search finds them; how many were replaced.
+#[must_use]
+pub fn replaced(text: &str, regex: &Regex, query: &Query, with: &str) -> (String, usize) {
+    let mut out = String::with_capacity(text.len());
+    let mut count = 0;
+    for line in text.split_inclusive('\n') {
+        let body = line.strip_suffix('\n').unwrap_or(line);
+        let body = body.strip_suffix('\r').unwrap_or(body);
+        let end = &line[body.len()..];
+        let mut last = 0;
+        for m in regex.find_iter(body).filter(|m| !m.is_empty()) {
+            out.push_str(&body[last..m.start()]);
+            if query.regex {
+                // The groups of this match, read where it was found.
+                if let Some(caps) = regex.captures_at(body, m.start()) {
+                    caps.expand(with, &mut out);
+                }
+            } else {
+                out.push_str(with);
+            }
+            last = m.end();
+            count += 1;
+        }
+        out.push_str(&body[last..]);
+        out.push_str(end);
+    }
+    (out, count)
+}
+
 impl Root {
+    /// Replaces in the file `rel` every match of `query` by `with`, its
+    /// encoding kept; how many were replaced.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Root::open`] and [`Root::save`]; `INVALID_ARGUMENT`
+    /// (`query`), `PATH_ACCESS_DENIED` for a file shown only.
+    pub fn replace(&self, rel: &str, query: &Query, with: &str) -> Result<usize, AppError> {
+        let regex = matcher(query)?;
+        let opened = self.open(rel)?;
+        if opened.read_only {
+            return Err(AppError::new(ErrorCode::PathAccessDenied).param("path", rel));
+        }
+        let (text, count) = replaced(&opened.text, &regex, query, with);
+        if count > 0 {
+            self.save(rel, &text, opened.encoding, Some(opened.stamp))?;
+        }
+        Ok(count)
+    }
+
     /// Looks for `query` in `files` (paths of the project), giving the
     /// lines found file by file to `found`. Stops when `cancelled`.
     ///
@@ -291,6 +352,24 @@ mod tests {
             };
             assert_eq!(matcher(&q).unwrap_err().code(), ErrorCode::InvalidArgument);
         }
+    }
+
+    #[test]
+    fn matches_are_replaced_line_by_line() {
+        let text = "let a = 1;\r\nlet bb = 2;\r\nend";
+        let literal = query("let");
+        let (out, count) = replaced(text, &matcher(&literal).unwrap(), &literal, "var$1");
+        assert_eq!((out.as_str(), count), ("var$1 a = 1;\r\nvar$1 bb = 2;\r\nend", 2));
+        let groups = Query {
+            regex: true,
+            ..query(r"let (\w+) = (\d);$")
+        };
+        let regex = matcher(&groups).unwrap();
+        let (out, count) = replaced(text, &regex, &groups, "const ${1}: i32 = $2;");
+        assert_eq!(out, "const a: i32 = 1;\r\nconst bb: i32 = 2;\r\nend");
+        assert_eq!(count, 2);
+        assert_eq!(replacement(&regex, &groups, "let x = 3;", "$1"), "x");
+        assert_eq!(replaced("none", &regex, &groups, "x"), ("none".to_string(), 0));
     }
 
     #[test]

@@ -139,6 +139,43 @@ impl Files {
             .search(&names, query, &|| cancel.is_cancelled(), found)
     }
 
+    /// Replaces in `paths` every match of `query` by `with`; a file that
+    /// cannot be written is told, the others are.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (`query`), those of [`Files::folder`].
+    pub fn replace(
+        &self,
+        project: &str,
+        paths: &[String],
+        query: &nexora_files::Query,
+        with: &str,
+    ) -> Result<Replaced, AppError> {
+        nexora_files::matcher(query)?;
+        let root = self.root(project)?;
+        let mut replaced = Replaced::default();
+        let mut folders: Vec<&str> = Vec::new();
+        for path in paths {
+            match root.replace(path, query, with) {
+                Ok(0) => {}
+                Ok(count) => {
+                    replaced.files += 1;
+                    replaced.count += count;
+                    let folder = nexora_files::parent_of(path);
+                    if !folders.contains(&folder) {
+                        folders.push(folder);
+                    }
+                }
+                Err(e) => replaced.failed.push((path.clone(), e)),
+            }
+        }
+        if !folders.is_empty() {
+            self.changed(project, &folders);
+        }
+        Ok(replaced)
+    }
+
     /// The Git state of a project, read without announcing it; `None`
     /// without a repository.
     #[must_use]
@@ -472,6 +509,17 @@ fn inside(root: &std::path::Path, file: &std::path::Path) -> Option<String> {
         .map(|p| p.as_os_str().to_string_lossy().into_owned())
         .collect();
     (!rest.is_empty()).then(|| rest.join("/"))
+}
+
+/// What a replacement in the project did.
+#[derive(Debug, Default)]
+pub struct Replaced {
+    /// Files written.
+    pub files: usize,
+    /// Matches replaced.
+    pub count: usize,
+    /// Files left as they were, and why.
+    pub failed: Vec<(String, AppError)>,
 }
 
 /// The changed lines of `file` that fall in `lines` of the new version

@@ -3379,6 +3379,7 @@ dependencies = [
  "nexora-widgets",
  "nucleo-matcher",
  "proptest",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
