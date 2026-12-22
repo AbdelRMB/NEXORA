@@ -3370,6 +3370,7 @@ dependencies = [
  "nexora-platform",
  "nexora-process",
  "nexora-projects",
+ "nexora-search",
  "nexora-secrets",
  "nexora-settings",
  "nexora-snippets",
@@ -3559,6 +3560,16 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "nexora-search"
+version = "0.1.0-alpha.16"
+dependencies = [
+ "nexora-core",
+ "nexora-db",
+ "rusqlite",
  "tempfile",
 ]
 

@@ -2156,3 +2156,47 @@ fn a_workspace_is_found_in_the_palette_and_its_rules_add_projects(cx: &mut TestA
     assert_eq!(workspaces.active_id(), work);
     assert_eq!(workspaces.visible().unwrap(), Some(std::iter::once(id).collect()));
 }
+
+#[gpui::test]
+fn the_palette_finds_tasks_and_notes_in_the_full_text_index(cx: &mut TestAppContext) {
+    let f = open(cx);
+    f.services
+        .tasks
+        .create(&nexora_tasks::NewTask {
+            title: "Corriger l'export".into(),
+            description: "Le fichier CSV perd les accents".into(),
+            status: nexora_tasks::Status::Todo,
+            ..nexora_tasks::NewTask::default()
+        })
+        .unwrap();
+    f.services
+        .notes
+        .create(&nexora_notes::NewNote {
+            title: "Réunion export".into(),
+            body: "Décisions".into(),
+            project_id: None,
+            folder_id: None,
+        })
+        .unwrap();
+    testing::keys(f.cx, "ctrl-k");
+    f.cx.simulate_input("t: csv");
+    f.cx.executor()
+        .advance_clock(std::time::Duration::from_millis(100));
+    f.cx.run_until_parked();
+    let options = Tree::capture(f.cx).names(Role::ListBoxOption);
+    assert_eq!(options, ["Corriger l'export"]);
+    for _ in 0..6 {
+        f.cx.simulate_keystrokes("backspace");
+    }
+    f.cx.simulate_input("reunion");
+    f.cx.executor()
+        .advance_clock(std::time::Duration::from_millis(100));
+    f.cx.run_until_parked();
+    let options = Tree::capture(f.cx).names(Role::ListBoxOption);
+    assert!(options.iter().any(|o| o == "Réunion export"), "{options:?}");
+    assert!(testing::click(f.cx, Role::ListBoxOption, "Réunion export"));
+    f.cx.executor()
+        .advance_clock(std::time::Duration::from_millis(500));
+    f.cx.run_until_parked();
+    assert!(Tree::capture(f.cx).find(Role::Link, "Notes").is_some());
+}

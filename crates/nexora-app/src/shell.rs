@@ -629,8 +629,29 @@ impl Shell {
             Action::NewNote => self.with_notes(crate::views::notes::NotesView::create, window, cx),
             Action::NewSnippet => self.with_snippets(SnippetsView::create, window, cx),
             Action::ShowSnippet(id) => self.with_snippets(|v, cx| v.show(id.to_string(), cx), window, cx),
+            Action::ShowTask(id) => self.show_tasks(Some(id.to_string()), window, cx),
+            Action::ShowNote(id) => {
+                self.navigate(Route::of(Page::Notes), window, cx);
+                if let Ok(view) = self.view.clone().downcast::<crate::views::notes::NotesView>() {
+                    view.update(cx, |v, cx| v.show(id.to_string(), cx));
+                }
+            }
             Action::TodayNote => self.with_notes(crate::views::notes::NotesView::today, window, cx),
             Action::RefreshProjects => self.refresh_projects(cx),
+            Action::RebuildSearch => {
+                let index = self.services.search.clone();
+                let task = cx.background_spawn(async move { index.rebuild() });
+                cx.spawn(async move |_, cx| {
+                    let result = task.await;
+                    cx.update(|cx| match result {
+                        Ok(()) => {
+                            Toasts::success(msg!("commands-search-rebuilt"), ToastOptions::default(), cx)
+                        }
+                        Err(e) => Toasts::error(Msg::error(&e), ToastOptions::default(), cx),
+                    });
+                })
+                .detach();
+            }
             Action::ScanFolder => Self::scan_folder(cx),
             Action::SwitchBranch => self.switch_branch(window, cx),
             Action::GoToFile => self.go_to_file(window, cx),

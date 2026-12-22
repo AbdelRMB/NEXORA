@@ -25,6 +25,10 @@ pub enum Source {
     Project,
     /// Snippets.
     Snippet,
+    /// Tasks (full text index).
+    Task,
+    /// Notes (full text index).
+    Note,
 }
 
 /// What the query is limited to.
@@ -38,8 +42,11 @@ pub enum Scope {
     Projects,
     /// `s:`: snippets.
     Snippets,
-    /// A prefix of a source not available yet (`f:`, `t:`, `n:`, `c:`,
-    /// `b:`, `@`).
+    /// `t:`: tasks.
+    Tasks,
+    /// `n:`: notes.
+    Notes,
+    /// A prefix of a source not available yet (`f:`, `c:`, `b:`, `@`).
     Unavailable(&'static str),
 }
 
@@ -52,6 +59,8 @@ impl Scope {
             Scope::Commands => matches!(source, Source::Command | Source::Saved),
             Scope::Projects => source == Source::Project,
             Scope::Snippets => source == Source::Snippet,
+            Scope::Tasks => source == Source::Task,
+            Scope::Notes => source == Source::Note,
             Scope::Unavailable(_) => false,
         }
     }
@@ -64,13 +73,15 @@ impl Scope {
             Scope::Commands => ">",
             Scope::Projects => "p:",
             Scope::Snippets => "s:",
+            Scope::Tasks => "t:",
+            Scope::Notes => "n:",
             Scope::Unavailable(prefix) => prefix,
         }
     }
 }
 
 /// Prefixes of sources planned but not searchable yet.
-const UNAVAILABLE: [&str; 6] = ["f:", "t:", "n:", "c:", "b:", "@"];
+const UNAVAILABLE: [&str; 4] = ["f:", "c:", "b:", "@"];
 
 /// A query: its scope and the text searched.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,6 +103,10 @@ pub fn parse(input: &str) -> Query {
         (Scope::Projects, &trimmed[2..])
     } else if lower.starts_with("s:") {
         (Scope::Snippets, &trimmed[2..])
+    } else if lower.starts_with("t:") {
+        (Scope::Tasks, &trimmed[2..])
+    } else if lower.starts_with("n:") {
+        (Scope::Notes, &trimmed[2..])
     } else if let Some(prefix) = UNAVAILABLE.into_iter().find(|p| lower.starts_with(p)) {
         (Scope::Unavailable(prefix), &trimmed[prefix.len()..])
     } else {
@@ -302,7 +317,9 @@ mod tests {
         assert_eq!(parse("pnpm").scope, Scope::All);
         assert!(Scope::Commands.includes(Source::Saved));
         assert!(!Scope::Projects.includes(Source::Command));
-        assert!(!Scope::Unavailable("t:").includes(Source::Project));
+        assert!(!Scope::Unavailable("f:").includes(Source::Project));
+        assert_eq!(parse("t: bug").scope, Scope::Tasks);
+        assert!(Scope::Notes.includes(Source::Note) && !Scope::Notes.includes(Source::Task));
     }
 
     #[test]

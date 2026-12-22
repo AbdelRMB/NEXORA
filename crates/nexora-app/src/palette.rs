@@ -42,6 +42,8 @@ const MAX_PROJECTS: usize = 50;
 const MAX_SNIPPETS: usize = 50;
 /// Recent choices shown when nothing is typed.
 const MAX_RECENT: usize = 6;
+/// Tasks and notes listed, at most.
+const MAX_INDEXED: usize = 30;
 
 /// A result.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,6 +54,8 @@ enum Item {
     Project(usize),
     /// Index into the snippets.
     Snippet(usize),
+    /// Index into the tasks and notes found in the full text index.
+    Found(usize),
 }
 
 /// A line of the list.
@@ -72,6 +76,8 @@ pub struct Palette {
     /// The projects of the active workspace, ranked higher; `None`: all.
     members: Option<std::collections::HashSet<String>>,
     snippets: Vec<Snippet>,
+    /// Tasks and notes of the full text index, for the text typed.
+    found: Vec<nexora_search::Found>,
     frecency: Frecency,
     groups: Vec<(Msg, Vec<Row>)>,
     query: Query,
@@ -99,6 +105,10 @@ fn project_key(p: &Project) -> String {
     format!("project:{}", p.id)
 }
 
+fn found_key(f: &nexora_search::Found) -> String {
+    format!("{}:{}", f.kind.key(), f.id)
+}
+
 fn snippet_key(s: &Snippet) -> String {
     format!("snippet:{}", s.id)
 }
@@ -117,6 +127,8 @@ fn source_title(source: Source) -> Msg {
         Source::Saved => msg!("commands-palette-groups-saved"),
         Source::Project => msg!("commands-palette-groups-projects"),
         Source::Snippet => msg!("commands-palette-groups-snippets"),
+        Source::Task => msg!("commands-palette-groups-tasks"),
+        Source::Note => msg!("commands-palette-groups-notes"),
     }
 }
 
@@ -169,6 +181,7 @@ impl Palette {
             projects: Vec::new(),
             members: None,
             snippets: Vec::new(),
+            found: Vec::new(),
             frecency,
             groups: Vec::new(),
             query: search::parse(""),
@@ -205,6 +218,7 @@ impl Palette {
     fn search(&mut self, cx: &mut Context<Self>) {
         self.pending = None;
         let query = search::parse(self.input.read(cx).text());
+        self.found = self.indexed(&query);
         self.groups = if query.text.is_empty() {
             self.browse(query.scope, cx)
         } else {
@@ -214,6 +228,26 @@ impl Palette {
         self.active = 0;
         self.scroll.scroll_to_item(0);
         cx.notify();
+    }
+
+    /// The tasks and notes of the full text index for `query`.
+    fn indexed(&self, query: &Query) -> Vec<nexora_search::Found> {
+        use nexora_search::Kind;
+        let kinds: Vec<Kind> = [(Source::Task, Kind::Task), (Source::Note, Kind::Note)]
+            .into_iter()
+            .filter(|(s, _)| query.scope.includes(*s))
+            .map(|(_, k)| k)
+            .collect();
+        if query.text.is_empty() || kinds.is_empty() {
+            return Vec::new();
+        }
+        self.services
+            .search
+            .search(&query.text, &kinds, MAX_INDEXED)
+            .unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "full text search failed");
+                Vec::new()
+            })
     }
 
     /// Nothing typed: the recent choices, then the commands by group (or
@@ -357,6 +391,23 @@ impl Palette {
         if query.scope.includes(Source::Snippet) {
             self.find_snippets(&query.text, now, &mut hits);
         }
+        let count = self.found.len();
+        hits.extend(self.found.iter().enumerate().map(|(position, f)| {
+            let base = search::base_score(&f.title, &query.text, position, count);
+            Hit {
+                source: if f.kind == nexora_search::Kind::Task {
+                    Source::Task
+                } else {
+                    Source::Note
+                },
+                score: search::final_score(base, self.frecency.score(&found_key(f), now), false)
+                    + search::workspace_bonus(self.members.as_ref(), &f.project),
+                item: Row {
+                    item: Item::Found(position),
+                    matched: Vec::new(),
+                },
+            }
+        }));
         search::group(hits)
             .into_iter()
             .map(|(source, list)| (source_title(source), list.into_iter().map(|h| h.item).collect()))
@@ -436,6 +487,20 @@ impl Palette {
                 };
                 (snippet_key(snippet), Some(Action::ShowSnippet(id)))
             }
+            Item::Found(i) => {
+                let Some(found) = self.found.get(i) else {
+                    return;
+                };
+                let Ok(id) = uuid::Uuid::parse_str(&found.id) else {
+                    return;
+                };
+                let action = if found.kind == nexora_search::Kind::Task {
+                    Action::ShowTask(id)
+                } else {
+                    Action::ShowNote(id)
+                };
+                (found_key(found), Some(action))
+            }
         };
         let Some(action) = action else {
             return;
@@ -497,6 +562,7 @@ impl Palette {
         cx.notify();
     }
 
+    #[allow(clippy::too_many_lines, reason = "one arm per kind of result")]
     fn row_element(
         &self,
         position: usize,
@@ -589,6 +655,29 @@ impl Palette {
                     )
                     .into_any_element()
             }
+            Item::Found(i) => {
+                let found = self.found.get(*i)?;
+                let icon = if found.kind == nexora_search::Kind::Task {
+                    IconName::ListTodo
+                } else {
+                    IconName::NotebookPen
+                };
+                base.accessible(Role::ListBoxOption, found.title.clone())
+                    .child(Icon::new(icon).size(IconSize::Sm).color(theme.palette.text_muted))
+                    .child(div().flex_1().min_w_0().truncate().child(found.title.clone()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .justify_end()
+                            .truncate()
+                            .text_size(text_px(text::XS.size))
+                            .text_color(theme.palette.text_faint)
+                            .child(plain_excerpt(&found.excerpt)),
+                    )
+                    .into_any_element()
+            }
         })
     }
 
@@ -653,8 +742,25 @@ impl Palette {
                 .child(hint("Ctrl+Enter", msg!("commands-palette-showSnippet"), cx))
                 .into_any_element()
             }
+            Item::Found(i) => {
+                let found = self.found.get(*i)?;
+                line.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(plain_excerpt(&found.excerpt)),
+                )
+                .child(hint("Enter", msg!("commands-palette-openItem"), cx))
+                .into_any_element()
+            }
         })
     }
+}
+
+/// An excerpt of the index without its match marks.
+fn plain_excerpt(excerpt: &str) -> String {
+    excerpt.replace(['\u{2}', '\u{3}'], "")
 }
 
 /// How a project is opened.
@@ -706,6 +812,8 @@ impl Render for Palette {
             (Scope::Commands, msg!("commands-palette-scopes-commands")),
             (Scope::Projects, msg!("commands-palette-scopes-projects")),
             (Scope::Snippets, msg!("commands-palette-scopes-snippets")),
+            (Scope::Tasks, msg!("commands-palette-scopes-tasks")),
+            (Scope::Notes, msg!("commands-palette-scopes-notes")),
         ]
         .into_iter()
         .map(|(scope, label)| {
@@ -804,6 +912,8 @@ impl SharedId {
             Scope::Commands => "palette-scope-commands",
             Scope::Projects => "palette-scope-projects",
             Scope::Snippets => "palette-scope-snippets",
+            Scope::Tasks => "palette-scope-tasks",
+            Scope::Notes => "palette-scope-notes",
             Scope::Unavailable(_) => "palette-scope-other",
         }
     }

@@ -32,6 +32,7 @@ nexora-notes.workspace = true
 nexora-snippets.workspace = true
 nexora-environments.workspace = true
 nexora-workspaces.workspace = true
+nexora-search.workspace = true
 nexora-files.workspace = true
 nexora-editor.workspace = true
 nexora-process.workspace = true

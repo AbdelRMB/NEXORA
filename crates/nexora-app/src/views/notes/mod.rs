@@ -603,6 +603,12 @@ impl NotesView {
         }
     }
 
+    /// Opens a note (from the palette), once the notes are read.
+    pub(crate) fn show(&mut self, id: String, cx: &mut Context<Self>) {
+        self.wanted = Some((id, Focus::Text));
+        self.open_wanted(cx);
+    }
+
     /// Opens the note of the day, named by its date.
     pub(crate) fn today(&mut self, cx: &mut Context<Self>) {
         self.follow(&crate::tasks::today().iso(), cx);

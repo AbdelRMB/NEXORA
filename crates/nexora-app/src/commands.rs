@@ -55,6 +55,12 @@ pub enum Action {
     GoToProject,
     /// Opens the workspace selector.
     Workspaces,
+    /// Rebuilds the full text index.
+    RebuildSearch,
+    /// Opens the tasks on one of them.
+    ShowTask(uuid::Uuid),
+    /// Opens the notes on one of them.
+    ShowNote(uuid::Uuid),
     /// Makes a workspace active; `None` is "All projects".
     SwitchWorkspace(Option<uuid::Uuid>),
     /// Searches the computer for projects again.
@@ -323,6 +329,16 @@ pub fn all() -> Vec<Command> {
         )
         .keys("Mod+Alt+W")
         .keywords(&["workspace", "context"]),
+    );
+    list.push(
+        Command::new(
+            "search.rebuild",
+            msg!("commands-search-rebuild"),
+            projects(),
+            IconName::RefreshCw,
+            Action::RebuildSearch,
+        )
+        .keywords(&["index", "fts", "search"]),
     );
     list.push(
         Command::new(

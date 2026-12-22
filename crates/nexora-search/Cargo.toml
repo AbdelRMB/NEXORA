@@ -1,0 +1,19 @@
+[package]
+name = "nexora-search"
+description = "Full text search over projects, tasks, notes and snippets (SQLite FTS5)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nexora-core.workspace = true
+nexora-db.workspace = true
+rusqlite.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

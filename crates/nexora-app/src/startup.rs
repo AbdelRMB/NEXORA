@@ -97,6 +97,8 @@ pub struct Services {
     pub environments: crate::environments::EnvService,
     /// Workspaces: groups of projects with their layout.
     pub workspaces: crate::workspaces::WorkspaceService,
+    /// The full text index (tasks and notes in the palette).
+    pub search: nexora_search::Index,
     /// Git.
     pub git: crate::git::GitService,
     /// GitHub.
@@ -213,6 +215,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
         environments,
         workspaces: crate::workspaces::WorkspaceService::new(db.clone(), projects.clone(), bus.clone()),
+        search: nexora_search::Index::new(db.clone()),
         assistant,
         updates,
         terminals,

@@ -46,6 +46,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("00019_file_favorites.sql"),
     migration!("00020_environments.sql"),
     migration!("00021_workspaces.sql"),
+    migration!("00022_search_index.sql"),
 ];
 
 /// A parsed migration.
@@ -227,8 +228,30 @@ pub fn migrate(db: &Db, backup_dir: &Path, now: SystemTime) -> Result<MigrationR
             }
             result.to = m.version;
         }
+        // A migration may change what the index reads: it is rebuilt whole.
+        if result.to >= SEARCH_INDEX_VERSION {
+            rebuild_search_index(conn)?;
+        }
         Ok(result)
     })
+}
+
+/// The version that creates `search_index`.
+pub const SEARCH_INDEX_VERSION: i64 = 22;
+
+/// Rebuilds the full text index from the projects, tasks, notes and
+/// snippets, in one transaction.
+///
+/// # Errors
+///
+/// `DB_MIGRATION_FAILED` when SQLite fails.
+pub fn rebuild_search_index(conn: &mut Connection) -> Result<(), AppError> {
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(failed)?;
+    tx.execute_batch(include_str!("search_rebuild.sql"))
+        .map_err(failed)?;
+    tx.commit().map_err(failed)
 }
 
 /// Writes a consistent copy of the database to `dest`, which must not exist.
