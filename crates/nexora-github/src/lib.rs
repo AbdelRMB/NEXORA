@@ -13,6 +13,7 @@ mod auth;
 mod client;
 mod issues;
 mod joblog;
+mod merging;
 mod pulls;
 mod repos;
 mod runs;
@@ -40,6 +41,7 @@ pub use client::{
 };
 pub use issues::{CloseReason, Issue, IssueEdit, IssueEvent, IssueFilter, IssueStatus, NewIssue, Rename};
 pub use joblog::{LogKind, LogLine, LogStyle, log_lines};
+pub use merging::{AutoMerge, Blocker, MergeRequest, Rerun, blockers, job_of};
 pub use pulls::{
     Actor, Check, CheckState, Checks, Comment, GitAuthor, GitCommit, Label, MergeMethod, Milestone, NewPull,
     PullCommit, PullEdit, PullFile, PullFilter, PullMeta, PullRef, PullRequest, PullState, PullStatus,

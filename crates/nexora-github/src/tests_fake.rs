@@ -764,3 +764,60 @@ fn a_workflow_is_read_started_and_stopped() {
         assert_eq!(gh.count(&format!("/repos/octo/repo-1/actions/{path}")), times);
     }
 }
+
+#[test]
+fn a_merge_sends_its_message_deletes_the_branch_and_can_wait_for_the_checks() {
+    use crate::{MergeMethod, MergeRequest, Rerun};
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let sha = "c".repeat(40);
+    gh.with(|s| {
+        s.routes.insert(
+            "/repos/octo/repo-1/pulls".into(),
+            serde_json::json!([{"number": 2, "node_id": "PR_kw2", "state": "open",
+                "head": {"ref": "feat/zoom", "sha": sha}, "base": {"ref": "main"}}]),
+        );
+        s.write_routes.insert(
+            "DELETE /repos/octo/repo-1/git/refs/heads/feat/zoom".into(),
+            (204, serde_json::Value::Null),
+        );
+        s.write_routes.insert(
+            "POST /repos/octo/repo-1/actions/jobs/9/rerun".into(),
+            (201, serde_json::json!({})),
+        );
+        s.graphql.push((
+            "enablePullRequestAutoMerge".into(),
+            serde_json::json!({"errors": [{"message": "Auto merge is not allowed for this repository"}]}),
+        ));
+        s.graphql.push((
+            "mergeQueue(branch".into(),
+            serde_json::json!({"data": {"repository": {"mergeQueue": {"id": "MQ_1"}}}}),
+        ));
+    });
+    let c = &f.client;
+    let request = MergeRequest {
+        method: MergeMethod::Squash,
+        sha: sha.clone(),
+        title: "Zoom (#2)".into(),
+        message: "* zoom".into(),
+    };
+    c.merge_pull_as("octo", "repo-1", 2, &request).unwrap();
+    let writes = gh.with(|s| s.writes.clone());
+    let (_, _, body) = writes
+        .iter()
+        .find(|(m, p, _)| m == "PUT" && p.ends_with("/merge"))
+        .unwrap();
+    assert_eq!(body["commit_title"], "Zoom (#2)");
+    assert_eq!(body["commit_message"], "* zoom");
+    c.delete_branch("octo", "repo-1", "feat/zoom").unwrap();
+    assert!(c.delete_branch("octo", "repo-1", "bad..name").is_err());
+    // GitHub's refusal of auto-merge comes back as a validation error.
+    let err = c
+        .set_auto_merge("PR_kw2", Some((MergeMethod::Merge, "", "")))
+        .unwrap_err();
+    assert_eq!(err.code(), ErrorCode::GitHubValidation);
+    assert!(c.merge_queue("octo", "repo-1", "main").unwrap());
+    c.rerun_check("octo", "repo-1", Rerun::Job(9)).unwrap();
+    assert_eq!(gh.count("/repos/octo/repo-1/actions/jobs/9/rerun"), 1);
+}

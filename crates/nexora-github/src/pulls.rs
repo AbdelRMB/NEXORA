@@ -249,6 +249,9 @@ pub struct PullRequest {
     /// `clean`, `blocked`, `behind`, `dirty`, `unstable`, `draft`…
     #[serde(default)]
     pub mergeable_state: String,
+    /// The automatic merge asked, if any.
+    #[serde(default)]
+    pub auto_merge: Option<crate::merging::AutoMerge>,
 }
 
 impl PullRequest {
@@ -442,7 +445,7 @@ pub enum CheckState {
 
 /// A check of a commit: a check run (GitHub Actions, apps) or a commit
 /// status.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Check {
     /// Name.
     pub name: String,
@@ -453,6 +456,8 @@ pub struct Check {
     pub detail: String,
     /// Its page.
     pub url: String,
+    /// How to run it again, when it can be.
+    pub rerun: Option<crate::merging::Rerun>,
 }
 
 /// The checks of a commit.
@@ -468,6 +473,12 @@ pub struct Checks {
 #[derive(Deserialize, Default)]
 struct CheckRun {
     #[serde(default)]
+    id: u64,
+    #[serde(default)]
+    details_url: Option<String>,
+    #[serde(default)]
+    app: Option<CheckApp>,
+    #[serde(default)]
     name: String,
     #[serde(default)]
     status: String,
@@ -475,6 +486,12 @@ struct CheckRun {
     conclusion: Option<String>,
     #[serde(default)]
     html_url: String,
+}
+
+#[derive(Deserialize, Default)]
+struct CheckApp {
+    #[serde(default)]
+    slug: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -522,17 +539,29 @@ fn status_state(state: &str) -> CheckState {
 fn merge_checks(runs: Vec<CheckRun>, statuses: Vec<Status>) -> Checks {
     let mut items: Vec<Check> = runs
         .into_iter()
-        .map(|r| Check {
-            state: run_state(&r),
-            detail: r.conclusion.clone().unwrap_or_else(|| r.status.clone()),
-            name: r.name,
-            url: r.html_url,
+        .map(|r| {
+            let actions = r.app.as_ref().is_some_and(|a| a.slug == "github-actions");
+            let job = r.details_url.as_deref().and_then(crate::merging::job_of);
+            // Only a finished check runs again.
+            let target = match job {
+                Some(job) if actions => crate::merging::Rerun::Job(job),
+                _ => crate::merging::Rerun::CheckRun(r.id),
+            };
+            let rerun = (r.status == "completed" && r.id > 0).then_some(target);
+            Check {
+                state: run_state(&r),
+                detail: r.conclusion.clone().unwrap_or_else(|| r.status.clone()),
+                name: r.name,
+                url: r.html_url,
+                rerun,
+            }
         })
         .chain(statuses.into_iter().map(|s| Check {
             state: status_state(&s.state),
             detail: s.state,
             name: s.context,
             url: s.target_url.unwrap_or_default(),
+            rerun: None,
         }))
         .collect();
     items.sort_by(|a, b| b.state.cmp(&a.state).then_with(|| a.name.cmp(&b.name)));
@@ -1137,6 +1166,11 @@ mod tests {
             status: status.into(),
             conclusion: conclusion.map(String::from),
             html_url: String::new(),
+            id: 7,
+            details_url: Some("https://github.com/o/r/actions/runs/1/job/9".into()),
+            app: Some(CheckApp {
+                slug: "github-actions".into(),
+            }),
         };
         let checks = merge_checks(
             vec![

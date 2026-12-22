@@ -152,6 +152,21 @@ pub struct Repository {
     /// What the account may do.
     #[serde(default)]
     pub permissions: Permissions,
+    /// Merge commits accepted (sent to those who may push).
+    #[serde(default)]
+    pub allow_merge_commit: Option<bool>,
+    /// Squash merges accepted.
+    #[serde(default)]
+    pub allow_squash_merge: Option<bool>,
+    /// Rebase merges accepted.
+    #[serde(default)]
+    pub allow_rebase_merge: Option<bool>,
+    /// Auto-merge can be asked.
+    #[serde(default)]
+    pub allow_auto_merge: Option<bool>,
+    /// GitHub deletes the branch of a merged pull request itself.
+    #[serde(default)]
+    pub delete_branch_on_merge: Option<bool>,
 }
 
 impl Repository {

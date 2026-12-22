@@ -11,7 +11,7 @@ use gpui::{
     prelude::FluentBuilder,
 };
 use nexora_git::{FileDiff, parse_patch};
-use nexora_github::{ACCOUNT_CHANGED, CheckState, PullFilter, PullRequest, PullState, PullStatus};
+use nexora_github::{ACCOUNT_CHANGED, Blocker, CheckState, PullFilter, PullRequest, PullState, PullStatus};
 use nexora_i18n::{Msg, msg};
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
@@ -33,6 +33,7 @@ use crate::views::git::diff::{self, Layout, Prepared};
 
 mod actions;
 mod edit;
+mod merge;
 
 /// A pull request was chosen in the list.
 #[derive(Clone, Debug)]
@@ -921,6 +922,25 @@ impl PullView {
             children.push(message.render(theme, cx));
         }
         let checks = &shown.detail.checks;
+        let blockers: Vec<Msg> = nexora_github::blockers(pull, checks)
+            .into_iter()
+            .filter(|b| {
+                !matches!(
+                    b,
+                    Blocker::Conflicts | Blocker::ChecksFailed | Blocker::ChecksPending
+                )
+            })
+            .map(|b| match b {
+                Blocker::Draft => msg!("github-pulls-blocked-draft"),
+                Blocker::Behind => msg!("github-pulls-blocked-behind"),
+                Blocker::Rules => msg!("github-pulls-blocked-rules"),
+                _ => msg!("github-pulls-blocked-computing"),
+            })
+            .collect();
+        let auto = pull
+            .auto_merge
+            .as_ref()
+            .map(|a| msg!("github-pulls-autoOn", method = a.merge_method.clone()));
         let merge = match (pull.status(), pull.mergeable) {
             (PullStatus::Open | PullStatus::Draft, Some(true)) => {
                 Some((msg!("github-pulls-mergeable"), Tone::Success))
@@ -947,16 +967,21 @@ impl PullView {
             .overflow_y_scroll()
             .children(children)
             .when(shown.stage == Stage::Preview, |d| d.child(Spinner::new()))
-            .when(checks_line.is_some() || merge.is_some(), |d| {
-                d.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(px(8.0))
-                        .children(checks_line.map(|(m, tone)| Badge::new(m).tone(tone)))
-                        .children(merge.map(|(m, tone)| Badge::new(m).tone(tone))),
-                )
-            })
+            .when(
+                checks_line.is_some() || merge.is_some() || !blockers.is_empty() || auto.is_some(),
+                |d| {
+                    d.child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap(px(8.0))
+                            .children(checks_line.map(|(m, tone)| Badge::new(m).tone(tone)))
+                            .children(merge.map(|(m, tone)| Badge::new(m).tone(tone)))
+                            .children(blockers.into_iter().map(|m| Badge::new(m).tone(Tone::Warning)))
+                            .children(auto.map(|m| Badge::new(m).tone(Tone::Accent))),
+                    )
+                },
+            )
             .scrollbar()
             .into_any_element()
     }
@@ -1042,7 +1067,7 @@ impl PullView {
             .into_any_element()
     }
 
-    fn checks(shown: &Shown, theme: &Theme) -> AnyElement {
+    fn checks(shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let checks = &shown.detail.checks;
         if checks.items.is_empty() {
             return div()
@@ -1067,6 +1092,7 @@ impl PullView {
                     CheckState::Failure => (IconName::CircleX, theme.palette.danger.into()),
                 };
                 let url = c.url.clone();
+                let rerun = c.rerun.map(|r| (r, c.name.clone()));
                 div()
                     .flex()
                     .items_center()
@@ -1090,6 +1116,18 @@ impl PullView {
                             .on_click(move |_, _, cx| super::external::open(&url, cx)),
                         )
                     })
+                    .children(rerun.map(|(rerun, name)| {
+                        IconButton::new(
+                            ("github-check-rerun", i),
+                            IconName::RefreshCw,
+                            msg!("github-pulls-rerun"),
+                        )
+                        .size(ButtonSize::Xs)
+                        .variant(ButtonVariant::Ghost)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.ask_rerun(name.clone(), rerun, window, cx);
+                        }))
+                    }))
             }))
             .scrollbar()
             .into_any_element()
@@ -1141,7 +1179,7 @@ impl PullView {
             _ if shown.stage == Stage::Preview => div().p(px(16.0)).child(Spinner::new()).into_any_element(),
             Part::Commits => Self::commits(&shown, theme),
             Part::Files => Self::files(&shown, theme, cx),
-            Part::Checks => Self::checks(&shown, theme),
+            Part::Checks => Self::checks(&shown, theme, cx),
         };
         let out = div()
             .flex()

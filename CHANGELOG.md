@@ -8,6 +8,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- Pull requests : fusion selon les méthodes du dépôt avec message modifiable, suppression de la branche, fusion automatique une fois les checks passés et file de fusion ; raisons du blocage affichées (brouillon, conflits, branche en retard, règles), mise à jour de la branche et relance d'un check.
+
 - Coloration syntaxique par tree-sitter pour Rust, JavaScript, TypeScript, JSON, Python, Go, C, C++, C#, Java, HTML, CSS, Markdown, YAML, TOML, SQL, Bash et PowerShell : plus juste, calculée en arrière-plan à partir de l'analyse précédente, aux couleurs du thème clair ou sombre.
 
 - Éditeur : repliement des blocs par leur indentation (flèches dans la marge, `Ctrl+Maj+[` et `Ctrl+Maj+]`, `Ctrl+Alt+[` et `Ctrl+Alt+]` pour tout replier ou tout déplier) et retour à la ligne des lignes trop longues (réglage *Retour à la ligne*, `Alt+Z`).

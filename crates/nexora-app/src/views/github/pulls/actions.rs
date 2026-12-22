@@ -15,12 +15,12 @@ use nexora_ui::text_input::Changed;
 use nexora_ui::theme::Theme;
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::input::TextField;
-use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use super::super::meta::{MetaClosed, MetaDialog, MetaTarget};
 use super::edit::{EditPullClosed, EditPullDialog};
+use super::merge::{MergeChosen, MergeDialog, MergeOffer, MergePlan, When};
 use super::{Loading, PullChanged, PullView, Shown};
 
 /// What is sent to GitHub.
@@ -29,21 +29,26 @@ enum Action {
     SetOpen(bool),
     /// Draft (`true`) or ready, with the GraphQL identifier.
     Draft(bool, String),
-    Merge(MergeMethod, String),
+    Merge(Box<nexora_github::PullRequest>, MergePlan),
+    /// The automatic merge asked no more (GraphQL identifier).
+    CancelAuto(String),
+    /// The branch brought up to date (from the commit seen).
+    UpdateBranch(String),
+    Rerun(nexora_github::Rerun),
 }
 
 /// The state of the actions of a [`PullView`].
 pub(super) struct Actions {
     comment: Entity<TextField>,
-    menu: Entity<Menu>,
     confirm: Option<Entity<ConfirmDialog>>,
+    merging: Option<Entity<MergeDialog>>,
     editing: Option<Entity<EditPullDialog>>,
     meta: Option<Entity<MetaDialog>>,
     sending: bool,
     subscriptions: Vec<Subscription>,
 }
 
-const fn method_label(method: MergeMethod) -> Msg {
+pub(super) const fn method_label(method: MergeMethod) -> Msg {
     match method {
         MergeMethod::Merge => msg!("github-pulls-merge-merge"),
         MergeMethod::Squash => msg!("github-pulls-merge-squash"),
@@ -62,25 +67,10 @@ impl Actions {
                 cx,
             )
         });
-        let menu = cx.new(|cx| Menu::new(msg!("github-pulls-mergeMethods"), Vec::new(), cx));
-        let subscriptions = vec![
-            cx.subscribe_in(
-                &menu,
-                window,
-                |this: &mut PullView, _, chosen: &MenuChosen, window, cx| {
-                    let method = match chosen.0.as_ref() {
-                        "squash" => MergeMethod::Squash,
-                        "rebase" => MergeMethod::Rebase,
-                        _ => MergeMethod::Merge,
-                    };
-                    this.ask_merge(method, window, cx);
-                },
-            ),
-            cx.subscribe(&comment, |_: &mut PullView, _, _: &Changed, cx| cx.notify()),
-        ];
+        let subscriptions = vec![cx.subscribe(&comment, |_: &mut PullView, _, _: &Changed, cx| cx.notify())];
         Self {
             comment,
-            menu,
+            merging: None,
             confirm: None,
             editing: None,
             meta: None,
@@ -94,7 +84,13 @@ impl Actions {
         let confirm = self.confirm.clone().map(AnyView::from);
         let editing = self.editing.clone().map(AnyView::from);
         let meta = self.meta.clone().map(AnyView::from);
-        confirm.into_iter().chain(editing).chain(meta).collect()
+        let merging = self.merging.clone().map(AnyView::from);
+        confirm
+            .into_iter()
+            .chain(editing)
+            .chain(meta)
+            .chain(merging)
+            .collect()
     }
 }
 
@@ -127,31 +123,97 @@ impl PullView {
         cx.notify();
     }
 
-    fn ask_merge(&mut self, method: MergeMethod, window: &mut Window, cx: &mut Context<Self>) {
+    /// Opens the merge dialog with what the repository and the pull
+    /// request allow.
+    fn open_merge(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Loading::Ready(shown) = &self.shown else {
+            return;
+        };
+        let d = &shown.detail;
+        let pull = d.pull.clone();
+        let blocked = !nexora_github::blockers(&pull, &d.checks).is_empty();
+        let base_repo = pull.base.repo.as_ref().map(|r| r.full_name.to_lowercase());
+        let same_repo = pull.head.repo.as_ref().map(|r| r.full_name.to_lowercase()) == base_repo;
+        let offer = MergeOffer {
+            methods: d.repo.as_ref().map_or_else(
+                || vec![MergeMethod::Merge, MergeMethod::Squash, MergeMethod::Rebase],
+                nexora_github::Repository::merge_methods,
+            ),
+            now: !blocked && pull.status() == PullStatus::Open,
+            auto: blocked
+                && pull.auto_merge.is_none()
+                && pull.status() == PullStatus::Open
+                && d.repo.as_ref().and_then(|r| r.allow_auto_merge) == Some(true),
+            queue: d.queue,
+            delete_branch: same_repo && d.repo.as_ref().and_then(|r| r.delete_branch_on_merge) != Some(true),
+            commits: d.commits.iter().map(|c| c.title().to_string()).collect(),
+        };
+        let dialog = cx.new(|cx| MergeDialog::new(pull.clone(), offer, window, cx));
+        self.actions.subscriptions.push(cx.subscribe_in(
+            &dialog,
+            window,
+            move |this: &mut Self, _, chosen: &MergeChosen, window, cx| {
+                this.actions.merging = None;
+                if let Some(plan) = chosen.0.clone() {
+                    this.send(Action::Merge(Box::new(pull.clone()), plan), window, cx);
+                }
+                cx.notify();
+            },
+        ));
+        self.actions.merging = Some(dialog);
+        cx.notify();
+    }
+
+    /// Asks before the automatic merge is cancelled.
+    fn ask_cancel_auto(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pull) = self.shown_pull() else {
             return;
         };
-        let how = match method {
-            MergeMethod::Merge => msg!("github-pulls-mergeHow-merge"),
-            MergeMethod::Squash => msg!("github-pulls-mergeHow-squash"),
-            MergeMethod::Rebase => msg!("github-pulls-mergeHow-rebase", base = pull.base.branch.clone()),
+        let mut spec = Confirmation::new(
+            msg!("github-pulls-autoCancelTitle", number = pull.number),
+            msg!("github-pulls-autoCancel"),
+        );
+        spec.danger = false;
+        let action = Action::CancelAuto(pull.node_id.clone());
+        self.ask(spec, action, window, cx);
+    }
+
+    /// Asks before the branch is brought up to date with its base.
+    fn ask_update_branch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pull) = self.shown_pull() else {
+            return;
         };
         let mut spec = Confirmation::new(
-            msg!("github-pulls-mergeTitle", number = pull.number),
-            method_label(method),
+            msg!("github-pulls-updateTitle", number = pull.number),
+            msg!("github-pulls-update"),
         );
         spec.danger = false;
         spec.consequences = vec![
             msg!(
-                "github-pulls-mergeWhat",
-                head = pull.head.label.clone(),
-                base = pull.base.branch.clone()
+                "github-pulls-updateWhat",
+                base = pull.base.branch.clone(),
+                head = pull.head.branch.clone()
             )
             .into(),
-            how.into(),
         ];
-        let action = Action::Merge(method, pull.head.sha.clone());
+        let action = Action::UpdateBranch(pull.head.sha.clone());
         self.ask(spec, action, window, cx);
+    }
+
+    /// Asks before a check is run again.
+    pub(super) fn ask_rerun(
+        &mut self,
+        name: String,
+        rerun: nexora_github::Rerun,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut spec = Confirmation::new(
+            msg!("github-pulls-rerunTitle", name = name),
+            msg!("github-pulls-rerun"),
+        );
+        spec.danger = false;
+        self.ask(spec, Action::Rerun(rerun), window, cx);
     }
 
     fn ask_set_open(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -291,14 +353,39 @@ impl PullView {
             Action::SetOpen(false) => (msg!("github-pulls-closed", number = number), false),
             Action::Draft(true, _) => (msg!("github-pulls-nowDraft", number = number), false),
             Action::Draft(false, _) => (msg!("github-pulls-nowReady", number = number), false),
-            Action::Merge(..) => (msg!("github-pulls-merged", number = number), false),
+            Action::Merge(_, plan) => match plan.when {
+                When::Now => (msg!("github-pulls-merged", number = number), false),
+                When::Auto => (msg!("github-pulls-autoAsked", number = number), false),
+                When::Queue => (msg!("github-pulls-queued", number = number), false),
+            },
+            Action::CancelAuto(_) => (msg!("github-pulls-autoCancelled", number = number), false),
+            Action::UpdateBranch(_) => (msg!("github-pulls-updated", number = number), false),
+            Action::Rerun(_) => (msg!("github-pulls-rerunAsked"), false),
         };
         let task = cx.background_spawn(async move {
             match action {
                 Action::Comment(body) => github.comment_pull(&project, number, &body).map(drop),
                 Action::SetOpen(open) => github.set_pull_open(&project, number, open),
                 Action::Draft(draft, node) => github.set_pull_draft(&node, draft),
-                Action::Merge(method, sha) => github.merge_pull(&project, number, method, &sha),
+                Action::Merge(pull, plan) => match plan.when {
+                    When::Now => {
+                        let request = nexora_github::MergeRequest {
+                            method: plan.method,
+                            sha: pull.head.sha.clone(),
+                            title: plan.title,
+                            message: plan.message,
+                        };
+                        github.merge_pull_as(&project, &pull, &request, plan.delete_branch)
+                    }
+                    When::Auto => github.set_auto_merge(
+                        &pull.node_id,
+                        Some((plan.method, plan.title.as_str(), plan.message.as_str())),
+                    ),
+                    When::Queue => github.enqueue_pull(&pull.node_id),
+                },
+                Action::CancelAuto(node) => github.set_auto_merge(&node, None),
+                Action::UpdateBranch(sha) => github.update_pull_branch(&project, number, &sha),
+                Action::Rerun(rerun) => github.rerun_check(&project, rerun),
             }
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -357,7 +444,9 @@ impl PullView {
         };
         let draft_button = Self::draft_button(status, sending, cx);
         // A draft must be marked ready first; conflicts block the merge.
+        // Other blockers leave auto-merge or the queue in the dialog.
         let can_merge = status == PullStatus::Open && pull.mergeable != Some(false) && !sending;
+        let behind = open && pull.mergeable_state == "behind";
         div()
             .flex()
             .flex_col()
@@ -375,38 +464,37 @@ impl PullView {
                     .children(set_open)
                     .children(draft_button)
                     .child(div().flex_1())
-                    .when(open, |d| {
+                    .when(pull.auto_merge.is_some() && open, |d| {
                         d.child(
-                            div()
-                                .child(
-                                    Button::new("github-pull-merge", msg!("github-pulls-merge"))
-                                        .icon(IconName::Merge)
-                                        .size(ButtonSize::Sm)
-                                        .disabled(!can_merge)
-                                        .on_click(cx.listener(
-                                            |this, event: &gpui::ClickEvent, window, cx| {
-                                                let keyboard = event.is_keyboard();
-                                                let entries = [
-                                                    MergeMethod::Merge,
-                                                    MergeMethod::Squash,
-                                                    MergeMethod::Rebase,
-                                                ]
-                                                .into_iter()
-                                                .map(|m| {
-                                                    MenuEntry::Item(MenuItem::new(
-                                                        m.as_str(),
-                                                        method_label(m),
-                                                    ))
-                                                })
-                                                .collect();
-                                                this.actions.menu.update(cx, |m, cx| {
-                                                    m.set_entries(entries, cx);
-                                                    m.open_below(keyboard, window, cx);
-                                                });
-                                            },
-                                        )),
-                                )
-                                .child(self.actions.menu.clone()),
+                            Button::new("github-pull-auto-cancel", msg!("github-pulls-autoCancel"))
+                                .icon(IconName::CircleX)
+                                .variant(ButtonVariant::Ghost)
+                                .size(ButtonSize::Sm)
+                                .disabled(sending)
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.ask_cancel_auto(window, cx)),
+                                ),
+                        )
+                    })
+                    .when(behind, |d| {
+                        d.child(
+                            Button::new("github-pull-update", msg!("github-pulls-update"))
+                                .icon(IconName::RefreshCw)
+                                .variant(ButtonVariant::Ghost)
+                                .size(ButtonSize::Sm)
+                                .disabled(sending)
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.ask_update_branch(window, cx)),
+                                ),
+                        )
+                    })
+                    .when(open && pull.auto_merge.is_none(), |d| {
+                        d.child(
+                            Button::new("github-pull-merge", msg!("github-pulls-merge"))
+                                .icon(IconName::Merge)
+                                .size(ButtonSize::Sm)
+                                .disabled(!can_merge)
+                                .on_click(cx.listener(|this, _, window, cx| this.open_merge(window, cx))),
                         )
                     })
                     .child(

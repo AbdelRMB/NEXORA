@@ -84,6 +84,14 @@ pub struct State {
     /// Other GET answers, by path (without query): an array is paged, and
     /// filtered by `state` for a `/pulls` or an `/issues` list.
     pub routes: HashMap<String, Value>,
+    /// Answers of other writes, by `METHOD /path` (without query): status
+    /// and body.
+    pub write_routes: HashMap<String, (u16, Value)>,
+    /// Answers of GraphQL requests whose query contains the key; checked
+    /// before the built-in ones.
+    pub graphql: Vec<(String, Value)>,
+    /// Every write received: method, path and body.
+    pub writes: Vec<(String, String, Value)>,
     failures: Vec<Scripted>,
 }
 
@@ -102,6 +110,9 @@ impl Default for State {
             remaining: 5000,
             device: VecDeque::from([DeviceAnswer::Approve]),
             routes: HashMap::new(),
+            write_routes: HashMap::new(),
+            graphql: Vec::new(),
+            writes: Vec::new(),
             failures: Vec::new(),
         }
     }
@@ -222,6 +233,10 @@ fn answer(s: &mut State, req: &Request) -> Reply {
     }
     if s.remaining == 0 {
         return rated(s, error(403, "API rate limit exceeded for user ID 42."));
+    }
+    if req.method != "GET" {
+        let body = serde_json::from_str(&req.body).unwrap_or(Value::Null);
+        s.writes.push((req.method.clone(), path.to_string(), body));
     }
     let reply = api(s, req, path, &params);
     // As on GitHub, a 304 costs no quota.
@@ -506,6 +521,9 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
                 return error(400, "Problems parsing JSON");
             };
             let query = body["query"].as_str().unwrap_or_default();
+            if let Some((_, reply)) = s.graphql.iter().find(|(key, _)| query.contains(key.as_str())) {
+                return Reply::json(200, &reply.to_string());
+            }
             let id = body["variables"]["id"].clone();
             let draft = query.contains("convertPullRequestToDraft");
             let pull = s
@@ -544,7 +562,10 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
             Some(value) => cached(req, &value.to_string()),
             None => error(404, "Not Found"),
         },
-        _ => error(404, "Not Found"),
+        (method, _) => match s.write_routes.get(&format!("{method} {path}")) {
+            Some((status, body)) => Reply::json(*status, &body.to_string()),
+            None => error(404, "Not Found"),
+        },
     }
 }
 

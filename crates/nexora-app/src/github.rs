@@ -120,6 +120,10 @@ pub struct PullDetail {
     pub reviews: Vec<nexora_github::Review>,
     /// The checks of its last commit.
     pub checks: nexora_github::Checks,
+    /// Its repository: the merge methods it accepts; `None` when unread.
+    pub repo: Option<nexora_github::Repository>,
+    /// Its base branch merges through a merge queue.
+    pub queue: bool,
 }
 
 /// A local repository linked to GitHub.
@@ -854,6 +858,7 @@ impl GitHubService {
                     .unwrap_or_default()
             });
             let reviews = s.spawn(|| c.pull_reviews(p, owner, name, number, force).unwrap_or_default());
+            let repo = s.spawn(|| c.repository(p, owner, name, false).ok());
             let early = head.map(|sha| (sha, s.spawn(move || checks_of(sha))));
             let pull = c.pull(p, owner, name, number, force)?;
             let early = early.map(|(sha, checks)| (sha, joined(checks)));
@@ -862,6 +867,9 @@ impl GitHubService {
                 // Commits were pushed since.
                 _ => checks_of(&pull.head.sha),
             };
+            // Only an open pull request may join a queue.
+            let queue =
+                pull.state == "open" && c.merge_queue(owner, name, &pull.base.branch).unwrap_or(false);
             Ok(PullDetail {
                 pull,
                 commits: joined(commits)?,
@@ -869,6 +877,8 @@ impl GitHubService {
                 comments: joined(comments),
                 reviews: joined(reviews),
                 checks,
+                repo: joined(repo),
+                queue,
             })
         })
     }
