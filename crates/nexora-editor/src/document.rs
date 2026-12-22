@@ -291,6 +291,17 @@ impl Document {
         self.mark_saved();
     }
 
+    /// Replaces the whole text by changes not saved (a copy kept when
+    /// NEXORA ended): the file differs from it, Ctrl+Z gives the file back.
+    pub fn restore(&mut self, text: &str) {
+        let restored = Buffer::new(text);
+        let end = self.buffer.end();
+        self.edit(
+            &[Edit::new(Pos::default()..end, restored.lines().join("\n"))],
+            Kind::Other,
+        );
+    }
+
     /// Changes the line endings written.
     pub fn set_ending(&mut self, ending: LineEnding) {
         self.buffer.set_ending(ending);

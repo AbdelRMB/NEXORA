@@ -1,0 +1,236 @@
+//! What stays of the files open once NEXORA ends: the tabs of each project
+//! with their cursor, and a copy of the changes not saved, given back at the
+//! next start. Everything is written in `<data>/files-sessions/<project>`.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use gpui::{AppContext, Context, Window};
+use serde::{Deserialize, Serialize};
+
+use super::FilesView;
+
+/// Typing pauses this long before the changes are copied.
+const DELAY: Duration = Duration::from_secs(1);
+
+/// A tab kept.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct SavedTab {
+    pub(super) path: String,
+    pub(super) pinned: bool,
+    /// The cursor, from 1.
+    pub(super) line: usize,
+    pub(super) column: usize,
+}
+
+/// The tabs of a project.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Session {
+    pub(super) tabs: Vec<SavedTab>,
+    pub(super) active: usize,
+}
+
+/// The changes not saved of a file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Unsaved {
+    pub(super) path: String,
+    pub(super) text: String,
+}
+
+const SESSION: &str = "session.json";
+const UNSAVED: &str = "unsaved-";
+
+/// The folder of the session of a project.
+#[derive(Clone, Debug)]
+pub(super) struct Store {
+    folder: PathBuf,
+}
+
+/// A stable name for the copy of a file: FNV-1a of its path.
+fn name_of(path: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in path.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{UNSAVED}{hash:016x}.json")
+}
+
+fn write(path: &Path, value: &impl Serialize) -> std::io::Result<()> {
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec(value)?)?;
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
+
+impl Store {
+    /// The store of the project `project` (an identifier, nothing else
+    /// makes a folder name).
+    pub(super) fn new(data: &Path, project: &str) -> Option<Self> {
+        nexora_core::Id::parse(project).ok()?;
+        Some(Self {
+            folder: data.join("files-sessions").join(project),
+        })
+    }
+
+    /// The tabs and the changes kept; nothing when unreadable.
+    pub(super) fn load(&self) -> (Session, Vec<Unsaved>) {
+        let read = |path: &Path| std::fs::read(path).ok();
+        let session = read(&self.folder.join(SESSION))
+            .and_then(|data| serde_json::from_slice(&data).ok())
+            .unwrap_or_default();
+        let mut unsaved: Vec<Unsaved> = std::fs::read_dir(&self.folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(UNSAVED))
+            .filter_map(|e| read(&e.path()))
+            .filter_map(|data| serde_json::from_slice(&data).ok())
+            .collect();
+        unsaved.sort_by(|a, b| a.path.cmp(&b.path));
+        (session, unsaved)
+    }
+
+    /// Writes the tabs and the changes; the copies of the files saved
+    /// since are removed.
+    pub(super) fn save(&self, session: &Session, unsaved: &[Unsaved]) -> std::io::Result<()> {
+        std::fs::create_dir_all(&self.folder)?;
+        write(&self.folder.join(SESSION), session)?;
+        let kept: Vec<String> = unsaved.iter().map(|u| name_of(&u.path)).collect();
+        for (u, name) in unsaved.iter().zip(&kept) {
+            write(&self.folder.join(name), u)?;
+        }
+        for entry in std::fs::read_dir(&self.folder)?.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with(UNSAVED) && !kept.contains(&name) {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+        Ok(())
+    }
+}
+
+impl FilesView {
+    /// Writes the tabs and the changes not saved, once typing pauses.
+    pub(super) fn persist_later(&mut self, cx: &mut Context<Self>) {
+        let Some(store) = self.store.clone() else {
+            return;
+        };
+        self.persisting = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(DELAY).await;
+            let Ok((session, unsaved)) = this.update(cx, |this, cx| this.snapshot(cx)) else {
+                return;
+            };
+            let written = cx
+                .background_spawn(async move { store.save(&session, &unsaved) })
+                .await;
+            if let Err(e) = written {
+                tracing::warn!(error = %e, "cannot keep the files open");
+            }
+        }));
+    }
+
+    fn snapshot(&self, cx: &gpui::App) -> (Session, Vec<Unsaved>) {
+        let mut unsaved = Vec::new();
+        let tabs = self
+            .tabs
+            .iter()
+            .map(|tab| {
+                let preview = tab.preview.read(cx);
+                let path = preview.path().to_string();
+                if let Some(text) = preview.unsaved_text(cx) {
+                    unsaved.push(Unsaved {
+                        path: path.clone(),
+                        text,
+                    });
+                }
+                let (line, column) = preview.cursor(cx);
+                SavedTab {
+                    path,
+                    pinned: tab.pinned,
+                    line,
+                    column,
+                }
+            })
+            .collect();
+        (
+            Session {
+                tabs,
+                active: self.active,
+            },
+            unsaved,
+        )
+    }
+
+    /// Opens the tabs left when NEXORA ended, with their changes.
+    pub(super) fn restore_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(store) = self.store.clone() else {
+            return;
+        };
+        let task = cx.background_spawn(async move { store.load() });
+        cx.spawn_in(window, async move |this, cx| {
+            let (session, unsaved) = task.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                for tab in &session.tabs {
+                    let at = Some((tab.line.max(1), tab.column.max(1)));
+                    this.open(&tab.path, tab.pinned, at, window, cx);
+                }
+                for change in unsaved {
+                    let index = if let Some(index) = this.tab_of(&change.path, cx) {
+                        index
+                    } else {
+                        this.open(&change.path, true, None, window, cx);
+                        this.active
+                    };
+                    this.tabs[index].pinned = true;
+                    this.tabs[index]
+                        .preview
+                        .update(cx, |p, _| p.restore_later(change.text));
+                }
+                if !this.tabs.is_empty() {
+                    let active = session.active.min(this.tabs.len() - 1);
+                    this.activate(active, cx);
+                }
+            });
+        })
+        .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tabs_and_changes_come_back_and_saved_files_leave() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = nexora_core::Id::new().to_string();
+        assert!(Store::new(dir.path(), "../x").is_none());
+        let store = Store::new(dir.path(), &project).unwrap();
+        assert_eq!(store.load(), (Session::default(), Vec::new()));
+        let session = Session {
+            tabs: vec![SavedTab {
+                path: "src/a.rs".into(),
+                pinned: true,
+                line: 3,
+                column: 2,
+            }],
+            active: 0,
+        };
+        let changes = |paths: &[&str]| -> Vec<Unsaved> {
+            paths
+                .iter()
+                .map(|p| Unsaved {
+                    path: (*p).into(),
+                    text: format!("text of {p}"),
+                })
+                .collect()
+        };
+        store.save(&session, &changes(&["a.rs", "b.rs"])).unwrap();
+        assert_eq!(store.load(), (session.clone(), changes(&["a.rs", "b.rs"])));
+        store.save(&session, &changes(&["b.rs"])).unwrap();
+        assert_eq!(store.load().1, changes(&["b.rs"]));
+        assert_ne!(name_of("a.rs"), name_of("b.rs"));
+    }
+}

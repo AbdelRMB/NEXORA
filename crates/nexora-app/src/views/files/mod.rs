@@ -5,6 +5,7 @@
 mod changes;
 mod menus;
 mod preview;
+mod session;
 mod state;
 mod tabs;
 
@@ -101,6 +102,9 @@ pub struct FilesView {
     /// The path the menu acts on.
     target: String,
     dialog: Option<(Entity<ConfirmDialog>, Subscription)>,
+    /// Where the tabs and the changes not saved are kept.
+    store: Option<session::Store>,
+    persisting: Option<gpui::Task<()>>,
     /// The name asked for a new item or a new name.
     naming: Option<(Entity<NameDialog>, Subscription)>,
     _watcher: Option<Watcher>,
@@ -215,6 +219,7 @@ impl FilesView {
                 }
             },
         );
+        let store = session::Store::new(&services.paths.data, &project);
         let mut view = Self {
             files,
             project,
@@ -241,10 +246,13 @@ impl FilesView {
             target: String::new(),
             dialog: None,
             naming: None,
+            store,
+            persisting: None,
             _watcher: None,
             _subscriptions: subscriptions,
         };
         view.start(cx);
+        view.restore_session(window, cx);
         view
     }
 

@@ -292,6 +292,17 @@ fn a_reload_is_saved_and_can_be_undone() {
 }
 
 #[test]
+fn changes_restored_are_not_saved_and_can_be_undone() {
+    let mut d = Document::new("a\r\nb\r\n");
+    d.restore("a\r\nb\r\nc\r\n");
+    assert_eq!(d.text(), "a\r\nb\r\nc\r\n");
+    assert!(d.is_modified());
+    d.undo();
+    assert_eq!(d.text(), "a\r\nb\r\n");
+    assert!(!d.is_modified());
+}
+
+#[test]
 fn a_word_is_selected_and_lines_one_by_one() {
     let d = doc("hé_llo world");
     assert_eq!(d.word_at(Pos::new(0, 3)), Pos::new(0, 0)..Pos::new(0, 7));

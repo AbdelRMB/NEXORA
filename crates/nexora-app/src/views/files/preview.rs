@@ -153,6 +153,8 @@ pub(super) struct FilePreview {
     pub(super) alone: bool,
     /// Where to put the cursor once the file is read: line, column.
     at: Option<(usize, usize)>,
+    /// Changes not saved to give back once the file is read.
+    restore: Option<String>,
     epoch: usize,
     _subscriptions: Vec<Subscription>,
 }
@@ -231,6 +233,7 @@ impl FilePreview {
             favorite: false,
             alone: false,
             at: None,
+            restore: None,
             epoch: 0,
             _subscriptions: subscriptions,
         }
@@ -271,6 +274,7 @@ impl FilePreview {
         self.path = path.to_string();
         self.state = State::Loading;
         self.at = None;
+        self.restore = None;
         self.source = false;
         self.forget();
         self.editing = None;
@@ -296,6 +300,31 @@ impl FilePreview {
             return;
         }
         self.at = at;
+    }
+
+    /// Gives back changes not saved once the file shown is read.
+    pub(super) fn restore_later(&mut self, text: String) {
+        self.restore = Some(text);
+    }
+
+    /// The cursor: line and column, from 1.
+    pub(super) fn cursor(&self, cx: &gpui::App) -> (usize, usize) {
+        if let Some(at) = self.at {
+            return at;
+        }
+        if self.editing.is_some() {
+            let (line, column, _) = self.editor.read(cx).position();
+            return (line, column);
+        }
+        (self.line(cx).max(1) as usize, 1)
+    }
+
+    /// The text typed and not saved, given back or not yet.
+    pub(super) fn unsaved_text(&self, cx: &gpui::App) -> Option<String> {
+        if let Some(text) = &self.restore {
+            return Some(text.clone());
+        }
+        self.is_modified(cx).then(|| self.editor.read(cx).text())
     }
 
     /// The cursor at a line and a column, in the text.
@@ -352,6 +381,12 @@ impl FilePreview {
                             this.editing = None;
                         }
                         this.ready(preview, fresh, cx);
+                        if let Some(text) = this.restore.take()
+                            && this.editing.is_some()
+                            && text != this.editor.read(cx).text()
+                        {
+                            this.editor.update(cx, |e, cx| e.restore(&text, cx));
+                        }
                         if let Some((line, column)) = this.at.take() {
                             this.go_to(line, column, cx);
                         }

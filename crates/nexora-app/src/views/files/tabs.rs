@@ -70,6 +70,7 @@ impl FilesView {
         self.active = index;
         self.shown = true;
         self.sync_preview(cx);
+        self.persist_later(cx);
         cx.notify();
     }
 
@@ -86,6 +87,7 @@ impl FilesView {
                 {
                     tab.pinned = true;
                 }
+                this.persist_later(cx);
                 cx.notify();
             }),
         ];
@@ -111,6 +113,7 @@ impl FilesView {
         self.shown = true;
         self.tree.update(cx, |t, cx| t.set_selected(Some(path), cx));
         self.sync_preview(cx);
+        self.persist_later(cx);
         cx.notify();
     }
 
@@ -154,6 +157,7 @@ impl FilesView {
             return;
         }
         self.tabs.remove(index);
+        self.persist_later(cx);
         if self.tabs.is_empty() {
             self.active = 0;
             self.shown = false;
@@ -273,6 +277,7 @@ impl FilesView {
                         }
                         this.tabs.append(&mut tabs);
                         this.active = active.and_then(|id| this.index_of(&id)).unwrap_or(0);
+                        this.persist_later(cx);
                         cx.notify();
                     });
                 }),

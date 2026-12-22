@@ -1477,6 +1477,66 @@ fn a_snippet_is_written_found_and_copied(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_files_left_open_come_back_with_their_changes(cx: &mut TestAppContext) {
+    let f = open(cx);
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(900.0)));
+    let repo = tempfile::tempdir().unwrap();
+    let dir = repo.path();
+    std::fs::write(dir.join("a.txt"), "on disk\n").unwrap();
+    std::fs::write(dir.join("b.txt"), "b\n").unwrap();
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+    // What NEXORA kept when it ended: two tabs, changes in one.
+    let kept = f.services.paths.data.join("files-sessions").join(&id);
+    std::fs::create_dir_all(&kept).unwrap();
+    std::fs::write(
+        kept.join("session.json"),
+        r#"{"tabs":[{"path":"a.txt","pinned":true,"line":1,"column":1},{"path":"b.txt","pinned":false,"line":1,"column":1}],"active":0}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        kept.join("unsaved-1.json"),
+        r#"{"path":"a.txt","text":"typed\n"}"#,
+    )
+    .unwrap();
+    let uuid = uuid::Uuid::parse_str(&id).unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Files), window, cx);
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(std::time::Duration::from_secs(2));
+        cx.run_until_parked();
+    };
+    settle(f.cx);
+    let tabs = Tree::capture(f.cx).names(Role::Tab);
+    assert!(
+        tabs.contains(&"a.txt".to_string()) && tabs.contains(&"b.txt".to_string()),
+        "{tabs:?}"
+    );
+    // The changes are back, not saved: the file is as it was.
+    assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "on disk\n");
+    assert_eq!(f.cx.update(|_, cx| nexora_widgets::editor::unsaved(cx)), 1);
+    assert!(testing::click(f.cx, Role::Tab, "a.txt"));
+    f.cx.simulate_keystrokes("ctrl-shift-s");
+    settle(f.cx);
+    assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "typed\n");
+    // Saved: no copy is left.
+    let copies = std::fs::read_dir(&kept)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("unsaved-"))
+        .count();
+    assert_eq!(copies, 0);
+}
+
+#[gpui::test]
 #[allow(clippy::too_many_lines)]
 fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
     if nexora_process::Runner::new().look_path("git").is_err() {

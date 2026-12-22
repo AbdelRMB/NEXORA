@@ -297,6 +297,13 @@ impl Editor {
         self.changed(false, cx);
     }
 
+    /// Changes not saved given back: the text differs from the file until
+    /// saved, and Ctrl+Z gives the file back.
+    pub fn restore(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.doc.restore(text);
+        self.changed(false, cx);
+    }
+
     /// The text, as written in the file.
     #[must_use]
     pub fn text(&self) -> String {
