@@ -6,26 +6,21 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.17] - 2026-12-22
+
 ### Ajouté
 
 - Releases : liste, notes, création et modification (notes générées par GitHub), envoi et suppression de fichiers, suppression d'une release.
-
 - Issues : verrouiller, épingler, transférer, supprimer, sous-issues et types d'issue, chacun après confirmation.
-
 - Revue de code des pull requests : commentaires sur une ligne ou une plage, suggestions de code, réponses et résolution des fils, fichiers marqués vus ; la revue en cours est gardée localement puis envoyée en commentaire, approbation ou demande de changements.
-
 - Pull requests : fusion selon les méthodes du dépôt avec message modifiable, suppression de la branche, fusion automatique une fois les checks passés et file de fusion ; raisons du blocage affichées (brouillon, conflits, branche en retard, règles), mise à jour de la branche et relance d'un check.
-
 - Coloration syntaxique par tree-sitter pour Rust, JavaScript, TypeScript, JSON, Python, Go, C, C++, C#, Java, HTML, CSS, Markdown, YAML, TOML, SQL, Bash et PowerShell : plus juste, calculée en arrière-plan à partir de l'analyse précédente, aux couleurs du thème clair ou sombre.
-
 - Éditeur : repliement des blocs par leur indentation (flèches dans la marge, `Ctrl+Maj+[` et `Ctrl+Maj+]`, `Ctrl+Alt+[` et `Ctrl+Alt+]` pour tout replier ou tout déplier) et retour à la ligne des lignes trop longues (réglage *Retour à la ligne*, `Alt+Z`).
-
 - Recherche plein texte : la palette (`Ctrl+K`) trouve les tâches et les notes par leur titre, leur texte ou leurs tags, accents ignorés et mots commencés (`t:` et `n:` pour s'y limiter) ; l'index se tient à jour seul et peut être reconstruit depuis la palette.
 - Workspaces : le sélecteur de la barre du haut (`Ctrl+Alt+W`) crée, renomme, duplique et supprime des workspaces. Chacun garde sa disposition (barre latérale, panneaux, page ouverte), et la liste des projets, les tâches, les notes et le dashboard ne montrent que ses projets, avec un bouton « Voir tout ». On y ajoute des projets depuis leur menu dans la liste. Supprimer un workspace ne supprime aucun projet, tâche ni note. Des règles automatiques (tag, langage, propriétaire GitHub, dossier) y ajoutent des projets ; la palette trouve les workspaces ; le dashboard et la liste des terminaux suivent le workspace actif, et un réglage permet de fermer les terminaux des autres workspaces à la bascule (rouverts au retour).
 - Environnements : la page *Environnements* liste les outils de développement trouvés (Node, Python, Go, Rust, Java, .NET, Docker, Git, WSL…) avec leur version, toutes leurs installations, et un lien pour installer ceux qui manquent ; NEXORA n'installe rien. Les alias vides du Microsoft Store sont signalés, et les dossiers du `PATH` en double ou introuvables aussi.
 - Vue projet : la carte « Environnement » compare les versions attendues (`.nvmrc`, `package.json`, `go.mod`, `rust-toolchain`, `pyproject.toml`, `.tool-versions`, `global.json`…) aux outils installés et avertit en cas d'écart.
 - Vue projet › Settings : variables d'environnement par profil, valeurs secrètes dans le coffre de Windows, import d'un fichier `.env` ; elles sont données aux terminaux et aux commandes du projet.
-
 - Fichiers : les fichiers s’ouvrent dans des onglets. Un fichier choisi s’ouvre en italique et le suivant le remplace ; il reste dès qu’il est modifié ou double-cliqué. Un point signale les modifications non enregistrées, fermer un tel onglet demande une confirmation. `Ctrl+W` ferme l’onglet, `Ctrl+Tab` passe au suivant, les onglets se déplacent à la souris.
 - Fichiers : changer d’onglet dans un projet (Git, Terminaux…) ne perd plus les fichiers ouverts ni ce qui y a été tapé.
 - Fichiers : `Ctrl+Maj+S` ou le bouton au bout des onglets enregistre tous les fichiers modifiés.
@@ -47,7 +42,6 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Fichiers : créer un fichier ou un dossier (boutons de la barre de l’arbre ou menu d’un dossier), renommer, dupliquer et mettre à la corbeille de Windows depuis le menu d’un fichier ou d’un dossier. Les noms refusés par Windows sont signalés pendant la saisie, rien n’est jamais écrasé, la corbeille demande une confirmation, et le fichier affiché comme les favoris suivent un renommage.
 
 ### Corrigé
-
 - Fichiers : ce qui est tapé pendant l’enregistrement d’un fichier n’est plus marqué comme enregistré.
 - Fichiers : un fichier vide, comme un fichier tout juste créé, s’ouvre dans l’éditeur au lieu d’afficher « Ce fichier est vide ».
 - Fichiers : ouvrir un document Markdown dont un lien est en gras (ou du code en italique) ne fait plus planter NEXORA.
