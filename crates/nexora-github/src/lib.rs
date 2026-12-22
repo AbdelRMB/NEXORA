@@ -16,6 +16,7 @@ mod issues;
 mod joblog;
 mod merging;
 mod pulls;
+mod releases;
 mod repos;
 mod review;
 mod runs;
@@ -50,6 +51,7 @@ pub use pulls::{
     PullCommit, PullEdit, PullFile, PullFilter, PullMeta, PullRef, PullRequest, PullState, PullStatus,
     RefRepo, Review, time_millis,
 };
+pub use releases::{MAX_ASSET, Release, ReleaseAsset, ReleaseDraft};
 pub use repos::{
     Access, Collaborator, Comparison, Email, NewRepository, Organization, Repository, key, no_reply_email,
     valid_name,

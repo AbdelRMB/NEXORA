@@ -17,6 +17,19 @@ use crate::wire::{self, Reply};
 
 /// The public API.
 pub const DEFAULT_API_URL: &str = "https://api.github.com";
+
+/// The host files are uploaded to for the API at `base`: its own for
+/// github.com, `/api/uploads` on GitHub Enterprise Server, `base` itself
+/// otherwise (a local server).
+pub(crate) fn upload_base(base: &str) -> String {
+    if base == DEFAULT_API_URL {
+        "https://uploads.github.com".to_string()
+    } else if let Some(host) = base.strip_suffix("/api/v3") {
+        format!("{host}/api/uploads")
+    } else {
+        base.to_string()
+    }
+}
 const API_VERSION: &str = "2022-11-28";
 /// Bound of a response body.
 const MAX_BODY: u64 = 16 << 20;
@@ -494,6 +507,57 @@ impl Client {
             false,
             false,
         )?;
+        if reply.body.iter().all(u8::is_ascii_whitespace) {
+            return Ok(None);
+        }
+        serde_json::from_slice(&reply.body)
+            .map(Some)
+            .map_err(|e| AppError::new(ErrorCode::GitHubUnavailable).with_cause(e))
+    }
+
+    /// Sends `bytes` to the upload host of the API (release assets), at
+    /// `path`.
+    pub(crate) fn upload<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<Option<T>, AppError> {
+        let (_, token) = self.tokens()?.token()?;
+        let _one = lock(&self.inner.writes);
+        let base = upload_base(&self.inner.base);
+        let invalid = |e: ureq::http::Error| AppError::new(ErrorCode::InvalidArgument).with_cause(e);
+        let mut b = ureq::http::Request::builder()
+            .method("POST")
+            .uri(format!("{base}{path}"))
+            .header("Accept", "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", API_VERSION)
+            .header("User-Agent", wire::user_agent())
+            .header("Content-Type", content_type);
+        if !token.is_empty() {
+            b = b.header("Authorization", format!("Bearer {}", token.reveal()));
+        }
+        let req = b.body(bytes).map_err(invalid)?;
+        let reply = match self
+            .inner
+            .agent
+            .run(req)
+            .map_err(|e| wire::network(&e))
+            .and_then(|r| wire::read(r, MAX_BODY))
+        {
+            Ok(r) => r,
+            Err(e) => {
+                if e.code() == ErrorCode::GitHubOffline {
+                    self.network_failure();
+                }
+                return Err(e);
+            }
+        };
+        self.network_success();
+        self.read_rate(&reply);
+        if !(200..300).contains(&reply.status) {
+            return Err(self.status_error(&reply, false));
+        }
         if reply.body.iter().all(u8::is_ascii_whitespace) {
             return Ok(None);
         }

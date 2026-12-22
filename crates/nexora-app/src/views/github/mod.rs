@@ -15,6 +15,7 @@ pub mod meta;
 pub mod new_pull;
 pub mod page;
 pub mod pulls;
+pub mod releases;
 pub mod repo_picker;
 pub mod repo_settings;
 pub mod repositories;

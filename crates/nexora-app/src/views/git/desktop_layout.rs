@@ -82,6 +82,13 @@ impl GitView {
         cx.notify();
     }
 
+    /// Shows the releases in their tab: `list` on the left, `detail`
+    /// on the right.
+    pub fn with_releases(&mut self, list: gpui::AnyView, detail: gpui::AnyView, cx: &mut Context<Self>) {
+        self.releases = Some((list, detail));
+        cx.notify();
+    }
+
     /// The status read last, if any.
     #[must_use]
     pub fn current_details(&self) -> Option<Rc<Details>> {
@@ -184,6 +191,9 @@ impl GitView {
             .when(self.actions.is_some(), |d| {
                 d.child(self.desktop_tab(Tab::Actions, &msg!("git-desktop-actions"), None, theme, cx))
             })
+            .when(self.releases.is_some(), |d| {
+                d.child(self.desktop_tab(Tab::Releases, &msg!("git-desktop-releases"), None, theme, cx))
+            })
             .into_any_element()
     }
 
@@ -245,6 +255,7 @@ impl GitView {
             Tab::PullRequests => self.pull_requests.clone(),
             Tab::Issues => self.issues.clone(),
             Tab::Actions => self.actions.clone(),
+            Tab::Releases => self.releases.clone(),
             _ => None,
         };
         let main = if let Some((list, detail)) = given {

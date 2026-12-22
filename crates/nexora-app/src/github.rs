@@ -1114,6 +1114,9 @@ pub use actions::{FOLLOW_EVERY, LogView, RunDetail, WORKFLOW_COMPLETED, Workflow
 
 #[path = "github_issues.rs"]
 mod issues;
+#[path = "github_releases.rs"]
+mod releases;
+
 #[path = "github_review.rs"]
 mod review;
 pub use issues::{IssueDetail, IssueDraft, IssueTemplate};

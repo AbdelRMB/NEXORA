@@ -8,6 +8,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- Releases : liste, notes, création et modification (notes générées par GitHub), envoi et suppression de fichiers, suppression d'une release.
+
 - Issues : verrouiller, épingler, transférer, supprimer, sous-issues et types d'issue, chacun après confirmation.
 
 - Revue de code des pull requests : commentaires sur une ligne ou une plage, suggestions de code, réponses et résolution des fils, fichiers marqués vus ; la revue en cours est gardée localement puis envoyée en commentaire, approbation ou demande de changements.

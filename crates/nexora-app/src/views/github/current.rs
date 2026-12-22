@@ -33,6 +33,7 @@ use super::issues::view::{IssueChanged, IssueView};
 use super::issues::{IssueList, IssueSelected, NewIssueRequested};
 use super::new_pull::{NewPullClosed, NewPullDialog};
 use super::pulls::{CheckoutPullRequested, NewPullRequested, PullChanged, PullList, PullSelected, PullView};
+use super::releases::{NewReleaseRequested, ReleaseChanged, ReleaseList, ReleaseSelected, ReleaseView};
 use super::repo_picker::{RepoPicked, RepoPicker};
 use super::repo_settings::{RepoSettingsClosed, RepoSettingsDialog};
 use super::repository::{CloseInfo, RepositoryInfo};
@@ -272,6 +273,7 @@ impl CurrentRepository {
         ));
         let (issues, issue) = self.issue_views(&id, window, cx);
         let (runs, run) = self.action_views(&id, window, cx);
+        let (releases, release) = self.release_views(&id, window, cx);
         self.project = Some(project);
         // A repository just cloned or created is not in the list yet.
         if self.current_repo().is_none() {
@@ -286,6 +288,7 @@ impl CurrentRepository {
             view.with_pull_requests(list.clone().into(), detail.into(), cx);
             view.with_issues(issues.into(), issue.into(), cx);
             view.with_actions(runs.into(), run.into(), cx);
+            view.with_releases(releases.into(), release.into(), cx);
             view
         });
         // The toolbar follows the status and the operations of the view.
@@ -342,6 +345,31 @@ impl CurrentRepository {
         self.pulls.push(cx.subscribe(&detail, {
             let list = list.clone();
             move |_, _, _: &RunChanged, cx| list.update(cx, |l, cx| l.load(true, cx))
+        }));
+        (list, detail)
+    }
+
+    /// The list and the detail of the releases of `project`.
+    fn release_views(
+        &mut self,
+        project: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<ReleaseList>, Entity<ReleaseView>) {
+        let (github, id) = (self.github.clone(), project.to_string());
+        let list = cx.new(|cx| ReleaseList::new(github.clone(), id.clone(), cx));
+        let detail = cx.new(|cx| ReleaseView::new(github, id, cx));
+        self.pulls.push(cx.subscribe(&list, {
+            let detail = detail.clone();
+            move |_, _, picked: &ReleaseSelected, cx| detail.update(cx, |d, cx| d.show(picked.0.clone(), cx))
+        }));
+        self.pulls.push(cx.subscribe_in(&list, window, {
+            let detail = detail.clone();
+            move |_, _, _: &NewReleaseRequested, window, cx| detail.update(cx, |d, cx| d.open_new(window, cx))
+        }));
+        self.pulls.push(cx.subscribe(&detail, {
+            let list = list.clone();
+            move |_, _, _: &ReleaseChanged, cx| list.update(cx, |l, cx| l.load(true, cx))
         }));
         (list, detail)
     }

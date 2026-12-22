@@ -416,6 +416,7 @@ git-desktop-fetchButton = Fetch origin
 git-desktop-pullRequests = PR
 git-desktop-issues = Issues
 git-desktop-actions = Actions
+git-desktop-releases = Releases
 git-lines-added = Added line { $line }
 git-lines-clear = Clear the selection
 git-lines-count =
