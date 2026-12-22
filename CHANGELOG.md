@@ -23,6 +23,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Éditeur : la sélection se déplace à la souris par glisser-déposer ; avec `Ctrl`, elle est copiée. `Ctrl+Z` annule le déplacement d’un coup.
 - Fichiers : les conflits de fusion se résolvent dans l’éditeur. Un bandeau compte les blocs `<<<<<<<`, garde votre version, la leur ou les deux (`Ctrl+Z` revient en arrière), passe au suivant, puis marque le fichier résolu une fois enregistré.
 - Éditeur : guides d’indentation (activés par défaut) et espaces visibles en option, dans Paramètres › Général.
+- Éditeur : les paires de crochets sont colorées selon leur profondeur, en ignorant ceux des chaînes et des commentaires.
 - Git : « Ouvrir dans NEXORA » dans le menu d’un fichier modifié l’ouvre dans l’onglet Fichiers.
 - Paramètres : l’éditeur « NEXORA (éditeur intégré) » ouvre dans NEXORA les fichiers cliqués dans un terminal, à leur ligne et colonne. Sans éditeur installé, ils s’y ouvrent aussi.
 - Fichiers : créer un fichier ou un dossier (boutons de la barre de l’arbre ou menu d’un dossier), renommer, dupliquer et mettre à la corbeille de Windows depuis le menu d’un fichier ou d’un dossier. Les noms refusés par Windows sont signalés pendant la saisie, rien n’est jamais écrasé, la corbeille demande une confirmation, et le fichier affiché comme les favoris suivent un renommage.

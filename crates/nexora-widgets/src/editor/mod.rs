@@ -117,6 +117,56 @@ pub(super) fn indent_of(doc: &Document, i: usize, tab: usize) -> usize {
         .unwrap_or(0)
 }
 
+/// The brackets of `line` outside its strings and comments: byte offset
+/// and whether it opens.
+pub(super) fn brackets(line: &str, tokens: Option<&[crate::code::Token]>) -> Vec<(usize, bool)> {
+    let quiet = |at: usize| {
+        tokens.is_some_and(|t| {
+            t.iter().any(|(r, k)| {
+                r.contains(&at)
+                    && matches!(
+                        k,
+                        crate::code::TokenKind::String | crate::code::TokenKind::Comment
+                    )
+            })
+        })
+    };
+    line.char_indices()
+        .filter_map(|(i, c)| match c {
+            '(' | '[' | '{' => Some((i, true)),
+            ')' | ']' | '}' => Some((i, false)),
+            _ => None,
+        })
+        .filter(|(i, _)| !quiet(*i))
+        .collect()
+}
+
+impl Editor {
+    /// Reads the depth of brackets up to line `until`, as far as the lines
+    /// are coloured.
+    pub(super) fn read_depths(&mut self, until: usize) {
+        let buffer = self.doc.buffer();
+        if self.depths.is_empty() {
+            self.depths.push(0);
+        }
+        while self.depths.len() <= until.min(buffer.len().saturating_sub(1)) {
+            let k = self.depths.len() - 1;
+            let tokens = match &self.colours {
+                Some(colours) => match colours.line(k) {
+                    Some(t) => Some(t),
+                    None => return,
+                },
+                None => None,
+            };
+            let mut depth = self.depths[k];
+            for (_, opens) in brackets(buffer.line(k), tokens) {
+                depth = if opens { depth + 1 } else { depth.saturating_sub(1) };
+            }
+            self.depths.push(depth);
+        }
+    }
+}
+
 /// How lines differ from the last commit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineMark {
@@ -170,6 +220,8 @@ pub struct Editor {
     label: Text,
     doc: Document,
     colours: Option<LineColours>,
+    /// The depth of brackets at the start of each line read so far.
+    depths: Vec<usize>,
     read_only: bool,
     focus: FocusHandle,
     scroll: Point<Pixels>,
@@ -296,6 +348,7 @@ impl Editor {
             label: label.into(),
             doc: Document::new(""),
             colours: None,
+            depths: Vec::new(),
             read_only: false,
             focus,
             scroll: Point::default(),
@@ -346,6 +399,7 @@ impl Editor {
         doc.comments = nexora_editor::Comments::of(language);
         self.doc = doc;
         self.colours = LineColours::new(language);
+        self.depths.clear();
         self.read_only = read_only;
         self.scroll = Point::default();
         self.marked = None;
@@ -535,10 +589,11 @@ impl Editor {
     }
 
     fn changed(&mut self, reveal: bool, cx: &mut Context<Self>) {
-        if let Some(line) = self.doc.take_changed()
-            && let Some(colours) = &mut self.colours
-        {
-            colours.changed_from(line);
+        if let Some(line) = self.doc.take_changed() {
+            self.depths.truncate(line + 1);
+            if let Some(colours) = &mut self.colours {
+                colours.changed_from(line);
+            }
         }
         self.stale = true;
         if self.panel.is_some() {
@@ -1607,6 +1662,37 @@ mod tests {
         let (text, selected) = view.read_with(cx, |e, _| (e.text(), e.doc.main().range()));
         assert_eq!(text, "one \nthreetwo");
         assert!(selected.is_empty());
+    }
+
+    #[gpui::test]
+    fn brackets_are_counted_outside_strings(cx: &mut gpui::TestAppContext) {
+        use crate::code::TokenKind;
+        let tokens = [(5..9, TokenKind::String)];
+        assert_eq!(
+            brackets("f(a, \"(]\") {", Some(&tokens)),
+            [(1, true), (9, false), (11, true)]
+        );
+        cx.update(|cx| cx.set_global(nexora_ui::theme::Theme::default()));
+        let (view, cx) = cx.add_window_view(|window, cx| Editor::new(Text::data("Code"), window, cx));
+        let depths = view.update(cx, |e, cx| {
+            e.open("a {\n  b [(\n  )]\n}\n", "txt", false, &Format::default(), cx);
+            if let Some(colours) = &mut e.colours {
+                colours.colour(e.doc.buffer().lines(), 10);
+            }
+            e.read_depths(10);
+            e.depths.clone()
+        });
+        assert_eq!(depths, [0, 1, 3, 1, 0]);
+        // An edit reads them again from its line.
+        let depths = view.update(cx, |e, cx| {
+            e.replace_lines(0..1, &["a".to_string()], cx);
+            if let Some(colours) = &mut e.colours {
+                colours.colour(e.doc.buffer().lines(), 10);
+            }
+            e.read_depths(10);
+            e.depths.clone()
+        });
+        assert_eq!(depths, [0, 0, 2, 0, 0]);
     }
 
     #[test]

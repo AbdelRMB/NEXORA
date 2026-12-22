@@ -280,18 +280,41 @@ impl Editor {
         };
         let found = self.found.clone();
         let from = found.partition_point(|f| f.start.line < first);
+        self.read_depths(last);
+        let pairs: [Hsla; 3] = [p.ansi[3].into(), p.ansi[5].into(), p.ansi[4].into()];
         let mut widest = Pixels::ZERO;
         self.drawn.clear();
         for i in first..last {
             let top = area.top() + row * i as f32 - self.scroll.y;
             let shown = Shown::new(self.doc.buffer().line(i), tab);
-            let tokens: Vec<(Range<usize>, HighlightStyle)> = self
-                .colours
-                .as_ref()
-                .and_then(|c| c.line(i))
-                .map_or_else(Vec::new, |t| {
-                    t.iter().map(|(r, k)| (r.clone(), style_of(*k, &theme))).collect()
-                });
+            let line_tokens = self.colours.as_ref().and_then(|c| c.line(i));
+            let mut tokens: Vec<(Range<usize>, HighlightStyle)> = line_tokens.map_or_else(Vec::new, |t| {
+                t.iter().map(|(r, k)| (r.clone(), style_of(*k, &theme))).collect()
+            });
+            // Pairs of brackets coloured by depth, once the depth is known.
+            if let Some(&start) = self.depths.get(i) {
+                let mut depth = start;
+                let text = self.doc.buffer().line(i);
+                for (at, opens) in super::brackets(text, line_tokens) {
+                    let level = if opens {
+                        depth += 1;
+                        depth - 1
+                    } else {
+                        depth = depth.saturating_sub(1);
+                        depth
+                    };
+                    if !tokens.iter().any(|(r, _)| r.contains(&at)) {
+                        tokens.push((
+                            at..at + 1,
+                            HighlightStyle {
+                                color: Some(pairs[level % pairs.len()]),
+                                ..HighlightStyle::default()
+                            },
+                        ));
+                    }
+                }
+                tokens.sort_by_key(|(r, _)| r.start);
+            }
             let underline = self
                 .marked
                 .as_ref()
