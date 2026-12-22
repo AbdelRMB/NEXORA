@@ -16,7 +16,7 @@ L'application embarque 101 icônes de [Lucide](https://lucide.dev) 1.89.0, copi�
 
 ## Grammaires de coloration syntaxique
 
-La coloration du code utilise les grammaires embarquées par le crate `syntect` (licence MIT), compilées à partir des définitions de langages de Sublime Text ([sublimehq/Packages](https://github.com/sublimehq/Packages)). Aucun thème de couleurs tiers n'est embarqué : les couleurs viennent du thème de NEXORA.
+La coloration du code utilise d'abord les grammaires [tree-sitter](https://tree-sitter.github.io) embarquées (crates `tree-sitter-*`, licence MIT, avec leurs requêtes `highlights.scm`) pour Rust, JavaScript, TypeScript, JSON, Python, Go, C, C++, C#, Java, HTML, CSS, Markdown, YAML, TOML, SQL, Bash et PowerShell ; pour les autres langages, les grammaires embarquées par le crate `syntect` (licence MIT), compilées à partir des définitions de langages de Sublime Text ([sublimehq/Packages](https://github.com/sublimehq/Packages)). Aucun thème de couleurs tiers n'est embarqué : les couleurs viennent du thème de NEXORA.
 
 ## Polices embarquées
 
@@ -360,6 +360,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `spin` | 0.9.9 | MIT | https://github.com/mvdnes/spin-rs.git |
 | `stable_deref_trait` | 1.2.1 | MIT OR Apache-2.0 | https://github.com/storyyeller/stable_deref_trait |
 | `static_assertions` | 1.1.0 | MIT OR Apache-2.0 | https://github.com/nvzqz/static-assertions-rs |
+| `streaming-iterator` | 0.1.9 | MIT OR Apache-2.0 | https://github.com/sfackler/streaming-iterator |
 | `strict-num` | 0.1.1 | MIT | https://github.com/RazrFalcon/strict-num |
 | `strum` | 0.28.0 | MIT | https://github.com/Peternator7/strum |
 | `strum_macros` | 0.28.0 | MIT | https://github.com/Peternator7/strum |
@@ -398,6 +399,26 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `tracing-core` | 0.1.37 | MIT | https://github.com/tokio-rs/tracing |
 | `tracing-serde` | 0.2.1 | MIT | https://github.com/tokio-rs/tracing |
 | `tracing-subscriber` | 0.3.24 | MIT | https://github.com/tokio-rs/tracing |
+| `tree-sitter` | 0.27.3 | MIT | https://github.com/tree-sitter/tree-sitter |
+| `tree-sitter-bash` | 0.25.1 | MIT | https://github.com/tree-sitter/tree-sitter-bash |
+| `tree-sitter-c` | 0.24.2 | MIT | https://github.com/tree-sitter/tree-sitter-c |
+| `tree-sitter-c-sharp` | 0.25.0 | MIT | https://github.com/tree-sitter/tree-sitter-c-sharp |
+| `tree-sitter-cpp` | 0.23.4 | MIT | https://github.com/tree-sitter/tree-sitter-cpp |
+| `tree-sitter-css` | 0.25.0 | MIT | https://github.com/tree-sitter/tree-sitter-css |
+| `tree-sitter-go` | 0.25.0 | MIT | https://github.com/tree-sitter/tree-sitter-go |
+| `tree-sitter-html` | 0.23.2 | MIT | https://github.com/tree-sitter/tree-sitter-html |
+| `tree-sitter-java` | 0.23.5 | MIT | https://github.com/tree-sitter/tree-sitter-java |
+| `tree-sitter-javascript` | 0.25.0 | MIT | https://github.com/tree-sitter/tree-sitter-javascript |
+| `tree-sitter-json` | 0.24.8 | MIT | https://github.com/tree-sitter/tree-sitter-json |
+| `tree-sitter-language` | 0.1.9 | MIT | https://github.com/tree-sitter/tree-sitter |
+| `tree-sitter-md` | 0.5.4 | MIT | https://github.com/tree-sitter-grammars/tree-sitter-markdown |
+| `tree-sitter-powershell` | 0.26.6 | MIT | https://github.com/airbus-cert/tree-sitter-powershell |
+| `tree-sitter-python` | 0.25.0 | MIT | https://github.com/tree-sitter/tree-sitter-python |
+| `tree-sitter-rust` | 0.24.2 | MIT | https://github.com/tree-sitter/tree-sitter-rust |
+| `tree-sitter-sequel` | 0.3.13 | MIT | https://github.com/derekstride/tree-sitter-sql.git |
+| `tree-sitter-toml-ng` | 0.7.0 | MIT | https://github.com/tree-sitter-grammars/tree-sitter-toml |
+| `tree-sitter-typescript` | 0.23.2 | MIT | https://github.com/tree-sitter/tree-sitter-typescript |
+| `tree-sitter-yaml` | 0.7.2 | MIT | https://github.com/tree-sitter-grammars/tree-sitter-yaml |
 | `ttf-parser` | 0.25.1 | MIT OR Apache-2.0 | https://github.com/harfbuzz/ttf-parser |
 | `type-map` | 0.5.1 | MIT/Apache-2.0 | https://github.com/kardeiz/type-map |
 | `typenum` | 1.20.1 | MIT OR Apache-2.0 | https://github.com/paholg/typenum |

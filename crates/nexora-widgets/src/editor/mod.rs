@@ -450,6 +450,7 @@ impl Editor {
         self.doc = doc;
         self.colours = LineColours::new(language);
         self.depths.clear();
+        self.parse_soon(cx);
         self.read_only = read_only;
         self.scroll = Point::default();
         self.marked = None;
@@ -463,6 +464,32 @@ impl Editor {
         self.line_count = self.doc.buffer().len();
         self.find_again(false, cx);
         cx.notify();
+    }
+
+    /// Parses the text again by its tree on the background pool, when it is
+    /// coloured by one; the colours change when the parse is done.
+    fn parse_soon(&mut self, cx: &mut Context<Self>) {
+        let Some(job) = self.colours.as_mut().and_then(LineColours::tree_job) else {
+            return;
+        };
+        let text = self.doc.buffer().lines().join("\n");
+        let run = cx.background_spawn(async move { crate::code::run_tree_job(&job, &text) });
+        cx.spawn(async move |this, cx| {
+            let result = run.await;
+            let _ = this.update(cx, |e, cx| {
+                let Some(colours) = &mut e.colours else { return };
+                let (first, again) = colours.tree_done(result);
+                if let Some(first) = first {
+                    // The depth of brackets is read again from there.
+                    e.depths.truncate(first + 1);
+                }
+                if again {
+                    e.parse_soon(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// Closes the fold that starts at `line`, or opens it.
@@ -827,6 +854,7 @@ impl Editor {
             if let Some(colours) = &mut self.colours {
                 colours.changed_from(line);
             }
+            self.parse_soon(cx);
         }
         self.stale = true;
         if self.panel.is_some() {
@@ -2073,6 +2101,36 @@ mod tests {
             e.move_rows(1, false);
             assert_eq!(e.rows.row_of(e.doc.main().head), 1);
         });
+    }
+
+    #[gpui::test]
+    fn a_rust_file_is_coloured_by_its_tree_off_the_interface(cx: &mut gpui::TestAppContext) {
+        use crate::code::TokenKind;
+        cx.update(|cx| cx.set_global(nexora_ui::theme::Theme::default()));
+        let (view, cx) = cx.add_window_view(|window, cx| Editor::new(Text::data("Code"), window, cx));
+        view.update(cx, |e, cx| {
+            e.open("fn main() {}\nlet x = 1;", "rs", false, &Format::default(), cx);
+        });
+        cx.run_until_parked();
+        let kinds = |cx: &mut gpui::VisualTestContext, line: usize| {
+            view.read_with(cx, |e, _| {
+                let colours = e.colours.as_ref().unwrap();
+                assert!(colours.by_tree());
+                colours
+                    .line(line)
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|(_, k)| *k)
+                    .collect::<Vec<_>>()
+            })
+        };
+        assert!(kinds(cx, 0).contains(&TokenKind::Keyword));
+        // A comment typed: parsed again from the previous tree.
+        view.update(cx, |e, cx| {
+            e.replace_lines(1..2, &["// let x = 1;".to_string()], cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(kinds(cx, 1), [TokenKind::Comment]);
     }
 
     #[test]

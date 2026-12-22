@@ -18,6 +18,7 @@ nexora-editor.workspace = true
 gpui.workspace = true
 tracing.workspace = true
 syntect.workspace = true
+nexora-syntax.workspace = true
 pulldown-cmark.workspace = true
 
 [dev-dependencies]

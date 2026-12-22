@@ -124,12 +124,45 @@ fn kind_of(stack: &[Scope]) -> Option<TokenKind> {
     })
 }
 
+/// The kind of a token of a tree.
+fn from_tree(kind: nexora_syntax::Kind) -> TokenKind {
+    use nexora_syntax::Kind;
+    match kind {
+        Kind::Comment => TokenKind::Comment,
+        Kind::String => TokenKind::String,
+        Kind::Keyword => TokenKind::Keyword,
+        Kind::Constant => TokenKind::Constant,
+        Kind::Function => TokenKind::Function,
+        Kind::Type => TokenKind::Type,
+        Kind::Tag => TokenKind::Tag,
+        Kind::Attribute => TokenKind::Attribute,
+        Kind::Heading => TokenKind::Heading,
+    }
+}
+
+/// The tokens of a tree, line by line, in the kinds of this module.
+fn tree_tokens(lines: Vec<Vec<nexora_syntax::Token>>) -> Vec<Vec<Token>> {
+    lines
+        .into_iter()
+        .map(|l| l.into_iter().map(|(r, k)| (r, from_tree(k))).collect())
+        .collect()
+}
+
 /// Colours `code` written in `language`: the tokens of each line, or `None`
-/// when the language is unknown or the code too large.
+/// when the language is unknown or the code too large. The languages with
+/// an embedded tree-sitter grammar are coloured by their tree, the others
+/// by a `syntect` grammar when there is one.
 #[must_use]
 pub fn highlight(code: &str, language: &str) -> Option<Vec<Vec<Token>>> {
     if code.len() > MAX_HIGHLIGHT_BYTES {
         return None;
+    }
+    if let Some(lines) = nexora_syntax::highlight(code, language) {
+        let mut lines = tree_tokens(lines);
+        // Lines as `split_lines` gives them: no last empty one.
+        let count = split_lines(code).len();
+        lines.truncate(count);
+        return Some(lines);
     }
     let syntax = syntax_for(language)?;
     let mut state = ParseState::new(syntax);
@@ -174,61 +207,164 @@ pub const LINES_PER_PASS: usize = 2000;
 /// The colours of a text being edited, line by line: only the lines up to
 /// those drawn are coloured, and a change colours again from its line.
 pub struct LineColours {
-    syntax: &'static SyntaxReference,
-    /// Per line coloured: its tokens and the parser after it.
-    done: Vec<(Vec<Token>, ParseState, ScopeStack)>,
+    engine: Engine,
+}
+
+/// How a text is coloured.
+enum Engine {
+    /// A `syntect` grammar, line after line on the thread of the interface.
+    Grammar {
+        syntax: &'static SyntaxReference,
+        /// Per line coloured: its tokens and the parser after it.
+        done: Vec<(Vec<Token>, ParseState, ScopeStack)>,
+    },
+    /// A tree-sitter tree, parsed again on the background pool after each
+    /// change; the last colours stay shown meanwhile.
+    Tree {
+        highlighter: std::sync::Arc<std::sync::Mutex<nexora_syntax::Highlighter>>,
+        lines: Option<Vec<Vec<Token>>>,
+        /// The text changed since the last parse.
+        stale: bool,
+        /// A parse runs.
+        running: bool,
+    },
 }
 
 impl std::fmt::Debug for LineColours {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LineColours")
-            .field("done", &self.done.len())
-            .finish_non_exhaustive()
+        let mut s = f.debug_struct("LineColours");
+        match &self.engine {
+            Engine::Grammar { done, .. } => s.field("done", &done.len()),
+            Engine::Tree { lines, .. } => s.field("tree", &lines.as_ref().map(Vec::len)),
+        }
+        .finish_non_exhaustive()
     }
+}
+
+/// A parse of a text by its tree, for the background pool.
+pub type TreeJob = std::sync::Arc<std::sync::Mutex<nexora_syntax::Highlighter>>;
+
+/// Runs a parse: the tokens of each line, or `None`.
+#[must_use]
+pub fn run_tree_job(job: &TreeJob, text: &str) -> Option<Vec<Vec<Token>>> {
+    let mut highlighter = job.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    highlighter.highlight(text).map(tree_tokens)
 }
 
 impl LineColours {
     /// The colours of a text in `language` (a name or an extension), if
-    /// known.
+    /// known: by its tree-sitter grammar, or else by a `syntect` one.
     #[must_use]
     pub fn new(language: &str) -> Option<Self> {
+        if let Some(highlighter) = nexora_syntax::Highlighter::new(language) {
+            return Some(Self {
+                engine: Engine::Tree {
+                    highlighter: std::sync::Arc::new(std::sync::Mutex::new(highlighter)),
+                    lines: None,
+                    stale: true,
+                    running: false,
+                },
+            });
+        }
         Some(Self {
-            syntax: syntax_for(language)?,
-            done: Vec::new(),
+            engine: Engine::Grammar {
+                syntax: syntax_for(language)?,
+                done: Vec::new(),
+            },
         })
+    }
+
+    /// Whether the text is coloured by its tree.
+    #[must_use]
+    pub fn by_tree(&self) -> bool {
+        matches!(self.engine, Engine::Tree { .. })
     }
 
     /// The lines from `line` changed.
     pub fn changed_from(&mut self, line: usize) {
-        self.done.truncate(line);
+        match &mut self.engine {
+            Engine::Grammar { done, .. } => done.truncate(line),
+            Engine::Tree { stale, .. } => *stale = true,
+        }
+    }
+
+    /// The parse to run when the text changed and none runs: it is then
+    /// running until [`Self::tree_done`].
+    pub fn tree_job(&mut self) -> Option<TreeJob> {
+        match &mut self.engine {
+            Engine::Tree {
+                highlighter,
+                stale,
+                running,
+                ..
+            } if *stale && !*running => {
+                *stale = false;
+                *running = true;
+                Some(highlighter.clone())
+            }
+            _ => None,
+        }
+    }
+
+    /// The result of a parse: the first line whose colours differ, and
+    /// whether the text changed meanwhile (another parse is due).
+    pub fn tree_done(&mut self, result: Option<Vec<Vec<Token>>>) -> (Option<usize>, bool) {
+        let Engine::Tree {
+            lines,
+            stale,
+            running,
+            ..
+        } = &mut self.engine
+        else {
+            return (None, false);
+        };
+        *running = false;
+        let first = match (&*lines, &result) {
+            (Some(old), Some(new)) => old
+                .iter()
+                .zip(new)
+                .position(|(a, b)| a != b)
+                .or_else(|| (old.len() != new.len()).then(|| old.len().min(new.len()))),
+            _ => Some(0),
+        };
+        *lines = result;
+        (first, *stale)
     }
 
     /// Colours `lines` up to `until` (excluded), [`LINES_PER_PASS`] at
-    /// most; true when they all are.
+    /// most; true when they all are. A text coloured by its tree is
+    /// coloured on the background pool: nothing to do here.
     pub fn colour<S: AsRef<str>>(&mut self, lines: &[S], until: usize) -> bool {
+        let Engine::Grammar { syntax, done } = &mut self.engine else {
+            return true;
+        };
+        let syntax = *syntax;
         let until = until.min(lines.len());
-        let stop = until.min(self.done.len() + LINES_PER_PASS);
-        while self.done.len() < stop {
-            let (mut state, mut stack) = self.done.last().map_or_else(
-                || (ParseState::new(self.syntax), ScopeStack::new()),
+        let stop = until.min(done.len() + LINES_PER_PASS);
+        while done.len() < stop {
+            let (mut state, mut stack) = done.last().map_or_else(
+                || (ParseState::new(syntax), ScopeStack::new()),
                 |(_, p, s)| (p.clone(), s.clone()),
             );
-            let line = lines[self.done.len()].as_ref();
+            let line = lines[done.len()].as_ref();
             // Grammars are slow on huge lines, which are rarely code to read.
             let tokens = if line.len() > 4096 {
                 Vec::new()
             } else {
                 tokens_of_line(&mut state, &mut stack, line).unwrap_or_default()
             };
-            self.done.push((tokens, state, stack));
+            done.push((tokens, state, stack));
         }
-        self.done.len() >= until
+        done.len() >= until
     }
 
     /// The tokens of the line `i`, once coloured.
     #[must_use]
     pub fn line(&self, i: usize) -> Option<&[Token]> {
-        self.done.get(i).map(|(t, _, _)| t.as_slice())
+        match &self.engine {
+            Engine::Grammar { done, .. } => done.get(i).map(|(t, _, _)| t.as_slice()),
+            Engine::Tree { lines, .. } => lines.as_ref().map(|l| l.get(i).map_or(&[][..], Vec::as_slice)),
+        }
     }
 }
 

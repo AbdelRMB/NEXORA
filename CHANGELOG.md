@@ -8,6 +8,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- Coloration syntaxique par tree-sitter pour Rust, JavaScript, TypeScript, JSON, Python, Go, C, C++, C#, Java, HTML, CSS, Markdown, YAML, TOML, SQL, Bash et PowerShell : plus juste, calculée en arrière-plan à partir de l'analyse précédente, aux couleurs du thème clair ou sombre.
+
 - Éditeur : repliement des blocs par leur indentation (flèches dans la marge, `Ctrl+Maj+[` et `Ctrl+Maj+]`, `Ctrl+Alt+[` et `Ctrl+Alt+]` pour tout replier ou tout déplier) et retour à la ligne des lignes trop longues (réglage *Retour à la ligne*, `Alt+Z`).
 
 - Recherche plein texte : la palette (`Ctrl+K`) trouve les tâches et les notes par leur titre, leur texte ou leurs tags, accents ignorés et mots commencés (`t:` et `n:` pour s'y limiter) ; l'index se tient à jour seul et peut être reconstruit depuis la palette.
