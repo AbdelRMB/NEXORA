@@ -110,6 +110,7 @@ git-changes-ignoreFile = Ignorer ce fichier
 git-changes-ignored = { $pattern } ajouté au .gitignore
 git-changes-label = Fichiers modifiés
 git-changes-openInEditor = Ouvrir dans l'éditeur
+git-changes-openInNexora = Ouvrir dans NEXORA
 git-changes-root = Dossier racine
 git-changes-sections-changes = Modifications
 git-changes-sections-conflicts = Conflits

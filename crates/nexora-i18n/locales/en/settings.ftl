@@ -48,6 +48,7 @@ settings-editor-customDescription = Full path of the program (.exe), then its ar
 settings-editor-default = Default editor
 settings-editor-description = Used by “Open in the editor” and by the file paths clicked in the terminal. A project can choose its own editor.
 settings-editor-firstFound = The first one found
+settings-editor-integrated = NEXORA (built-in editor)
 settings-editor-none = No editor was found on this computer: give a command line below.
 settings-editor-title = Code editor
 settings-gemini-description = The ✨ button of the commit form writes the message with Gemini and your own key.

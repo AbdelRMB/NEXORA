@@ -367,6 +367,9 @@ impl GitView {
         } else {
             let mut entries = vec![
                 MenuEntry::Item(
+                    MenuItem::new("nexora", msg!("git-changes-openInNexora")).icon(IconName::Code),
+                ),
+                MenuEntry::Item(
                     MenuItem::new("editor", msg!("git-changes-openInEditor")).icon(IconName::FileCode2),
                 ),
                 MenuEntry::Item(
@@ -435,6 +438,7 @@ impl GitView {
             (Target::File(path), "ours") => self.resolve(path, Side::Ours, window, cx),
             (Target::File(path), "theirs") => self.resolve(path, Side::Theirs, window, cx),
             (Target::File(path), "ignoreFile") => self.ignore(path, window, cx),
+            (Target::File(path), "nexora") => crate::shell::open_in_files(&self.id, path, None, window, cx),
             (Target::File(path), "editor") => {
                 self.work(
                     window,

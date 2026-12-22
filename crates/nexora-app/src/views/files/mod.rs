@@ -6,6 +6,7 @@ mod changes;
 mod menus;
 mod preview;
 mod state;
+mod tabs;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -24,7 +25,7 @@ use nexora_ui::scale::px;
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::{Changed, Submitted};
 use nexora_ui::theme::Theme;
-use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
+use nexora_widgets::dialog::ConfirmDialog;
 use nexora_widgets::feedback::{EmptyState, ErrorState, Spinner};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::menu::Menu;
@@ -37,18 +38,17 @@ use self::state::{FilesState, Marks, Node, Shown, WIDTH, favorites_id, find, fla
 use super::tasks::{detail::failed, run};
 use crate::files::{FILES_CHANGED, Files, FilesChanged, Folder};
 use crate::startup::Services;
-use crate::views::git::model::split_path;
 use crate::views::projects::name_dialog::NameDialog;
 
 /// Below this width of the window, a file takes the whole place.
 const NARROW: f32 = 960.0;
 
-/// What the files of a project looked like when they were left, for the
-/// time of the session: the open folders and the file shown.
+/// The files of the projects seen, kept for the session: leaving the tab
+/// loses neither the files open nor what was typed in them.
 #[derive(Default)]
-struct Left(HashMap<String, (Vec<SharedString>, Option<String>)>);
+struct Kept(HashMap<String, Entity<FilesView>>);
 
-impl Global for Left {}
+impl Global for Kept {}
 
 /// Asked from the project.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,8 +90,11 @@ pub struct FilesView {
     search: Entity<SearchInput>,
     tree: Entity<TreeView>,
     panel: Entity<PanelState>,
-    preview: Entity<FilePreview>,
-    /// A file is shown.
+    /// The files open.
+    tabs: Vec<tabs::Tab>,
+    /// The tab on screen.
+    active: usize,
+    /// The tabs are on screen (a narrow window shows the tree or them).
     shown: bool,
     menu: Entity<Menu>,
     options: Entity<Menu>,
@@ -100,8 +103,6 @@ pub struct FilesView {
     dialog: Option<(Entity<ConfirmDialog>, Subscription)>,
     /// The name asked for a new item or a new name.
     naming: Option<(Entity<NameDialog>, Subscription)>,
-    /// The row of the tree of the file shown.
-    row: Option<SharedString>,
     _watcher: Option<Watcher>,
     _subscriptions: Vec<Subscription>,
 }
@@ -117,6 +118,21 @@ impl std::fmt::Debug for FilesView {
 impl EventEmitter<FilesEvent> for FilesView {}
 
 impl FilesView {
+    /// The files of the project `project`, as they were left.
+    pub fn kept(
+        project: String,
+        services: &Arc<Services>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        if let Some(view) = cx.default_global::<Kept>().0.get(&project) {
+            return view.clone();
+        }
+        let view = cx.new(|cx| Self::new(project.clone(), services, window, cx));
+        cx.default_global::<Kept>().0.insert(project, view.clone());
+        view
+    }
+
     /// The files of the project `project`.
     #[allow(clippy::too_many_lines, reason = "the parts of the view and their events")]
     pub fn new(
@@ -131,7 +147,6 @@ impl FilesView {
         let tree = cx.new(|cx| TreeView::new(msg!("files-label"), Vec::new(), cx));
         let panel = cx.new(|_| PanelState::new(state.width, WIDTH.1, WIDTH.2));
         let files = services.files.clone();
-        let preview = cx.new(|cx| FilePreview::new(files.clone(), project.clone(), window, cx));
         let menu = cx.new(|cx| Menu::new(msg!("files-actions"), Vec::new(), cx));
         let options = cx.new(|cx| Menu::new(msg!("files-options"), Vec::new(), cx));
         let subscriptions = vec![
@@ -141,7 +156,7 @@ impl FilesView {
                 window,
                 |this: &mut Self, _, _: &Submitted, window, cx| {
                     if let Some(first) = this.results.as_ref().and_then(|r| r.first().cloned()) {
-                        this.choose(&first, None, window, cx);
+                        this.choose(&first, window, cx);
                     }
                 },
             ),
@@ -152,17 +167,22 @@ impl FilesView {
                     if let Node::Path(path) = Node::parse(&e.0)
                         && !this.is_folder(&path)
                     {
-                        this.choose(&path, Some(e.0.clone()), window, cx);
+                        this.choose(&path, window, cx);
                     }
                 },
             ),
-            cx.subscribe(&tree, |this: &mut Self, _, e: &TreeActivated, cx| {
-                if let Node::Path(path) = Node::parse(&e.0)
-                    && !this.is_folder(&path)
-                {
-                    this.edit(path, 0, cx);
-                }
-            }),
+            // Enter or a double click: the file stays open.
+            cx.subscribe_in(
+                &tree,
+                window,
+                |this: &mut Self, _, e: &TreeActivated, window, cx| {
+                    if let Node::Path(path) = Node::parse(&e.0)
+                        && !this.is_folder(&path)
+                    {
+                        this.open(&path, true, None, window, cx);
+                    }
+                },
+            ),
             cx.subscribe(&tree, |this: &mut Self, _, e: &TreeOpened, cx| {
                 this.read(vec![e.0.to_string()], cx);
             }),
@@ -175,10 +195,8 @@ impl FilesView {
                 this.state.width = e.size;
                 this.save();
             }),
-            cx.subscribe_in(&preview, window, Self::on_preview),
             cx.subscribe_in(&menu, window, Self::on_menu),
             cx.subscribe_in(&options, window, Self::on_options),
-            cx.on_release(|this, cx| this.leave(cx)),
         ];
         let mine = project.clone();
         observe_events(
@@ -215,14 +233,14 @@ impl FilesView {
             search,
             tree,
             panel,
-            preview,
+            tabs: Vec::new(),
+            active: 0,
             shown: false,
             menu,
             options,
             target: String::new(),
             dialog: None,
             naming: None,
-            row: None,
             _watcher: None,
             _subscriptions: subscriptions,
         };
@@ -230,27 +248,16 @@ impl FilesView {
         view
     }
 
-    /// Reads the project, and what was open when it was left.
+    /// Reads the project.
     #[allow(
         clippy::used_underscore_binding,
         reason = "kept only to be dropped with the view"
     )]
     fn start(&mut self, cx: &mut Context<Self>) {
-        let left = cx.default_global::<Left>().0.get(&self.project).cloned();
-        let (open, shown) = left.unwrap_or_else(|| (vec![favorites_id()], None));
-        let mut folders = vec![String::new()];
-        folders.extend(
-            open.iter()
-                .map(ToString::to_string)
-                .filter(|id| *id != favorites_id()),
-        );
-        self.tree.update(cx, |t, cx| t.expand(open, cx));
-        self.read(folders, cx);
+        self.tree.update(cx, |t, cx| t.expand([favorites_id()], cx));
+        self.read(vec![String::new()], cx);
         self.read_marks(cx);
         self.read_favorites(cx);
-        if let Some(path) = shown {
-            self.show(&path, cx);
-        }
         let (files, project) = (self.files.clone(), self.project.clone());
         let task = cx.background_spawn(async move { files.watch(&project) });
         cx.spawn(async move |this, cx| {
@@ -262,14 +269,6 @@ impl FilesView {
             });
         })
         .detach();
-    }
-
-    fn leave(&self, cx: &mut App) {
-        let open = self.tree.read(cx).expanded().iter().cloned().collect();
-        let shown = self.shown.then(|| self.preview.read(cx).path().to_string());
-        cx.default_global::<Left>()
-            .0
-            .insert(self.project.clone(), (open, shown));
     }
 
     fn save(&self) {
@@ -350,9 +349,11 @@ impl FilesView {
         if self.results.is_some() {
             self.look(cx);
         }
-        let shown = self.preview.read(cx).path().to_string();
-        if self.shown && folders.is_none_or(|f| f.iter().any(|f| f == parent_of(&shown))) {
-            self.preview.update(cx, FilePreview::reload);
+        for tab in &self.tabs {
+            let path = tab.preview.read(cx).path().to_string();
+            if folders.is_none_or(|f| f.iter().any(|f| f == parent_of(&path))) {
+                tab.preview.update(cx, FilePreview::reload);
+            }
         }
     }
 
@@ -437,14 +438,16 @@ impl FilesView {
     }
 
     fn sync_preview(&self, cx: &mut Context<Self>) {
-        let path = self.preview.read(cx).path().to_string();
-        let (letter, favorite) = (self.marks.letter(&path), self.favorites.contains(&path));
-        self.preview.update(cx, |p, cx| {
-            if (p.letter, p.favorite) != (letter, favorite) {
-                (p.letter, p.favorite) = (letter, favorite);
-                cx.notify();
-            }
-        });
+        for tab in &self.tabs {
+            let path = tab.preview.read(cx).path().to_string();
+            let (letter, favorite) = (self.marks.letter(&path), self.favorites.contains(&path));
+            tab.preview.update(cx, |p, cx| {
+                if (p.letter, p.favorite) != (letter, favorite) {
+                    (p.letter, p.favorite) = (letter, favorite);
+                    cx.notify();
+                }
+            });
+        }
     }
 
     /// Applies the text of the search field.
@@ -508,52 +511,23 @@ impl FilesView {
         window.focus(&focus, cx);
     }
 
-    /// Shows a file chosen, once the changes of the one shown are saved or
-    /// given up.
-    fn choose(&mut self, path: &str, row: Option<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
-        let shown = self.preview.read(cx).path().to_string();
-        let modified = self.preview.read(cx).is_modified(cx);
-        if shown == path && modified {
-            return;
-        }
-        if !modified {
-            self.row = row;
-            self.show(path, cx);
-            return;
-        }
-        let name = split_path(&shown).1.to_string();
-        let mut spec = Confirmation::new(msg!("files-discardTitle", name = name), msg!("files-discard"));
-        spec.description = Some(msg!("files-discardDescription").into());
-        let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
-        let path = path.to_string();
-        let done = cx.subscribe(
-            &dialog,
-            move |this: &mut Self, _, outcome: &ConfirmOutcome, cx| {
-                this.dialog = None;
-                if *outcome == ConfirmOutcome::Confirmed {
-                    this.row.clone_from(&row);
-                    this.show(&path, cx);
-                } else {
-                    // The tree shows the file still open.
-                    let id = this
-                        .row
-                        .clone()
-                        .or_else(|| Some(SharedString::from(shown.clone())));
-                    this.tree.update(cx, |t, cx| t.set_selected(id, cx));
-                }
-                cx.notify();
-            },
-        );
-        self.dialog = Some((dialog, done));
-        cx.notify();
+    /// Shows a file chosen: in the preview tab, unless it is open already.
+    fn choose(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.open(path, false, None, window, cx);
     }
 
-    /// Shows a file.
-    fn show(&mut self, path: &str, cx: &mut Context<Self>) {
-        self.shown = true;
-        self.preview.update(cx, |p, cx| p.show(path, cx));
-        self.sync_preview(cx);
-        cx.notify();
+    /// Opens a file of the project at a line and a column (from 1), its tab
+    /// kept: from the Git tab, a terminal, the palette.
+    pub fn open_file(
+        &mut self,
+        path: &str,
+        at: Option<(usize, usize)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open(path, true, at, window, cx);
+        let id = SharedString::from(path.to_string());
+        self.tree.update(cx, |t, cx| t.set_selected(Some(id), cx));
     }
 
     /// Opens a file in the editor.
@@ -694,7 +668,19 @@ impl Render for FilesView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let narrow = nexora_ui::scale::logical(window.viewport_size().width) < NARROW;
-        self.preview.update(cx, |p, _| p.alone = narrow);
+        for tab in &self.tabs {
+            tab.preview.update(cx, |p, _| p.alone = narrow);
+        }
+        let open = self.active_preview().cloned().map(|preview| {
+            div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .min_h_0()
+                .child(self.tab_bar(cx))
+                .child(div().flex_1().min_h_0().child(preview))
+                .into_any_element()
+        });
         let tree = div()
             .flex()
             .flex_col()
@@ -703,14 +689,14 @@ impl Render for FilesView {
             .child(self.toolbar(&theme, cx))
             .child(self.list(cx));
         let body = if narrow {
-            if self.shown {
-                self.preview.clone().into_any_element()
+            if let Some(open) = open.filter(|_| self.shown) {
+                open
             } else {
                 tree.into_any_element()
             }
         } else {
-            let right = if self.shown {
-                self.preview.clone().into_any_element()
+            let right = if let Some(open) = open {
+                open
             } else {
                 div()
                     .flex()
@@ -736,6 +722,7 @@ impl Render for FilesView {
         };
         div()
             .id("files-view")
+            .on_key_down(cx.listener(Self::on_tab_key))
             .size_full()
             .min_h_0()
             .child(body)

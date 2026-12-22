@@ -230,6 +230,8 @@ pub struct TabBarItem {
     pub closable: bool,
     /// A state shown after the label.
     pub mark: Option<TabMark>,
+    /// Shown in italics: a preview, replaced by the next one.
+    pub italic: bool,
 }
 
 /// A state shown after the label of a [`TabBarItem`].
@@ -241,6 +243,8 @@ pub enum TabMark {
     Exit(i32, Text),
     /// New content in the background: a blue dot, the text in its tooltip.
     Unread(Text),
+    /// Changes not saved: an orange dot, the text in its tooltip.
+    Modified(Text),
 }
 
 impl TabBarItem {
@@ -253,7 +257,15 @@ impl TabBarItem {
             icon: None,
             closable: true,
             mark: None,
+            italic: false,
         }
+    }
+
+    /// Whether it is shown in italics.
+    #[must_use]
+    pub fn italic(mut self, italic: bool) -> Self {
+        self.italic = italic;
+        self
     }
 
     /// An icon.
@@ -557,6 +569,7 @@ impl RenderOnce for TabBar {
                         .max_w(px(192.0))
                         .overflow_hidden()
                         .whitespace_nowrap()
+                        .when(item.italic, Styled::italic)
                         .child(label),
                 )
                 .when_some(item.mark.clone(), |d, mark| {
@@ -610,11 +623,11 @@ impl RenderOnce for TabBar {
 /// The state shown after the label of a tab.
 fn tab_mark(index: usize, mark: &TabMark, theme: &nexora_ui::theme::Theme, cx: &mut App) -> AnyElement {
     match mark {
-        TabMark::Busy(tip) | TabMark::Unread(tip) => {
-            let colour = if matches!(mark, TabMark::Busy(_)) {
-                theme.accent.color
-            } else {
-                theme.palette.info
+        TabMark::Busy(tip) | TabMark::Unread(tip) | TabMark::Modified(tip) => {
+            let colour = match mark {
+                TabMark::Busy(_) => theme.accent.color,
+                TabMark::Modified(_) => theme.palette.warning,
+                _ => theme.palette.info,
             };
             div()
                 .id(("tab-mark", index))

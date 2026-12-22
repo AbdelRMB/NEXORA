@@ -262,6 +262,35 @@ impl Files {
         Ok(())
     }
 
+    /// The project holding a file of the computer, and the path of the file
+    /// in it: the deepest project, when one is inside another.
+    #[must_use]
+    pub fn locate(&self, file: &std::path::Path) -> Option<(String, String)> {
+        let mut best: Option<(usize, String, String)> = None;
+        let mut filter = nexora_projects::Filter {
+            all_statuses: true,
+            ..nexora_projects::Filter::default()
+        };
+        loop {
+            let page = self.projects.repository().list(filter.clone()).ok()?;
+            for project in &page.items {
+                let root = std::path::Path::new(&project.path);
+                let depth = root.components().count();
+                if best.as_ref().is_some_and(|(d, ..)| *d >= depth) {
+                    continue;
+                }
+                if let Some(rel) = inside(root, file) {
+                    best = Some((depth, project.id.clone(), rel));
+                }
+            }
+            filter.offset += page.items.len();
+            if page.items.is_empty() || filter.offset >= page.total {
+                break;
+            }
+        }
+        best.map(|(_, id, rel)| (id, rel))
+    }
+
     /// Creates an empty file, or a folder, named `name` in the folder
     /// `folder` (empty: the project); its path.
     ///
@@ -371,5 +400,46 @@ impl Files {
                 },
             );
         })
+    }
+}
+
+/// The path of `file` inside `root`, with `/`, the case of the names
+/// ignored as Windows does; `None` outside, or for `root` itself.
+fn inside(root: &std::path::Path, file: &std::path::Path) -> Option<String> {
+    let same = |a: &std::ffi::OsStr, b: &std::ffi::OsStr| {
+        a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+    };
+    let mut parts = file.components();
+    for part in root.components() {
+        if !same(part.as_os_str(), parts.next()?.as_os_str()) {
+            return None;
+        }
+    }
+    let rest: Vec<String> = parts
+        .map(|p| p.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    (!rest.is_empty()).then(|| rest.join("/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::inside;
+
+    #[test]
+    fn a_file_is_found_in_its_project() {
+        let root = Path::new(r"C:\Code\App");
+        assert_eq!(
+            inside(root, Path::new(r"C:\Code\App\src\main.rs")).as_deref(),
+            Some("src/main.rs")
+        );
+        assert_eq!(
+            inside(root, Path::new(r"c:\code\app\README.md")).as_deref(),
+            Some("README.md")
+        );
+        assert_eq!(inside(root, Path::new(r"C:\Code\Apple\a.rs")), None);
+        assert_eq!(inside(root, Path::new(r"C:\Code\App")), None);
+        assert_eq!(inside(root, Path::new(r"D:\Code\App\a.rs")), None);
     }
 }

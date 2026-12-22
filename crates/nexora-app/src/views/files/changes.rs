@@ -120,18 +120,22 @@ impl FilesView {
         if let Some(value) = value {
             dialog.update(cx, |d, cx| d.set_value(&value, window, cx));
         }
-        let done = cx.subscribe(&dialog, move |this: &mut Self, _, named: &Named, cx| {
-            this.naming = None;
-            if let Some(name) = named.0.clone() {
-                this.apply(naming.clone(), name, cx);
-            }
-            cx.notify();
-        });
+        let done = cx.subscribe_in(
+            &dialog,
+            window,
+            move |this: &mut Self, _, named: &Named, window, cx| {
+                this.naming = None;
+                if let Some(name) = named.0.clone() {
+                    this.apply(naming.clone(), name, window, cx);
+                }
+                cx.notify();
+            },
+        );
         self.naming = Some((dialog, done));
         cx.notify();
     }
 
-    fn apply(&mut self, naming: Naming, name: String, cx: &mut Context<Self>) {
+    fn apply(&mut self, naming: Naming, name: String, window: &mut Window, cx: &mut Context<Self>) {
         let (files, project) = (self.files.clone(), self.project.clone());
         let work = naming.clone();
         let task = cx.background_spawn(async move {
@@ -140,11 +144,11 @@ impl FilesView {
                 Naming::Rename(path) => files.rename(&project, &path, &name),
             }
         });
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
-            let _ = this.update(cx, |this, cx| match result {
+            let _ = this.update_in(cx, |this, window, cx| match result {
                 Ok(path) => match naming {
-                    Naming::New(folder, is_folder) => this.created(&folder, &path, is_folder, cx),
+                    Naming::New(folder, is_folder) => this.created(&folder, &path, is_folder, window, cx),
                     Naming::Rename(old) => this.renamed(&old, &path, cx),
                 },
                 Err(e) => failed(&e, cx),
@@ -154,7 +158,14 @@ impl FilesView {
     }
 
     /// Opens the folder of what was created, and shows a new file.
-    fn created(&mut self, folder: &str, path: &str, is_folder: bool, cx: &mut Context<Self>) {
+    fn created(
+        &mut self,
+        folder: &str,
+        path: &str,
+        is_folder: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.open_folder(folder, cx);
         let id = SharedString::from(path.to_string());
         self.tree.update(cx, |t, cx| t.set_selected(Some(id.clone()), cx));
@@ -162,23 +173,25 @@ impl FilesView {
             self.tree.update(cx, |t, cx| t.expand([id], cx));
             self.read(vec![path.to_string()], cx);
         } else {
-            self.row = Some(id);
-            self.show(path, cx);
+            self.open(path, true, None, window, cx);
         }
     }
 
-    /// The file shown, or the folder it is in, follows its new name.
+    /// The files open follow their new name, or the one of their folder.
     fn renamed(&mut self, old: &str, new: &str, cx: &mut Context<Self>) {
         let id = SharedString::from(new.to_string());
-        self.tree.update(cx, |t, cx| t.set_selected(Some(id.clone()), cx));
-        if let Some(rest) = moved(self.preview.read(cx).path(), old).map(str::to_string) {
-            let shown = format!("{new}{rest}");
+        self.tree.update(cx, |t, cx| t.set_selected(Some(id), cx));
+        for tab in &self.tabs {
+            let preview = tab.preview.read(cx);
             // Text typed and not saved stays on screen, under the old name.
-            if self.shown && !self.preview.read(cx).is_modified(cx) {
-                self.row = (rest.is_empty()).then_some(id);
-                self.show(&shown, cx);
+            if let Some(rest) = moved(preview.path(), old)
+                && !preview.is_modified(cx)
+            {
+                let path = format!("{new}{rest}");
+                tab.preview.update(cx, |p, cx| p.show(&path, cx));
             }
         }
+        cx.notify();
     }
 
     /// Makes sure `folder` is open and read.
@@ -249,11 +262,14 @@ impl FilesView {
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| match result {
+                // Its tabs close: the file is gone.
                 Ok(()) => {
-                    if moved(this.preview.read(cx).path(), &gone).is_some() {
-                        this.shown = false;
-                        this.preview.update(cx, |p, cx| p.show("", cx));
-                        cx.notify();
+                    while let Some(index) = this
+                        .tabs
+                        .iter()
+                        .position(|t| moved(t.preview.read(cx).path(), &gone).is_some())
+                    {
+                        this.close(index, cx);
                     }
                 }
                 // Declined in the warning of Windows.

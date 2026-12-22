@@ -398,8 +398,19 @@ impl Editor {
 
     /// Puts the cursor at the start of `line` (from 1) and shows it.
     pub fn go_to_line(&mut self, line: usize, cx: &mut Context<Self>) {
-        let line = line.clamp(1, self.doc.buffer().len()) - 1;
-        self.doc.set_cursors(vec![Cursor::at(Pos::new(line, 0))]);
+        self.go_to(line, 1, cx);
+    }
+
+    /// Puts the cursor on `line` before the character `column` (both from
+    /// 1; beyond the end: at the end) and shows it.
+    pub fn go_to(&mut self, line: usize, column: usize, cx: &mut Context<Self>) {
+        let line = line.clamp(1, self.doc.buffer().len().max(1)) - 1;
+        let text = self.doc.buffer().line(line);
+        let col = text
+            .char_indices()
+            .nth(column.saturating_sub(1))
+            .map_or(text.len(), |(at, _)| at);
+        self.doc.set_cursors(vec![Cursor::at(Pos::new(line, col))]);
         self.moved(cx);
     }
 

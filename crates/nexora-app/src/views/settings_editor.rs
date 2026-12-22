@@ -38,6 +38,17 @@ impl std::fmt::Debug for EditorSettings {
     }
 }
 
+/// The choices before the editors found: the first one, and NEXORA.
+fn fixed_options() -> Vec<SelectOption> {
+    vec![
+        SelectOption::new(FIRST_FOUND, msg!("settings-editor-firstFound")),
+        SelectOption::new(
+            crate::projects::INTEGRATED_EDITOR,
+            msg!("settings-editor-integrated"),
+        ),
+    ]
+}
+
 impl EditorSettings {
     /// The section; the editors are detected in the background.
     pub fn new(services: Arc<Services>, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -46,7 +57,7 @@ impl EditorSettings {
             Select::new(
                 "editor-default",
                 msg!("settings-editor-default"),
-                vec![SelectOption::new(FIRST_FOUND, msg!("settings-editor-firstFound"))],
+                fixed_options(),
                 Some(SharedString::from(if chosen.is_empty() {
                     FIRST_FOUND.to_string()
                 } else {
@@ -91,7 +102,7 @@ impl EditorSettings {
         cx.spawn(async move |this, cx| {
             let editors = task.await;
             let _ = this.update(cx, |this, cx| {
-                let mut options = vec![SelectOption::new(FIRST_FOUND, msg!("settings-editor-firstFound"))];
+                let mut options = fixed_options();
                 options.extend(
                     editors
                         .iter()

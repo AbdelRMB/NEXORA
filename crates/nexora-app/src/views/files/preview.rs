@@ -151,6 +151,8 @@ pub(super) struct FilePreview {
     pub(super) letter: Option<char>,
     pub(super) favorite: bool,
     pub(super) alone: bool,
+    /// Where to put the cursor once the file is read: line, column.
+    at: Option<(usize, usize)>,
     epoch: usize,
     _subscriptions: Vec<Subscription>,
 }
@@ -228,6 +230,7 @@ impl FilePreview {
             letter: None,
             favorite: false,
             alone: false,
+            at: None,
             epoch: 0,
             _subscriptions: subscriptions,
         }
@@ -267,6 +270,7 @@ impl FilePreview {
     pub(super) fn show(&mut self, path: &str, cx: &mut Context<Self>) {
         self.path = path.to_string();
         self.state = State::Loading;
+        self.at = None;
         self.source = false;
         self.forget();
         self.editing = None;
@@ -279,6 +283,28 @@ impl FilePreview {
         self.overwrite = false;
         self.load(true, cx);
         cx.notify();
+    }
+
+    /// Shows a file, the cursor at a line and a column (from 1) when given.
+    pub(super) fn show_at(&mut self, path: &str, at: Option<(usize, usize)>, cx: &mut Context<Self>) {
+        if path != self.path || matches!(self.state, State::Failed(_)) {
+            self.show(path, cx);
+        } else if matches!(self.state, State::Ready { .. }) {
+            if let Some((line, column)) = at {
+                self.go_to(line, column, cx);
+            }
+            return;
+        }
+        self.at = at;
+    }
+
+    /// The cursor at a line and a column, in the text.
+    fn go_to(&mut self, line: usize, column: usize, cx: &mut Context<Self>) {
+        if self.editing.is_some() {
+            self.source = true;
+            self.editor.update(cx, |e, cx| e.go_to(line, column, cx));
+            cx.notify();
+        }
     }
 
     /// Reads the file again: it may have changed on the disk.
@@ -326,6 +352,9 @@ impl FilePreview {
                             this.editing = None;
                         }
                         this.ready(preview, fresh, cx);
+                        if let Some((line, column)) = this.at.take() {
+                            this.go_to(line, column, cx);
+                        }
                     }
                     // Gone or unreadable while changed here: the text typed
                     // stays, the user chooses.

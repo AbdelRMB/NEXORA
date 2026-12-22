@@ -573,8 +573,10 @@ mod tests {
         discovery
             .scan_folder(&dir.path().join("code").display().to_string())
             .unwrap();
+        // Reading the volumes of Windows waits while other tests query the
+        // system: seconds, not a fraction, when the whole suite runs.
         let start = std::time::Instant::now();
-        while discovery.is_running() && start.elapsed() < Duration::from_secs(10) {
+        while discovery.is_running() && start.elapsed() < Duration::from_secs(60) {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(!discovery.is_running());

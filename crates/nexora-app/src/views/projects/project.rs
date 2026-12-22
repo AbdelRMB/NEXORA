@@ -259,7 +259,7 @@ impl ProjectView {
 
     fn open_files(&mut self, services: &Arc<Services>, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.id.clone();
-        let files = cx.new(|cx| FilesView::new(id, services, window, cx));
+        let files = FilesView::kept(id, services, window, cx);
         self.subscriptions.push(cx.subscribe_in(
             &files,
             window,

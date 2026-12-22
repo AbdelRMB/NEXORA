@@ -489,7 +489,7 @@ impl TerminalView {
         if event.modifiers.control
             && let Some((_, _, link)) = self.link.clone()
         {
-            self.open_link(link, cx);
+            self.open_link(link, window, cx);
             return;
         }
         let mut term = self.session.term().lock();
@@ -606,17 +606,25 @@ impl TerminalView {
         })
     }
 
-    fn open_link(&mut self, link: Link, cx: &mut Context<Self>) {
+    fn open_link(&mut self, link: Link, window: &mut Window, cx: &mut Context<Self>) {
         match link {
             Link::Url(url) => cx.open_url(&url),
             Link::Path { path, line, column } => {
                 let services = self.services.clone();
                 let id = self.session.id.clone();
                 let task = cx.background_spawn(async move { open_path(&services, &id, &path, line, column) });
-                cx.spawn(async move |_, cx| {
-                    if let Err(e) = task.await {
-                        cx.update(|cx| Toasts::error(Msg::error(&e), ToastOptions::default(), cx));
-                    }
+                cx.spawn_in(window, async move |_, cx| {
+                    let result = task.await;
+                    let _ = cx.update(|window, cx| match result {
+                        Ok(Some((project, file))) => {
+                            let at = (line > 0).then(|| (line as usize, column.max(1) as usize));
+                            crate::shell::open_in_files(&project, file, at, window, cx);
+                        }
+                        Ok(None) => {}
+                        Err(e) => {
+                            Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                        }
+                    });
                 })
                 .detach();
             }
@@ -825,20 +833,37 @@ impl TerminalView {
     }
 }
 
-/// Opens a path printed in a terminal: a file in the editor (at its line),
-/// a folder in the file explorer; the explorer also when no editor is
-/// installed.
-fn open_path(services: &Services, session: &str, path: &str, line: u32, column: u32) -> Result<(), AppError> {
+/// Opens a path printed in a terminal: a folder in the file explorer, a
+/// file in the editor (at its line). The file of a project opens in NEXORA
+/// when it is the editor chosen, or when no other is installed (`Some`:
+/// the project and the path in it); the explorer shows the others then.
+fn open_path(
+    services: &Services,
+    session: &str,
+    path: &str,
+    line: u32,
+    column: u32,
+) -> Result<Option<(String, String)>, AppError> {
     let target = services.terminals.resolve_path(session, path)?;
     if target.is_dir {
-        return nexora_platform::shell::reveal(&target.path);
+        return nexora_platform::shell::reveal(&target.path).map(|()| None);
+    }
+    let integrated = services
+        .settings
+        .string(nexora_settings::definitions::EDITOR_DEFAULT)
+        == crate::projects::INTEGRATED_EDITOR;
+    if integrated && let Some(found) = services.files.locate(&target.path) {
+        return Ok(Some(found));
     }
     match services
         .projects
         .open_file(&target.folder, &target.path, line, column)
     {
-        Err(e) if e.code() == ErrorCode::EditorNotFound => nexora_platform::shell::reveal(&target.path),
-        other => other,
+        Err(e) if e.code() == ErrorCode::EditorNotFound => match services.files.locate(&target.path) {
+            Some(found) => Ok(Some(found)),
+            None => nexora_platform::shell::reveal(&target.path).map(|()| None),
+        },
+        other => other.map(|()| None),
     }
 }
 

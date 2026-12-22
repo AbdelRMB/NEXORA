@@ -276,6 +276,8 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let me = ShellRef(cx.entity().downgrade());
+        cx.set_global(me);
         observe_events(cx, &[SETTINGS_CHANGED], |this: &mut Self, _, cx| {
             nexora_ui::i18n::set_language(language_from(&this.settings), cx);
             this.refresh_theme(None, cx);
@@ -750,6 +752,28 @@ impl Shell {
             .and_then(|v| v.read(cx).git_view());
         if let Some(git) = git {
             git.update(cx, |g, cx| g.open_branch_picker(window, cx));
+        }
+    }
+
+    /// Opens a file of a project in its Files tab, the cursor at a line and
+    /// a column (from 1) when given.
+    pub(crate) fn open_in_files(
+        &mut self,
+        project: uuid::Uuid,
+        path: &str,
+        at: Option<(usize, usize)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.navigate(Route::Project(project, crate::nav::ProjectTab::Files), window, cx);
+        let files = self
+            .view
+            .clone()
+            .downcast::<crate::views::projects::project::ProjectView>()
+            .ok()
+            .and_then(|v| v.read(cx).files_view());
+        if let Some(files) = files {
+            files.update(cx, |f, cx| f.open_file(path, at, window, cx));
         }
     }
 
@@ -1309,4 +1333,29 @@ impl Render for Shell {
             .when_some(external, ParentElement::child)
             .child(self.toaster.clone())
     }
+}
+
+/// The shell of the window, for the views that have no handle on it.
+pub(crate) struct ShellRef(gpui::WeakEntity<Shell>);
+
+impl gpui::Global for ShellRef {}
+
+/// Opens a file of a project in its Files tab, from anywhere: once the view
+/// asking is done.
+pub(crate) fn open_in_files(
+    project: &str,
+    path: String,
+    at: Option<(usize, usize)>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let Ok(project) = uuid::Uuid::parse_str(project) else {
+        return;
+    };
+    let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+        return;
+    };
+    window.defer(cx, move |window, cx| {
+        shell.update(cx, |s, cx| s.open_in_files(project, &path, at, window, cx));
+    });
 }

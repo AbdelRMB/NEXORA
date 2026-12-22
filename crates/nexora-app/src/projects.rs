@@ -69,6 +69,9 @@ impl UserStatus {
     }
 }
 
+/// The value of `editor.default` that opens files in NEXORA itself.
+pub const INTEGRATED_EDITOR: &str = "nexora";
+
 /// Opens `file` in the default editor (the settings choose it), at a line
 /// and column when given (0: none), `folder` as its workspace.
 ///

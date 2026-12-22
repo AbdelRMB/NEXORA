@@ -48,6 +48,7 @@ settings-editor-customDescription = Chemin complet du programme (.exe), puis ses
 settings-editor-default = Éditeur par défaut
 settings-editor-description = Utilisé par « Ouvrir dans l'éditeur » et par les chemins de fichiers cliqués dans le terminal. Un projet peut choisir son propre éditeur.
 settings-editor-firstFound = Le premier trouvé
+settings-editor-integrated = NEXORA (éditeur intégré)
 settings-editor-none = Aucun éditeur n'a été trouvé sur cet ordinateur : indiquez une ligne de commande ci-dessous.
 settings-editor-title = Éditeur de code
 settings-gemini-description = Le bouton ✨ du formulaire de commit rédige le message avec Gemini et votre propre clé.

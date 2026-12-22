@@ -1601,6 +1601,28 @@ fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
     f.cx.simulate_keystrokes("enter");
     settle(f.cx);
     assert!(rows(f.cx).contains(&"notes.md".to_string()), "{:?}", rows(f.cx));
+    // Tabs: a file chosen replaces the preview tab, a new one stays.
+    let tabs = |cx: &mut VisualTestContext| Tree::capture(cx).names(Role::Tab);
+    assert!(tabs(f.cx).contains(&"notes.md".to_string()), "{:?}", tabs(f.cx));
+    assert!(testing::click(f.cx, Role::TreeItem, "setup.bat"));
+    settle(f.cx);
+    assert!(tabs(f.cx).contains(&"setup.bat".to_string()), "{:?}", tabs(f.cx));
+    assert!(testing::click(f.cx, Role::TreeItem, ".gitignore"));
+    settle(f.cx);
+    let open = tabs(f.cx);
+    assert!(
+        open.contains(&".gitignore".to_string()) && !open.contains(&"setup.bat".to_string()),
+        "{open:?}"
+    );
+    assert!(open.contains(&"notes.md".to_string()), "{open:?}");
+    // Ctrl+W closes the tab on screen.
+    f.cx.simulate_keystrokes("ctrl-w");
+    settle(f.cx);
+    assert!(
+        !tabs(f.cx).contains(&".gitignore".to_string()),
+        "{:?}",
+        tabs(f.cx)
+    );
     // A folder renamed: the favourites inside follow it.
     let files = &f.services.files;
     files.set_favorite(&id, "src/ui/menu.rs", true).unwrap();
