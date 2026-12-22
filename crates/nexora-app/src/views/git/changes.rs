@@ -261,6 +261,10 @@ impl GitView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if matches!(action, ConflictAction::OpenEditor) && self.service.integrated_editor() {
+            crate::shell::open_in_files(&self.id, path.to_string(), None, window, cx);
+            return;
+        }
         let file = path.to_string();
         // Whether the file is resolved.
         let work = move |s: &GitService, id: &str| match &action {
@@ -277,6 +281,10 @@ impl GitView {
             match result {
                 Ok(true) => this.next_conflict(&path, window, cx),
                 Ok(false) => {}
+                // No external editor: the built-in one.
+                Err(e) if e.code() == nexora_core::ErrorCode::EditorNotFound => {
+                    crate::shell::open_in_files(&this.id, path, None, window, cx);
+                }
                 Err(e) => {
                     // The file may have changed on the disk.
                     view.update(cx, ConflictView::refresh);
