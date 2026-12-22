@@ -1623,6 +1623,33 @@ fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
         "{:?}",
         tabs(f.cx)
     );
+    // Typed in two files, both written by Ctrl+Shift+S.
+    for name in ["notes.md", "setup.bat"] {
+        assert!(testing::click(f.cx, Role::TreeItem, name));
+        settle(f.cx);
+        assert!(testing::click(
+            f.cx,
+            Role::MultilineTextInput,
+            "Content of the file"
+        ));
+        f.cx.simulate_input("x");
+        settle(f.cx);
+    }
+    f.cx.simulate_keystrokes("ctrl-shift-s");
+    settle(f.cx);
+    let notes = ["notes.md", "src/notes.md", "src/ui/notes.md"]
+        .map(|p| dir.join(p))
+        .into_iter()
+        .find(|p| p.is_file())
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&notes).unwrap(),
+        "x",
+        "{}",
+        notes.display()
+    );
+    let bat = std::fs::read_to_string(dir.join("setup.bat")).unwrap();
+    assert_eq!(bat, "exit 1\nx");
     // A folder renamed: the favourites inside follow it.
     let files = &f.services.files;
     files.set_favorite(&id, "src/ui/menu.rs", true).unwrap();

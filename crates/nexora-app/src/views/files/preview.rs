@@ -453,7 +453,7 @@ impl FilePreview {
     }
 
     /// Writes the text edited.
-    fn save(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn save(&mut self, cx: &mut Context<Self>) {
         let Some(editing) = &self.editing else { return };
         if editing.read_only || self.saving {
             return;
@@ -525,7 +525,8 @@ impl FilePreview {
     fn ready(&mut self, preview: Preview, fresh: bool, cx: &mut Context<Self>) {
         let mut source = None;
         let body = match preview.content {
-            Content::Text { text, .. } if text.is_empty() => Body::Nothing {
+            // An empty file opened in the editor is written in it.
+            Content::Text { text, .. } if text.is_empty() && self.editing.is_none() => Body::Nothing {
                 why: msg!("files-empty"),
                 opens: false,
             },
@@ -555,7 +556,8 @@ impl FilePreview {
             },
         };
         let text = source.unwrap_or_default();
-        if matches!(body, Body::Text { partial: false, .. }) && is_document(&self.path) {
+        // An empty document is written, not read.
+        if matches!(body, Body::Text { partial: false, .. }) && is_document(&self.path) && !text.is_empty() {
             let old = self.document.take().filter(|_| !fresh);
             self.document = Some(if let Some((document, scroll)) = old {
                 document.update(cx, |d, cx| {

@@ -86,3 +86,4 @@ files-trashFileTitle = Move “{ $name }” to the Recycle Bin?
 files-trashFolderTitle = Move the folder “{ $name }” and its content to the Recycle Bin?
 files-trashDescription = You can restore it from the Windows Recycle Bin.
 files-tabs = Open files
+files-saveAll = Save all (Ctrl+Shift+S)

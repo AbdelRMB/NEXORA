@@ -135,6 +135,7 @@ icons! {
     RotateCw = "rotate-cw",
     Rows2 = "rows-2",
     Save = "save",
+    SaveAll = "save-all",
     Search = "search",
     SearchX = "search-x",
     Settings = "settings",

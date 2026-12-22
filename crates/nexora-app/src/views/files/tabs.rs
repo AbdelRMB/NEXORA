@@ -1,7 +1,7 @@
 //! The files open beside the tree, one tab each. A file chosen opens in a
 //! preview tab, in italics, that the next one replaces; it stays once it is
 //! changed or double-clicked. A tab with changes not saved shows a dot and
-//! asks before it closes.
+//! asks before it closes; all of them are saved at once.
 
 use gpui::{
     AppContext, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, SharedString,
@@ -10,6 +10,7 @@ use gpui::{
 use nexora_i18n::{Text, msg};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::navigation::{TabBar, TabBarItem, TabMark};
+use nexora_widgets::{ButtonSize, IconButton, IconName};
 
 use super::FilesView;
 use super::preview::FilePreview;
@@ -168,7 +169,25 @@ impl FilesView {
         self.activate(active, cx);
     }
 
-    /// Ctrl+W closes the tab, Ctrl+Tab and Ctrl+Shift+Tab go through them.
+    /// How many files open have changes not saved.
+    pub(super) fn unsaved(&self, cx: &gpui::App) -> usize {
+        self.tabs
+            .iter()
+            .filter(|t| t.preview.read(cx).is_modified(cx))
+            .count()
+    }
+
+    /// Writes every file open that has changes.
+    pub(super) fn save_all(&mut self, cx: &mut Context<Self>) {
+        for tab in &self.tabs {
+            if tab.preview.read(cx).is_modified(cx) {
+                tab.preview.update(cx, FilePreview::save);
+            }
+        }
+    }
+
+    /// Ctrl+W closes the tab, Ctrl+Tab and Ctrl+Shift+Tab go through them,
+    /// Ctrl+Shift+S saves them all.
     pub(super) fn on_tab_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let m = event.keystroke.modifiers;
         if !m.control || m.alt || self.tabs.is_empty() {
@@ -177,6 +196,7 @@ impl FilesView {
         let len = self.tabs.len();
         match event.keystroke.key.as_str() {
             "w" if !m.shift => self.ask_close(self.active, window, cx),
+            "s" if m.shift => self.save_all(cx),
             "tab" => {
                 let next = if m.shift {
                     (self.active + len - 1) % len
@@ -207,10 +227,17 @@ impl FilesView {
                     .mark(mark)
             })
             .collect();
+        let unsaved = self.unsaved(cx);
         let this = cx.entity().downgrade();
         let (select, close, pin, reorder) = (this.clone(), this.clone(), this.clone(), this);
         div().id("files-tabs").flex_none().child(
             TabBar::new("files-tab-bar", msg!("files-tabs"), items)
+                .end(
+                    IconButton::new("files-save-all", IconName::SaveAll, msg!("files-saveAll"))
+                        .size(ButtonSize::Sm)
+                        .disabled(unsaved == 0)
+                        .on_click(cx.listener(|this, _, _, cx| this.save_all(cx))),
+                )
                 .active(self.tabs.get(self.active).map(Tab::id))
                 .on_select(move |id, _, cx| {
                     let _ = select.update(cx, |this, cx| {

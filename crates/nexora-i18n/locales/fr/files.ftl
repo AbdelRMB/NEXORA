@@ -86,3 +86,4 @@ files-trashFileTitle = Mettre « { $name } » à la corbeille ?
 files-trashFolderTitle = Mettre le dossier « { $name } » et son contenu à la corbeille ?
 files-trashDescription = Vous pourrez le restaurer depuis la Corbeille de Windows.
 files-tabs = Fichiers ouverts
+files-saveAll = Tout enregistrer (Ctrl+Maj+S)
