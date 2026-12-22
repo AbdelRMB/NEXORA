@@ -2046,3 +2046,77 @@ fn a_project_shows_its_expected_versions_and_keeps_its_variables(cx: &mut TestAp
             .any(|v| v.key == "API_TOKEN" && v.secret && v.value.is_empty())
     );
 }
+
+fn shows_row(cx: &mut VisualTestContext, wanted: &str) -> bool {
+    Tree::capture(cx)
+        .names(Role::Row)
+        .iter()
+        .any(|n| n.contains(wanted))
+}
+
+#[gpui::test]
+fn a_workspace_filters_the_projects_and_keeps_its_layout(cx: &mut TestAppContext) {
+    let f = open(cx);
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    let (one, two) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let discovery = f.services.discovery.service().clone();
+    let first = discovery.add_project(&one.path().display().to_string()).unwrap();
+    discovery.add_project(&two.path().display().to_string()).unwrap();
+    let name = |dir: &tempfile::TempDir| dir.path().file_name().unwrap().to_string_lossy().into_owned();
+    let (one_name, two_name) = (name(&one), name(&two));
+    let workspaces = f.services.workspaces.clone();
+    let work = workspaces.create("Work").unwrap();
+    workspaces
+        .set_projects(&work, std::slice::from_ref(&first), true)
+        .unwrap();
+    assert!(testing::click(f.cx, Role::Link, "Projects"));
+    f.cx.run_until_parked();
+    assert!(shows_row(f.cx, &one_name) && shows_row(f.cx, &two_name));
+    // In "Work", only its project, until "Show all".
+    f.shell
+        .update_in(f.cx, |s, window, cx| s.switch_workspace(&work, window, cx));
+    f.cx.executor()
+        .advance_clock(std::time::Duration::from_millis(50));
+    f.cx.run_until_parked();
+    assert!(
+        Tree::capture(f.cx).find(Role::Button, "Work").is_some(),
+        "the top bar names it"
+    );
+    assert!(shows_row(f.cx, &one_name) && !shows_row(f.cx, &two_name));
+    assert!(testing::click(f.cx, Role::Button, "Show all"));
+    f.cx.run_until_parked();
+    assert!(shows_row(f.cx, &two_name));
+    // Its layout: Tasks, and a sidebar without Notes.
+    assert!(testing::click(f.cx, Role::Link, "Tasks"));
+    f.shell.update(f.cx, |s, cx| {
+        s.edit_layout(|l| l.set_hidden(Page::Notes, true), cx);
+    });
+    f.cx.run_until_parked();
+    // Back to "All projects": its own layout comes back.
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.switch_workspace(nexora_workspaces::ALL, window, cx);
+    });
+    f.cx.run_until_parked();
+    assert_eq!(
+        f.shell.read_with(f.cx, |s, _| s.route()),
+        Route::of(Page::Projects)
+    );
+    assert!(!f.shell.read_with(f.cx, |s, _| s.layout().is_hidden(Page::Notes)));
+    f.shell
+        .update_in(f.cx, |s, window, cx| s.switch_workspace(&work, window, cx));
+    f.cx.run_until_parked();
+    assert_eq!(f.shell.read_with(f.cx, |s, _| s.route()), Route::of(Page::Tasks));
+    assert!(f.shell.read_with(f.cx, |s, _| s.layout().is_hidden(Page::Notes)));
+    // Removing it keeps the project.
+    workspaces.delete(&work).unwrap();
+    assert_eq!(workspaces.active_id(), nexora_workspaces::ALL);
+    assert!(
+        f.services
+            .projects
+            .catalogue()
+            .unwrap()
+            .iter()
+            .any(|p| p.id == first)
+    );
+}

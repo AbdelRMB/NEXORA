@@ -75,6 +75,7 @@ const RELOAD_ON: &[EventName] = &[
     nexora_git::STATUS_CHANGED,
     crate::git::COMMIT_CREATED,
     crate::git::OPERATION_COMPLETED,
+    crate::workspaces::WORKSPACE_SWITCHED,
 ];
 
 /// The events that only change what is drawn.
@@ -528,7 +529,11 @@ impl Dashboard {
 
 /// Reads the data of the widgets.
 fn snapshot(services: &Services, mine: bool) -> Result<Snapshot, AppError> {
-    let projects = services.projects.catalogue()?;
+    let mut projects = services.projects.catalogue()?;
+    // The widgets show the projects of the active workspace.
+    if let Some(members) = services.workspaces.members(&projects) {
+        projects.retain(|p| members.contains(&p.id));
+    }
     let last_run = services.discovery.service().runs(1)?.into_iter().next();
     let author = if mine {
         projects

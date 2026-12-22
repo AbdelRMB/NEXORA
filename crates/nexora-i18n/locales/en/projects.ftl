@@ -231,3 +231,6 @@ projects-workspace =
          [one] { $count } module
         *[other] { $count } modules
     }
+projects-workspaces-menu = Workspaces
+projects-workspaces-showAll = Show all
+projects-workspaces-onlyWorkspace = Only this workspace

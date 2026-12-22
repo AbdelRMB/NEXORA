@@ -7,6 +7,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 ## [Non publié]
 
 ### Ajouté
+- Workspaces : le sélecteur de la barre du haut (`Ctrl+Alt+W`) crée, renomme, duplique et supprime des workspaces. Chacun garde sa disposition (barre latérale, panneaux, page ouverte), et la liste des projets, les tâches, les notes et le dashboard ne montrent que ses projets, avec un bouton « Voir tout ». On y ajoute des projets depuis leur menu dans la liste. Supprimer un workspace ne supprime aucun projet, tâche ni note.
 - Environnements : la page *Environnements* liste les outils de développement trouvés (Node, Python, Go, Rust, Java, .NET, Docker, Git, WSL…) avec leur version, toutes leurs installations, et un lien pour installer ceux qui manquent ; NEXORA n'installe rien. Les alias vides du Microsoft Store sont signalés, et les dossiers du `PATH` en double ou introuvables aussi.
 - Vue projet : la carte « Environnement » compare les versions attendues (`.nvmrc`, `package.json`, `go.mod`, `rust-toolchain`, `pyproject.toml`, `.tool-versions`, `global.json`…) aux outils installés et avertit en cas d'écart.
 - Vue projet › Settings : variables d'environnement par profil, valeurs secrètes dans le coffre de Windows, import d'un fichier `.env` ; elles sont données aux terminaux et aux commandes du projet.

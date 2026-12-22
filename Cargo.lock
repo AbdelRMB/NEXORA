@@ -3378,6 +3378,7 @@ dependencies = [
  "nexora-ui",
  "nexora-updates",
  "nexora-widgets",
+ "nexora-workspaces",
  "nucleo-matcher",
  "proptest",
  "regex",
@@ -3672,6 +3673,19 @@ dependencies = [
  "serde_json",
  "syntect",
  "tracing",
+]
+
+[[package]]
+name = "nexora-workspaces"
+version = "0.1.0-alpha.16"
+dependencies = [
+ "nexora-core",
+ "nexora-db",
+ "nexora-projects",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

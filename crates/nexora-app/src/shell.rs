@@ -222,6 +222,13 @@ pub struct Shell {
     pub(crate) update_status: Entity<crate::views::update_status::UpdateStatusItem>,
     nav_menu_page: Option<Page>,
     pub(crate) workspace_menu: Entity<Menu>,
+    /// The name dialog of the workspace selector.
+    pub(crate) workspace_naming: Option<(
+        Entity<crate::views::projects::name_dialog::NameDialog>,
+        Subscription,
+    )>,
+    /// The removal confirmation of the workspace selector.
+    pub(crate) workspace_confirm: Option<(Entity<ConfirmDialog>, Subscription)>,
     pub(crate) terminal_panel: Entity<crate::views::terminal::TerminalArea>,
     overlay: Option<Overlay>,
     quit: Quit,
@@ -353,18 +360,8 @@ impl Shell {
             cx.new(|cx| crate::views::update_status::UpdateStatusItem::new(updates, shell, cx));
         announce_update(&services, cx);
         subscriptions.push(cx.subscribe_in(&nav_menu, window, Self::on_nav_menu));
-        let workspace_menu = cx.new(|cx| {
-            Menu::new(
-                msg!("shell-workspace-title"),
-                vec![
-                    MenuEntry::Label(msg!("shell-workspace-title").into()),
-                    MenuEntry::Item(
-                        MenuItem::new("default", msg!("shell-workspace-default")).icon(IconName::Check),
-                    ),
-                ],
-                cx,
-            )
-        });
+        let workspace_menu = cx.new(|cx| Menu::new(msg!("shell-workspace-title"), Vec::new(), cx));
+        subscriptions.push(cx.subscribe_in(&workspace_menu, window, Self::on_workspace_menu));
         let commands = Rc::new(commands::all());
         register_shortcuts(&commands, cx);
         let focus = cx.focus_handle();
@@ -389,6 +386,8 @@ impl Shell {
             update_status,
             nav_menu_page: None,
             workspace_menu,
+            workspace_naming: None,
+            workspace_confirm: None,
             terminal_panel,
             overlay: None,
             quit: Quit::default(),
@@ -473,9 +472,16 @@ impl Shell {
             return;
         }
         let (layout, path) = (self.layout.clone(), self.files.layout.clone());
+        let workspaces = self.services.workspaces.clone();
         cx.background_spawn(async move {
             if let Err(e) = layout.save(&path) {
                 tracing::warn!(error = %e, "layout not saved");
+            }
+            // The active workspace keeps it too, for the next switch back.
+            if let Ok(json) = serde_json::to_string(&layout)
+                && let Err(e) = workspaces.keep_layout(&workspaces.active_id(), &json)
+            {
+                tracing::warn!(error = %e, "workspace layout not kept");
             }
         })
         .detach();
@@ -591,6 +597,7 @@ impl Shell {
             Action::Go(route) => self.navigate(route, window, cx),
             Action::Terminal(command) => self.run_terminal(command, window, cx),
             Action::RunSaved(id) => self.run_saved(id, window, cx),
+            Action::Workspaces => self.open_workspaces(true, window, cx),
             Action::GoToProject => {
                 if self.overlay_kind() == Some(OverlayKind::GoToProject) {
                     self.close_overlay(window, cx);
@@ -1317,6 +1324,8 @@ impl Render for Shell {
         let overlay = self.overlay.as_ref().map(|o| o.view.clone());
         let quit = self.quit.dialog.as_ref().map(|(d, _)| d.clone());
         let external = self.external.as_ref().map(|(d, _)| d.clone());
+        let naming = self.workspace_naming.as_ref().map(|(d, _)| d.clone());
+        let confirm = self.workspace_confirm.as_ref().map(|(d, _)| d.clone());
         div()
             .id("shell")
             .track_focus(&self.focus)
@@ -1335,6 +1344,8 @@ impl Render for Shell {
             .when_some(overlay, ParentElement::child)
             .when_some(quit, ParentElement::child)
             .when_some(external, ParentElement::child)
+            .when_some(naming, ParentElement::child)
+            .when_some(confirm, ParentElement::child)
             .child(self.toaster.clone())
     }
 }

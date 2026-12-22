@@ -22,12 +22,14 @@ mod placement;
 pub mod projects;
 pub mod search;
 pub mod shell;
+mod shell_workspaces;
 pub mod snippets;
 pub mod startup;
 pub mod tasks;
 pub mod terminals;
 pub mod updates;
 pub mod views;
+pub mod workspaces;
 
 #[cfg(test)]
 mod tests;

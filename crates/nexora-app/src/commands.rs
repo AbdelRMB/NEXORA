@@ -53,6 +53,8 @@ pub enum Action {
     GoToFile,
     /// Opens "Go to a project".
     GoToProject,
+    /// Opens the workspace selector.
+    Workspaces,
     /// Searches the computer for projects again.
     RefreshProjects,
     /// Asks for a folder, then searches it for projects.
@@ -296,6 +298,17 @@ pub fn all() -> Vec<Command> {
         list.push(command);
     }
     let projects = || msg!("commands-groups-projects");
+    list.push(
+        Command::new(
+            "workspaces.switch",
+            msg!("commands-workspaces-switch"),
+            projects(),
+            IconName::Layers,
+            Action::Workspaces,
+        )
+        .keys("Mod+Alt+W")
+        .keywords(&["workspace", "context"]),
+    );
     list.push(
         Command::new(
             "projects.goTo",

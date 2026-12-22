@@ -371,7 +371,30 @@ impl ProjectsView {
             .iter()
             .map(|t| (t.tag.id.clone(), t.tag.name.clone()))
             .collect();
-        let entries = project_entries(&targets, &tags, &self.actions.repositories_folder());
+        let mut entries = project_entries(&targets, &tags, &self.actions.repositories_folder());
+        // The workspaces the projects are added to by hand.
+        let workspaces: Vec<_> = self
+            .services
+            .workspaces
+            .list()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|w| !w.is_all())
+            .collect();
+        if !workspaces.is_empty() {
+            entries.push(MenuEntry::Separator);
+            entries.push(MenuEntry::Label(msg!("projects-workspaces-menu").into()));
+            for w in workspaces {
+                let inside = targets.iter().all(|p| w.projects.contains(&p.id));
+                entries.push(MenuEntry::Item(
+                    MenuItem::new(format!("ws:{}", w.id), Text::data(w.name.clone())).icon(if inside {
+                        IconName::Check
+                    } else {
+                        IconName::Layers
+                    }),
+                ));
+            }
+        }
         self.menu_targets = targets;
         self.row_menu.update(cx, |m, cx| {
             m.set_entries(entries, cx);
@@ -387,6 +410,24 @@ impl ProjectsView {
         cx: &mut Context<Self>,
     ) {
         let targets = std::mem::take(&mut self.menu_targets);
+        if let Some(workspace) = chosen.0.strip_prefix("ws:") {
+            let service = self.services.workspaces.clone();
+            let ids: Vec<String> = targets.iter().map(|p| p.id.clone()).collect();
+            let inside = service
+                .list()
+                .unwrap_or_default()
+                .into_iter()
+                .find(|w| w.id == workspace)
+                .is_some_and(|w| ids.iter().all(|id| w.projects.contains(id)));
+            if let Err(e) = service.set_projects(workspace, &ids, !inside) {
+                nexora_widgets::toast::Toasts::error(
+                    Msg::error(&e),
+                    nexora_widgets::toast::ToastOptions::default(),
+                    cx,
+                );
+            }
+            return;
+        }
         actions::choose(self, chosen.0.as_ref(), &targets, window, cx);
     }
 }

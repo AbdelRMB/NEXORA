@@ -95,6 +95,8 @@ pub struct Services {
     pub snippets: crate::snippets::Snippets,
     /// Tools of the computer, versions and variables of projects.
     pub environments: crate::environments::EnvService,
+    /// Workspaces: groups of projects with their layout.
+    pub workspaces: crate::workspaces::WorkspaceService,
     /// Git.
     pub git: crate::git::GitService,
     /// GitHub.
@@ -210,6 +212,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         files: crate::files::Files::new(db.clone(), projects.clone(), git.clone(), bus.clone()),
         snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
         environments,
+        workspaces: crate::workspaces::WorkspaceService::new(db.clone(), projects.clone(), bus.clone()),
         assistant,
         updates,
         terminals,

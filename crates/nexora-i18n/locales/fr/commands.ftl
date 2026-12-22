@@ -56,3 +56,4 @@ commands-theme-system = Utiliser le thème du système
 commands-zoom-in = Zoom avant
 commands-zoom-out = Zoom arrière
 commands-zoom-reset = Réinitialiser le zoom
+commands-workspaces-switch = Changer de workspace

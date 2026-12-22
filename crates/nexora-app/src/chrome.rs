@@ -67,14 +67,12 @@ impl Shell {
                     .child(
                         div()
                             .child(
-                                Button::new("workspace", msg!("shell-workspace-default"))
+                                Button::new("workspace", self.workspace_title())
                                     .variant(ButtonVariant::Ghost)
                                     .size(ButtonSize::Sm)
                                     .icon(IconName::Layers)
                                     .on_click(cx.listener(|this, e: &gpui::ClickEvent, window, cx| {
-                                        let keyboard = e.is_keyboard();
-                                        this.workspace_menu
-                                            .update(cx, |m, cx| m.open_below(keyboard, window, cx));
+                                        this.open_workspaces(e.is_keyboard(), window, cx);
                                     })),
                             )
                             .child(self.workspace_menu.clone()),

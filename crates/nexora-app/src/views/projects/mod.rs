@@ -64,6 +64,8 @@ pub(crate) const RELOAD_ON: &[nexora_core::EventName] = &[
     PROJECT_OPENED,
     CATALOGUE_CHANGED,
     crate::github::REPOSITORIES_CHANGED,
+    crate::workspaces::WORKSPACE_SWITCHED,
+    crate::workspaces::WORKSPACES_CHANGED,
 ];
 
 /// The events of a scan, for the header.
@@ -110,6 +112,10 @@ pub struct ProjectsView {
     state_file: PathBuf,
     state: ListState,
     catalogue: Vec<Rc<Project>>,
+    /// The projects of the active workspace; `None` when it holds them all.
+    members: Option<HashSet<String>>,
+    /// Every project shown despite the workspace ("Show all").
+    show_all: bool,
     tags: Vec<TagInfo>,
     /// Where the last runs stand, by project.
     ci: HashMap<String, nexora_github::RunState>,
@@ -271,6 +277,8 @@ impl ProjectsView {
             state_file,
             state,
             catalogue: Vec::new(),
+            members: None,
+            show_all: false,
             tags: Vec::new(),
             ci: HashMap::new(),
             loaded: Loaded::Loading,
@@ -313,18 +321,24 @@ impl ProjectsView {
         }
         self.loading = true;
         let (actions, github) = (self.actions.clone(), self.services.github.clone());
+        let workspaces = self.services.workspaces.clone();
         let task = cx.background_spawn(async move {
             let projects = actions.catalogue()?;
             // Only an icon of the list: it never hides the projects.
             let ci = github.ci_states().unwrap_or_default();
-            Ok::<_, AppError>((projects, actions.tags()?, ci))
+            let members = workspaces.members(&projects);
+            Ok::<_, AppError>((projects, actions.tags()?, ci, members))
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.loading = false;
                 match result {
-                    Ok((projects, tags, ci)) => {
+                    Ok((projects, tags, ci, members)) => {
+                        if members.is_none() {
+                            this.show_all = false;
+                        }
+                        this.members = members;
                         this.ci = ci;
                         this.catalogue = projects.into_iter().map(Rc::new).collect();
                         this.tags = tags;
@@ -356,6 +370,9 @@ impl ProjectsView {
     fn refresh_rows(&mut self, cx: &mut Context<Self>) {
         let projects: Vec<Project> = self.catalogue.iter().map(|p| (**p).clone()).collect();
         let mut rows = filter_projects(&projects, &self.state.criteria, now_millis());
+        if let (Some(members), false) = (&self.members, self.show_all) {
+            rows.retain(|row| members.contains(&projects[row.index].id));
+        }
         let searching = !self.state.criteria.text.trim().is_empty();
         sort_rows(&mut rows, &projects, self.state.sort, searching);
         let group = self.state.group;
@@ -588,6 +605,8 @@ impl ProjectsView {
         } else {
             msg!("projects-count", count = self.items.len())
         };
+        let filtered = self.members.is_some();
+        let show_all = self.show_all;
         let actions = div()
             .flex()
             .items_center()
@@ -598,6 +617,25 @@ impl ProjectsView {
                     .text_color(cx.global::<Theme>().palette.text_faint)
                     .child(t(status.as_ref().unwrap_or(&count), cx)),
             )
+            .when(filtered, |d| {
+                d.child(
+                    Button::new(
+                        "projects-show-all",
+                        if show_all {
+                            msg!("projects-workspaces-onlyWorkspace")
+                        } else {
+                            msg!("projects-workspaces-showAll")
+                        },
+                    )
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Ghost)
+                    .icon(IconName::Layers)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.show_all = !this.show_all;
+                        this.refresh_rows(cx);
+                    })),
+                )
+            })
             .child(
                 Button::new(
                     "projects-refresh",

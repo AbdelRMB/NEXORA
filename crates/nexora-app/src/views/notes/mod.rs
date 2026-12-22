@@ -45,7 +45,11 @@ use crate::notes::{Catalogue, NOTES_CHANGED, Notes};
 use crate::startup::Services;
 
 /// The events after which the notes are read again.
-const RELOAD_ON: &[EventName] = &[NOTES_CHANGED, crate::projects::CATALOGUE_CHANGED];
+const RELOAD_ON: &[EventName] = &[
+    NOTES_CHANGED,
+    crate::projects::CATALOGUE_CHANGED,
+    crate::workspaces::WORKSPACE_SWITCHED,
+];
 /// Width of the folders and of the list.
 const TREE_WIDTH: f32 = 190.0;
 const LIST_WIDTH: f32 = 260.0;
@@ -93,6 +97,7 @@ enum Pick {
 }
 
 /// The notes.
+#[allow(clippy::struct_excessive_bools, reason = "independent states of the view")]
 pub struct NotesView {
     window: gpui::AnyWindowHandle,
     notes: Notes,
@@ -105,6 +110,11 @@ pub struct NotesView {
     catalogue: Catalogue,
     loaded: Loaded,
     loading: bool,
+    workspaces: crate::workspaces::WorkspaceService,
+    /// The active workspace hides some notes.
+    filtered: bool,
+    /// Every note shown despite the workspace.
+    show_all: bool,
     reload: bool,
     trash: Vec<Note>,
     /// The notes shown, in order.
@@ -177,6 +187,9 @@ impl NotesView {
         let mut view = Self {
             window: window.window_handle(),
             notes: services.notes.clone(),
+            workspaces: services.workspaces.clone(),
+            filtered: false,
+            show_all: false,
             project,
             state_file,
             state,
@@ -220,20 +233,31 @@ impl NotesView {
         self.loading = true;
         let notes = self.notes.clone();
         let searched = self.search.read(cx).text(cx).trim().to_string();
+        let (workspaces, global, show_all) = (self.workspaces.clone(), self.project.is_none(), self.show_all);
         let task = cx.background_spawn(async move {
             let found = if searched.is_empty() {
                 None
             } else {
                 Some(notes.search(&searched)?)
             };
-            Ok::<_, AppError>((notes.catalogue()?, notes.trash()?, found))
+            let mut catalogue = notes.catalogue()?;
+            // The workspace keeps the notes of its projects, and those of none.
+            let visible = if global { workspaces.visible()? } else { None };
+            let filtered = visible.is_some();
+            if let (Some(visible), false) = (visible, show_all) {
+                catalogue
+                    .notes
+                    .retain(|n| n.project_id.as_ref().is_none_or(|p| visible.contains(p)));
+            }
+            Ok::<_, AppError>((catalogue, notes.trash()?, found, filtered))
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.loading = false;
                 match result {
-                    Ok((catalogue, trash, found)) => {
+                    Ok((catalogue, trash, found, filtered)) => {
+                        this.filtered = filtered;
                         this.catalogue = catalogue;
                         this.trash = trash;
                         this.found = found;
@@ -947,7 +971,24 @@ impl Render for NotesView {
                 .text_size(text_px(text::XS.size))
                 .text_color(theme.palette.text_faint)
                 .child(t(&msg!("notes-count", count = self.catalogue.notes.len()), cx));
-            ViewHeader::new(IconName::NotebookPen, msg!("notes-label")).action(count)
+            let (filtered, show_all) = (self.filtered, self.show_all);
+            ViewHeader::new(IconName::NotebookPen, msg!("notes-label")).action(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(count)
+                    .when(filtered, |d| {
+                        d.child(
+                            crate::views::workspace_toggle("notes-show-all", show_all).on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    this.show_all = !this.show_all;
+                                    this.load(cx);
+                                },
+                            )),
+                        )
+                    }),
+            )
         });
         div()
             .id("notes-view")

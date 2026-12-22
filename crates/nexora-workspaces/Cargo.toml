@@ -1,0 +1,22 @@
+[package]
+name = "nexora-workspaces"
+description = "Workspaces: groups of projects with their own layout, by hand or by rules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nexora-core.workspace = true
+nexora-db.workspace = true
+nexora-projects.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -29,6 +29,22 @@ use crate::nav::{Page, Route};
 use crate::shell::Shell;
 use crate::startup::Services;
 
+/// The "Show all" button of a list the active workspace filters.
+pub(crate) fn workspace_toggle(id: &'static str, show_all: bool) -> nexora_widgets::Button {
+    use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
+    Button::new(
+        id,
+        if show_all {
+            nexora_i18n::msg!("projects-workspaces-onlyWorkspace")
+        } else {
+            nexora_i18n::msg!("projects-workspaces-showAll")
+        },
+    )
+    .size(ButtonSize::Sm)
+    .variant(ButtonVariant::Ghost)
+    .icon(IconName::Layers)
+}
+
 /// The view of `route`; `shell` runs the commands the view offers.
 pub fn build(
     route: Route,

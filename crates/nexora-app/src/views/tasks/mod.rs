@@ -50,7 +50,11 @@ use crate::startup::Services;
 use crate::tasks::{Catalogue, TASKS_CHANGED, Tasks, today};
 
 /// The events after which the tasks are read again.
-const RELOAD_ON: &[EventName] = &[TASKS_CHANGED, crate::projects::CATALOGUE_CHANGED];
+const RELOAD_ON: &[EventName] = &[
+    TASKS_CHANGED,
+    crate::projects::CATALOGUE_CHANGED,
+    crate::workspaces::WORKSPACE_SWITCHED,
+];
 /// Width of the panel of a task.
 const DETAIL_WIDTH: f32 = 380.0;
 /// Below this width, the panel takes the place of the list.
@@ -102,6 +106,7 @@ pub(crate) fn run<V: 'static>(
 }
 
 /// The tasks.
+#[allow(clippy::struct_excessive_bools, reason = "independent states of the view")]
 pub struct TasksView {
     window: gpui::AnyWindowHandle,
     tasks: Tasks,
@@ -113,6 +118,11 @@ pub struct TasksView {
     projects: Rc<Vec<(String, String)>>,
     loaded: Loaded,
     loading: bool,
+    workspaces: crate::workspaces::WorkspaceService,
+    /// The active workspace hides some tasks.
+    filtered: bool,
+    /// Every task shown despite the workspace.
+    show_all: bool,
     reload: bool,
     items: Vec<Item>,
     /// The tasks deleted, while they are shown.
@@ -263,6 +273,9 @@ impl TasksView {
         let mut view = Self {
             window: window.window_handle(),
             tasks: services.tasks.clone(),
+            workspaces: services.workspaces.clone(),
+            filtered: false,
+            show_all: false,
             project,
             state_file,
             state,
@@ -308,17 +321,27 @@ impl TasksView {
         self.loading = true;
         let tasks = self.tasks.clone();
         let with_trash = self.trash.is_some();
+        let (workspaces, global, show_all) = (self.workspaces.clone(), self.project.is_none(), self.show_all);
         let task = cx.background_spawn(async move {
-            let catalogue = tasks.catalogue()?;
+            let mut catalogue = tasks.catalogue()?;
             let trash = with_trash.then(|| tasks.trash()).transpose()?;
-            Ok::<_, AppError>((catalogue, trash))
+            // The workspace keeps the tasks of its projects, and those of none.
+            let visible = if global { workspaces.visible()? } else { None };
+            let filtered = visible.is_some();
+            if let (Some(visible), false) = (visible, show_all) {
+                catalogue
+                    .tasks
+                    .retain(|t| t.project_id.as_ref().is_none_or(|p| visible.contains(p)));
+            }
+            Ok::<_, AppError>((catalogue, trash, filtered))
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.loading = false;
                 match result {
-                    Ok((catalogue, trash)) => {
+                    Ok((catalogue, trash, filtered)) => {
+                        this.filtered = filtered;
                         this.projects = Rc::new(catalogue.projects.clone());
                         this.catalogue = catalogue;
                         if this.trash.is_some() && trash.is_some() {
@@ -1069,8 +1092,25 @@ impl Render for TasksView {
                 .text_size(text_px(text::XS.size))
                 .text_color(theme.palette.text_faint)
                 .child(t(&msg!("tasks-count", count = self.items.len()), cx));
-            ViewHeader::new(IconName::ListTodo, msg!("tasks-label"))
-                .action(div().when(all, |d| d.child(count)))
+            let filtered = self.filtered;
+            let show_all = self.show_all;
+            ViewHeader::new(IconName::ListTodo, msg!("tasks-label")).action(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .when(all, |d| d.child(count))
+                    .when(filtered, |d| {
+                        d.child(
+                            crate::views::workspace_toggle("tasks-show-all", show_all).on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    this.show_all = !this.show_all;
+                                    this.load(cx);
+                                },
+                            )),
+                        )
+                    }),
+            )
         });
         div()
             .id("tasks-view")
