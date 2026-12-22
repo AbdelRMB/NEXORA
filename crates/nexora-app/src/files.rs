@@ -277,6 +277,25 @@ impl Files {
         )
     }
 
+    /// A file whose conflict was resolved by hand, added to the index.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (`content`) while conflict markers are left, those
+    /// of [`GitService::stage`].
+    pub fn mark_resolved(&self, project: &str, path: &str) -> Result<(), AppError> {
+        let text = self.open(project, path)?.text;
+        let resolved = nexora_git::parse_conflicts(&text).is_some_and(|parts| {
+            !parts
+                .iter()
+                .any(|p| matches!(p, nexora_git::ConflictPart::Block(_)))
+        });
+        if !resolved {
+            return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "content"));
+        }
+        self.git.stage(project, &[path.to_string()])
+    }
+
     /// The full path of a file or a folder.
     ///
     /// # Errors

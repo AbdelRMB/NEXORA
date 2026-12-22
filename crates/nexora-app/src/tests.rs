@@ -1532,6 +1532,81 @@ fn a_snippet_is_written_found_and_copied(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_merge_conflict_is_resolved_in_the_editor(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(900.0)));
+    let repo = tempfile::tempdir().unwrap();
+    let dir = repo.path();
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.name", "Test"],
+        &["config", "user.email", "test@example.com"],
+        &["config", "core.autocrlf", "false"],
+    ] {
+        git(dir, args);
+    }
+    std::fs::write(dir.join("a.txt"), "top\ncolour\nend\n").unwrap();
+    git(dir, &["add", "a.txt"]);
+    git(dir, &["commit", "-q", "-m", "first"]);
+    git(dir, &["checkout", "-q", "-b", "feature"]);
+    std::fs::write(dir.join("a.txt"), "top\ncolor\nend\n").unwrap();
+    git(dir, &["commit", "-q", "-am", "feature"]);
+    git(dir, &["checkout", "-q", "main"]);
+    std::fs::write(dir.join("a.txt"), "top\nhue\nend\n").unwrap();
+    git(dir, &["commit", "-q", "-am", "main"]);
+    // The merge stops on the conflict: git says so with an error.
+    let merge = std::process::Command::new("git")
+        .args(["merge", "feature"])
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(!merge.status.success());
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+    let uuid = uuid::Uuid::parse_str(&id).unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Files), window, cx);
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(std::time::Duration::from_secs(2));
+        cx.run_until_parked();
+    };
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::TreeItem, "a.txt"));
+    settle(f.cx);
+    let buttons = Tree::capture(f.cx).names(Role::Button);
+    assert!(buttons.contains(&"Keep theirs".to_string()), "{buttons:?}");
+    assert!(testing::click(f.cx, Role::Button, "Keep theirs"));
+    settle(f.cx);
+    assert!(testing::click(
+        f.cx,
+        Role::MultilineTextInput,
+        "Content of the file"
+    ));
+    f.cx.simulate_keystrokes("ctrl-s");
+    settle(f.cx);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("a.txt")).unwrap(),
+        "top\ncolor\nend\n"
+    );
+    assert!(testing::click(f.cx, Role::Button, "Mark as resolved"));
+    settle(f.cx);
+    let status = f.services.git.status(&id).unwrap();
+    assert_eq!(status.counts().conflicts, 0);
+    assert_eq!(status.counts().staged, 1);
+}
+
+#[gpui::test]
 fn the_files_left_open_come_back_with_their_changes(cx: &mut TestAppContext) {
     let f = open(cx);
     let bus = f.services.bus.clone();

@@ -3,6 +3,7 @@
 //! renamed, copied or sent to the recycle bin.
 
 mod changes;
+mod clash;
 mod content;
 mod menus;
 mod preview;

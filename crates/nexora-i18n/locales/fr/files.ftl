@@ -150,3 +150,15 @@ files-content-replaceFailed = { $count ->
     [one] Un fichier n'a pas pu être écrit : { $path }
    *[other] { $count } fichiers n'ont pas pu être écrits, dont { $path }
 }
+files-clash-count = { $count ->
+    [one] Un conflit de fusion dans ce fichier
+   *[other] { $count } conflits de fusion dans ce fichier
+}
+files-clash-ours = Garder la mienne
+files-clash-theirs = Garder la leur
+files-clash-both = Garder les deux
+files-clash-next = Conflit suivant
+files-clash-none = Plus aucun conflit dans ce fichier.
+files-clash-saveFirst = Enregistrez pour marquer résolu
+files-clash-markResolved = Marquer comme résolu
+files-clash-resolved = Conflit résolu : le fichier est indexé

@@ -70,7 +70,7 @@ enum Body {
 }
 
 /// A text file being edited.
-struct Editing {
+pub(super) struct Editing {
     encoding: Encoding,
     /// Its state on the disk when read or saved.
     stamp: Stamp,
@@ -305,9 +305,9 @@ enum State {
     reason = "independent switches of the display"
 )]
 pub(super) struct FilePreview {
-    files: Files,
-    project: String,
-    path: String,
+    pub(super) files: Files,
+    pub(super) project: String,
+    pub(super) path: String,
     state: State,
     /// Its text, to copy; empty without one.
     text: SharedString,
@@ -318,8 +318,8 @@ pub(super) struct FilePreview {
     source: bool,
     find: Entity<SearchInput>,
     finding: bool,
-    editor: Entity<Editor>,
-    editing: Option<Editing>,
+    pub(super) editor: Entity<Editor>,
+    pub(super) editing: Option<Editing>,
     /// The file at the last commit, for the marks of the margin.
     committed: Option<Arc<String>>,
     marking: Option<Task<()>>,
@@ -339,6 +339,9 @@ pub(super) struct FilePreview {
     settings: Arc<Registry>,
     /// The block of a Git mark clicked.
     block: Option<Block>,
+    /// The blocks of a merge in conflict, and whether the file had some.
+    pub(super) clashes: Vec<super::clash::Clash>,
+    pub(super) had_clashes: bool,
     /// The disk and the text typed side by side, during a conflict.
     comparing: Option<Rc<diff::Prepared>>,
     /// The automatic save waiting for typing to pause.
@@ -403,6 +406,7 @@ impl FilePreview {
                 EditorEvent::MarkClicked(line) => this.show_block(*line, cx),
                 EditorEvent::Changed => {
                     this.block = None;
+                    this.find_clashes(cx);
                     this.mark_later(cx);
                     this.save_later(cx);
                     cx.notify();
@@ -448,6 +452,8 @@ impl FilePreview {
             restore: None,
             settings,
             block: None,
+            clashes: Vec::new(),
+            had_clashes: false,
             comparing: None,
             auto_saving: None,
             epoch: 0,
@@ -499,6 +505,8 @@ impl FilePreview {
         });
         self.committed = None;
         self.block = None;
+        self.clashes.clear();
+        self.had_clashes = false;
         self.marking = None;
         self.conflict = false;
         self.overwrite = false;
@@ -604,6 +612,7 @@ impl FilePreview {
                         {
                             this.editor.update(cx, |e, cx| e.restore(&text, cx));
                         }
+                        this.find_clashes(cx);
                         if let Some((line, column)) = this.at.take() {
                             this.go_to(line, column, cx);
                         }
@@ -1517,6 +1526,7 @@ impl Render for FilePreview {
                 )
             })
             .when(self.conflict, |d| d.child(self.conflict_bar(&theme, cx)))
+            .children(self.clash_bar(&theme, cx))
             .when_some(self.block.clone(), |d, block| {
                 d.child(self.block_bar(&block, &theme, cx))
             })

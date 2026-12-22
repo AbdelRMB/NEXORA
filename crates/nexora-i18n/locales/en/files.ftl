@@ -150,3 +150,15 @@ files-content-replaceFailed = { $count ->
     [one] One file could not be written: { $path }
    *[other] { $count } files could not be written, including { $path }
 }
+files-clash-count = { $count ->
+    [one] One merge conflict in this file
+   *[other] { $count } merge conflicts in this file
+}
+files-clash-ours = Keep mine
+files-clash-theirs = Keep theirs
+files-clash-both = Keep both
+files-clash-next = Next conflict
+files-clash-none = No conflict left in this file.
+files-clash-saveFirst = Save to mark resolved
+files-clash-markResolved = Mark as resolved
+files-clash-resolved = Conflict resolved: the file is staged
