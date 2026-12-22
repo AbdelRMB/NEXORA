@@ -1787,7 +1787,37 @@ fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
     );
     let bat = std::fs::read_to_string(dir.join("setup.bat")).unwrap();
     assert_eq!(bat, "exit 1\nx");
+    // A text searched in the content, then opened at its line.
+    std::fs::write(dir.join("src/ui/menu.rs"), "// menu\nfn draw() {}\n").unwrap();
+    assert!(testing::click(
+        f.cx,
+        Role::Button,
+        "Search in contents (Ctrl+Shift+F)"
+    ));
+    f.cx.simulate_input("draw");
+    settle(f.cx);
+    settle(f.cx);
+    let found = Tree::capture(f.cx).names(Role::ListItem);
+    assert!(
+        found.contains(&"src/ui/menu.rs:2 fn draw() {}".to_string()),
+        "{found:?}"
+    );
+    assert!(testing::click(
+        f.cx,
+        Role::ListItem,
+        "src/ui/menu.rs:2 fn draw() {}"
+    ));
+    settle(f.cx);
+    assert!(tabs(f.cx).contains(&"menu.rs".to_string()), "{:?}", tabs(f.cx));
+    assert!(testing::click(
+        f.cx,
+        Role::Button,
+        "Search in contents (Ctrl+Shift+F)"
+    ));
+    settle(f.cx);
     // The file shown runs from the Files tab, once allowed.
+    assert!(testing::click(f.cx, Role::Tab, "setup.bat"));
+    settle(f.cx);
     assert!(testing::click(f.cx, Role::Button, "Run"));
     settle(f.cx);
     assert!(

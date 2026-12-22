@@ -11,6 +11,7 @@ mod favorites;
 mod list;
 mod ops;
 mod preview;
+mod search;
 mod svg;
 mod walk;
 mod watch;
@@ -20,6 +21,7 @@ pub use favorites::Favorites;
 pub use list::{Entry, Kind, Link, Listing, MAX_ENTRIES, Root, is_heavy, is_program, parent_of};
 pub use ops::MAX_COPIED;
 pub use preview::{Content, Encoding, ImageKind, MAX_IMAGE, MAX_TEXT, Preview};
+pub use search::{FileHits, Hit, MAX_HITS, MAX_SEARCHED, Query, Searched, matcher};
 pub use walk::MAX_WALKED;
 pub use watch::{WATCH_DEBOUNCE, Watcher};
 

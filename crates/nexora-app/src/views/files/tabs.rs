@@ -201,6 +201,7 @@ impl FilesView {
         match event.keystroke.key.as_str() {
             "w" if !m.shift => self.ask_close(self.active, window, cx),
             "s" if m.shift => self.save_all(cx),
+            "f" if m.shift => self.toggle_content(true, window, cx),
             "tab" => {
                 let next = if m.shift {
                     (self.active + len - 1) % len

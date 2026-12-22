@@ -524,3 +524,63 @@ fn the_recycle_bin_gets_the_item_itself() {
     }
     assert_eq!(given.borrow().len(), 2);
 }
+
+#[test]
+fn a_text_is_searched_in_the_files_given() {
+    let p = project();
+    p.write("src/lib.rs", "pub fn main_loop() {}\n// main\n");
+    p.write("src/logo.bin", b"main\0\x01\x02");
+    p.write("docs/notes.md", "\u{feff}Main ideas\n");
+    let files: Vec<String> = [
+        "README.md",
+        "docs/notes.md",
+        "src/lib.rs",
+        "src/logo.bin",
+        "src/main.rs",
+        "../outside/secret.txt",
+    ]
+    .map(String::from)
+    .to_vec();
+    let run = |query: &Query| {
+        let mut found = Vec::new();
+        let searched = p
+            .root
+            .search(&files, query, &|| false, &mut |f| found.push(f))
+            .unwrap();
+        (searched, found)
+    };
+    let query = Query {
+        text: "main".into(),
+        ..Query::default()
+    };
+    let (searched, found) = run(&query);
+    // The binary file and the path outside the project are skipped.
+    let paths: Vec<&str> = found.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["docs/notes.md", "src/lib.rs", "src/main.rs"]);
+    assert_eq!((searched.files, searched.hits, searched.truncated), (3, 4, false));
+    assert_eq!(found[0].hits[0].text, "Main ideas");
+    let only_src = Query {
+        include: "src/**".into(),
+        exclude: "main.rs".into(),
+        ..query.clone()
+    };
+    let (_, found) = run(&only_src);
+    assert_eq!(
+        found.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
+        ["src/lib.rs"]
+    );
+    let (searched, found) = p
+        .root
+        .search(&files, &query, &|| true, &mut |_| {})
+        .map(|s| (s, ()))
+        .unwrap();
+    assert_eq!((searched.files, found), (0, ()));
+    let wrong = Query {
+        include: "[".into(),
+        ..query
+    };
+    assert!(
+        p.root.search(&files, &wrong, &|| false, &mut |_| {}).is_ok(),
+        "a bracket is a character"
+    );
+}

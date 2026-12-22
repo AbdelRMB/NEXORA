@@ -107,3 +107,21 @@ files-runFile = Exécuter { $name }
 files-runSaved = Commandes enregistrées
 files-runFound = Trouvées dans le projet
 files-runNothing = Rien à lancer dans ce projet
+files-content-toggle = Rechercher dans le contenu (Ctrl+Maj+F)
+files-content-include = Fichiers à inclure (*.rs, src/**)
+files-content-exclude = Fichiers à exclure
+files-content-case = Respecter la casse
+files-content-word = Mot entier
+files-content-regex = Expression régulière
+files-content-searching = Recherche…
+files-content-found = { $hits ->
+    [one] Une ligne
+   *[other] { $hits } lignes
+} dans { $files ->
+    [one] un fichier
+   *[other] { $files } fichiers
+}
+files-content-truncated = Plus de { $hits } lignes : seules les premières sont montrées
+files-content-wrong = Recherche impossible
+files-content-empty = Rechercher dans les fichiers
+files-content-emptyDescription = Tapez un texte : les fichiers ignorés par Git, binaires ou trop gros sont laissés de côté.

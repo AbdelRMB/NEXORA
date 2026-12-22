@@ -14,6 +14,7 @@ workspace = true
 nexora-core.workspace = true
 nexora-db.workspace = true
 notify.workspace = true
+regex.workspace = true
 resvg.workspace = true
 tracing.workspace = true
 

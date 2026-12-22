@@ -3447,6 +3447,7 @@ dependencies = [
  "nexora-platform",
  "notify",
  "proptest",
+ "regex",
  "resvg",
  "tempfile",
  "tracing",

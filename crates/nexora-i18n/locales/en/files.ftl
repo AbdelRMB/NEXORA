@@ -107,3 +107,21 @@ files-runFile = Run { $name }
 files-runSaved = Saved commands
 files-runFound = Found in the project
 files-runNothing = Nothing to run in this project
+files-content-toggle = Search in contents (Ctrl+Shift+F)
+files-content-include = Files to include (*.rs, src/**)
+files-content-exclude = Files to exclude
+files-content-case = Match case
+files-content-word = Whole word
+files-content-regex = Regular expression
+files-content-searching = Searching…
+files-content-found = { $hits ->
+    [one] One line
+   *[other] { $hits } lines
+} in { $files ->
+    [one] one file
+   *[other] { $files } files
+}
+files-content-truncated = More than { $hits } lines: only the first ones are shown
+files-content-wrong = Cannot search
+files-content-empty = Search in the files
+files-content-emptyDescription = Type a text: files ignored by Git, binary or too large are left out.

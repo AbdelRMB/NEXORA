@@ -18,6 +18,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Git : dans un conflit, « Ouvrir dans l’éditeur » ouvre le fichier dans NEXORA quand c’est l’éditeur choisi, ou qu’aucun autre n’est installé.
 - Fichiers : le bouton « Lancer » exécute le fichier affiché (Python, Node, PowerShell, batch…) ou une commande du projet dans un terminal de NEXORA, après votre accord.
 - Paramètres : police, taille du texte et hauteur de ligne de l’éditeur de fichiers, appliquées sans redémarrer.
+- Fichiers : recherche dans le contenu du projet (`Ctrl+Maj+F` ou le bouton à côté de la recherche) : casse, mot entier, expression régulière, fichiers à inclure ou exclure. Les lignes trouvées s’affichent au fur et à mesure et s’ouvrent à leur place. Les fichiers ignorés par Git, binaires ou trop gros sont laissés de côté.
 - Git : « Ouvrir dans NEXORA » dans le menu d’un fichier modifié l’ouvre dans l’onglet Fichiers.
 - Paramètres : l’éditeur « NEXORA (éditeur intégré) » ouvre dans NEXORA les fichiers cliqués dans un terminal, à leur ligne et colonne. Sans éditeur installé, ils s’y ouvrent aussi.
 - Fichiers : créer un fichier ou un dossier (boutons de la barre de l’arbre ou menu d’un dossier), renommer, dupliquer et mettre à la corbeille de Windows depuis le menu d’un fichier ou d’un dossier. Les noms refusés par Windows sont signalés pendant la saisie, rien n’est jamais écrasé, la corbeille demande une confirmation, et le fichier affiché comme les favoris suivent un renommage.

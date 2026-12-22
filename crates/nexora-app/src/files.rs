@@ -119,6 +119,26 @@ impl Files {
         }
     }
 
+    /// Looks for `query` in the files worth finding (see [`Files::names`]),
+    /// giving the lines found file by file to `found`.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (`query`, `paths`), `CANCELLED`, those of
+    /// [`Files::folder`].
+    pub fn search(
+        &self,
+        project: &str,
+        query: &nexora_files::Query,
+        cancel: &CancelToken,
+        found: &mut dyn FnMut(nexora_files::FileHits),
+    ) -> Result<nexora_files::Searched, AppError> {
+        nexora_files::matcher(query)?;
+        let names = self.names(project, cancel)?;
+        self.root(project)?
+            .search(&names, query, &|| cancel.is_cancelled(), found)
+    }
+
     /// The Git state of a project, read without announcing it; `None`
     /// without a repository.
     #[must_use]

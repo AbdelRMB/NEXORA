@@ -3,6 +3,7 @@
 //! renamed, copied or sent to the recycle bin.
 
 mod changes;
+mod content;
 mod menus;
 mod preview;
 mod run;
@@ -101,6 +102,8 @@ pub struct FilesView {
     shown: bool,
     menu: Entity<Menu>,
     options: Entity<Menu>,
+    /// The search in the content of the files.
+    content: content::ContentSearch,
     /// What can run, and the menu that lists it.
     terminal: crate::terminals::TerminalService,
     run_menu: Entity<Menu>,
@@ -161,7 +164,13 @@ impl FilesView {
         let options = cx.new(|cx| Menu::new(msg!("files-options"), Vec::new(), cx));
         let run_menu = cx.new(|cx| Menu::new(msg!("files-runMenu"), Vec::new(), cx));
         let subscriptions = vec![
-            cx.subscribe(&search, |this: &mut Self, _, _: &Changed, cx| this.look(cx)),
+            cx.subscribe(&search, |this: &mut Self, _, _: &Changed, cx| {
+                if this.content.on {
+                    this.search_content(cx);
+                } else {
+                    this.look(cx);
+                }
+            }),
             cx.subscribe_in(
                 &search,
                 window,
@@ -252,6 +261,7 @@ impl FilesView {
             shown: false,
             menu,
             options,
+            content: content::ContentSearch::new(window, cx),
             terminal: services.terminal.clone(),
             run_menu,
             runs: Vec::new(),
@@ -595,6 +605,19 @@ impl FilesView {
             .border_b_1()
             .border_color(theme.palette.border)
             .child(div().flex_1().min_w_0().mr(px(2.0)).child(self.search.clone()))
+            .child(
+                IconButton::new(
+                    "files-in-content",
+                    IconName::FolderSearch,
+                    msg!("files-content-toggle"),
+                )
+                .size(ButtonSize::Sm)
+                .pressed(self.content.on)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    let on = !this.content.on;
+                    this.toggle_content(on, window, cx);
+                })),
+            )
             .when(git, |d| {
                 d.child(
                     IconButton::new("files-changed", IconName::FileDiff, msg!("files-onlyChanged"))
@@ -714,7 +737,11 @@ impl Render for FilesView {
             .size_full()
             .min_h_0()
             .child(self.toolbar(&theme, cx))
-            .child(self.list(cx));
+            .when(self.content.on, |d| {
+                d.child(self.content_options(&theme, cx))
+                    .child(self.content_results(cx))
+            })
+            .when(!self.content.on, |d| d.child(self.list(cx)));
         let body = if narrow {
             if let Some(open) = open.filter(|_| self.shown) {
                 open
