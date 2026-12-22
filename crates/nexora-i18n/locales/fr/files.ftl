@@ -90,3 +90,15 @@ files-saveAll = Tout enregistrer (Ctrl+Maj+S)
 files-compare = Comparer
 files-diskVersion = Sur le disque
 files-myVersion = Mes modifications
+files-blockChanged = Lignes { $from } à { $to } modifiées depuis le dernier commit ; avant :
+files-blockAdded = Lignes { $from } à { $to } ajoutées depuis le dernier commit
+files-blockRemoved = { $count ->
+    [one] Une ligne supprimée ici depuis le dernier commit :
+   *[other] { $count } lignes supprimées ici depuis le dernier commit :
+}
+files-blockMore = … et { $count } de plus
+files-blockRevert = Annuler le bloc
+files-blockStage = Indexer le bloc
+files-blockSaveFirst = Enregistrez pour indexer
+files-blockClose = Fermer
+files-blockStaged = Bloc indexé

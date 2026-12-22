@@ -116,6 +116,51 @@ fn marks_of(committed: &str, lines: &[String]) -> Vec<(Range<usize>, LineMark)> 
     marks
 }
 
+/// A block of lines changed since the last commit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Block {
+    /// The lines of the commit it replaces.
+    before: Vec<String>,
+    /// Its lines in the text, from 0 (empty: lines removed there).
+    after: Range<usize>,
+}
+
+/// The block changed at `line`: on it, or removed just before or after it.
+fn block_at(committed: &str, lines: &[String], line: usize) -> Option<Block> {
+    let old: Vec<&str> = committed
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .collect();
+    let joined = |lines: &mut dyn Iterator<Item = &str>| {
+        let mut out = String::new();
+        for line in lines {
+            out.push_str(line.strip_suffix('\r').unwrap_or(line));
+            out.push('\n');
+        }
+        out
+    };
+    let before = joined(&mut old.iter().copied());
+    let after = joined(&mut lines.iter().map(String::as_str));
+    let input = InternedInput::new(before.as_str(), after.as_str());
+    let mut diff = Diff::compute(Algorithm::Histogram, &input);
+    diff.postprocess_lines(&input);
+    diff.hunks().find_map(|hunk| {
+        let after = hunk.after.start as usize..hunk.after.end as usize;
+        let hit = if after.is_empty() {
+            after.start == line || after.start == line + 1
+        } else {
+            after.contains(&line)
+        };
+        hit.then(|| Block {
+            before: old[hunk.before.start as usize..hunk.before.end as usize]
+                .iter()
+                .map(|l| (*l).to_string())
+                .collect(),
+            after,
+        })
+    })
+}
+
 /// Lines kept around a change when comparing.
 const CONTEXT: usize = 3;
 
@@ -281,6 +326,8 @@ pub(super) struct FilePreview {
     /// Changes not saved to give back once the file is read.
     restore: Option<String>,
     settings: Arc<Registry>,
+    /// The block of a Git mark clicked.
+    block: Option<Block>,
     /// The disk and the text typed side by side, during a conflict.
     comparing: Option<Rc<diff::Prepared>>,
     /// The automatic save waiting for typing to pause.
@@ -332,7 +379,9 @@ impl FilePreview {
         let subscriptions = vec![
             cx.subscribe(&editor, |this: &mut Self, _, e: &EditorEvent, cx| match e {
                 EditorEvent::Save => this.save(cx),
+                EditorEvent::MarkClicked(line) => this.show_block(*line, cx),
                 EditorEvent::Changed => {
+                    this.block = None;
                     this.mark_later(cx);
                     this.save_later(cx);
                     cx.notify();
@@ -377,6 +426,7 @@ impl FilePreview {
             at: None,
             restore: None,
             settings,
+            block: None,
             comparing: None,
             auto_saving: None,
             epoch: 0,
@@ -427,6 +477,7 @@ impl FilePreview {
             e.open("", "", true, &nexora_editor::Format::default(), cx);
         });
         self.committed = None;
+        self.block = None;
         self.marking = None;
         self.conflict = false;
         self.overwrite = false;
@@ -700,6 +751,137 @@ impl FilePreview {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Shows what the block changed at `line` replaced, or hides it.
+    fn show_block(&mut self, line: usize, cx: &mut Context<Self>) {
+        let Some(committed) = &self.committed else { return };
+        let block = block_at(committed, self.editor.read(cx).lines(), line);
+        self.block = if self.block == block { None } else { block };
+        cx.notify();
+    }
+
+    /// The block of the commit put back in the text (Ctrl+Z undoes it).
+    fn revert_block(&mut self, cx: &mut Context<Self>) {
+        let Some(block) = self.block.take() else { return };
+        self.editor
+            .update(cx, |e, cx| e.replace_lines(block.after, &block.before, cx));
+        cx.notify();
+    }
+
+    /// The block added to the index (the file saved first).
+    fn stage_block(&mut self, cx: &mut Context<Self>) {
+        let Some(block) = self.block.clone() else { return };
+        if self.is_modified(cx) {
+            return;
+        }
+        let (files, project, path) = (self.files.clone(), self.project.clone(), self.path.clone());
+        let task = cx.background_spawn(async move { files.stage_lines(&project, &path, block.after) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                match result {
+                    Ok(()) => {
+                        this.block = None;
+                        Toasts::success(msg!("files-blockStaged"), ToastOptions::default(), cx);
+                    }
+                    Err(e) => crate::views::tasks::detail::failed(&e, cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn block_bar(&self, block: &Block, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        const SHOWN: usize = 12;
+        let (first, last) = (block.after.start + 1, block.after.end.max(block.after.start + 1));
+        let title = if block.before.is_empty() {
+            msg!("files-blockAdded", from = first, to = last)
+        } else if block.after.is_empty() {
+            msg!("files-blockRemoved", count = block.before.len())
+        } else {
+            msg!("files-blockChanged", from = first, to = last)
+        };
+        let modified = self.is_modified(cx);
+        let hidden = block.before.len().saturating_sub(SHOWN);
+        div()
+            .id("file-block")
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap(px(6.0))
+            .px(px(16.0))
+            .py(px(8.0))
+            .border_b_1()
+            .border_color(theme.palette.border)
+            .bg(theme.palette.surface)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(text_px(text::SM.size))
+                            .child(t(&title, cx)),
+                    )
+                    .child(
+                        Button::new("file-block-revert", msg!("files-blockRevert"))
+                            .size(ButtonSize::Sm)
+                            .on_click(cx.listener(|this, _, _, cx| this.revert_block(cx))),
+                    )
+                    .child(
+                        Button::new(
+                            "file-block-stage",
+                            if modified {
+                                msg!("files-blockSaveFirst")
+                            } else {
+                                msg!("files-blockStage")
+                            },
+                        )
+                        .size(ButtonSize::Sm)
+                        .disabled(modified)
+                        .on_click(cx.listener(|this, _, _, cx| this.stage_block(cx))),
+                    )
+                    .child(
+                        IconButton::new("file-block-close", IconName::X, msg!("files-blockClose"))
+                            .size(ButtonSize::Sm)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.block = None;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .when(!block.before.is_empty(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .font(nexora_ui::fonts::mono())
+                        .text_size(text_px(text::SM.size))
+                        .bg(theme.palette.git_deleted.alpha(0.12))
+                        .children(block.before.iter().take(SHOWN).map(|line| {
+                            div().px(px(8.0)).whitespace_nowrap().overflow_hidden().child(
+                                if line.is_empty() {
+                                    " ".to_string()
+                                } else {
+                                    line.clone()
+                                },
+                            )
+                        }))
+                        .when(hidden > 0, |d| {
+                            d.child(
+                                div()
+                                    .px(px(8.0))
+                                    .text_color(theme.palette.text_muted)
+                                    .child(t(&msg!("files-blockMore", count = hidden), cx)),
+                            )
+                        }),
+                )
+            })
     }
 
     /// Shows the text on the disk beside the text typed, or hides it.
@@ -1314,6 +1496,9 @@ impl Render for FilePreview {
                 )
             })
             .when(self.conflict, |d| d.child(self.conflict_bar(&theme, cx)))
+            .when_some(self.block.clone(), |d, block| {
+                d.child(self.block_bar(&block, &theme, cx))
+            })
             .when(self.finding, |d| d.child(self.find_bar(&theme, cx)))
             .child(
                 div().flex_1().min_h_0().child(match &self.comparing {
@@ -1362,6 +1547,26 @@ mod tests {
             assert_eq!(language_of(path), language, "{path}");
         }
         assert!(is_document("README.md") && !is_document("a.rs"));
+    }
+
+    #[test]
+    fn the_block_of_a_mark_is_found() {
+        let lines = |text: &str| text.split('\n').map(String::from).collect::<Vec<_>>();
+        let committed = "a\nb\nc\nd\n";
+        let now = lines("a\nB\nc\nnew\nd\n");
+        let changed = block_at(committed, &now, 1).unwrap();
+        assert_eq!((changed.before, changed.after), (vec!["b".to_string()], 1..2));
+        let added = block_at(committed, &now, 3).unwrap();
+        assert_eq!((added.before, added.after), (Vec::new(), 3..4));
+        assert_eq!(block_at(committed, &now, 0), None);
+        // Removed lines: found from the line before or after them.
+        let now = lines("a\nd\n");
+        let removed = block_at(committed, &now, 0).unwrap();
+        assert_eq!(
+            (removed.before, removed.after.clone()),
+            (vec!["b".to_string(), "c".to_string()], 1..1)
+        );
+        assert_eq!(block_at(committed, &now, 1).unwrap().after, 1..1);
     }
 
     #[test]

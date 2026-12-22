@@ -54,6 +54,8 @@ pub enum EditorEvent {
     Moved,
     /// Ctrl+S: save the file.
     Save,
+    /// A Git mark clicked: the first line of its block.
+    MarkClicked(usize),
 }
 
 /// How lines differ from the last commit.
@@ -390,6 +392,42 @@ impl Editor {
             self.doc.edit(&edits, Kind::Other);
             self.changed(false, cx);
         }
+    }
+
+    /// The first line of the Git block at `line`: changed there, or
+    /// removed just before or after it.
+    fn mark_at(&self, line: usize) -> Option<usize> {
+        self.marks.iter().find_map(|(range, mark)| {
+            let hit = match mark {
+                LineMark::Removed => range.start == line || range.start == line + 1,
+                LineMark::Added | LineMark::Modified => range.contains(&line),
+            };
+            hit.then_some(range.start)
+        })
+    }
+
+    /// Replaces the lines `lines` by `with` (Ctrl+Z gives them back).
+    pub fn replace_lines(&mut self, lines: Range<usize>, with: &[String], cx: &mut Context<Self>) {
+        let buffer = self.doc.buffer();
+        let count = buffer.len();
+        let edit = if lines.end < count {
+            let text = with.iter().fold(String::new(), |mut out, l| {
+                out.push_str(l);
+                out.push('\n');
+                out
+            });
+            Edit::new(Pos::new(lines.start, 0)..Pos::new(lines.end, 0), text)
+        } else if lines.start >= count {
+            Edit::insert(buffer.end(), format!("\n{}", with.join("\n")))
+        } else if with.is_empty() && lines.start > 0 {
+            // The last lines removed, with the break before them.
+            let before = Pos::new(lines.start - 1, buffer.line(lines.start - 1).len());
+            Edit::new(before..buffer.end(), "")
+        } else {
+            Edit::new(Pos::new(lines.start, 0)..buffer.end(), with.join("\n"))
+        };
+        self.doc.edit(&[edit], Kind::Other);
+        self.changed(false, cx);
     }
 
     /// The lines changed since the last commit.
@@ -732,6 +770,14 @@ impl Editor {
         }
         let pos = self.pos_at(at, window);
         let m = event.modifiers;
+        let marks = self.area.left() - px(MARK) - px(7.0);
+        if at.x >= marks
+            && at.x < self.area.left()
+            && let Some(line) = self.mark_at(pos.line)
+        {
+            cx.emit(EditorEvent::MarkClicked(line));
+            return;
+        }
         if at.x < self.area.left() {
             self.doc.set_cursors(vec![Cursor::select(
                 Pos::new(pos.line, 0),
@@ -1377,6 +1423,31 @@ mod tests {
         assert_eq!(from_utf16(line, &(3..9)), 5..line.len());
         assert_eq!(after_text(Pos::new(2, 3), "ab"), Pos::new(2, 5));
         assert_eq!(after_text(Pos::new(2, 3), "a\nbc"), Pos::new(3, 2));
+    }
+
+    #[gpui::test]
+    fn lines_are_replaced_and_given_back(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| cx.set_global(nexora_ui::theme::Theme::default()));
+        let (view, cx) = cx.add_window_view(|window, cx| Editor::new(Text::data("Code"), window, cx));
+        let lines = |v: Vec<&str>| v.into_iter().map(String::from).collect::<Vec<_>>();
+        let run = |text: &str, range: Range<usize>, with: Vec<&str>, cx: &mut gpui::VisualTestContext| {
+            view.update(cx, |e, cx| {
+                e.open(text, "txt", false, &Format::default(), cx);
+                e.replace_lines(range, &lines(with), cx);
+                e.text()
+            })
+        };
+        assert_eq!(run("a\nb\nc", 1..2, vec!["x", "y"], cx), "a\nx\ny\nc");
+        assert_eq!(run("a\nb\nc", 1..1, vec!["x"], cx), "a\nx\nb\nc");
+        assert_eq!(run("a\nb\nc", 1..3, vec![], cx), "a");
+        assert_eq!(run("a\nb\nc", 2..3, vec!["z"], cx), "a\nb\nz");
+        assert_eq!(run("a\nb", 2..2, vec!["c"], cx), "a\nb\nc");
+        assert_eq!(run("a\nb\nc", 0..1, vec![], cx), "b\nc");
+        let back = view.update(cx, |e, _| {
+            e.doc.undo();
+            e.text()
+        });
+        assert_eq!(back, "a\nb\nc");
     }
 
     #[test]

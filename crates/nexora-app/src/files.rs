@@ -2,6 +2,7 @@
 //! copied, sent to the recycle bin. Every path is relative to the project
 //! and checked by [`nexora_files::Root`].
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -185,6 +186,38 @@ impl Files {
         let bytes = self.git.committed(project, path)?;
         let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
         String::from_utf8(bytes.to_vec()).ok()
+    }
+
+    /// Stages the changes of the lines `lines` of a file (from 0, as it is
+    /// on the disk); an empty range stages the lines removed there.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (`lines`) when nothing is changed there, and
+    /// those of [`GitService::apply_lines`].
+    pub fn stage_lines(
+        &self,
+        project: &str,
+        path: &str,
+        lines: std::ops::Range<usize>,
+    ) -> Result<(), AppError> {
+        let options = nexora_git::DiffOptions {
+            path: path.to_string(),
+            ..nexora_git::DiffOptions::default()
+        };
+        let diff = self.git.diff(project, &options)?;
+        let picked = lines_of(&diff.file, &lines);
+        if picked.is_empty() {
+            return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "lines"));
+        }
+        self.git.apply_lines(
+            project,
+            path,
+            nexora_git::DiffSide::Unstaged,
+            &diff.file,
+            &picked,
+            nexora_git::LineAction::Stage,
+        )
     }
 
     /// The full path of a file or a folder.
@@ -419,6 +452,37 @@ fn inside(root: &std::path::Path, file: &std::path::Path) -> Option<String> {
         .map(|p| p.as_os_str().to_string_lossy().into_owned())
         .collect();
     (!rest.is_empty()).then(|| rest.join("/"))
+}
+
+/// The changed lines of `file` that fall in `lines` of the new version
+/// (from 0): those added there, and those removed just before or inside.
+fn lines_of(file: &nexora_git::FileDiff, lines: &std::ops::Range<usize>) -> HashSet<nexora_git::LineAt> {
+    let mut picked = HashSet::new();
+    for (h, hunk) in file.hunks.iter().enumerate() {
+        // The next line of the new version, from 0.
+        let mut next = if hunk.new_lines == 0 {
+            hunk.new_start as usize
+        } else {
+            (hunk.new_start as usize).saturating_sub(1)
+        };
+        for (i, line) in hunk.lines.iter().enumerate() {
+            match line.kind {
+                nexora_git::LineKind::Deleted => {
+                    if (lines.start..=lines.end).contains(&next) {
+                        picked.insert((h, i));
+                    }
+                }
+                nexora_git::LineKind::Added => {
+                    next = line.new as usize;
+                    if lines.contains(&(next - 1)) {
+                        picked.insert((h, i));
+                    }
+                }
+                nexora_git::LineKind::Context => next = line.new as usize,
+            }
+        }
+    }
+    picked
 }
 
 #[cfg(test)]

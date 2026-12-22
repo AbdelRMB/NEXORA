@@ -90,3 +90,15 @@ files-saveAll = Save all (Ctrl+Shift+S)
 files-compare = Compare
 files-diskVersion = On disk
 files-myVersion = My changes
+files-blockChanged = Lines { $from } to { $to } changed since the last commit; before:
+files-blockAdded = Lines { $from } to { $to } added since the last commit
+files-blockRemoved = { $count ->
+    [one] One line removed here since the last commit:
+   *[other] { $count } lines removed here since the last commit:
+}
+files-blockMore = … and { $count } more
+files-blockRevert = Revert block
+files-blockStage = Stage block
+files-blockSaveFirst = Save to stage
+files-blockClose = Close
+files-blockStaged = Block staged

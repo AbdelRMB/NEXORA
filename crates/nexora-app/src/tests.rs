@@ -364,6 +364,59 @@ fn the_git_tab_shows_the_changes_and_stages_them(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_block_of_the_editor_margin_is_staged_alone(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let repo = tempfile::tempdir().unwrap();
+    let dir = repo.path();
+    git(dir, &["init", "-q", "-b", "main"]);
+    git(dir, &["config", "user.name", "Test"]);
+    git(dir, &["config", "user.email", "test@example.com"]);
+    git(dir, &["config", "core.autocrlf", "false"]);
+    let lines: Vec<String> = (1..=20).map(|i| format!("line {i}")).collect();
+    std::fs::write(dir.join("a.txt"), lines.join("\n") + "\n").unwrap();
+    git(dir, &["add", "a.txt"]);
+    git(dir, &["commit", "-q", "-m", "first"]);
+    // Two blocks far apart: line 2 changed, line 18 removed.
+    let mut changed = lines.clone();
+    changed[1] = "line two".into();
+    changed.remove(17);
+    std::fs::write(dir.join("a.txt"), changed.join("\n") + "\n").unwrap();
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+    let files = &f.services.files;
+    assert_eq!(
+        files.stage_lines(&id, "a.txt", 5..6).unwrap_err().code(),
+        nexora_core::ErrorCode::InvalidArgument
+    );
+    files.stage_lines(&id, "a.txt", 1..2).unwrap();
+    let staged = std::process::Command::new("git")
+        .args(["diff", "--cached", "-U0"])
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    let staged = String::from_utf8_lossy(&staged.stdout);
+    assert!(
+        staged.contains("+line two") && !staged.contains("-line 18"),
+        "{staged}"
+    );
+    // The removed line: an empty range where it was.
+    files.stage_lines(&id, "a.txt", 17..17).unwrap();
+    let unstaged = std::process::Command::new("git")
+        .args(["diff"])
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&unstaged.stdout), "");
+}
+
+#[gpui::test]
 fn one_line_of_a_file_is_staged_from_its_diff(cx: &mut TestAppContext) {
     if nexora_process::Runner::new().look_path("git").is_err() {
         return;
