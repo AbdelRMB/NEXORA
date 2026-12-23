@@ -1410,6 +1410,17 @@ pub(crate) fn open_in_files(
     });
 }
 
+/// Opens a terminal of NEXORA in the folder `dir` of `project`.
+pub(crate) fn open_terminal_at(project: &str, dir: PathBuf, window: &mut Window, cx: &mut App) {
+    let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+        return;
+    };
+    let project = project.to_string();
+    window.defer(cx, move |window, cx| {
+        shell.update(cx, |s, cx| s.open_terminal_in(dir, project, window, cx));
+    });
+}
+
 /// Runs a command of `project` in a terminal of NEXORA, after asking when
 /// it is not approved.
 pub(crate) fn run_in_terminal(project: &str, what: Runnable, window: &mut Window, cx: &mut App) {

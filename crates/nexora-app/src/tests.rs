@@ -1996,6 +1996,145 @@ fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
     );
 }
 
+/// The tree of the files works as the one of VS Code: the empty space, the
+/// menus, the keys, the clipboard.
+#[gpui::test]
+#[allow(clippy::too_many_lines)]
+fn the_tree_of_the_files_creates_moves_and_pastes(cx: &mut TestAppContext) {
+    let f = open(cx);
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(900.0)));
+    let project = tempfile::tempdir().unwrap();
+    let dir = project.path();
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+    let uuid = uuid::Uuid::parse_str(&id).unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Files), window, cx);
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+    };
+    let mouse = |cx: &mut VisualTestContext, at, button, clicks| {
+        for click_count in 1..=clicks {
+            cx.simulate_event(gpui::MouseDownEvent {
+                position: at,
+                button,
+                click_count,
+                ..Default::default()
+            });
+            cx.simulate_event(gpui::MouseUpEvent {
+                position: at,
+                button,
+                click_count,
+                ..Default::default()
+            });
+        }
+    };
+    let menu = |cx: &mut VisualTestContext| Tree::capture(cx).names(Role::MenuItem);
+    settle(f.cx);
+    // An empty project: a double click in the empty space names a file.
+    let blank = gpui::point(
+        testing::bounds(f.cx, Role::Button, "New file")
+            .unwrap()
+            .center()
+            .x,
+        gpui::px(600.0),
+    );
+    mouse(f.cx, blank, gpui::MouseButton::Left, 2);
+    settle(f.cx);
+    f.cx.simulate_input("src/ui/button.ts");
+    f.cx.simulate_keystrokes("enter");
+    settle(f.cx);
+    assert!(dir.join("src/ui/button.ts").is_file());
+    let rows = Tree::capture(f.cx).names(Role::TreeItem);
+    assert_eq!(rows, ["src", "ui", "button.ts"], "its folders are open");
+    // The same below the rows of a tree; one click only creates nothing.
+    mouse(f.cx, blank, gpui::MouseButton::Left, 1);
+    settle(f.cx);
+    assert_eq!(Tree::capture(f.cx).names(Role::Dialog), [""; 0]);
+    mouse(f.cx, blank, gpui::MouseButton::Left, 2);
+    settle(f.cx);
+    f.cx.simulate_input("index.html");
+    f.cx.simulate_keystrokes("enter");
+    settle(f.cx);
+    assert!(dir.join("index.html").is_file(), "at the root of the project");
+    // A right click there gives the actions of the project.
+    mouse(f.cx, blank, gpui::MouseButton::Right, 1);
+    settle(f.cx);
+    let shown = menu(f.cx);
+    for name in ["New file", "New folder", "Paste", "Open in a terminal", "Refresh"] {
+        assert!(shown.contains(&name.to_string()), "{name}: {shown:?}");
+    }
+    assert!(!shown.contains(&"Rename".to_string()));
+    assert!(testing::click(f.cx, Role::MenuItem, "New folder"));
+    settle(f.cx);
+    f.cx.simulate_input("docs");
+    f.cx.simulate_keystrokes("enter");
+    settle(f.cx);
+    assert!(dir.join("docs").is_dir());
+    // And on a file, its own.
+    let row = |cx: &mut VisualTestContext, name| testing::bounds(cx, Role::TreeItem, name).unwrap().center();
+    let at = row(f.cx, "index.html");
+    mouse(f.cx, at, gpui::MouseButton::Right, 1);
+    settle(f.cx);
+    let shown = menu(f.cx);
+    for name in [
+        "New file",
+        "Cut",
+        "Copy",
+        "Rename",
+        "Duplicate",
+        "Move to the Recycle Bin",
+    ] {
+        assert!(shown.contains(&name.to_string()), "{name}: {shown:?}");
+    }
+    // Cut, then pasted in the folder with the keys.
+    assert!(testing::click(f.cx, Role::MenuItem, "Cut"));
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::TreeItem, "docs"));
+    f.cx.simulate_keystrokes("ctrl-v");
+    settle(f.cx);
+    assert!(dir.join("docs/index.html").is_file() && !dir.join("index.html").exists());
+    // Copied beside itself, then renamed with F2.
+    f.cx.simulate_keystrokes("ctrl-c ctrl-v");
+    settle(f.cx);
+    assert!(dir.join("docs/index (2).html").is_file());
+    f.cx.simulate_keystrokes("f2");
+    settle(f.cx);
+    f.cx.simulate_keystrokes("ctrl-a");
+    f.cx.simulate_input("about.html");
+    f.cx.simulate_keystrokes("enter");
+    settle(f.cx);
+    assert!(dir.join("docs/about.html").is_file());
+    // Delete asks first.
+    let at = row(f.cx, "about.html");
+    mouse(f.cx, at, gpui::MouseButton::Left, 1);
+    f.cx.simulate_keystrokes("delete");
+    settle(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Cancel"));
+    settle(f.cx);
+    assert!(dir.join("docs/about.html").is_file());
+    // Dragged onto a folder: moved once confirmed.
+    let (from, to) = (row(f.cx, "about.html"), row(f.cx, "ui"));
+    f.cx.simulate_mouse_down(from, gpui::MouseButton::Left, gpui::Modifiers::default());
+    f.cx.simulate_mouse_move(to, gpui::MouseButton::Left, gpui::Modifiers::default());
+    f.cx.simulate_mouse_move(to, gpui::MouseButton::Left, gpui::Modifiers::default());
+    f.cx.simulate_mouse_up(to, gpui::MouseButton::Left, gpui::Modifiers::default());
+    settle(f.cx);
+    assert!(dir.join("docs/about.html").is_file(), "asked first");
+    assert!(testing::click(f.cx, Role::Button, "Move"));
+    settle(f.cx);
+    assert!(dir.join("src/ui/about.html").is_file());
+}
+
 /// Every tool of the catalog as found: node 18.19.0, the others missing.
 fn seed_tools(f: &Fixture<'_>) {
     use nexora_environments::{Detected, Install, State, TOOLS};

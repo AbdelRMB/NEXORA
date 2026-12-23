@@ -400,8 +400,9 @@ impl Files {
         best.map(|(_, id, rel)| (id, rel))
     }
 
-    /// Creates an empty file, or a folder, named `name` in the folder
-    /// `folder` (empty: the project); its path.
+    /// Creates an empty file, or a folder, at `name` in the folder `folder`
+    /// (empty: the project), with the folders missing before it
+    /// (`ui/button.ts`); its path.
     ///
     /// # Errors
     ///
@@ -413,14 +414,55 @@ impl Files {
         name: &str,
         is_folder: bool,
     ) -> Result<String, AppError> {
-        let root = self.root(project)?;
-        let created = if is_folder {
-            root.create_folder(folder, name)?
-        } else {
-            root.create_file(folder, name)?
-        };
+        let created = self.root(project)?.create_at(folder, name, is_folder);
+        // Folders may have been created before a failure.
         self.changed(project, &[folder]);
-        Ok(created)
+        created
+    }
+
+    /// Moves a file or a folder into the folder `folder`; its new path. The
+    /// favourites inside follow it.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::create`].
+    pub fn move_into(&self, project: &str, path: &str, folder: &str) -> Result<String, AppError> {
+        let moved = self.root(project)?.move_into(path, folder)?;
+        let kept = self.follow(project, path, &moved);
+        self.changed(project, &[nexora_files::parent_of(path), folder]);
+        kept.map(|()| moved)
+    }
+
+    /// Copies a file or a folder into the folder `folder`; the path of the
+    /// copy.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::duplicate`].
+    pub fn copy_into(&self, project: &str, path: &str, folder: &str) -> Result<String, AppError> {
+        let copy = self.root(project)?.copy_into(path, folder)?;
+        self.changed(project, &[folder]);
+        Ok(copy)
+    }
+
+    /// Copies files and folders of the computer (dropped, or copied in the
+    /// Explorer) into the folder `folder`; the path of the last one.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::duplicate`]; what was copied before stays.
+    pub fn import(
+        &self,
+        project: &str,
+        sources: &[PathBuf],
+        folder: &str,
+    ) -> Result<Option<String>, AppError> {
+        let root = self.root(project)?;
+        let copied = sources
+            .iter()
+            .try_fold(None, |_, source| root.import(source, folder).map(Some));
+        self.changed(project, &[folder]);
+        copied
     }
 
     /// Gives a file or a folder the name `name`; its new path. The
@@ -431,15 +473,21 @@ impl Files {
     /// Those of [`Files::create`].
     pub fn rename(&self, project: &str, path: &str, name: &str) -> Result<String, AppError> {
         let renamed = self.root(project)?.rename(path, name)?;
-        if renamed != path {
-            for favorite in self.favorites_in(project, path) {
-                let moved = format!("{renamed}{}", &favorite[path.len()..]);
+        let kept = self.follow(project, path, &renamed);
+        self.changed(project, &[nexora_files::parent_of(path)]);
+        kept.map(|()| renamed)
+    }
+
+    /// The favourites that are `old`, or inside it, are now at `new`.
+    fn follow(&self, project: &str, old: &str, new: &str) -> Result<(), AppError> {
+        if old != new {
+            for favorite in self.favorites_in(project, old) {
+                let moved = format!("{new}{}", &favorite[old.len()..]);
                 self.favorites.set(project, &favorite, false)?;
                 self.favorites.set(project, &moved, true)?;
             }
         }
-        self.changed(project, &[nexora_files::parent_of(path)]);
-        Ok(renamed)
+        Ok(())
     }
 
     /// Copies a file or a folder beside it; the path of the copy.

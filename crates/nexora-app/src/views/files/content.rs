@@ -202,6 +202,18 @@ impl FilesView {
         self.refresh(cx);
     }
 
+    /// Searches the content of the files of `folder` only.
+    pub(super) fn search_in(&mut self, folder: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let include = if folder.is_empty() {
+            String::new()
+        } else {
+            format!("{folder}/**")
+        };
+        let field = self.content.include.read(cx).input().clone();
+        field.update(cx, |f, cx| f.set_text(&include, window, cx));
+        self.toggle_content(true, window, cx);
+    }
+
     /// Searches again, once typing pauses.
     pub(super) fn search_content(&mut self, cx: &mut Context<Self>) {
         if !self.content.on {

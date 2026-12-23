@@ -26,6 +26,13 @@ enum Naming {
     Rename(String),
 }
 
+/// Whether `path` may be typed for a new item: names Windows accepts, with
+/// the folders to create before the last one.
+fn valid_path(path: &str) -> bool {
+    path.split(['/', '\\'])
+        .all(|name| !name.is_empty() && name != "." && valid_name(name))
+}
+
 /// Whether a name may be given to a file on Windows: what the domain checks
 /// again, said as it is typed.
 fn valid_name(name: &str) -> bool {
@@ -65,10 +72,11 @@ impl FilesView {
         } else {
             msg!("files-newFile")
         };
-        let place = if folder.is_empty() {
-            msg!("files-inProject")
-        } else {
-            msg!("files-inFolder", folder = folder.clone())
+        let place = match (folder.is_empty(), is_folder) {
+            (true, true) => msg!("files-inProject"),
+            (false, true) => msg!("files-inFolder", folder = folder.clone()),
+            (true, false) => msg!("files-newInProject"),
+            (false, false) => msg!("files-newInFolder", folder = folder.clone()),
         };
         self.ask_name(
             Naming::New(folder, is_folder),
@@ -114,7 +122,10 @@ impl FilesView {
             max: MAX_NAME,
             note: None,
             option: None,
-            check: Some((valid_name, msg!("files-nameInvalid"))),
+            check: Some(match &naming {
+                Naming::New(..) => (valid_path, msg!("files-pathInvalid")),
+                Naming::Rename(_) => (valid_name, msg!("files-nameInvalid")),
+            }),
         };
         let dialog = cx.new(|cx| NameDialog::new(spec, window, cx));
         if let Some(value) = value {
@@ -148,7 +159,7 @@ impl FilesView {
             let result = task.await;
             let _ = this.update_in(cx, |this, window, cx| match result {
                 Ok(path) => match naming {
-                    Naming::New(folder, is_folder) => this.created(&folder, &path, is_folder, window, cx),
+                    Naming::New(_, is_folder) => this.created(&path, is_folder, window, cx),
                     Naming::Rename(old) => this.renamed(&old, &path, cx),
                 },
                 Err(e) => failed(&e, cx),
@@ -158,15 +169,8 @@ impl FilesView {
     }
 
     /// Opens the folder of what was created, and shows a new file.
-    fn created(
-        &mut self,
-        folder: &str,
-        path: &str,
-        is_folder: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_folder(folder, cx);
+    fn created(&mut self, path: &str, is_folder: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_folder(parent_of(path), cx);
         let id = SharedString::from(path.to_string());
         self.tree.update(cx, |t, cx| t.set_selected(Some(id.clone()), cx));
         if is_folder {
@@ -178,7 +182,11 @@ impl FilesView {
     }
 
     /// The files open follow their new name, or the one of their folder.
-    fn renamed(&mut self, old: &str, new: &str, cx: &mut Context<Self>) {
+    pub(super) fn renamed(&mut self, old: &str, new: &str, cx: &mut Context<Self>) {
+        if old != new {
+            // What was read under the old name is not there any more.
+            self.folders.retain(|path, _| moved(path, old).is_none());
+        }
         let id = SharedString::from(new.to_string());
         self.tree.update(cx, |t, cx| t.set_selected(Some(id), cx));
         for tab in &self.tabs {
@@ -194,17 +202,22 @@ impl FilesView {
         cx.notify();
     }
 
-    /// Makes sure `folder` is open and read.
-    fn open_folder(&mut self, folder: &str, cx: &mut Context<Self>) {
+    /// Makes sure `folder` and those it is in are open and read.
+    pub(super) fn open_folder(&mut self, folder: &str, cx: &mut Context<Self>) {
         let mut ids = Vec::new();
         let mut at = folder;
         while !at.is_empty() {
             ids.push(SharedString::from(at.to_string()));
             at = parent_of(at);
         }
+        let unread: Vec<String> = ids
+            .iter()
+            .map(ToString::to_string)
+            .filter(|path| !self.folders.contains_key(path))
+            .collect();
         self.tree.update(cx, |t, cx| t.expand(ids, cx));
-        if !self.folders.contains_key(folder) {
-            self.read(vec![folder.to_string()], cx);
+        if !unread.is_empty() {
+            self.read(unread, cx);
         }
     }
 
@@ -289,7 +302,7 @@ fn moved<'a>(path: &'a str, old: &str) -> Option<&'a str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{moved, valid_name};
+    use super::{moved, valid_name, valid_path};
 
     #[test]
     fn names_windows_refuses_are_told() {
@@ -300,6 +313,16 @@ mod tests {
             "a/b", r"a\b", "a:b", "a?", "a.", "..", "CON", "nul.txt", "con.d", ".git",
         ] {
             assert!(!valid_name(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_new_item_may_be_typed_with_its_folders() {
+        for ok in ["a.ts", "ui/button.ts", r"ui\button.ts", ".github/a.yml"] {
+            assert!(valid_path(ok), "{ok}");
+        }
+        for bad in ["/a", "a/", "a//b", "../a", "a/./b", "con/a", "a?/b"] {
+            assert!(!valid_path(bad), "{bad}");
         }
     }
 

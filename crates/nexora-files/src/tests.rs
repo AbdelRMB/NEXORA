@@ -501,6 +501,67 @@ fn a_copy_takes_the_next_free_name() {
 }
 
 #[test]
+fn a_path_typed_creates_its_folders() {
+    let p = project();
+    assert_eq!(
+        p.root.create_at("src", r"ui/kit\button.ts", false).unwrap(),
+        "src/ui/kit/button.ts"
+    );
+    // The folders already there are kept.
+    assert_eq!(p.root.create_at("", "src/ui/a.ts", false).unwrap(), "src/ui/a.ts");
+    assert_eq!(p.root.create_at("", "docs/en", true).unwrap(), "docs/en");
+    assert_eq!(p.names("src/ui"), ["kit", "a.ts"]);
+    for path in [
+        "../x",
+        "new/../../x",
+        "a//b",
+        "new/",
+        "/x",
+        "README.md/x",
+        "new/..",
+    ] {
+        assert!(p.root.create_at("", path, false).is_err(), "{path}");
+    }
+    assert!(!p.dir.path().join("x").exists());
+}
+
+#[test]
+fn items_are_moved_and_copied_into_a_folder() {
+    let p = project();
+    p.write("lib/main.rs", "lib");
+    p.root.create_folder("src", "deep").unwrap();
+    assert_eq!(p.root.copy_into("README.md", "src").unwrap(), "src/README.md");
+    assert_eq!(p.root.copy_into("README.md", "").unwrap(), "README (2).md");
+    assert_eq!(p.root.copy_into("src/main.rs", "lib").unwrap(), "lib/main (2).rs");
+    assert_eq!(
+        p.root.move_into("README (2).md", "src/deep").unwrap(),
+        "src/deep/README (2).md"
+    );
+    assert_eq!(p.root.move_into("src/main.rs", "src").unwrap(), "src/main.rs");
+    // Never over another.
+    let taken = p.root.move_into("src/main.rs", "lib").unwrap_err();
+    assert_eq!(taken.code(), ErrorCode::PathExists);
+    assert_eq!(
+        fs::read_to_string(p.root.path().join("lib/main.rs")).unwrap(),
+        "lib"
+    );
+    // Nor into itself, nor out of the project.
+    for folder in ["src", "src/deep"] {
+        assert!(p.root.copy_into("src", folder).is_err(), "{folder}");
+    }
+    assert!(p.root.move_into("src", "src/deep").is_err());
+    for folder in ["..", "../outside", "README.md"] {
+        assert!(p.root.move_into("src/main.rs", folder).is_err(), "{folder}");
+        assert!(p.root.copy_into("src/main.rs", folder).is_err(), "{folder}");
+    }
+    // From the Explorer.
+    let outside = p.dir.path().join("outside");
+    assert_eq!(p.root.import(&outside, "lib").unwrap(), "lib/outside");
+    assert_eq!(p.names("lib/outside"), ["secret.txt"]);
+    assert!(p.root.import(p.root.path(), "lib").is_err());
+}
+
+#[test]
 fn the_recycle_bin_gets_the_item_itself() {
     let p = project();
     nexora_platform::junction::create(&p.dir.path().join("outside"), &p.root.path().join("out")).unwrap();

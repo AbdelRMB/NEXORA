@@ -6,6 +6,19 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Fichiers : double-cliquer dans le vide de la liste crée un fichier, à nommer avec son extension. `src/app.js` crée aussi le dossier.
+- Fichiers : clic droit dans le vide de la liste pour créer un fichier ou un dossier, coller, ouvrir un terminal, afficher dans l’Explorateur, rechercher, copier le chemin et régler l’affichage.
+- Fichiers : le menu d’un fichier ou d’un dossier permet aussi de couper, copier, coller, créer à côté, ouvrir un terminal, exécuter un script et rechercher dans un dossier.
+- Fichiers : raccourcis de la liste, `F2` (renommer), `Suppr` (corbeille), `Ctrl+C`, `Ctrl+X` et `Ctrl+V`. Les fichiers copiés dans l’Explorateur de Windows se collent aussi.
+- Fichiers : glisser un fichier ou un dossier vers un autre dossier le déplace, après confirmation ; ceux glissés depuis l’Explorateur sont copiés.
+
+### Corrigé
+
+- Terminal : après un redémarrage de NEXORA pendant que Claude Code tournait, la molette ne faisait plus rien dans le terminal restauré.
+- Terminal : Claude Code reste en plein écran même après un lancement interrompu : la molette parcourt la conversation, la saisie et les infos du bas ne bougent pas. Une variable `CLAUDE_CODE_NO_FLICKER` ou `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` déjà définie est respectée.
+
 ## [0.1.0-alpha.18] - 2026-12-23
 
 ### Ajouté

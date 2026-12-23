@@ -107,6 +107,116 @@ impl Root {
         Ok(rel)
     }
 
+    /// Creates a file, or a folder, at `path` in the folder `folder`: the
+    /// folders before its last name are created when they are missing
+    /// (`src/ui/button.ts`). Its path.
+    ///
+    /// # Errors
+    ///
+    /// As [`Root::create_file`].
+    pub fn create_at(&self, folder: &str, path: &str, is_folder: bool) -> Result<String, AppError> {
+        let path = path.replace('\\', "/");
+        let (parents, name) = path
+            .rsplit_once('/')
+            .map_or((None, path.as_str()), |(parents, name)| (Some(parents), name));
+        // The last name is checked first: nothing is left behind for it.
+        if name.is_empty() || matches!(name, "." | "..") {
+            return Err(invalid(&join(folder, &path)));
+        }
+        let mut at = folder.to_string();
+        for part in parents.iter().flat_map(|p| p.split('/')) {
+            at = match self.new_item(&at, part) {
+                Ok(_) => self.create_folder(&at, part)?,
+                Err(e) if e.code() == ErrorCode::PathExists => join(&at, part),
+                Err(e) => return Err(e),
+            };
+        }
+        if is_folder {
+            self.create_folder(&at, name)
+        } else {
+            self.create_file(&at, name)
+        }
+    }
+
+    /// Moves the file or folder `rel` into the folder `folder` (empty: the
+    /// project), under the same name; its new path. A link is moved, not its
+    /// target.
+    ///
+    /// # Errors
+    ///
+    /// `PATH_EXISTS`, `PATH_INVALID` for a folder moved into itself, those
+    /// of [`Root::resolve`].
+    pub fn move_into(&self, rel: &str, folder: &str) -> Result<String, AppError> {
+        let from = self.item(rel)?;
+        let rel = rel.trim_end_matches('/');
+        if parent_of(rel) == folder {
+            return Ok(rel.to_string());
+        }
+        self.refuse_inside(&from, folder)?;
+        let name = rel.rsplit('/').next().unwrap_or(rel);
+        let (to, new_rel) = self.new_item(folder, name)?;
+        std::fs::rename(&from, &to).map_err(|e| written_error(rel, &e))?;
+        Ok(new_rel)
+    }
+
+    /// Copies the file or folder `rel` into the folder `folder`, as
+    /// `name (2)` when its name is taken; the path of the copy.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Root::duplicate`], `PATH_INVALID` for a folder copied into
+    /// itself.
+    pub fn copy_into(&self, rel: &str, folder: &str) -> Result<String, AppError> {
+        let source = self.resolve(rel)?;
+        let name = rel.trim_end_matches('/').rsplit('/').next().unwrap_or(rel);
+        self.copy_as(&source, folder, name)
+    }
+
+    /// Copies a file or a folder of the computer, chosen by the user, into
+    /// the folder `folder`; the path of the copy.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Root::copy_into`].
+    pub fn import(&self, source: &Path, folder: &str) -> Result<String, AppError> {
+        let shown = source.to_string_lossy();
+        let name = source
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| invalid(&shown))?;
+        std::fs::metadata(source).map_err(|e| read_error(&shown, &e))?;
+        self.copy_as(source, folder, name)
+    }
+
+    fn copy_as(&self, source: &Path, folder: &str, name: &str) -> Result<String, AppError> {
+        self.refuse_inside(source, folder)?;
+        let (to, rel) = match self.new_item(folder, name) {
+            Err(e) if e.code() == ErrorCode::PathExists => self.free_name(folder, name)?,
+            other => other?,
+        };
+        copy_item(source, &to, &rel)?;
+        Ok(rel)
+    }
+
+    /// Refuses the folder `source` when `folder` is it, or is inside it.
+    fn refuse_inside(&self, source: &Path, folder: &str) -> Result<(), AppError> {
+        let real = |path: &Path| std::fs::canonicalize(path).map_err(|e| read_error(folder, &e));
+        if source.is_dir() && real(&self.resolve(folder)?)?.starts_with(real(source)?) {
+            return Err(invalid(folder));
+        }
+        Ok(())
+    }
+
+    /// The next free name for a copy of `name` in `folder`.
+    fn free_name(&self, folder: &str, name: &str) -> Result<(PathBuf, String), AppError> {
+        (2..1000)
+            .find_map(|n| match self.new_item(folder, &copy_name(name, n)) {
+                Err(e) if e.code() == ErrorCode::PathExists => None,
+                other => Some(other),
+            })
+            .unwrap_or_else(|| Err(exists(&join(folder, name))))
+    }
+
     /// Gives the file or folder `rel` the name `name`, in the same folder;
     /// its new path. A link is renamed, not its target.
     ///
@@ -151,21 +261,8 @@ impl Root {
         let rel = rel.trim_end_matches('/');
         let folder = parent_of(rel);
         let name = rel.rsplit('/').next().unwrap_or(rel);
-        let (to, new_rel) = (2..1000)
-            .find_map(|n| match self.new_item(folder, &copy_name(name, n)) {
-                Err(e) if e.code() == ErrorCode::PathExists => None,
-                other => Some(other),
-            })
-            .unwrap_or_else(|| Err(exists(rel)))?;
-        if source.is_dir() {
-            let mut count = 0;
-            if let Err(e) = copy_folder(&source, &to, &mut count) {
-                let _ = std::fs::remove_dir_all(&to);
-                return Err(e.param("path", rel));
-            }
-        } else {
-            std::fs::copy(&source, &to).map_err(|e| written_error(rel, &e))?;
-        }
+        let (to, new_rel) = self.free_name(folder, name)?;
+        copy_item(&source, &to, rel)?;
         Ok(new_rel)
     }
 
@@ -182,6 +279,22 @@ impl Root {
         trash: impl FnOnce(&Path) -> Result<(), AppError>,
     ) -> Result<(), AppError> {
         trash(&self.item(rel)?)
+    }
+}
+
+/// Copies a file or a folder to `to`, which is free; a folder copied in part
+/// is removed.
+fn copy_item(source: &Path, to: &Path, rel: &str) -> Result<(), AppError> {
+    if source.is_dir() {
+        let mut count = 0;
+        copy_folder(source, to, &mut count).map_err(|e| {
+            let _ = std::fs::remove_dir_all(to);
+            e.param("path", rel)
+        })
+    } else {
+        std::fs::copy(source, to)
+            .map(|_| ())
+            .map_err(|e| written_error(rel, &e))
     }
 }
 

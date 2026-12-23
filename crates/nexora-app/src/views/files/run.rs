@@ -13,7 +13,7 @@ use crate::terminals::Runnable;
 use crate::views::git::model::split_path;
 
 /// The command line that runs a file, from the root of its project.
-fn file_command(path: &str) -> Option<String> {
+pub(super) fn file_command(path: &str) -> Option<String> {
     let windows = path.replace('/', "\\");
     let extension = path.rsplit_once('.')?.1.to_ascii_lowercase();
     let line = match extension.as_str() {
@@ -31,7 +31,23 @@ fn file_command(path: &str) -> Option<String> {
     Some(line)
 }
 
+/// Runs the file at `path`, from the root of its project.
+fn file_run(path: &str) -> Option<Suggestion> {
+    Some(Suggestion {
+        name: split_path(path).1.to_string(),
+        command: file_command(path)?,
+        dir: String::new(),
+        source: "file".into(),
+    })
+}
+
 impl FilesView {
+    pub(super) fn run_file(&self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(run) = file_run(path) {
+            crate::shell::run_in_terminal(&self.project, Runnable::Detected(run), window, cx);
+        }
+    }
+
     /// Lists what can run, then opens the menu at `at`.
     pub(super) fn open_runs(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let (terminal, project) = (self.terminal.clone(), self.project.clone());
@@ -57,19 +73,11 @@ impl FilesView {
                     );
                     runs.push(what);
                 };
-                if let Some(path) = file
-                    && let Some(command) = file_command(&path)
-                {
-                    let name = split_path(&path).1.to_string();
+                if let Some(run) = file.as_deref().and_then(file_run) {
                     add(
-                        msg!("files-runFile", name = name.clone()).into(),
+                        msg!("files-runFile", name = run.name.clone()).into(),
                         IconName::Play,
-                        Runnable::Detected(Suggestion {
-                            name,
-                            command,
-                            dir: String::new(),
-                            source: "file".into(),
-                        }),
+                        Runnable::Detected(run),
                         &mut entries,
                     );
                 }

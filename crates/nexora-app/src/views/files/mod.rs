@@ -6,6 +6,7 @@ mod changes;
 mod clash;
 mod content;
 mod menus;
+mod moves;
 mod preview;
 mod run;
 mod session;
@@ -18,8 +19,8 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, AppContext, Axis, Context, Entity, EventEmitter, Focusable, Global, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Window, div,
-    prelude::FluentBuilder,
+    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    Window, div, prelude::FluentBuilder,
 };
 use nexora_core::{AppError, CancelToken, ErrorCode, Event};
 use nexora_files::{Watcher, parent_of};
@@ -34,7 +35,10 @@ use nexora_widgets::feedback::{EmptyState, ErrorState, Spinner};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::menu::Menu;
 use nexora_widgets::splitter::{PanelResized, PanelSide, PanelState, Splitter};
-use nexora_widgets::tree::{TreeActivated, TreeMenu, TreeOpened, TreeSelected, TreeView};
+use nexora_widgets::tree::{
+    TreeActivated, TreeBlankActivated, TreeBlankMenu, TreeFilesDropped, TreeMenu, TreeMoved, TreeOpened,
+    TreeSelected, TreeView,
+};
 use nexora_widgets::{ButtonSize, IconButton, IconName};
 
 use self::preview::{FilePreview, PreviewEvent};
@@ -113,6 +117,8 @@ pub struct FilesView {
     runs: Vec<crate::terminals::Runnable>,
     /// The path the menu acts on.
     target: String,
+    /// What was cut or copied in the tree.
+    clip: Option<moves::Clip>,
     dialog: Option<(Entity<ConfirmDialog>, Subscription)>,
     /// Where the tabs and the changes not saved are kept.
     store: Option<session::Store>,
@@ -160,7 +166,7 @@ impl FilesView {
         let state_file = FilesState::file(&services.paths.data);
         let state = FilesState::load(&state_file);
         let search = cx.new(|cx| SearchInput::new(msg!("files-search"), msg!("files-search"), window, cx));
-        let tree = cx.new(|cx| TreeView::new(msg!("files-label"), Vec::new(), cx));
+        let tree = cx.new(|cx| TreeView::new(msg!("files-label"), Vec::new(), cx).droppable());
         let panel = cx.new(|_| PanelState::new(state.width, WIDTH.1, WIDTH.2));
         let files = services.files.clone();
         let menu = cx.new(|cx| Menu::new(msg!("files-actions"), Vec::new(), cx));
@@ -212,6 +218,29 @@ impl FilesView {
             cx.subscribe_in(&tree, window, |this: &mut Self, _, e: &TreeMenu, window, cx| {
                 if let Node::Path(path) = Node::parse(&e.id) {
                     this.open_menu(path, e.position, window, cx);
+                }
+            }),
+            // Where no file is: a new one, or the menu of the project.
+            cx.subscribe_in(
+                &tree,
+                window,
+                |this: &mut Self, _, _: &TreeBlankActivated, window, cx| {
+                    this.ask_new(String::new(), false, window, cx);
+                },
+            ),
+            cx.subscribe_in(
+                &tree,
+                window,
+                |this: &mut Self, _, e: &TreeBlankMenu, window, cx| {
+                    this.open_blank_menu(e.position, window, cx);
+                },
+            ),
+            cx.subscribe_in(&tree, window, |this: &mut Self, _, e: &TreeMoved, window, cx| {
+                this.ask_move(&e.id, e.onto.as_ref(), window, cx);
+            }),
+            cx.subscribe(&tree, |this: &mut Self, _, e: &TreeFilesDropped, cx| {
+                if let Some(folder) = this.drop_folder(e.onto.as_ref()) {
+                    this.import(e.paths.clone(), folder, cx);
                 }
             }),
             cx.subscribe(&panel, |this: &mut Self, _, e: &PanelResized, _| {
@@ -269,6 +298,7 @@ impl FilesView {
             run_menu,
             runs: Vec::new(),
             target: String::new(),
+            clip: None,
             dialog: None,
             naming: None,
             store,
@@ -706,9 +736,38 @@ impl FilesView {
             },
         };
         if let Some(empty) = empty {
-            return place(empty.into_any_element());
+            let project = self.results.is_none() && !self.only_changed;
+            return div()
+                .id("files-empty")
+                .flex()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .child(empty)
+                // An empty project takes its first files as the tree does.
+                .when(project, |d| {
+                    d.on_click(cx.listener(|this, e: &gpui::ClickEvent, window, cx| {
+                        if e.click_count() == 2 {
+                            this.ask_new(String::new(), false, window, cx);
+                        }
+                    }))
+                    .on_mouse_down(
+                        gpui::MouseButton::Right,
+                        cx.listener(|this, e: &gpui::MouseDownEvent, window, cx| {
+                            this.open_blank_menu(e.position, window, cx);
+                        }),
+                    )
+                    .on_drop(cx.listener(
+                        |this, paths: &gpui::ExternalPaths, _, cx| {
+                            let paths = nexora_ui::dnd::dropped_paths(paths);
+                            this.import(paths, String::new(), cx);
+                        },
+                    ))
+                })
+                .into_any_element();
         }
         div()
+            .on_key_down(cx.listener(Self::on_tree_key))
             .flex_1()
             .min_h_0()
             .py(px(4.0))

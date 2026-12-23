@@ -7,6 +7,7 @@ use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 
+use super::run::file_command;
 use super::{FilesEvent, FilesView, failed, run};
 use crate::views::git::model::split_path;
 
@@ -14,7 +15,23 @@ fn item(id: &str, label: impl Into<Text>, icon: IconName) -> MenuItem {
     MenuItem::new(id.to_string(), label).icon(icon)
 }
 
+/// Where a file is, outside the tree.
+fn place_entries() -> [MenuEntry; 2] {
+    [
+        item("reveal", msg!("files-reveal"), IconName::FolderOpen).into(),
+        item("terminal", msg!("files-openTerminal"), IconName::SquareTerminal).into(),
+    ]
+}
+
+fn path_entries() -> [MenuEntry; 2] {
+    [
+        item("path", msg!("files-copyPath"), IconName::Copy).into(),
+        item("relative", msg!("files-copyRelative"), IconName::Copy).into(),
+    ]
+}
+
 impl FilesView {
+    /// The menu of a file or a folder.
     pub(super) fn open_menu(
         &mut self,
         path: String,
@@ -25,21 +42,36 @@ impl FilesView {
         let folder = self.is_folder(&path);
         let letter = self.marks.letter(&path);
         let mut entries: Vec<MenuEntry> = Vec::new();
+        entries.push(item("new-file", msg!("files-newFile"), IconName::FilePlus).into());
+        entries.push(item("new-folder", msg!("files-newFolder"), IconName::FolderPlus).into());
+        entries.push(MenuEntry::Separator);
         if !folder {
             entries.push(item("editor", msg!("files-openEditor"), IconName::Code).into());
             entries.push(item("system", msg!("files-openSystem"), IconName::ExternalLink).into());
+            if file_command(&path).is_some() {
+                let name = split_path(&path).1.to_string();
+                entries.push(item("run", msg!("files-runFile", name = name), IconName::Play).into());
+            }
         }
-        entries.push(item("reveal", msg!("files-reveal"), IconName::FolderOpen).into());
-        entries.push(MenuEntry::Separator);
+        entries.extend(place_entries());
         if folder {
-            entries.push(item("new-file", msg!("files-newFile"), IconName::FilePlus).into());
-            entries.push(item("new-folder", msg!("files-newFolder"), IconName::FolderPlus).into());
+            entries.push(item("search", msg!("files-searchIn"), IconName::FolderSearch).into());
         }
-        entries.push(item("rename", msg!("files-rename"), IconName::Pencil).into());
+        entries.push(MenuEntry::Separator);
+        entries.push(
+            item("cut", msg!("files-cut"), IconName::Scissors)
+                .shortcut("Ctrl+X")
+                .into(),
+        );
+        entries.push(
+            item("copy", msg!("files-copyItem"), IconName::Copy)
+                .shortcut("Ctrl+C")
+                .into(),
+        );
+        entries.push(self.paste_entry(cx));
         entries.push(item("duplicate", msg!("files-duplicate"), IconName::CopyPlus).into());
         entries.push(MenuEntry::Separator);
-        entries.push(item("path", msg!("files-copyPath"), IconName::Copy).into());
-        entries.push(item("relative", msg!("files-copyRelative"), IconName::Copy).into());
+        entries.extend(path_entries());
         if !folder {
             entries.push(MenuEntry::Separator);
             let favorite = if self.favorites.contains(&path) {
@@ -65,10 +97,44 @@ impl FilesView {
         }
         entries.push(MenuEntry::Separator);
         entries.push(
+            item("rename", msg!("files-rename"), IconName::Pencil)
+                .shortcut("F2")
+                .into(),
+        );
+        entries.push(
             item("trash", msg!("files-trash"), IconName::Trash2)
+                .shortcut("Delete")
                 .danger()
                 .into(),
         );
+        self.show_menu(path, entries, at, window, cx);
+    }
+
+    /// The menu of the project itself: a right click where no file is.
+    pub(super) fn open_blank_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let mut entries: Vec<MenuEntry> = vec![
+            item("new-file", msg!("files-newFile"), IconName::FilePlus).into(),
+            item("new-folder", msg!("files-newFolder"), IconName::FolderPlus).into(),
+            self.paste_entry(cx),
+            MenuEntry::Separator,
+        ];
+        entries.extend(place_entries());
+        entries.push(item("search", msg!("files-searchIn"), IconName::FolderSearch).into());
+        entries.push(MenuEntry::Separator);
+        entries.push(item("path", msg!("files-copyPath"), IconName::Copy).into());
+        entries.push(MenuEntry::Separator);
+        entries.extend(self.display_entries());
+        self.show_menu(String::new(), entries, at, window, cx);
+    }
+
+    fn show_menu(
+        &mut self,
+        path: String,
+        entries: Vec<MenuEntry>,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.target = path;
         self.menu.update(cx, |m, cx| {
             m.set_entries(entries, cx);
@@ -76,9 +142,32 @@ impl FilesView {
         });
     }
 
+    fn paste_entry(&self, cx: &gpui::App) -> MenuEntry {
+        item("paste", msg!("files-paste"), IconName::ClipboardPaste)
+            .shortcut("Ctrl+V")
+            .disabled(!self.can_paste(cx))
+            .into()
+    }
+
+    /// What the tree shows, and reading it again.
+    fn display_entries(&self) -> Vec<MenuEntry> {
+        let shown = |id, label, on: bool| item(id, label, if on { IconName::Eye } else { IconName::EyeOff });
+        let mut entries: Vec<MenuEntry> =
+            vec![shown("hidden", msg!("files-showHidden"), self.state.hidden).into()];
+        if self.marks.git {
+            entries.push(shown("ignored", msg!("files-showIgnored"), self.state.ignored).into());
+        }
+        entries.extend([
+            MenuEntry::Separator,
+            item("collapse", msg!("files-collapse"), IconName::Folder).into(),
+            item("reload", msg!("files-reload"), IconName::RefreshCw).into(),
+        ]);
+        entries
+    }
+
     pub(super) fn on_menu(
         &mut self,
-        _: &Entity<Menu>,
+        menu: &Entity<Menu>,
         chosen: &MenuChosen,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -102,15 +191,36 @@ impl FilesView {
             }
             "relative" => copied(path, cx),
             "favorite" => self.set_favorite(path, cx),
-            "new-file" => self.ask_new(path, false, window, cx),
-            "new-folder" => self.ask_new(path, true, window, cx),
+            "new-file" => self.ask_new(self.folder_for(&path), false, window, cx),
+            "new-folder" => self.ask_new(self.folder_for(&path), true, window, cx),
+            "cut" => self.take(path, true, cx),
+            "copy" => self.take(path, false, cx),
+            "paste" => self.paste(self.folder_for(&path), cx),
+            "search" => self.search_in(&path, window, cx),
+            "terminal" => self.open_terminal(self.folder_for(&path), window, cx),
+            "run" => self.run_file(&path, window, cx),
             "rename" => self.ask_rename(path, window, cx),
             "duplicate" => self.duplicate(path, cx),
             "trash" => self.ask_trash(path, window, cx),
             "changes" => cx.emit(FilesEvent::Changes(path)),
             "history" => cx.emit(FilesEvent::History(path)),
-            _ => {}
+            _ => self.on_options(menu, chosen, window, cx),
         }
+    }
+
+    /// Opens a terminal of NEXORA in a folder of the project.
+    fn open_terminal(&self, folder: String, window: &mut Window, cx: &mut Context<Self>) {
+        let (files, project) = (self.files.clone(), self.project.clone());
+        let id = project.clone();
+        let task = cx.background_spawn(async move { files.full_path(&project, &folder) });
+        cx.spawn_in(window, async move |_, cx| {
+            let result = task.await;
+            let _ = cx.update(|window, cx| match result {
+                Ok(dir) => crate::shell::open_terminal_at(&id, dir, window, cx),
+                Err(e) => failed(&e, cx),
+            });
+        })
+        .detach();
     }
 
     /// Opens a file with the application of Windows; what may run asks
@@ -154,17 +264,7 @@ impl FilesView {
     }
 
     pub(super) fn open_options(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let shown = |id, label, on: bool| item(id, label, if on { IconName::Eye } else { IconName::EyeOff });
-        let mut entries: Vec<MenuEntry> =
-            vec![shown("hidden", msg!("files-showHidden"), self.state.hidden).into()];
-        if self.marks.git {
-            entries.push(shown("ignored", msg!("files-showIgnored"), self.state.ignored).into());
-        }
-        entries.extend([
-            MenuEntry::Separator,
-            item("collapse", msg!("files-collapse"), IconName::Folder).into(),
-            item("reload", msg!("files-reload"), IconName::RefreshCw).into(),
-        ]);
+        let entries = self.display_entries();
         self.options.update(cx, |m, cx| {
             m.set_entries(entries, cx);
             m.open_at(at, window, cx);

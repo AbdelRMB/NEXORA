@@ -25,6 +25,8 @@ use crate::style::{ring, text_size, theme, tr};
 
 /// Indentation of one level, in pixels.
 const INDENT: f32 = 12.0;
+/// Height of a row, in pixels, before the density.
+const ROW: f32 = 26.0;
 
 /// The Git state a row is coloured for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -209,6 +211,44 @@ pub struct TreeMenu {
     pub position: gpui::Point<gpui::Pixels>,
 }
 
+/// The space below the last row was double clicked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TreeBlankActivated;
+
+/// The menu of the tree itself is asked for (right click below the rows).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TreeBlankMenu {
+    /// Where, in the window.
+    pub position: gpui::Point<gpui::Pixels>,
+}
+
+/// A node dropped on another, in a tree made with [`TreeView::droppable`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TreeMoved {
+    /// The node dragged.
+    pub id: SharedString,
+    /// The node under it; `None` below the rows.
+    pub onto: Option<SharedString>,
+}
+
+/// Files of the computer dropped on a tree made with
+/// [`TreeView::droppable`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TreeFilesDropped {
+    /// Their absolute paths.
+    pub paths: Vec<std::path::PathBuf>,
+    /// The node under them; `None` below the rows.
+    pub onto: Option<SharedString>,
+}
+
+/// A node being dragged, and the tree it comes from.
+#[derive(Clone, Debug)]
+struct DraggedNode {
+    tree: gpui::EntityId,
+    id: SharedString,
+    label: SharedString,
+}
+
 /// A virtualised tree.
 pub struct TreeView {
     label: Text,
@@ -222,6 +262,7 @@ pub struct TreeView {
     focus: FocusHandle,
     scroll: UniformListScrollHandle,
     tasks: Vec<Task<()>>,
+    droppable: bool,
 }
 
 impl std::fmt::Debug for TreeView {
@@ -236,6 +277,10 @@ impl EventEmitter<TreeSelected> for TreeView {}
 impl EventEmitter<TreeActivated> for TreeView {}
 impl EventEmitter<TreeMenu> for TreeView {}
 impl EventEmitter<TreeOpened> for TreeView {}
+impl EventEmitter<TreeBlankActivated> for TreeView {}
+impl EventEmitter<TreeBlankMenu> for TreeView {}
+impl EventEmitter<TreeMoved> for TreeView {}
+impl EventEmitter<TreeFilesDropped> for TreeView {}
 
 impl TreeView {
     /// A tree named `label` (for screen readers).
@@ -252,6 +297,7 @@ impl TreeView {
             focus: cx.focus_handle().tab_stop(true),
             scroll: UniformListScrollHandle::new(),
             tasks: Vec::new(),
+            droppable: false,
         };
         tree.rebuild();
         tree
@@ -264,6 +310,14 @@ impl TreeView {
         load: impl Fn(&TreeItem) -> Box<dyn FnOnce() -> Result<Vec<TreeItem>, AppError> + Send> + 'static,
     ) -> Self {
         self.load_children = Some(Rc::new(load));
+        self
+    }
+
+    /// Nodes are dragged onto others ([`TreeMoved`]), and files of the
+    /// computer dropped on them ([`TreeFilesDropped`]).
+    #[must_use]
+    pub fn droppable(mut self) -> Self {
+        self.droppable = true;
         self
     }
 
@@ -318,8 +372,33 @@ impl TreeView {
         self.selected.as_ref()
     }
 
-    /// Selects a node (without event).
+    /// The node the keys act on.
+    #[must_use]
+    pub fn focused(&self) -> Option<&SharedString> {
+        self.focused.as_ref()
+    }
+
+    /// Whether `position` is below the last row.
+    fn is_blank(&self, position: gpui::Point<gpui::Pixels>) -> bool {
+        let scroll = self.scroll.0.borrow();
+        let (bounds, offset) = (scroll.base_handle.bounds(), scroll.base_handle.offset());
+        #[allow(clippy::cast_precision_loss, reason = "a number of rows")]
+        let rows = px(nexora_ui::scale::row(ROW) * self.rows.len() as f32);
+        position.y >= bounds.origin.y + offset.y + rows
+    }
+
+    /// Selects nothing: what is created next goes to the root.
+    fn clear(&mut self, cx: &mut Context<Self>) {
+        self.selected = None;
+        self.focused = None;
+        cx.notify();
+    }
+
+    /// Selects a node (without event); the keys act on it.
     pub fn set_selected(&mut self, id: Option<SharedString>, cx: &mut Context<Self>) {
+        if id.is_some() {
+            self.focused.clone_from(&id);
+        }
         self.selected = id;
         cx.notify();
     }
@@ -486,6 +565,22 @@ impl TreeView {
     }
 }
 
+fn node_dropped(node: &DraggedNode, onto: Option<SharedString>, cx: &mut Context<TreeView>) {
+    if node.tree == cx.entity_id() && onto.as_ref() != Some(&node.id) {
+        cx.emit(TreeMoved {
+            id: node.id.clone(),
+            onto,
+        });
+    }
+}
+
+fn files_dropped(paths: &gpui::ExternalPaths, onto: Option<SharedString>, cx: &mut Context<TreeView>) {
+    let paths = nexora_ui::dnd::dropped_paths(paths);
+    if !paths.is_empty() {
+        cx.emit(TreeFilesDropped { paths, onto });
+    }
+}
+
 impl Focusable for TreeView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -504,6 +599,31 @@ impl Render for TreeView {
             .track_focus(&self.focus)
             .tab_index(0)
             .on_key_down(cx.listener(Self::on_key))
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(|tree, event: &gpui::MouseDownEvent, _, cx| {
+                    if tree.is_blank(event.position) {
+                        tree.clear(cx);
+                        cx.emit(TreeBlankMenu {
+                            position: event.position,
+                        });
+                    }
+                }),
+            )
+            .on_click(cx.listener(|tree, event: &gpui::ClickEvent, _, cx| {
+                if event.mouse_position().is_some_and(|at| tree.is_blank(at)) {
+                    tree.clear(cx);
+                    if event.click_count() == 2 {
+                        cx.emit(TreeBlankActivated);
+                    }
+                }
+            }))
+            .when(self.droppable, |d| {
+                d.on_drop(cx.listener(|_, node: &DraggedNode, _, cx| node_dropped(node, None, cx)))
+                    .on_drop(cx.listener(|_, paths: &gpui::ExternalPaths, _, cx| {
+                        files_dropped(paths, None, cx);
+                    }))
+            })
             .size_full()
             .child(
                 uniform_list(
@@ -545,7 +665,7 @@ impl Render for TreeView {
                                         .items_center()
                                         .gap(px(4.0))
                                         .w_full()
-                                        .h(px(nexora_ui::scale::row(26.0)))
+                                        .h(px(nexora_ui::scale::row(ROW)))
                                         .pr(px(8.0))
                                         .pl(px(f32::from(u16::try_from(row.depth - 1).unwrap_or(u16::MAX))
                                             * INDENT
@@ -564,11 +684,38 @@ impl Render for TreeView {
                                             }
                                         })
                                         .when(focused && focused_tree, |d| d.border_1().border_color(ring))
+                                        .when(tree.droppable, |d| {
+                                            let over = theme.accent_subtle();
+                                            let dragged = DraggedNode {
+                                                tree: cx.entity_id(),
+                                                id: id.clone(),
+                                                label: label.clone(),
+                                            };
+                                            let (onto, under) = (id.clone(), id.clone());
+                                            d.on_drag(
+                                                dragged,
+                                                nexora_ui::dnd::label_preview(|n: &DraggedNode| {
+                                                    n.label.clone()
+                                                }),
+                                            )
+                                            .drag_over::<DraggedNode>(move |s, _, _, _| s.bg(over))
+                                            .drag_over::<gpui::ExternalPaths>(move |s, _, _, _| s.bg(over))
+                                            .on_drop(cx.listener(move |_, node: &DraggedNode, _, cx| {
+                                                node_dropped(node, Some(onto.clone()), cx);
+                                            }))
+                                            .on_drop(
+                                                cx.listener(move |_, paths: &gpui::ExternalPaths, _, cx| {
+                                                    files_dropped(paths, Some(under.clone()), cx);
+                                                }),
+                                            )
+                                        })
                                         .on_mouse_down(
                                             gpui::MouseButton::Right,
                                             cx.listener({
                                                 let id = id.clone();
-                                                move |_, event: &gpui::MouseDownEvent, _, cx| {
+                                                move |tree, event: &gpui::MouseDownEvent, _, cx| {
+                                                    tree.focused = Some(id.clone());
+                                                    cx.notify();
                                                     cx.emit(TreeMenu {
                                                         id: id.clone(),
                                                         position: event.position,
