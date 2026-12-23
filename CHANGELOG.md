@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.18] - 2026-12-23
+
 ### Ajouté
 
 - GitHub : onglet *Notifications*. La boîte de réception se filtre par dépôt, par raison et sur les non lues ; une notification se marque lue ou terminée, on peut s’en désabonner, et elle s’ouvre dans NEXORA quand son dépôt est sur cet ordinateur.
