@@ -1099,6 +1099,42 @@ fn the_bottom_panel_runs_a_terminal_that_gets_the_keys(cx: &mut TestAppContext) 
     f.services.terminals.close_all();
 }
 
+#[cfg(windows)]
+#[gpui::test]
+fn the_wheel_scrolls_the_history_or_goes_to_the_program(cx: &mut TestAppContext) {
+    use nexora_terminal::alacritty_terminal::grid::Scroll;
+    use nexora_terminal::alacritty_terminal::vte::ansi::{Processor, StdSyncHandler};
+    let f = open(cx);
+    testing::keys(f.cx, "ctrl-j");
+    f.cx.run_until_parked();
+    let session = f.services.terminals.list()[0].clone();
+    // Its prompt first: what the test writes then stays.
+    assert!(wait_for_screen(f.cx, &session, ">"));
+    let show = |text: &str| {
+        Processor::<StdSyncHandler>::new().advance(&mut *session.term().lock(), text.as_bytes());
+    };
+    show(&"line\r\n".repeat(200));
+    let name = Tree::capture(f.cx).names(Role::Terminal)[0].clone();
+    let at = testing::bounds(f.cx, Role::Terminal, &name).unwrap().center();
+    let mut wheel = || {
+        f.cx.simulate_event(gpui::ScrollEvent {
+            position: at,
+            delta: gpui::ScrollDelta::Lines(gpui::point(0.0, 1.0)),
+            ..Default::default()
+        });
+        f.cx.run_until_parked();
+        session.term().lock().grid().display_offset()
+    };
+    assert_eq!(wheel(), 3, "a notch goes three lines back");
+    // A program that asked for the mouse scrolls by itself.
+    session.term().lock().scroll_display(Scroll::Bottom);
+    show("\x1b[?1000h\x1b[?1006h");
+    assert_eq!(wheel(), 0);
+    show("\x1b[?1000l\x1b[?1006l");
+    assert_eq!(wheel(), 3);
+    f.services.terminals.close_all();
+}
+
 /// The terminals of the window.
 fn terminals(cx: &mut VisualTestContext) -> Entity<crate::views::terminal::TerminalWorkspace> {
     cx.update(|_, cx| {
@@ -1125,6 +1161,27 @@ fn terminals_split_zoom_close_and_change_tabs(cx: &mut TestAppContext) {
         assert_eq!(tab.active, leaves[1], "the new pane has the focus");
         (leaves[0].clone(), leaves[1].clone())
     });
+    // All are listed; the cross of one closes it alone.
+    assert!(testing::click(f.cx, Role::Button, "Split right"));
+    let third =
+        f.cx.update(|_, cx| ws.read(cx).active_tab(Surface::Bottom).unwrap().active.clone());
+    for (id, name) in [(&first, "First"), (&second, "Second"), (&third, "Third")] {
+        f.services.terminals.get(id).unwrap().rename(name);
+    }
+    f.cx.update(|_, cx| ws.update(cx, |_, cx| cx.notify()));
+    f.cx.run_until_parked();
+    let listed = Tree::capture(f.cx).names(Role::ListItem);
+    assert_eq!(listed, ["First", "Second", "Third"]);
+    assert!(testing::click(f.cx, Role::Button, "Close the pane Third"));
+    let listed = Tree::capture(f.cx).names(Role::ListItem);
+    assert_eq!(listed, ["First", "Second"]);
+    assert_eq!(f.services.terminals.list().len(), 2);
+    // A click on a name reaches its pane.
+    assert!(testing::click(f.cx, Role::ListItem, "First"));
+    let active =
+        f.cx.update(|_, cx| ws.read(cx).active_tab(Surface::Bottom).unwrap().active.clone());
+    assert_eq!(active, first);
+    f.cx.update(|window, cx| ws.update(cx, |w, cx| w.focus(&second, window, cx)));
     // Maximised, then restored.
     testing::keys(f.cx, "ctrl-shift-enter");
     assert_eq!(Tree::capture(f.cx).names(Role::Terminal).len(), 1);
@@ -1147,6 +1204,10 @@ fn terminals_split_zoom_close_and_change_tabs(cx: &mut TestAppContext) {
     f.cx.run_until_parked();
     let ids: Vec<String> = f.services.terminals.list().iter().map(|s| s.id.clone()).collect();
     assert_eq!(ids, std::slice::from_ref(&second));
+    assert!(
+        Tree::capture(f.cx).names(Role::ListItem).is_empty(),
+        "one pane: no list"
+    );
     // A new tab, then back to the first one.
     testing::keys(f.cx, "ctrl-shift-t");
     let (tabs, front) = f.cx.update(|_, cx| {

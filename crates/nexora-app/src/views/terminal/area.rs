@@ -13,19 +13,22 @@ use nexora_i18n::{Msg, Text, msg};
 use nexora_terminal::{Options, Shell, ShellKind};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
-use nexora_ui::scale::px;
-use nexora_ui::theme::Theme;
-use nexora_widgets::IconName;
+use nexora_ui::scale::{px, text_px};
+use nexora_ui::theme::{Theme, text};
 use nexora_widgets::button::{Button, ButtonSize, ButtonVariant, IconButton};
 use nexora_widgets::feedback::EmptyState;
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::navigation::{TabBar, TabBarItem, TabMark};
+use nexora_widgets::{Icon, IconName, IconSize};
 
 use super::panes::{Axis, Node};
 use super::workspace::{Dialog, Place, Surface, Tab, TerminalWorkspace};
 
 /// Share moved by an arrow key on a pane border.
 const KEY_STEP: f32 = 0.05;
+
+/// Width of the list of the panes.
+const PANE_LIST: f32 = 190.0;
 
 /// The label of a shell in menus.
 #[must_use]
@@ -552,6 +555,86 @@ impl TerminalArea {
         }
     }
 
+    /// The panes of a split tab, on its right: one click reaches a pane, or
+    /// closes it without the others.
+    fn pane_list(&self, w: &TerminalWorkspace, tab: &Tab, theme: &Theme, cx: &App) -> Option<AnyElement> {
+        let leaves = tab.root.leaves();
+        if leaves.len() < 2 {
+            return None;
+        }
+        let p = theme.palette;
+        let rows = leaves.into_iter().filter_map(|id| {
+            let session = w.services().terminals.get(id).ok()?;
+            let title = tab_title(&session, cx);
+            let program = w.program(id).map(str::to_string);
+            let active = tab.active == id;
+            let (focus, close) = (self.workspace.clone(), self.workspace.clone());
+            let (shown, closed) = (id.to_string(), id.to_string());
+            let name = title.clone();
+            Some(
+                div()
+                    .id(ElementId::Name(format!("terminal-pane-{id}").into()))
+                    .accessible(Role::ListItem, title.clone())
+                    .aria_selected(active)
+                    .tab_index(0)
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .pl(px(8.0))
+                    .pr(px(4.0))
+                    .h(px(30.0))
+                    .cursor_pointer()
+                    .text_size(text_px(text::XS.size))
+                    .text_color(if active { p.text } else { p.text_muted })
+                    .when(active, |d| d.bg(theme.accent_subtle()))
+                    .hover(|s| s.bg(p.surface_hover))
+                    .focus_visible(|s| s.bg(p.surface_hover))
+                    .on_click(move |_, window, cx| {
+                        focus.update(cx, |w, cx| w.focus(&shown, window, cx));
+                    })
+                    .child(Icon::new(IconName::SquareTerminal).size(IconSize::Sm))
+                    .child(div().flex_1().min_w_0().truncate().child(title))
+                    .children(program.map(|program| {
+                        div()
+                            .flex_none()
+                            .max_w(px(60.0))
+                            .truncate()
+                            .text_color(p.text_faint)
+                            .child(program)
+                    }))
+                    .child(
+                        IconButton::new(
+                            ElementId::Name(format!("terminal-pane-close-{id}").into()),
+                            IconName::X,
+                            msg!("terminal-panes-close", name = name),
+                        )
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::Xs)
+                        .on_click(move |_, window, cx| {
+                            cx.stop_propagation();
+                            close.update(cx, |w, cx| w.close(&closed, window, cx));
+                        }),
+                    ),
+            )
+        });
+        Some(
+            div()
+                .id("terminal-panes")
+                .accessible(Role::List, t(&msg!("terminal-panes-label"), cx))
+                .flex()
+                .flex_col()
+                .flex_none()
+                .w(px(PANE_LIST))
+                .h_full()
+                .border_l_1()
+                .border_color(p.border)
+                .bg(p.bg_subtle)
+                .overflow_y_scroll()
+                .children(rows)
+                .into_any_element(),
+        )
+    }
+
     fn border(&self, tab: &str, path: &[usize], index: usize, row: bool, theme: &Theme) -> AnyElement {
         let accent = theme.accent.color;
         let drag = BorderDrag(tab.to_string(), path.to_vec(), index);
@@ -727,6 +810,7 @@ impl Render for TerminalArea {
                 self.pane(w, &tab.id, &tab.root, Vec::new(), &theme)
             }
         });
+        let list = front.as_ref().and_then(|tab| self.pane_list(w, tab, &theme, cx));
         let ended = front
             .as_ref()
             .and_then(|t| w.services().terminals.get(&t.active).ok())
@@ -746,10 +830,19 @@ impl Render for TerminalArea {
             .child(bar)
             .child(
                 div()
+                    .flex()
                     .flex_1()
                     .min_h_0()
                     .overflow_hidden()
-                    .when_some(body, ParentElement::child),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .overflow_hidden()
+                            .when_some(body, ParentElement::child),
+                    )
+                    .children(list),
             )
             .when_some(ended, |d, session| {
                 let ws = self.workspace.clone();

@@ -12,10 +12,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - GitHub : onglet *Code* du dépôt courant, sans rien cloner ni récupérer. Il parcourt une branche, un tag ou un commit, cherche un fichier, affiche le code coloré, le Markdown et les images, l’auteur de chaque ligne (*blame*) et l’historique, et télécharge un fichier.
 - GitHub : page d’accueil du dépôt dans l’onglet *Code* : description, topics, étoiles, forks, abonnés, licence, langages, dernières releases, contributeurs et README.
 - Nouveau dépôt : création directement sur GitHub, vide, avec README, `.gitignore` et licence, ou depuis un dépôt modèle, puis clonage si vous le voulez.
+- Terminal : quand un terminal est divisé, une liste à droite montre ses volets. Un clic y mène, et sa croix ferme ce volet sans fermer les autres.
 
 ### Corrigé
 
-- GitHub : ouverte avant la fin de la recherche des projets, la page restait sur « aucun dépôt Git » ; elle affiche maintenant le dépôt dès qu’il est trouvé.
+- Terminal : la molette fait défiler la conversation de Claude Code et l’historique des autres programmes plein écran qui la gèrent ; elle ne faisait rien. `Maj+Page préc.` et `Maj+Page suiv.` leur parviennent aussi.
+- Terminal : `Maj+Entrée` va à la ligne dans Claude Code et PowerShell au lieu d’envoyer.
+- GitHub : ouverte avant la fin de la recherche des projets, la page restait sur « aucun dépôt Git », et l’onglet *Dépôts* pouvait rester vide ; les dépôts s’affichent maintenant dès qu’ils sont trouvés.
 - Accessibilité : les onglets du dépôt courant (Modifications, Historique, Code…) et les commits de l’historique sont annoncés par les lecteurs d’écran, et ces onglets s’atteignent au clavier.
 
 ## [0.1.0-alpha.17] - 2026-12-22

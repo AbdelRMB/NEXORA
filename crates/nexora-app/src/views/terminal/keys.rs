@@ -1,6 +1,42 @@
 //! The bytes a key sends to the program of a terminal (xterm sequences).
 
 use gpui::Keystroke;
+use nexora_terminal::alacritty_terminal::term::TermMode;
+
+/// Shift+Enter: a new line in what is being typed, without running it. A
+/// program with its own editor (bracketed paste: Claude Code, zsh…) takes
+/// Alt+Enter; the others get the key itself, as the Windows console
+/// describes it (`PSReadLine` adds a line).
+#[must_use]
+pub fn new_line(mode: TermMode) -> Vec<u8> {
+    if mode.contains(TermMode::BRACKETED_PASTE) {
+        b"\x1b\r".to_vec()
+    } else {
+        // Shift pressed, Enter pressed and released, Shift released:
+        // CSI key ; scan code ; character ; down ; modifiers ; repeat _
+        b"\x1b[16;42;0;1;16;1_\x1b[13;28;13;1;16;1_\x1b[13;28;13;0;16;1_\x1b[16;42;0;0;0;1_".to_vec()
+    }
+}
+
+/// Notches of the wheel over a cell (from 0), for a program that asked for
+/// the mouse; `None` when it did not: the terminal then scrolls its own
+/// history.
+#[must_use]
+pub fn wheel(mode: TermMode, notches: i32, row: usize, col: usize) -> Option<Vec<u8>> {
+    if !mode.intersects(TermMode::MOUSE_MODE) {
+        return None;
+    }
+    let button: u8 = if notches > 0 { 64 } else { 65 };
+    let one = if mode.contains(TermMode::SGR_MOUSE) {
+        format!("\x1b[<{button};{};{}M", col + 1, row + 1).into_bytes()
+    } else {
+        // The older form has one byte per position, and stops at 223.
+        let at = |n: usize| u8::try_from(n + 33).unwrap_or(u8::MAX);
+        vec![0x1b, b'[', b'M', 32 + button, at(col), at(row)]
+    };
+    // A few at most: a fast wheel must not flood the program.
+    Some(one.repeat(notches.unsigned_abs().min(10) as usize))
+}
 
 /// xterm modifier parameter: 1 + shift + 2·alt + 4·ctrl; `None` without
 /// modifier.
@@ -149,7 +185,9 @@ pub fn paste(text: &str, bracketed: bool) -> Vec<u8> {
 mod tests {
     use gpui::Keystroke;
 
-    use super::{bytes, paste};
+    use nexora_terminal::alacritty_terminal::term::TermMode;
+
+    use super::{bytes, new_line, paste, wheel};
 
     fn key(text: &'static str) -> Keystroke {
         Keystroke::parse(text).unwrap()
@@ -176,6 +214,24 @@ mod tests {
         assert_eq!(bytes(&typed("alt-b", "b"), false).unwrap(), b"\x1bb");
         assert_eq!(bytes(&typed("ctrl-alt-q", "@"), false).unwrap(), b"@");
         assert!(bytes(&key("shift"), false).is_none());
+    }
+
+    #[test]
+    fn the_wheel_goes_to_the_program_that_asked_for_the_mouse() {
+        let sgr = TermMode::MOUSE_MOTION | TermMode::SGR_MOUSE;
+        assert_eq!(wheel(TermMode::ALT_SCREEN, 1, 0, 0), None);
+        assert_eq!(wheel(sgr, 1, 4, 9).unwrap(), b"\x1b[<64;10;5M");
+        assert_eq!(wheel(sgr, -2, 0, 0).unwrap(), b"\x1b[<65;1;1M\x1b[<65;1;1M");
+        assert_eq!(
+            wheel(TermMode::MOUSE_REPORT_CLICK, 1, 0, 300).unwrap(),
+            [0x1b, b'[', b'M', 96, 255, 33]
+        );
+    }
+
+    #[test]
+    fn shift_enter_never_runs_the_line_of_an_editor() {
+        assert_eq!(new_line(TermMode::BRACKETED_PASTE), b"\x1b\r");
+        assert!(new_line(TermMode::empty()).ends_with(b"_"));
     }
 
     #[test]

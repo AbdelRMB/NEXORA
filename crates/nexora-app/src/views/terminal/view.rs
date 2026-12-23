@@ -42,6 +42,9 @@ use super::keys as input;
 use super::search::Search;
 use crate::startup::Services;
 
+/// Lines scrolled by a notch of the wheel.
+const NOTCH: f32 = 3.0;
+
 /// Space around the grid.
 const PADDING: f32 = 6.0;
 /// Half period of the blinking cursor.
@@ -327,6 +330,22 @@ impl TerminalView {
             }
             "f" if m.control && !m.alt => {
                 self.open_search(window, cx);
+                true
+            }
+            "enter" if m.shift && !m.control && !m.alt => {
+                let mode = *self.session.term().lock().mode();
+                self.write(&input::new_line(mode), cx);
+                true
+            }
+            // A full-screen program keeps its own history: the page keys are
+            // then for it.
+            "pageup" | "pagedown"
+                if m.shift
+                    && !m.control
+                    && self.session.term().lock().mode().contains(TermMode::ALT_SCREEN) =>
+            {
+                let page: &[u8] = if k.key == "pageup" { b"\x1b[5~" } else { b"\x1b[6~" };
+                self.write(page, cx);
                 true
             }
             "pageup" | "pagedown" if m.shift && !m.control => {
@@ -637,14 +656,28 @@ impl TerminalView {
             return;
         };
         let lines = match event.delta {
-            ScrollDelta::Lines(p) => p.y * 3.0,
+            ScrollDelta::Lines(p) => p.y * NOTCH,
             ScrollDelta::Pixels(p) => f32::from(p.y) / m.line_h,
         } + self.scroll_rest;
-        let whole = lines.trunc();
-        self.scroll_rest = lines - whole;
+        // A program that asked for the mouse (Claude Code, vim…) keeps its own
+        // history: it receives the notches of the wheel.
+        let mode = *self.session.term().lock().mode();
+        let reports = mode.intersects(TermMode::MOUSE_MODE);
+        let step = if reports { NOTCH } else { 1.0 };
+        let whole = (lines / step).trunc();
+        self.scroll_rest = lines - whole * step;
         #[allow(clippy::cast_possible_truncation, reason = "a few lines per event")]
         let delta = whole as i32;
         if delta == 0 {
+            return;
+        }
+        if reports {
+            if let Some((row, col, _)) = self.cell_at(event.position)
+                && let Some(bytes) = input::wheel(mode, delta, row, col)
+                && let Err(e) = self.session.write(&bytes)
+            {
+                tracing::debug!(error = %e, "wheel not sent to the program");
+            }
             return;
         }
         // The wheel only ever scrolls the history kept by the terminal: it never
