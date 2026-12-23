@@ -20,8 +20,9 @@ use nexora_widgets::{Button, ButtonVariant, Icon, IconName, IconSize};
 use super::{GitView, Tab, faint};
 use crate::git::Details;
 
-/// Width of the left column: its five tabs fit, in French too.
-const SIDEBAR_WIDTH: f32 = 360.0;
+/// Width of the left column. Its tabs go on a second line when they do not
+/// fit.
+const SIDEBAR_WIDTH: f32 = 400.0;
 
 /// What the branch needs next: the button of the toolbar, and the
 /// suggestion when there is nothing to commit.
@@ -86,6 +87,12 @@ impl GitView {
     /// on the right.
     pub fn with_releases(&mut self, list: gpui::AnyView, detail: gpui::AnyView, cx: &mut Context<Self>) {
         self.releases = Some((list, detail));
+        cx.notify();
+    }
+
+    /// Adds the Code tab, laid out the same way.
+    pub fn with_code(&mut self, list: gpui::AnyView, detail: gpui::AnyView, cx: &mut Context<Self>) {
+        self.code = Some((list, detail));
         cx.notify();
     }
 
@@ -165,6 +172,7 @@ impl GitView {
     fn desktop_tabs(&self, details: &Details, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex()
+            .flex_wrap()
             .flex_none()
             .border_b_1()
             .border_color(theme.palette.border)
@@ -176,6 +184,9 @@ impl GitView {
                 cx,
             ))
             .child(self.desktop_tab(Tab::History, &msg!("git-desktop-history"), None, theme, cx))
+            .when(self.code.is_some(), |d| {
+                d.child(self.desktop_tab(Tab::Code, &msg!("git-desktop-code"), None, theme, cx))
+            })
             .when(self.pull_requests.is_some(), |d| {
                 d.child(self.desktop_tab(
                     Tab::PullRequests,
@@ -256,6 +267,7 @@ impl GitView {
             Tab::Issues => self.issues.clone(),
             Tab::Actions => self.actions.clone(),
             Tab::Releases => self.releases.clone(),
+            Tab::Code => self.code.clone(),
             _ => None,
         };
         let main = if let Some((list, detail)) = given {

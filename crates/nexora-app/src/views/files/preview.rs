@@ -355,7 +355,7 @@ pub(super) struct FilePreview {
 
 impl EventEmitter<PreviewEvent> for FilePreview {}
 
-fn format_of(kind: ImageKind) -> ImageFormat {
+pub(crate) fn format_of(kind: ImageKind) -> ImageFormat {
     match kind {
         ImageKind::Png => ImageFormat::Png,
         ImageKind::Jpeg => ImageFormat::Jpeg,
@@ -367,7 +367,7 @@ fn format_of(kind: ImageKind) -> ImageFormat {
 }
 
 /// The language of a file, for its colours: its extension, or its name.
-fn language_of(path: &str) -> String {
+pub(crate) fn language_of(path: &str) -> String {
     let (_, name) = split_path(path);
     let lower = name.to_lowercase();
     match lower.as_str() {

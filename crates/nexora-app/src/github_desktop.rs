@@ -48,6 +48,33 @@ pub struct PublishRequest {
     pub private: bool,
 }
 
+/// A repository to create on GitHub itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RemoteRequest {
+    /// The repository.
+    pub new: NewRepository,
+    /// The template it is made from, `owner/name` (empty: none). It then
+    /// has the files of the template, not those of `new`.
+    pub template: String,
+    /// Every branch of the template, not only the default one.
+    pub all_branches: bool,
+    /// The folder it is then cloned into (empty: not cloned).
+    pub parent: String,
+}
+
+/// A repository created on GitHub.
+#[derive(Debug)]
+pub struct CreatedRemote {
+    /// `owner/name`.
+    pub full_name: String,
+    /// Its clone, by project ID, when one was asked. The repository exists
+    /// on GitHub even when it could not be cloned.
+    pub project: Option<Result<String, AppError>>,
+}
+
+/// How long the files of a template are waited for before cloning.
+const TEMPLATE_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
 /// The URL of `full_name` in the form of an existing URL (SSH or HTTPS).
 pub(crate) fn same_form(existing: &str, full_name: &str) -> String {
     if existing.starts_with("git@") || existing.to_ascii_lowercase().starts_with("ssh://") {
@@ -169,6 +196,54 @@ impl GitHubService {
         Ok(id)
     }
 
+    /// Creates a repository on GitHub, empty, with its first files or from a
+    /// template, then clones it when asked.
+    ///
+    /// # Errors
+    ///
+    /// `GITHUB_NOT_CONNECTED`, `INVALID_ARGUMENT`, `GITHUB_*`. A clone that
+    /// fails is told in the result.
+    pub fn create_remote(&self, req: &RemoteRequest) -> Result<CreatedRemote, AppError> {
+        valid_name(&req.new.name)?;
+        check_description(&req.new.description)?;
+        self.ready()?;
+        let client = &self.inner.client;
+        let repo = if req.template.is_empty() {
+            client.create_repository(&req.new)?
+        } else {
+            let (owner, name) = req
+                .template
+                .split_once('/')
+                .ok_or_else(|| AppError::new(ErrorCode::InvalidArgument).param("field", "template"))?;
+            let repo = client.create_from_template(owner, name, &req.new, req.all_branches)?;
+            if !req.parent.is_empty() {
+                self.wait_for_files(&repo.full_name);
+            }
+            repo
+        };
+        let project =
+            (!req.parent.is_empty()).then(|| self.clone_repository(&repo.clone_url, &req.parent, &repo.name));
+        Ok(CreatedRemote {
+            full_name: repo.full_name,
+            project,
+        })
+    }
+
+    /// GitHub copies the files of a template after it answered: cloned too
+    /// early, the repository would be empty.
+    fn wait_for_files(&self, full_name: &str) {
+        let Some((owner, name)) = full_name.split_once('/') else {
+            return;
+        };
+        let start = std::time::Instant::now();
+        while start.elapsed() < TEMPLATE_WAIT {
+            if matches!(self.inner.client.branch_refs(owner, name, true), Ok(b) if !b.is_empty()) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    }
+
     fn templates(&self, req: &CreateRequest) -> Result<Vec<(&'static str, String)>, AppError> {
         let mut files = Vec::new();
         if req.readme {
@@ -217,6 +292,7 @@ impl GitHubService {
             name: req.name.clone(),
             description: req.description.clone(),
             private: req.private,
+            ..NewRepository::default()
         })?;
         git.add_remote(project_id, "origin", &repo.clone_url)?;
         if !git.status(project_id)?.head.unborn {

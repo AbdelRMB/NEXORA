@@ -244,7 +244,8 @@ impl IssueList {
         }
     }
 
-    fn select(&mut self, number: u64, cx: &mut Context<Self>) {
+    /// Shows the issue `number`, in the list or not.
+    pub fn select(&mut self, number: u64, cx: &mut Context<Self>) {
         self.selected = Some(number);
         let known = match &self.issues {
             Loading::Ready(list) => list.iter().find(|i| i.number == number).cloned(),

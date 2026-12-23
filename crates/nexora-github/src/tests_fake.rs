@@ -930,3 +930,152 @@ fn an_issue_is_locked_pinned_transferred_and_gets_sub_issues() {
     assert!(c.add_sub_issue("octo", "repo-1", 5, 0).is_err());
     assert!(c.set_issue_type("octo", "repo-1", 5, Some(" ")).is_err());
 }
+
+#[test]
+fn the_inbox_is_read_and_its_threads_marked() {
+    use serde_json::{Value, json};
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    gh.with(|s| {
+        s.max_page = 2;
+        let thread = |id: u32| {
+            json!({
+                "id": id.to_string(), "unread": true, "reason": "mention",
+                "updated_at": "2026-12-20T10:00:00Z",
+                "subject": {"title": "T", "type": "Issue", "url": format!("https://api.github.com/repos/octo/app/issues/{id}")},
+                "repository": {"full_name": "octo/app"},
+            })
+        };
+        s.routes
+            .insert("/notifications".into(), (1..=3).map(thread).collect());
+        for (route, status) in [
+            ("PATCH /notifications/threads/1", 205),
+            ("DELETE /notifications/threads/2", 204),
+            ("DELETE /notifications/threads/3/subscription", 204),
+            ("PUT /notifications", 205),
+            ("PUT /repos/octo/app/notifications", 202),
+        ] {
+            s.write_routes.insert(route.into(), (status, Value::Null));
+        }
+    });
+    let c = &f.client;
+    let inbox = c.notifications(false, true).unwrap();
+    assert_eq!(inbox.len(), 3, "every page is read");
+    assert_eq!(inbox[2].target(), Subjects::Issue(3));
+    c.read_thread("1").unwrap();
+    c.finish_thread("2").unwrap();
+    c.unsubscribe_thread("3").unwrap();
+    c.read_all_threads(None, inbox[0].at()).unwrap();
+    c.read_all_threads(Some("octo/app"), inbox[0].at()).unwrap();
+    assert!(c.read_all_threads(Some("octo"), 0).is_err());
+    assert!(c.read_thread("1/subscription").is_err());
+    let writes = gh.with(|s| s.writes.clone());
+    assert_eq!(writes.len(), 5);
+    assert_eq!(writes[4].2["last_read_at"], "2026-12-20T10:00:00Z");
+}
+
+#[test]
+fn the_code_of_a_repository_is_browsed() {
+    use serde_json::json;
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let (commit, blob) = ("a".repeat(40), "b".repeat(40));
+    let repo = "/repos/octo/repo-1";
+    gh.with(|s| {
+        let mut route = |path: &str, value| s.routes.insert(format!("{repo}{path}"), value);
+        route(
+            "/branches",
+            json!([{"name": "main", "commit": {"sha": commit}}, {"name": "odd", "commit": {"sha": "x"}}]),
+        );
+        route(
+            &format!("/git/trees/{commit}"),
+            json!({"truncated": true, "tree": [
+                {"path": "src", "mode": "040000", "type": "tree", "sha": blob},
+                {"path": "src/été.rs", "mode": "100644", "type": "blob", "sha": blob, "size": 3},
+                {"path": "lib", "mode": "160000", "type": "commit", "sha": blob},
+                {"path": "to", "mode": "120000", "type": "blob", "sha": blob, "size": 1},
+                {"path": "../out", "mode": "100644", "type": "blob", "sha": blob},
+            ]}),
+        );
+        route(&format!("/git/blobs/{blob}"), json!("fn"));
+        route("/readme", json!({"path": "README.md", "content": "77u/IyBI\naQ==\n"}));
+        route("/languages", json!({"C": 5, "Rust": 90}));
+        route("/commits", json!([{"sha": commit, "commit": {"message": "One\n\nMore"}}]));
+        s.graphql.push((
+            "blame(path: $path)".into(),
+            json!({"data": {"repository": {"object": {"blame": {"ranges": [
+                {"startingLine": 3, "endingLine": 4, "commit": {"oid": "c", "messageHeadline": "Two", "author": {"name": "Ann", "user": null}}},
+                {"startingLine": 1, "endingLine": 2, "commit": {"oid": "c", "messageHeadline": "One", "author": {"name": "O", "user": {"login": "octo"}}}},
+            ]}}}}}),
+        ));
+    });
+    let c = &f.client;
+    let branches = c.branch_refs("octo", "repo-1", true).unwrap();
+    assert_eq!(branches.len(), 1, "a branch without a commit is left out");
+    let tree = c.file_tree("octo", "repo-1", &branches[0].sha).unwrap();
+    assert!(tree.truncated);
+    let kinds: Vec<EntryKind> = tree.entries.iter().map(|e| e.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            EntryKind::Folder,
+            EntryKind::File,
+            EntryKind::Submodule,
+            EntryKind::Link
+        ]
+    );
+    let (bytes, cut) = c.file_content("octo", "repo-1", &blob, 2).unwrap();
+    assert_eq!((bytes.len(), cut), (2, true));
+    let readme = c.readme("octo", "repo-1", &commit).unwrap().unwrap();
+    assert_eq!(readme.text, "# Hi");
+    assert!(c.readme("octo", "repo-2", &commit).unwrap().is_none());
+    assert_eq!(c.languages("octo", "repo-1", true).unwrap()[0].0, "Rust");
+    let log = c.commits("octo", "repo-1", &commit, Some("src/été.rs")).unwrap();
+    assert_eq!(log[0].title(), "One");
+    assert!(
+        gh.paths()
+            .iter()
+            .any(|p| p.ends_with("&path=src%2F%C3%A9t%C3%A9.rs"))
+    );
+    let blame = c.blame("octo", "repo-1", &commit, "src/été.rs").unwrap();
+    assert_eq!((blame[0].start, blame[0].author.as_str()), (1, "octo"));
+    assert_eq!(blame[1].author, "Ann");
+    assert!(c.blame("octo", "repo-1", "main", "a").is_err());
+}
+
+#[test]
+fn a_repository_is_created_with_its_first_files_or_from_a_template() {
+    let gh = github(1);
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    gh.with(|s| {
+        s.write_routes.insert(
+            "POST /repos/octo/repo-1/generate".into(),
+            (201, fake::repository(9, "acme", "made")),
+        );
+    });
+    let mut new = NewRepository {
+        name: "fresh".into(),
+        private: true,
+        license: "mit".into(),
+        ..NewRepository::default()
+    };
+    f.client.create_repository(&new).unwrap();
+    new.org = "acme".into();
+    let made = f
+        .client
+        .create_from_template("octo", "repo-1", &new, true)
+        .unwrap();
+    assert_eq!(made.full_name, "acme/made");
+    let writes = gh.with(|s| s.writes.clone());
+    assert_eq!(writes[0].2["auto_init"], true);
+    assert_eq!(writes[0].2["license_template"], "mit");
+    assert!(writes[0].2.get("gitignore_template").is_none());
+    assert_eq!(writes[1].2["owner"], "acme");
+    assert_eq!(writes[1].2["include_all_branches"], true);
+    new.license = "../x".into();
+    new.org.clear();
+    assert!(f.client.create_repository(&new).is_err());
+}

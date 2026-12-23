@@ -106,12 +106,18 @@ Le rafraîchissement est manuel (« Rafraîchir », « Tout rafraîchir ») ou p
     - merge, squash and merge, rebase de la branche courante avec aperçu, comparaison (commits présents d’un seul côté, au choix, `A..B` et `B..A` ; fichiers modifiés et lignes ajoutées ou retirées depuis la séparation, `diff --numstat A...B` ; différence globale) ;
     - suppression d'une branche distante après saisie de son nom ;
     - changement de branche avec des modifications : « Les laisser sur la branche » (stash rattaché, proposé au retour) ou « Les emporter ».
+- **Code** (onglet de *Dépôt courant*) : le dépôt tel qu'il est sur GitHub, sans clone ni fetch.
+  - Branche ou tag au choix, ou commit de l'historique ; arborescence lue en une requête (`git/trees?recursive=1`, un avertissement signale une liste tronquée par GitHub) ; recherche d'un fichier par son nom ou son chemin.
+  - Fichier : code coloré (2 Mio au plus), Markdown sans HTML, images (20 Mio au plus) ; *blame* (GraphQL) ; historique (100 commits) ; copie ; téléchargement (100 Mio au plus) vers un emplacement choisi. Le contenu n'est pas gardé en cache.
+  - Accueil : description, topics, étoiles, forks, abonnés, licence, langages, dernières releases, contributeurs et README.
+- **Notifications** : boîte de réception filtrée par dépôt, raison et non lues ; marquer lue ou terminée, se désabonner, tout marquer comme lu (confirmé). Une PR, une issue, un run ou une release s'ouvre dans NEXORA si le dépôt est sur cet ordinateur, sinon sur GitHub après confirmation (les discussions aussi).
 - **Cloner** : depuis les dépôts du compte et des organisations (recherche), ou depuis une URL HTTPS ou SSH. Le dossier proposé est le **dossier des dépôts** (`C:\Nexora\Github` par défaut, créé au premier clone, modifiable dans Paramètres › GitHub) ; un autre dossier peut être choisi. Le dépôt rejoint *Projects*. « Nouveau dépôt » propose le même dossier.
 - **Déplacer dans le dossier des dépôts…** : au clic droit sur un dépôt qui n'y est pas ([détails](./DISCOVERY.md#déplacement-dans-le-dossier-des-dépôts)).
 - **Nouveau dépôt** :
   - nom, description, README, `.gitignore` et licence tirés des modèles de GitHub ;
   - premier commit ;
-  - publication possible sur le compte ou une organisation, en public ou en privé.
+  - publication possible sur le compte ou une organisation, en public ou en privé ;
+  - ou création directement sur GitHub (*Sur GitHub*), avec ces fichiers ou depuis un dépôt modèle, puis clonage si demandé. Si le clonage échoue, le dépôt créé reste sur GitHub et l'erreur est affichée.
 
 ## Détails d'un dépôt
 
@@ -136,7 +142,7 @@ La liste des projets et la page des dépôts montrent une icône pour le dernier
 
 ## Ce qui reste à faire
 
-- **Bêta** : releases, notifications, commits distants et timeline ; Actions : artefacts, dernier état dans la liste des dépôts ; verrouiller, épingler, transférer et supprimer une issue.
+- **Bêta** : modifier un fichier sur GitHub, réglages d'un dépôt, commits distants et timeline ; Actions : artefacts, dernier état dans la liste des dépôts.
 - **Parité GitHub Desktop** : réordonner ou fusionner des commits par glisser-déposer (le menu d’un commit le fait déjà), créer une branche depuis une PR.
 - **Page globale** : colonne du dernier commit distant, liste des dépôts sans remote GitHub (comptés seulement), vue de comparaison des clones.
 - **Autres** : taille maximale configurable du cache ; demande automatique d'un scope au premier usage d'une fonctionnalité.
@@ -151,7 +157,8 @@ La liste des projets et la page des dépôts montrent une icône pour le dernier
 | Commit, push, pull, fetch, branches, merge, rebase, stash, conflits | Fait (Phase 05 et 06) |
 | Pull Requests et issues : lire, créer, commenter, modifier, trier, fermer, rouvrir, fusionner une PR | Fait |
 | Actions : lire les exécutions, les jobs et les logs, relancer, annuler, lancer, activer ou désactiver un workflow | Fait |
-| Releases, notifications, gists | Pas encore (Bêta) |
+| Releases, notifications, code distant, création d'un dépôt | Fait |
+| Gists | Pas encore (Bêta) |
 | Facturation, sécurité du compte (2FA, mot de passe, sessions) | Impossible par l'API : lien vers github.com |
 
 ## Implémentation (`nexora-github`)

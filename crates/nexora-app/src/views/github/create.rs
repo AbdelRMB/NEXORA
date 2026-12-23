@@ -7,7 +7,7 @@ use gpui::{
     Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
-use nexora_github::Repository;
+use nexora_github::{NewRepository, Repository};
 use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
@@ -25,7 +25,7 @@ use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use super::dialogs::{HasPublishFields, PublishFields};
-use crate::github::{CreateRequest, GitHubService};
+use crate::github::{CreateRequest, GitHubService, RemoteRequest};
 use crate::views::projects::actions::choose_folder;
 
 /// `.gitignore` templates offered (names of GitHub's templates).
@@ -50,6 +50,8 @@ const LICENSES: [&str; 6] = [
 ];
 /// No template.
 const NONE: &str = "none";
+/// A template repository typed by hand.
+const OTHER: &str = "other";
 /// Most repositories of the account listed.
 const MAX_LISTED: usize = 200;
 
@@ -467,8 +469,8 @@ impl Render for CloneDialog {
     }
 }
 
-/// Creates a repository on this computer, published on GitHub when asked.
-/// It opens itself when created.
+/// Creates a repository on this computer, published on GitHub when asked,
+/// or on GitHub itself, cloned when asked. It opens itself when created.
 #[allow(clippy::struct_excessive_bools, reason = "choices of the dialog")]
 pub struct CreateDialog {
     github: GitHubService,
@@ -481,6 +483,15 @@ pub struct CreateDialog {
     license_value: String,
     readme: bool,
     publish: bool,
+    /// Created on GitHub rather than on this computer.
+    remote: bool,
+    /// The template repositories of the account, or [`OTHER`].
+    template: Entity<Select>,
+    template_value: String,
+    other: Entity<TextField>,
+    other_value: String,
+    all_branches: bool,
+    clone_after: bool,
     busy: bool,
     error: Option<AppError>,
     cancel: FocusHandle,
@@ -518,6 +529,25 @@ fn template_select<V: 'static>(
     cx.new(|cx| Select::new(id, label, options, Some(SharedString::from(NONE)), cx))
 }
 
+/// Whether `text` is `owner/name`.
+fn is_full_name(text: &str) -> bool {
+    text.split_once('/')
+        .is_some_and(|(o, n)| nexora_github::valid_name(o).is_ok() && nexora_github::valid_name(n).is_ok())
+}
+
+/// No template, those of the account, or another one.
+fn template_options(repos: &[Repository]) -> Vec<SelectOption> {
+    let mut out = vec![SelectOption::new(NONE, msg!("github-dialogs-none"))];
+    out.extend(
+        repos
+            .iter()
+            .filter(|r| r.is_template)
+            .map(|r| SelectOption::new(r.full_name.clone(), Text::data(r.full_name.clone()))),
+    );
+    out.push(SelectOption::new(OTHER, msg!("github-dialogs-templateAnother")));
+    out
+}
+
 impl CreateDialog {
     /// Opens the dialog.
     pub fn new(github: GitHubService, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -537,7 +567,45 @@ impl CreateDialog {
             true,
             cx,
         );
+        let template = cx.new(|cx| {
+            Select::new(
+                "github-template",
+                msg!("github-dialogs-template"),
+                template_options(&[]),
+                Some(SharedString::from(NONE)),
+                cx,
+            )
+            .searchable()
+        });
+        let other = cx.new(|cx| {
+            TextField::new(
+                msg!("github-dialogs-templateOther"),
+                Text::data("owner/name"),
+                window,
+                cx,
+            )
+        });
+        if connected {
+            let (gh, select) = (github.clone(), template.clone());
+            let task = cx.background_spawn(async move { gh.user_repositories(false) });
+            cx.spawn(async move |_, cx| {
+                if let Ok(repos) = task.await {
+                    select.update(cx, |s, cx| s.set_options(template_options(&repos), cx));
+                }
+            })
+            .detach();
+        }
         let mut subscriptions = fields.subscribe(cx);
+        subscriptions.push(
+            cx.subscribe(&template, |this: &mut Self, _, e: &SelectChanged, cx| {
+                this.template_value = e.0.to_string();
+                cx.notify();
+            }),
+        );
+        subscriptions.push(cx.subscribe(&other, |this: &mut Self, _, e: &Changed, cx| {
+            this.other_value = e.0.trim().to_string();
+            cx.notify();
+        }));
         subscriptions.push(
             cx.subscribe(&gitignore, |this: &mut Self, _, e: &SelectChanged, cx| {
                 this.gitignore_value = e.0.to_string();
@@ -566,6 +634,13 @@ impl CreateDialog {
             license_value: NONE.into(),
             readme: true,
             publish: false,
+            remote: false,
+            template,
+            template_value: NONE.into(),
+            other,
+            other_value: String::new(),
+            all_branches: false,
+            clone_after: true,
             busy: false,
             error: None,
             cancel,
@@ -585,7 +660,74 @@ impl CreateDialog {
     }
 
     fn ready(&self) -> bool {
-        !self.parent.is_empty() && self.fields.valid()
+        let folder = !self.parent.is_empty() || (self.remote && !self.clone_after);
+        let template = !self.remote || self.template_value != OTHER || is_full_name(&self.other_value);
+        folder && template && self.fields.valid()
+    }
+
+    /// The template repository chosen, `owner/name`; empty for none.
+    fn chosen_template(&self) -> &str {
+        match self.template_value.as_str() {
+            NONE => "",
+            OTHER => &self.other_value,
+            name => name,
+        }
+    }
+
+    fn remote_request(&self) -> RemoteRequest {
+        let local = self.request();
+        RemoteRequest {
+            new: NewRepository {
+                org: local.org,
+                name: local.name,
+                description: local.description,
+                private: local.private,
+                readme: local.readme,
+                gitignore: local.gitignore,
+                license: local.license,
+            },
+            template: self.chosen_template().to_string(),
+            all_branches: self.all_branches,
+            parent: if self.clone_after {
+                local.parent
+            } else {
+                String::new()
+            },
+        }
+    }
+
+    fn create_remote(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.busy = true;
+        self.error = None;
+        let (github, request) = (self.github.clone(), self.remote_request());
+        let task = cx.background_spawn(async move { github.create_remote(&request) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.busy = false;
+                match result {
+                    Ok(made) => {
+                        let done = msg!("github-dialogs-createdRemote", name = made.full_name);
+                        Toasts::success(done, ToastOptions::default(), cx);
+                        // It exists on GitHub: the dialog never offers to
+                        // create it a second time.
+                        let project = match made.project {
+                            Some(Ok(id)) => Some(id),
+                            Some(Err(e)) => {
+                                Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                                None
+                            }
+                            None => None,
+                        };
+                        this.close(project, window, cx);
+                    }
+                    Err(e) => this.error = Some(e),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
     }
 
     fn request(&self) -> CreateRequest {
@@ -606,6 +748,10 @@ impl CreateDialog {
 
     fn create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.busy || !self.ready() {
+            return;
+        }
+        if self.remote {
+            self.create_remote(window, cx);
             return;
         }
         self.busy = true;
@@ -641,11 +787,81 @@ impl CreateDialog {
     }
 }
 
+impl CreateDialog {
+    /// A box that changes one choice of the dialog.
+    fn choice(
+        id: &'static str,
+        label: Msg,
+        on: bool,
+        set: impl Fn(&mut Self, bool) + 'static,
+        cx: &Context<Self>,
+    ) -> Checkbox {
+        let this = cx.entity().downgrade();
+        Checkbox::new(id, label, on).on_change(move |on, _, cx| {
+            let _ = this.update(cx, |this, cx| {
+                set(this, on);
+                cx.notify();
+            });
+        })
+    }
+
+    /// On this computer, or on GitHub.
+    fn place(&self, cx: &Context<Self>) -> impl IntoElement {
+        let this = cx.entity().downgrade();
+        SegmentedControl::new(
+            "github-create-place",
+            msg!("github-dialogs-place"),
+            vec![
+                Choice::new("local", msg!("github-dialogs-placeLocal")),
+                Choice::new("remote", msg!("github-dialogs-placeRemote")),
+            ],
+            if self.remote { "remote" } else { "local" },
+        )
+        .on_change(move |value, _, cx| {
+            let _ = this.update(cx, |this, cx| {
+                this.remote = value.as_ref() == "remote";
+                cx.notify();
+            });
+        })
+    }
+
+    /// The template repository, and what is taken from it.
+    fn template_fields(&self, cx: &Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .child(
+                Field::new(msg!("github-dialogs-template"), self.template.clone())
+                    .description(msg!("github-dialogs-templateHelp")),
+            )
+            .when(self.template_value == OTHER, |d| {
+                let wrong = !self.other_value.is_empty() && !is_full_name(&self.other_value);
+                d.child(
+                    Field::new(msg!("github-dialogs-templateOther"), self.other.clone())
+                        .error(wrong.then(|| msg!("github-dialogs-templateInvalid").into())),
+                )
+            })
+            .when(self.template_value != NONE, |d| {
+                d.child(Self::choice(
+                    "github-all-branches",
+                    msg!("github-dialogs-allBranches"),
+                    self.all_branches,
+                    |this, on| this.all_branches = on,
+                    cx,
+                ))
+            })
+    }
+}
+
 impl Render for CreateDialog {
+    #[allow(clippy::too_many_lines, reason = "the fields, one after the other")]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let this = cx.entity().downgrade();
-        let (readme, publish, private) = (this.clone(), this.clone(), this.clone());
+        let private = this.clone();
+        let from_template = self.remote && self.template_value != NONE;
+        let folder = !self.remote || self.clone_after;
         let templates = div()
             .flex()
             .gap(px(12.0))
@@ -662,16 +878,15 @@ impl Render for CreateDialog {
             .flex()
             .flex_col()
             .gap(px(12.0))
-            .child(folder_field(&self.parent, cx, |this: &mut Self, path, _| {
-                this.parent = path;
-            }))
-            .child(self.fields.render(self.publish, move |on, _, cx| {
+            .when(self.connected, |d| d.child(self.place(cx)))
+            .child(self.fields.render(self.publish || self.remote, move |on, _, cx| {
                 let _ = private.update(cx, |this, cx| {
                     this.fields.private = on;
                     cx.notify();
                 });
             }))
-            .when(self.connected, |d| d.child(templates))
+            .when(self.remote, |d| d.child(self.template_fields(cx)))
+            .when(self.connected && !from_template, |d| d.child(templates))
             .when(!self.connected, |d| {
                 d.child(
                     div()
@@ -680,30 +895,38 @@ impl Render for CreateDialog {
                         .child(t(&msg!("github-dialogs-templatesNeedAccount"), cx)),
                 )
             })
-            .child(
-                Checkbox::new("github-readme", msg!("github-dialogs-readme"), self.readme).on_change(
-                    move |on, _, cx| {
-                        let _ = readme.update(cx, |this, cx| {
-                            this.readme = on;
-                            cx.notify();
-                        });
-                    },
-                ),
-            )
-            .child(
-                Checkbox::new(
+            .when(!from_template, |d| {
+                d.child(Self::choice(
+                    "github-readme",
+                    msg!("github-dialogs-readme"),
+                    self.readme,
+                    |this, on| this.readme = on,
+                    cx,
+                ))
+            })
+            .child(if self.remote {
+                Self::choice(
+                    "github-clone-after",
+                    msg!("github-dialogs-cloneAfter"),
+                    self.clone_after,
+                    |this, on| this.clone_after = on,
+                    cx,
+                )
+            } else {
+                Self::choice(
                     "github-publish-too",
                     msg!("github-dialogs-publishToo"),
                     self.publish,
+                    |this, on| this.publish = on,
+                    cx,
                 )
                 .disabled(!self.connected)
-                .on_change(move |on, _, cx| {
-                    let _ = publish.update(cx, |this, cx| {
-                        this.publish = on;
-                        cx.notify();
-                    });
-                }),
-            )
+            })
+            .when(folder, |d| {
+                d.child(folder_field(&self.parent, cx, |this: &mut Self, path, _| {
+                    this.parent = path;
+                }))
+            })
             .children(error_line("github-create-error", self.error.as_ref(), cx));
         let footer = div()
             .flex()
@@ -718,7 +941,9 @@ impl Render for CreateDialog {
             .child(
                 Button::new(
                     "create-confirm",
-                    if self.publish {
+                    if self.remote {
+                        msg!("github-dialogs-createRemote")
+                    } else if self.publish {
                         msg!("github-dialogs-createAndPublish")
                     } else {
                         msg!("github-dialogs-create")
@@ -742,7 +967,23 @@ impl Render for CreateDialog {
 
 #[cfg(test)]
 mod tests {
-    use super::name_from_url;
+    use super::{is_full_name, name_from_url, template_options};
+    use nexora_github::Repository;
+
+    #[test]
+    fn only_templates_are_offered_and_only_full_names_typed() {
+        let repo = |name: &str, is_template| Repository {
+            full_name: name.into(),
+            is_template,
+            ..Repository::default()
+        };
+        let options = template_options(&[repo("a/b", true), repo("a/c", false)]);
+        assert_eq!(options.len(), 3, "none, one template, another one");
+        assert!(is_full_name("octo/app"));
+        for wrong in ["", "octo", "octo/", "octo/app/x", "https://github.com/octo/app"] {
+            assert!(!is_full_name(wrong), "{wrong}");
+        }
+    }
 
     #[test]
     fn the_folder_name_comes_from_the_url() {

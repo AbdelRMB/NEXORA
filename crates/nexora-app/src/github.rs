@@ -1102,7 +1102,7 @@ impl GitHubService {
 
 #[path = "github_desktop.rs"]
 mod desktop;
-pub use desktop::{CreateRequest, PublishRequest};
+pub use desktop::{CreateRequest, CreatedRemote, PublishRequest, RemoteRequest};
 
 #[path = "github_pulls.rs"]
 mod new_pull;
@@ -1112,8 +1112,14 @@ pub use new_pull::{PullChoices, PullDraft, PushFirst};
 mod actions;
 pub use actions::{FOLLOW_EVERY, LogView, RunDetail, WORKFLOW_COMPLETED, WorkflowChoices, WorkflowCompleted};
 
+#[path = "github_code.rs"]
+mod code;
+pub use code::{RepoHome, RepoRefs};
 #[path = "github_issues.rs"]
 mod issues;
+#[path = "github_notifications.rs"]
+mod notifications;
+pub use notifications::{InboxThread, ThreadAction};
 #[path = "github_releases.rs"]
 mod releases;
 

@@ -188,6 +188,49 @@ fn whole_lines(mut text: String) -> String {
     text
 }
 
+/// What a file that is not a picture holds: its text, the picture of a
+/// drawing, or nothing that can be shown.
+fn text_content(bytes: &[u8], ext: &str) -> Content {
+    let partial = bytes.len() as u64 > MAX_TEXT;
+    decode(bytes, partial).map_or(Content::Binary, |(text, encoding)| {
+        let picture = (ext == "svg" && !partial).then(|| svg::draw(&text)).flatten();
+        match picture {
+            Some(bytes) => Content::Image {
+                kind: ImageKind::Png,
+                bytes,
+                source: Some(text),
+            },
+            None => Content::Text {
+                text: if partial { whole_lines(text) } else { text },
+                encoding,
+                partial,
+            },
+        }
+    })
+}
+
+/// What a file that is not on this computer holds, from its `name` and its
+/// first `bytes` (one more than [`MAX_IMAGE`] at most).
+#[must_use]
+pub fn content_of(name: &str, mut bytes: Vec<u8>) -> Content {
+    let ext = name
+        .rsplit_once('.')
+        .map_or_default(|(_, ext)| ext.to_lowercase());
+    match image_kind(&bytes, &ext) {
+        Some(_) if bytes.len() as u64 > MAX_IMAGE => Content::TooLarge,
+        Some(kind) => Content::Image {
+            kind,
+            bytes,
+            source: None,
+        },
+        None => {
+            // One more byte tells whether there is more.
+            bytes.truncate(usize::try_from(MAX_TEXT + 1).unwrap_or(usize::MAX));
+            text_content(&bytes, &ext)
+        }
+    }
+}
+
 impl Root {
     /// The preview of the file `rel`.
     ///
@@ -225,22 +268,7 @@ impl Root {
                 }
             }
         } else {
-            let partial = bytes.len() as u64 > MAX_TEXT;
-            decode(&bytes, partial).map_or(Content::Binary, |(text, encoding)| {
-                let picture = (ext == "svg" && !partial).then(|| svg::draw(&text)).flatten();
-                match picture {
-                    Some(bytes) => Content::Image {
-                        kind: ImageKind::Png,
-                        bytes,
-                        source: Some(text),
-                    },
-                    None => Content::Text {
-                        text: if partial { whole_lines(text) } else { text },
-                        encoding,
-                        partial,
-                    },
-                }
-            })
+            text_content(&bytes, &ext)
         };
         Ok(Preview {
             path: rel.replace('\\', "/"),

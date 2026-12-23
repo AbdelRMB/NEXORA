@@ -569,11 +569,23 @@ impl Client {
     /// Reads a file GitHub redirects to, at most `limit` bytes; says
     /// whether some are missing. Never cached.
     pub(crate) fn download(&self, p: Priority, path: &str, limit: u64) -> Result<(Vec<u8>, bool), AppError> {
+        self.download_as(p, path, limit, None)
+    }
+
+    /// Like [`Client::download`], asking for the media type `accept`.
+    pub(crate) fn download_as(
+        &self,
+        p: Priority,
+        path: &str,
+        limit: u64,
+        accept: Option<&str>,
+    ) -> Result<(Vec<u8>, bool), AppError> {
+        let headers: Vec<(&str, String)> = accept.map(|a| ("Accept", a.to_string())).into_iter().collect();
         let (_, token) = self.tokens()?.token()?;
         self.admit(p)?;
         let _slot = self.inner.slots.acquire(p);
         let mut cut = false;
-        let reply = self.once_with("GET", path, None, &[], &token, false, |res| {
+        let reply = self.once_with("GET", path, None, &headers, &token, false, |res| {
             let (reply, more) = wire::read_start(res, limit)?;
             cut = more;
             Ok(reply)
@@ -685,9 +697,11 @@ impl Client {
         let mut b = ureq::http::Request::builder()
             .method(method)
             .uri(format!("{}{path}", self.inner.base))
-            .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", API_VERSION)
             .header("User-Agent", wire::user_agent());
+        if !headers.iter().any(|(k, _)| *k == "Accept") {
+            b = b.header("Accept", "application/vnd.github+json");
+        }
         for (k, v) in headers {
             b = b.header(*k, v);
         }

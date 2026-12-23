@@ -418,6 +418,7 @@ git-desktop-pullRequests = PR
 git-desktop-issues = Issues
 git-desktop-actions = Actions
 git-desktop-releases = Releases
+git-desktop-code = Code
 git-lines-added = Ligne ajoutée { $line }
 git-lines-clear = Effacer la sélection
 git-lines-count =

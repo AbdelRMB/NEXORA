@@ -15,6 +15,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use super::create::{CloneDialog, CreateDialog, Done};
 use super::current::{CurrentRepository, OpenTerminal};
+use super::notifications::{Inbox, OpenSubject};
 use super::repositories::{OpenHere, OpenProject, RepositoriesTable};
 use crate::git::GitService;
 use crate::github::GitHubService;
@@ -22,6 +23,32 @@ use crate::nav::{Page, ProjectTab, Route};
 use crate::projects::Projects;
 use crate::shell::Shell;
 use crate::startup::Services;
+
+/// A part of the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Section {
+    Current,
+    Repositories,
+    Notifications,
+}
+
+impl Section {
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Current => "current",
+            Self::Repositories => "repositories",
+            Self::Notifications => "notifications",
+        }
+    }
+
+    fn parse(key: &str) -> Self {
+        match key {
+            "repositories" => Self::Repositories,
+            "notifications" => Self::Notifications,
+            _ => Self::Current,
+        }
+    }
+}
 
 /// The GitHub page.
 pub struct GitHubPage {
@@ -32,7 +59,8 @@ pub struct GitHubPage {
     data: std::path::PathBuf,
     table: Entity<RepositoriesTable>,
     current: Option<Entity<CurrentRepository>>,
-    showing_current: bool,
+    inbox: Option<Entity<Inbox>>,
+    section: Section,
     clone: Option<Entity<CloneDialog>>,
     create: Option<Entity<CreateDialog>>,
     subscriptions: Vec<Subscription>,
@@ -80,18 +108,19 @@ impl GitHubPage {
             data: services.paths.data.clone(),
             table,
             current: None,
-            showing_current: false,
+            inbox: None,
+            section: Section::Current,
             clone: None,
             create: None,
             subscriptions,
         };
-        page.show_section(true, window, cx);
+        page.show_section(Section::Current, window, cx);
         page
     }
 
     /// Shows a project's repository in the "current repository" tab.
     fn show_repository(&mut self, project: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_section(true, window, cx);
+        self.show_section(Section::Current, window, cx);
         if let Some(current) = &self.current {
             current.update(cx, |c, cx| c.show(project, window, cx));
         }
@@ -99,7 +128,7 @@ impl GitHubPage {
 
     /// Shows the workflow runs of a project.
     pub fn show_actions(&mut self, project: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_section(true, window, cx);
+        self.show_section(Section::Current, window, cx);
         if let Some(current) = &self.current {
             current.update(cx, |c, cx| c.show_actions(project, window, cx));
         }
@@ -163,11 +192,25 @@ impl GitHubPage {
 }
 
 impl GitHubPage {
-    /// Shows the repositories, or the current repository (created the
-    /// first time).
-    fn show_section(&mut self, current: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.showing_current = current;
-        if current && self.current.is_none() {
+    /// Shows a section (created the first time).
+    fn show_section(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
+        self.section = section;
+        if section == Section::Notifications && self.inbox.is_none() {
+            let github = self.github.clone();
+            let inbox = cx.new(|cx| Inbox::new(github, cx));
+            self.subscriptions.push(cx.subscribe_in(
+                &inbox,
+                window,
+                |this, _, e: &OpenSubject, window, cx| {
+                    this.show_section(Section::Current, window, cx);
+                    if let Some(current) = &this.current {
+                        current.update(cx, |c, cx| c.show_subject(e.0.clone(), &e.1, window, cx));
+                    }
+                },
+            ));
+            self.inbox = Some(inbox);
+        }
+        if section == Section::Current && self.current.is_none() {
             let (github, git, projects, data) = (
                 self.github.clone(),
                 self.git.clone(),
@@ -191,29 +234,27 @@ impl GitHubPage {
         let items = vec![
             TabItem::new("current", msg!("github-page-current")),
             TabItem::new("repositories", msg!("github-page-repositories")),
+            TabItem::new("notifications", msg!("github-page-notifications")),
         ];
         let this = cx.entity().downgrade();
         Tabs::new(
             "github-sections",
             msg!("github-page-sections"),
             items,
-            if self.showing_current {
-                "current"
-            } else {
-                "repositories"
-            },
+            self.section.key(),
         )
         .on_select(move |value, window, cx| {
-            let current = value.as_ref() == "current";
-            let _ = this.update(cx, |this, cx| this.show_section(current, window, cx));
+            let section = Section::parse(value.as_ref());
+            let _ = this.update(cx, |this, cx| this.show_section(section, window, cx));
         })
     }
 }
 
 impl Render for GitHubPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body: gpui::AnyElement = match &self.current {
-            Some(current) if self.showing_current => current.clone().into_any_element(),
+        let body: gpui::AnyElement = match (self.section, &self.current, &self.inbox) {
+            (Section::Current, Some(current), _) => current.clone().into_any_element(),
+            (Section::Notifications, _, Some(inbox)) => inbox.clone().into_any_element(),
             _ => self.table.clone().into_any_element(),
         };
         let actions = div()

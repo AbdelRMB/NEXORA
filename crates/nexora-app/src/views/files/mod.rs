@@ -38,6 +38,8 @@ use nexora_widgets::tree::{TreeActivated, TreeMenu, TreeOpened, TreeSelected, Tr
 use nexora_widgets::{ButtonSize, IconButton, IconName};
 
 use self::preview::{FilePreview, PreviewEvent};
+pub(crate) use self::preview::{format_of, language_of};
+pub(crate) use self::state::icon_of;
 use self::state::{FilesState, Marks, Node, Shown, WIDTH, favorites_id, find, flat};
 use super::tasks::{detail::failed, run};
 use crate::files::{FILES_CHANGED, Files, FilesChanged, Folder};

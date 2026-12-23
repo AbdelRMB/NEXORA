@@ -3,6 +3,7 @@
 
 pub mod actions;
 pub mod badges;
+pub mod code;
 pub mod connect;
 mod conversation;
 pub mod create;
@@ -13,6 +14,7 @@ pub mod issues;
 mod menus;
 pub mod meta;
 pub mod new_pull;
+pub mod notifications;
 pub mod page;
 pub mod pulls;
 pub mod releases;

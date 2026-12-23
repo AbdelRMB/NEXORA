@@ -90,13 +90,29 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
     ("nexora-notes", &["nexora-core", "nexora-db"]),
     ("nexora-snippets", &["nexora-core", "nexora-db"]),
     ("nexora-files", &["nexora-core", "nexora-platform", "nexora-db"]),
+    ("nexora-search", &["nexora-core", "nexora-db"]),
+    (
+        "nexora-workspaces",
+        &["nexora-core", "nexora-db", "nexora-projects"],
+    ),
+    (
+        "nexora-environments",
+        &["nexora-core", "nexora-process", "nexora-db", "nexora-secrets"],
+    ),
     // Interface
     ("nexora-ui", &["nexora-core", "nexora-platform", "nexora-i18n"]),
     // A text library, without a domain: the interface may use it.
     ("nexora-editor", &[]),
+    ("nexora-syntax", &[]),
     (
         "nexora-widgets",
-        &["nexora-core", "nexora-i18n", "nexora-ui", "nexora-editor"],
+        &[
+            "nexora-core",
+            "nexora-i18n",
+            "nexora-ui",
+            "nexora-editor",
+            "nexora-syntax",
+        ],
     ),
     // Application: may use every crate.
     (
@@ -117,6 +133,9 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "nexora-notes",
             "nexora-snippets",
             "nexora-files",
+            "nexora-search",
+            "nexora-workspaces",
+            "nexora-environments",
             "nexora-git",
             "nexora-github",
             "nexora-terminal",

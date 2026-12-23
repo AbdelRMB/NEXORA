@@ -234,6 +234,21 @@ fn repositories_are_created_and_checked_before_github_is_called() {
         "templates come from GitHub"
     );
     assert!(!parent.path().join("templated").exists(), "nothing created");
+    let remote = |name: &str| RemoteRequest {
+        new: nexora_github::NewRepository {
+            name: name.into(),
+            ..nexora_github::NewRepository::default()
+        },
+        ..RemoteRequest::default()
+    };
+    assert_eq!(
+        gh.create_remote(&remote("bad name")).unwrap_err().code(),
+        ErrorCode::InvalidArgument
+    );
+    assert_eq!(
+        gh.create_remote(&remote("demo")).unwrap_err().code(),
+        ErrorCode::GitHubNotConnected
+    );
     let id = gh.create_repository(&request("demo")).unwrap();
     assert!(parent.path().join("demo").join(".git").exists());
     assert!(services.git.status(&id).unwrap().head.unborn);
@@ -516,4 +531,170 @@ fn a_pull_request_is_read_side_by_side() {
         load.lock().unwrap().1 >= 4,
         "the requests do not wait for each other"
     );
+}
+
+/// Answers GET requests from `routes` (path without query), 404 otherwise.
+fn fixed_api(routes: Vec<(String, serde_json::Value)>) -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            let _ = reader.read_line(&mut first);
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                    break;
+                }
+            }
+            let asked = first.split_whitespace().nth(1).unwrap_or_default();
+            let path = asked.split('?').next().unwrap_or_default();
+            let (status, answer) = routes.iter().find(|(p, _)| p == path).map_or_else(
+                || ("404 Not Found", "{}".to_string()),
+                |(_, v)| {
+                    // A text is the content of a file, sent as it is.
+                    let text = v.as_str().map_or_else(|| v.to_string(), str::to_string);
+                    ("200 OK", text)
+                },
+            );
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nX-OAuth-Scopes: repo, notifications\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                answer.len()
+            );
+        }
+    });
+    url
+}
+
+/// A service connected to `url`, and the project of `octo/demo`.
+fn connected_to(url: String, data: &Path, repo: &Path) -> (GitHubService, String) {
+    let root = data.to_string_lossy().into_owned();
+    let paths = AppPaths::resolve(|key| (key == "NEXORA_DATA_DIR").then(|| root.clone())).unwrap();
+    let services = crate::startup::start(paths).unwrap();
+    let gh = GitHubService::new(Deps {
+        db: services.db.clone(),
+        bus: services.bus.clone(),
+        settings: services.settings.clone(),
+        jobs: services.jobs.clone(),
+        store: Arc::new(Store::memory()),
+        git: services.git.clone(),
+        discovery: services.discovery.service().clone(),
+        api_url: Some(url),
+    });
+    gh.inner.auth.login_with_token("test-token").unwrap();
+    git(repo, &["init", "-q", "-b", "main"]);
+    git(
+        repo,
+        &["remote", "add", "origin", "https://github.com/octo/demo.git"],
+    );
+    let id = services
+        .discovery
+        .service()
+        .add_project(&repo.display().to_string())
+        .unwrap();
+    (gh, id)
+}
+
+#[gpui::test]
+fn the_code_and_the_inbox_of_github_are_shown(cx: &mut gpui::TestAppContext) {
+    use crate::views::github::code::page::CodePage;
+    use crate::views::github::code::{CodeOpened, CodeTree};
+    use crate::views::github::notifications::Inbox;
+    use nexora_ui::testing::{self, Tree};
+    use serde_json::json;
+
+    if Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let (commit, blob) = ("a".repeat(40), "b".repeat(40));
+    let r = |path: &str, v| (format!("/repos/octo/demo{path}"), v);
+    let url = fixed_api(vec![
+        ("/user".into(), json!({"id": 1, "login": "octo"})),
+        r(
+            "",
+            json!({
+                "id": 1, "name": "demo", "full_name": "octo/demo", "owner": {"login": "octo"},
+                "html_url": "https://github.com/octo/demo", "default_branch": "main",
+                "description": "A demo", "visibility": "public", "stargazers_count": 3,
+                "license": {"name": "MIT License", "spdx_id": "MIT"}, "topics": ["rust"],
+            }),
+        ),
+        r("/branches", json!([{"name": "main", "commit": {"sha": commit}}])),
+        r("/tags", json!([])),
+        r(
+            &format!("/git/trees/{commit}"),
+            json!({"tree": [{"path": "src/main.rs", "mode": "100644", "type": "blob", "sha": blob, "size": 12}]}),
+        ),
+        r(&format!("/git/blobs/{blob}"), json!("fn main() {}\n")),
+        r("/languages", json!({"Rust": 10})),
+        r("/contributors", json!([{"login": "octo", "contributions": 4}])),
+        r("/releases", json!([])),
+        (
+            "/notifications".into(),
+            json!([{
+                "id": "1", "unread": true, "reason": "mention", "updated_at": "2026-12-01T10:00:00Z",
+                "subject": {"title": "Zoom is broken", "type": "Issue",
+                    "url": "https://api.github.com/repos/octo/demo/issues/7"},
+                "repository": {"full_name": "octo/demo"},
+            }]),
+        ),
+    ]);
+    let (data, repo) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (gh, id) = connected_to(url, data.path(), repo.path());
+    cx.update(|cx| {
+        cx.set_global(nexora_ui::theme::Theme::default());
+        nexora_ui::i18n::set_language(nexora_i18n::Lang::En, cx);
+    });
+
+    let opened = Arc::new(Mutex::new(Vec::<CodeOpened>::new()));
+    let (tree, cx) = cx.add_window_view({
+        let (gh, id) = (gh.clone(), id.clone());
+        move |window, cx| CodeTree::new(gh, id, window, cx)
+    });
+    cx.update(|_, cx| {
+        let seen = opened.clone();
+        cx.subscribe(&tree, move |_, e: &CodeOpened, _| {
+            seen.lock().unwrap().push(e.clone());
+        })
+        .detach();
+    });
+    cx.run_until_parked();
+    assert!(testing::click(cx, gpui::Role::TreeItem, "src"));
+    // The first page was asked for before anyone listened.
+    assert!(testing::click(cx, gpui::Role::Button, "Home"));
+    let home = opened.lock().unwrap()[0].clone();
+    assert_eq!((home.at.label.as_str(), home.file.as_ref()), ("main", None));
+    cx.update(|window, cx| {
+        let first = tree.read(cx).search_focus(cx);
+        window.focus(&first, cx);
+    });
+    cx.simulate_input("main.rs");
+    cx.run_until_parked();
+    assert!(testing::click(cx, gpui::Role::TreeItem, "main.rs"));
+    let file = opened.lock().unwrap().last().unwrap().clone();
+    assert_eq!(file.file.as_ref().unwrap().path, "src/main.rs");
+
+    let (page, cx) = cx.cx.add_window_view({
+        let (gh, id) = (gh.clone(), id.clone());
+        move |_, cx| CodePage::new(gh, id, cx)
+    });
+    page.update(cx, |p, cx| p.show(home, cx));
+    cx.run_until_parked();
+    let shown = Tree::capture(cx);
+    assert!(shown.find(gpui::Role::Tab, "Home").is_some());
+    assert!(shown.find(gpui::Role::Tab, "Blame").is_none(), "of a file only");
+    page.update(cx, |p, cx| p.show(file, cx));
+    cx.run_until_parked();
+    assert!(testing::click(cx, gpui::Role::Tab, "Blame"));
+    assert!(testing::click(cx, gpui::Role::Tab, "History"));
+    cx.run_until_parked();
+
+    let (_, cx) = cx.cx.add_window_view(move |_, cx| Inbox::new(gh, cx));
+    cx.run_until_parked();
+    let names = Tree::capture(cx).names(gpui::Role::Button);
+    assert!(names.iter().any(|n| n.contains("Zoom is broken")), "{names:?}");
 }

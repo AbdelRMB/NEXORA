@@ -20,7 +20,7 @@ pub use edit::{MAX_EDITABLE, MAX_OPENED, Opened, Stamp, encode};
 pub use favorites::Favorites;
 pub use list::{Entry, Kind, Link, Listing, MAX_ENTRIES, Root, is_heavy, is_program, parent_of};
 pub use ops::MAX_COPIED;
-pub use preview::{Content, Encoding, ImageKind, MAX_IMAGE, MAX_TEXT, Preview};
+pub use preview::{Content, Encoding, ImageKind, MAX_IMAGE, MAX_TEXT, Preview, content_of};
 pub use search::{FileHits, Hit, MAX_HITS, MAX_SEARCHED, Query, Searched, matcher, replaced, replacement};
 pub use walk::MAX_WALKED;
 pub use watch::{WATCH_DEBOUNCE, Watcher};

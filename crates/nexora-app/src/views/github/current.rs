@@ -14,7 +14,7 @@ use gpui::{
     Subscription, Window, canvas, div, point, prelude::FluentBuilder,
 };
 use nexora_core::{AppError, ErrorCode};
-use nexora_github::ACCOUNT_CHANGED;
+use nexora_github::{ACCOUNT_CHANGED, Subjects};
 use nexora_i18n::{Msg, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{Format, t};
@@ -28,6 +28,8 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize
 
 use super::actions::view::{RunChanged, RunView};
 use super::actions::{RunList, RunSelected};
+use super::code::page::{BrowseCommit, CodePage};
+use super::code::{CodeOpened, CodeTree};
 use super::issues::form::{IssueDialog, IssueFormClosed};
 use super::issues::view::{IssueChanged, IssueView};
 use super::issues::{IssueList, IssueSelected, NewIssueRequested};
@@ -59,6 +61,7 @@ pub struct CurrentRepository {
     pub(super) view: Option<Entity<GitView>>,
     list: Option<Entity<PullList>>,
     issues: Option<Entity<IssueList>>,
+    releases: Option<Entity<ReleaseList>>,
     info: Option<(Entity<RepositoryInfo>, Subscription)>,
     pub(super) menu: Entity<Menu>,
     pub(super) repo_menu_slot: Slot,
@@ -149,6 +152,7 @@ impl CurrentRepository {
             projects,
             list: None,
             issues: None,
+            releases: None,
             info: None,
             menu,
             repo_menu_slot: Rc::new(Cell::new(None)),
@@ -274,6 +278,7 @@ impl CurrentRepository {
         let (issues, issue) = self.issue_views(&id, window, cx);
         let (runs, run) = self.action_views(&id, window, cx);
         let (releases, release) = self.release_views(&id, window, cx);
+        let (code, page) = self.code_views(&id, window, cx);
         self.project = Some(project);
         // A repository just cloned or created is not in the list yet.
         if self.current_repo().is_none() {
@@ -289,6 +294,7 @@ impl CurrentRepository {
             view.with_issues(issues.into(), issue.into(), cx);
             view.with_actions(runs.into(), run.into(), cx);
             view.with_releases(releases.into(), release.into(), cx);
+            view.with_code(code.into(), page.into(), cx);
             view
         });
         // The toolbar follows the status and the operations of the view.
@@ -371,7 +377,29 @@ impl CurrentRepository {
             let list = list.clone();
             move |_, _, _: &ReleaseChanged, cx| list.update(cx, |l, cx| l.load(true, cx))
         }));
+        self.releases = Some(list.clone());
         (list, detail)
+    }
+
+    /// The files of `project` on GitHub, and what is chosen there.
+    fn code_views(
+        &mut self,
+        project: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<CodeTree>, Entity<CodePage>) {
+        let (github, id) = (self.github.clone(), project.to_string());
+        let tree = cx.new(|cx| CodeTree::new(github.clone(), id.clone(), window, cx));
+        let page = cx.new(|cx| CodePage::new(github, id, cx));
+        self.pulls.push(cx.subscribe(&tree, {
+            let page = page.clone();
+            move |_, _, opened: &CodeOpened, cx| page.update(cx, |p, cx| p.show(opened.clone(), cx))
+        }));
+        self.pulls.push(cx.subscribe(&page, {
+            let tree = tree.clone();
+            move |_, _, e: &BrowseCommit, cx| tree.update(cx, |t, cx| t.browse_commit(e.0.clone(), cx))
+        }));
+        (tree, page)
     }
 
     /// Shows the workflow runs of `project`.
@@ -379,6 +407,42 @@ impl CurrentRepository {
         self.show(project, window, cx);
         if let Some(view) = &self.view {
             view.update(cx, |v, cx| v.show(Tab::Actions, window, cx));
+        }
+    }
+
+    /// Shows what a notification is about in the repository of `project`.
+    pub fn show_subject(
+        &mut self,
+        project: String,
+        subject: &Subjects,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show(project, window, cx);
+        let tab = match subject {
+            Subjects::Pull(number) => {
+                if let Some(list) = &self.list {
+                    list.update(cx, |l, cx| l.select(*number, cx));
+                }
+                Tab::PullRequests
+            }
+            Subjects::Issue(number) => {
+                if let Some(list) = &self.issues {
+                    list.update(cx, |l, cx| l.select(*number, cx));
+                }
+                Tab::Issues
+            }
+            Subjects::Release(id) => {
+                if let Some(list) = &self.releases {
+                    list.update(cx, |l, cx| l.open(*id, cx));
+                }
+                Tab::Releases
+            }
+            Subjects::Runs => Tab::Actions,
+            Subjects::Commit(_) | Subjects::Discussions | Subjects::Repository => return,
+        };
+        if let Some(view) = &self.view {
+            view.update(cx, |v, cx| v.show(tab, window, cx));
         }
     }
 

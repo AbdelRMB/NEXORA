@@ -194,7 +194,8 @@ impl PullList {
         }
     }
 
-    fn select(&mut self, number: u64, cx: &mut Context<Self>) {
+    /// Shows the pull request `number`, in the list or not.
+    pub fn select(&mut self, number: u64, cx: &mut Context<Self>) {
         self.selected = Some(number);
         let known = match &self.pulls {
             Loading::Ready(list) => list.iter().find(|p| p.number == number).cloned(),

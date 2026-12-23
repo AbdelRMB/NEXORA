@@ -73,6 +73,8 @@ pub enum Tab {
     Actions,
     /// Releases (same layout, when given).
     Releases,
+    /// The code on GitHub (same layout, when given).
+    Code,
 }
 
 impl Tab {
@@ -89,6 +91,7 @@ impl Tab {
             Tab::Issues => "issues",
             Tab::Actions => "actions",
             Tab::Releases => "releases",
+            Tab::Code => "code",
         }
     }
 }
@@ -152,6 +155,8 @@ pub struct GitView {
     actions: Option<(gpui::AnyView, gpui::AnyView)>,
     /// The same for the releases.
     releases: Option<(gpui::AnyView, gpui::AnyView)>,
+    /// The same for the code on GitHub.
+    code: Option<(gpui::AnyView, gpui::AnyView)>,
     extras: Option<coauthors::Extras>,
     push_menu: Entity<Menu>,
     confirm: Option<Entity<ConfirmDialog>>,
@@ -265,6 +270,7 @@ impl GitView {
             issues: None,
             actions: None,
             releases: None,
+            code: None,
             extras: None,
             push_menu,
             confirm: None,
@@ -293,7 +299,7 @@ impl GitView {
             Tab::Branches => self.load_branches(window, cx),
             Tab::Stashes => self.load_stashes(cx),
             Tab::Tags => self.load_tags(cx),
-            Tab::Changes | Tab::PullRequests | Tab::Issues | Tab::Actions | Tab::Releases => {}
+            Tab::Changes | Tab::PullRequests | Tab::Issues | Tab::Actions | Tab::Releases | Tab::Code => {}
         }
         cx.notify();
     }
@@ -894,7 +900,12 @@ impl GitView {
                     Tab::Changes => msg!("git-view-changes", count = count),
                     Tab::History => msg!("git-view-history"),
                     Tab::Branches => msg!("git-view-branches"),
-                    Tab::Stashes | Tab::PullRequests | Tab::Issues | Tab::Actions | Tab::Releases => {
+                    Tab::Stashes
+                    | Tab::PullRequests
+                    | Tab::Issues
+                    | Tab::Actions
+                    | Tab::Releases
+                    | Tab::Code => {
                         msg!("git-view-stashes")
                     }
                     Tab::Tags => msg!("git-view-tags"),
@@ -982,7 +993,7 @@ impl Render for GitView {
                 Tab::Changes => self.render_changes(&details, &theme, window, cx),
                 Tab::History => self.render_history(&details, &theme, window, cx),
                 Tab::Branches => self.render_branches(&details, &theme, window, cx),
-                Tab::Stashes | Tab::PullRequests | Tab::Issues | Tab::Actions | Tab::Releases => {
+                Tab::Stashes | Tab::PullRequests | Tab::Issues | Tab::Actions | Tab::Releases | Tab::Code => {
                     self.render_stashes(&theme, window, cx)
                 }
                 Tab::Tags => self.render_tags(&theme, window, cx),

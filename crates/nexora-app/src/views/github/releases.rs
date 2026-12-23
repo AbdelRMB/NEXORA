@@ -135,6 +135,12 @@ impl ReleaseList {
         cx.notify();
     }
 
+    /// Shows the release `id`, in a list read again.
+    pub fn open(&mut self, id: u64, cx: &mut Context<Self>) {
+        self.selected = Some(id);
+        self.load(true, cx);
+    }
+
     fn row(
         &self,
         release: &Release,

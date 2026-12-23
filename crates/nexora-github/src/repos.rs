@@ -167,6 +167,35 @@ pub struct Repository {
     /// GitHub deletes the branch of a merged pull request itself.
     #[serde(default)]
     pub delete_branch_on_merge: Option<bool>,
+    /// Forks.
+    #[serde(default, rename = "forks_count")]
+    pub forks: i64,
+    /// Accounts that watch it (sent for one repository, not in a list).
+    #[serde(default, rename = "subscribers_count")]
+    pub watchers: i64,
+    /// Topics.
+    #[serde(default)]
+    pub topics: Vec<String>,
+    /// Its site.
+    #[serde(default)]
+    pub homepage: Option<String>,
+    /// Its licence.
+    #[serde(default)]
+    pub license: Option<License>,
+    /// Other repositories can be made from it.
+    #[serde(default)]
+    pub is_template: bool,
+}
+
+/// The licence of a repository.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct License {
+    /// Its name.
+    #[serde(default)]
+    pub name: String,
+    /// Its SPDX identifier, `NOASSERTION` when GitHub does not know it.
+    #[serde(default)]
+    pub spdx_id: Option<String>,
 }
 
 impl Repository {
@@ -217,6 +246,12 @@ pub struct NewRepository {
     pub description: String,
     /// Private.
     pub private: bool,
+    /// Starts with a README (implied by the two below).
+    pub readme: bool,
+    /// A `.gitignore` template of GitHub (empty: none).
+    pub gitignore: String,
+    /// A licence of GitHub, by key (empty: none).
+    pub license: String,
 }
 
 /// A person who can be credited as co-author.
@@ -455,7 +490,7 @@ impl Client {
             .map(|(list, _)| list)
     }
 
-    /// Creates an empty repository.
+    /// Creates a repository, empty unless it starts with files.
     ///
     /// # Errors
     ///
@@ -471,9 +506,57 @@ impl Client {
         if r.description.chars().count() > 350 {
             return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "description"));
         }
-        let body = json!({"name": r.name, "description": r.description, "private": r.private});
+        let mut body = json!({"name": r.name, "description": r.description, "private": r.private});
+        if r.readme || !r.gitignore.is_empty() || !r.license.is_empty() {
+            body["auto_init"] = json!(true);
+        }
+        for (field, value) in [
+            ("gitignore_template", &r.gitignore),
+            ("license_template", &r.license),
+        ] {
+            if !value.is_empty() {
+                valid_name(value)?;
+                body[field] = json!(value);
+            }
+        }
         self.write("POST", &path, Some(&body))?
             .ok_or_else(|| AppError::new(ErrorCode::GitHubUnavailable))
+    }
+
+    /// Creates a repository from the template `owner/name`, with its files
+    /// but not its history; `all_branches`: not only the default one. The
+    /// first files of `r` are those of the template.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn create_from_template(
+        &self,
+        owner: &str,
+        name: &str,
+        r: &NewRepository,
+        all_branches: bool,
+    ) -> Result<Repository, AppError> {
+        valid_name(&r.name)?;
+        if r.description.chars().count() > 350 {
+            return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "description"));
+        }
+        let mut body = json!({
+            "name": r.name,
+            "description": r.description,
+            "private": r.private,
+            "include_all_branches": all_branches,
+        });
+        if !r.org.is_empty() {
+            valid_name(&r.org)?;
+            body["owner"] = json!(r.org);
+        }
+        self.write(
+            "POST",
+            &format!("{}/generate", repo_path(owner, name)?),
+            Some(&body),
+        )?
+        .ok_or_else(|| AppError::new(ErrorCode::GitHubUnavailable))
     }
 
     /// Forks a repository into the account (or an organisation) and waits

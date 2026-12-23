@@ -182,7 +182,7 @@ impl Shown<'_> {
 }
 
 /// The icon of a file.
-pub(super) fn icon_of(name: &str) -> IconName {
+pub(crate) fn icon_of(name: &str) -> IconName {
     let ext = name
         .rsplit_once('.')
         .map_or(String::new(), |(_, e)| e.to_lowercase());
