@@ -180,6 +180,12 @@ pub struct Start {
     pub restored: Vec<u8>,
 }
 
+/// Ends what a program killed while it ran left on in the output restored: a
+/// sequence cut, a synchronised update, the alternate screen, the mouse, the
+/// focus, pasting and cursor modes, colours. Without it the wheel would go to
+/// a program that is no longer there.
+pub const RESTORED_RESET: &str = "\x1b\\\x1b[?2026l\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1005l\x1b[?1006l\x1b[?1004l\x1b[?2004l\x1b[?1l\x1b>\x1b7\x1b[r\x1b8\x1b[?7h\x1b[?25h\x1b[0m\x1b[J";
+
 impl Session {
     /// Starts reading `pty`, then calls `on_exit` with the exit code.
     #[must_use]
@@ -436,6 +442,24 @@ mod tests {
             out.push(cell.c);
         }
         out
+    }
+
+    #[test]
+    fn a_program_killed_leaves_no_mode_in_a_terminal_restored() {
+        let mut term = Term::new(
+            Config::default(),
+            &TermSize { cols: 80, rows: 24 },
+            alacritty_terminal::event::VoidListener,
+        );
+        let before = *term.mode();
+        let mut parser = Processor::<alacritty_terminal::vte::ansi::StdSyncHandler>::new();
+        // Claude Code, stopped in the middle of a frame.
+        let left = "PS> claude\r\n\x1b[?2004h\x1b[?1004h\x1b[?1049h\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[?25l\x1b[?2026hframe\x1b]0;tit";
+        parser.advance(&mut term, format!("{left}{RESTORED_RESET}\r\nend").as_bytes());
+        assert_eq!(*term.mode(), before);
+        let text: String = term.renderable_content().display_iter.map(|c| c.c).collect();
+        assert!(text.contains("claude") && text.contains("end"), "{text}");
+        assert!(!text.contains("frame"), "{text}");
     }
 
     #[test]

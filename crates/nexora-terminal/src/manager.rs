@@ -248,7 +248,7 @@ impl Manager {
         }
         args.extend(options.args.iter().cloned());
         let (cols, rows) = (options.cols, options.rows);
-        let mut env = BTreeMap::new();
+        let mut env = full_screen_env(|k| std::env::var_os(k).is_some());
         if !origin.project_id.is_empty() {
             env.extend((self.project_env)(&origin.project_id));
         }
@@ -399,6 +399,19 @@ impl Manager {
     }
 }
 
+/// Claude Code drawn in full screen, its input fixed at the bottom and its
+/// conversation scrolled by the wheel. Without this it goes back to its
+/// classic display after a launch cut short, as when NEXORA restarts. What
+/// the user set (`is_set`) is kept.
+fn full_screen_env(is_set: impl Fn(&str) -> bool) -> BTreeMap<String, String> {
+    const FULL_SCREEN: &str = "CLAUDE_CODE_NO_FLICKER";
+    let chosen = is_set(FULL_SCREEN) || is_set("CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN");
+    (!chosen)
+        .then(|| (FULL_SCREEN.to_string(), "1".to_string()))
+        .into_iter()
+        .collect()
+}
+
 #[cfg(test)]
 #[cfg(windows)]
 mod tests {
@@ -455,6 +468,14 @@ mod tests {
             .unwrap_err();
         assert_eq!(missing.code(), ErrorCode::PathNotFound);
         m.close_all();
+    }
+
+    #[test]
+    fn claude_code_is_in_full_screen_unless_the_user_chose() {
+        assert_eq!(full_screen_env(|_| false)["CLAUDE_CODE_NO_FLICKER"], "1");
+        for set in ["CLAUDE_CODE_NO_FLICKER", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"] {
+            assert!(full_screen_env(|k| k == set).is_empty(), "{set}");
+        }
     }
 
     #[test]

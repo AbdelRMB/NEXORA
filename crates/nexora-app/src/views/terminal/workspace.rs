@@ -294,7 +294,12 @@ impl TerminalWorkspace {
             let (mut options, project) = self.services.terminal.restore_options(s, run_startup);
             (options.cols, options.rows) = INITIAL;
             if content && !s.content.is_empty() {
-                options.restored = format!("{}\r\n\x1b[2m── {marker} ──\x1b[0m\r\n", s.content).into_bytes();
+                options.restored = format!(
+                    "{}{}\r\n\x1b[2m── {marker} ──\x1b[0m\r\n",
+                    s.content,
+                    nexora_terminal::session::RESTORED_RESET
+                )
+                .into_bytes();
             }
             let opened = match self.services.terminals.open(&options) {
                 // The folder no longer exists: the project's, or the home.
