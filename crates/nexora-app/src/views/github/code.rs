@@ -27,6 +27,8 @@ use crate::github::{GitHubService, RepoRefs};
 use crate::views::files::icon_of;
 use crate::views::git::model::split_path;
 
+pub mod commit;
+pub mod edit;
 pub mod page;
 
 /// Files listed for a search.
@@ -48,7 +50,14 @@ pub struct CodeOpened {
     pub at: At,
     /// A file; `None`: the home page.
     pub file: Option<TreeEntry>,
+    /// It can be changed there: the last commit of a branch, in a repository
+    /// the account may write to.
+    pub writable: bool,
 }
+
+/// Create a file on this branch.
+#[derive(Clone, Debug)]
+pub struct NewFileRequested(pub At);
 
 /// The values of the selector: a branch, a tag or a commit may have the
 /// same name.
@@ -178,6 +187,8 @@ pub struct CodeTree {
     search: Entity<SearchInput>,
     query: String,
     view: Entity<TreeView>,
+    /// The file to show once those of its commit are read.
+    wanted: Option<String>,
     /// Raised by each read: an older one that ends later is ignored.
     reading: u64,
     _subscriptions: Vec<Subscription>,
@@ -193,6 +204,7 @@ impl std::fmt::Debug for CodeTree {
 }
 
 impl EventEmitter<CodeOpened> for CodeTree {}
+impl EventEmitter<NewFileRequested> for CodeTree {}
 
 impl CodeTree {
     /// The code of `project`, read when first shown.
@@ -238,6 +250,7 @@ impl CodeTree {
             search,
             query: String::new(),
             view,
+            wanted: None,
             reading: 0,
             _subscriptions: subscriptions,
         }
@@ -309,15 +322,42 @@ impl CodeTree {
             });
         }
         self.at = at;
+        self.wanted = None;
         self.view.update(cx, |v, cx| v.set_selected(None, cx));
         self.home(cx);
         self.load_files(cx);
+    }
+
+    /// Whether a commit can be added to what is shown.
+    fn writable(&self) -> bool {
+        matches!(&self.refs, Loading::Ready(refs)
+            if refs.can_write && value_of(refs, &self.at).starts_with("b:"))
+    }
+
+    /// Shows the file `path` of the commit just added to `branch`.
+    pub fn show_commit(&mut self, branch: &str, sha: String, path: Option<String>, cx: &mut Context<Self>) {
+        if let Loading::Ready(refs) = &self.refs {
+            let mut refs = RepoRefs::clone(refs);
+            if let Some(known) = refs.branches.iter_mut().find(|b| b.name == branch) {
+                known.sha.clone_from(&sha);
+            } else {
+                refs.branches.push(nexora_github::GitRef {
+                    name: branch.to_string(),
+                    sha: sha.clone(),
+                });
+            }
+            self.refs = Loading::Ready(Rc::new(refs));
+        }
+        let label = branch.to_string();
+        self.browse(At { label, sha }, cx);
+        self.wanted = path;
     }
 
     fn home(&self, cx: &mut Context<Self>) {
         cx.emit(CodeOpened {
             at: self.at.clone(),
             file: None,
+            writable: self.writable(),
         });
     }
 
@@ -350,6 +390,11 @@ impl CodeTree {
                     Err(e) => Loading::Failed(e),
                 };
                 this.fill(cx);
+                if let Some(path) = this.wanted.take() {
+                    this.view
+                        .update(cx, |v, cx| v.set_selected(Some(path.clone().into()), cx));
+                    this.select_path(&path, cx);
+                }
             });
         })
         .detach();
@@ -387,6 +432,7 @@ impl CodeTree {
             cx.emit(CodeOpened {
                 at: self.at.clone(),
                 file: Some(files.tree.entries[*i].clone()),
+                writable: self.writable(),
             });
         }
     }
@@ -484,6 +530,22 @@ impl Render for CodeTree {
                                         this.home(cx);
                                     })),
                             )
+                            .when(self.writable(), |d| {
+                                d.child(
+                                    IconButton::new(
+                                        "github-code-new",
+                                        IconName::FilePlus,
+                                        msg!("github-edit-new"),
+                                    )
+                                    .size(ButtonSize::Sm)
+                                    .variant(ButtonVariant::Ghost)
+                                    .on_click(cx.listener(
+                                        |this, _, _, cx| {
+                                            cx.emit(NewFileRequested(this.at.clone()));
+                                        },
+                                    )),
+                                )
+                            })
                             .child(
                                 IconButton::new(
                                     "github-code-refresh",
@@ -520,6 +582,7 @@ mod tests {
                     kind: EntryKind::File,
                     sha: String::new(),
                     size: 0,
+                    executable: false,
                 })
                 .collect(),
             truncated: false,
@@ -556,6 +619,7 @@ mod tests {
             sha: sha.into(),
         };
         let refs = RepoRefs {
+            can_write: true,
             default: "v1".into(),
             branches: vec![r("v1", "aaa")],
             tags: vec![r("v1", "bbb")],

@@ -7,12 +7,12 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, Image, InteractiveElement,
-    IntoElement, ObjectFit, ParentElement, Render, StatefulInteractiveElement, Styled, StyledImage, Window,
-    div, img, prelude::FluentBuilder, uniform_list,
+    IntoElement, ObjectFit, ParentElement, Render, StatefulInteractiveElement, Styled, StyledImage,
+    Subscription, Window, div, img, prelude::FluentBuilder, uniform_list,
 };
 use nexora_core::AppError;
-use nexora_files::Content;
-use nexora_github::{ACCOUNT_CHANGED, BlameRange, EntryKind, PullCommit, TreeEntry, time_millis};
+use nexora_files::{Content, Encoding};
+use nexora_github::{ACCOUNT_CHANGED, BlameRange, EntryKind, FileChange, PullCommit, TreeEntry, time_millis};
 use nexora_i18n::{Msg, Text, format, msg};
 use nexora_ui::i18n::{language, t};
 use nexora_ui::scale::{px, text_px};
@@ -29,8 +29,10 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconNa
 
 use super::super::conversation::{Loading, markdown};
 use super::super::external;
+use super::commit::{CommitClosed, CommitDialog, Proposal};
+use super::edit::{EditClosed, FileEdit, Original};
 use super::{At, CodeOpened, row_id};
-use crate::github::{GitHubService, RepoHome};
+use crate::github::{CodeCommit, GitHubService, RepoHome};
 use crate::views::files::{format_of, language_of};
 use crate::views::git::model::split_path;
 
@@ -46,6 +48,19 @@ const MAX_CONTRIBUTORS: usize = 12;
 /// Browse the repository in this commit.
 #[derive(Clone, Debug)]
 pub struct BrowseCommit(pub String);
+
+/// A commit was made here; the file to show in it.
+#[derive(Clone, Debug)]
+pub struct Committed {
+    /// Its branch.
+    pub branch: String,
+    /// Its hash.
+    pub sha: String,
+    /// The file changed; none when it was deleted.
+    pub path: Option<String>,
+    /// A pull request was opened for it.
+    pub pull: bool,
+}
 
 /// The part of a file, or of the repository, shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,12 +152,18 @@ pub struct CodePage {
     file: Loading<Body>,
     /// The text of the file, for its blame and to copy it.
     source: String,
+    /// How it is written, when the whole of it can be edited.
+    encoding: Option<Encoding>,
     code: Entity<CodeView>,
     blame: Loading<Rc<Blame>>,
     history: Loading<Vec<PullCommit>>,
     /// Raised by each choice: what was asked before is ignored.
     reading: u64,
     saving: bool,
+    /// The file being written.
+    editing: Option<(Entity<FileEdit>, Subscription)>,
+    /// The deletion being confirmed.
+    deleting: Option<(Entity<CommitDialog>, Subscription)>,
 }
 
 impl std::fmt::Debug for CodePage {
@@ -155,6 +176,7 @@ impl std::fmt::Debug for CodePage {
 }
 
 impl EventEmitter<BrowseCommit> for CodePage {}
+impl EventEmitter<Committed> for CodePage {}
 
 impl CodePage {
     /// Nothing chosen yet.
@@ -174,19 +196,128 @@ impl CodePage {
             readme: None,
             file: Loading::Idle,
             source: String::new(),
+            encoding: None,
             code: cx.new(|cx| CodeView::new(msg!("github-code-content"), cx)),
             blame: Loading::Idle,
             history: Loading::Idle,
             reading: 0,
             saving: false,
+            editing: None,
+            deleting: None,
         }
     }
 
-    /// Shows the home page or a file.
+    /// A file is being written, and what was typed is not committed.
+    pub fn is_changed(&self, cx: &gpui::App) -> bool {
+        self.editing
+            .as_ref()
+            .is_some_and(|(e, _)| e.read(cx).is_changed(cx))
+    }
+
+    /// Opens the editor on a new file of `at`.
+    pub fn create(&mut self, at: At, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_changed(cx) {
+            self.edit_on(at, None, window, cx);
+        }
+    }
+
+    /// Opens the editor on the file shown.
+    fn edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(entry) = self.entry().cloned() else {
+            return;
+        };
+        let original = Original {
+            entry,
+            text: self.encoding.map(|encoding| (self.source.clone(), encoding)),
+        };
+        self.edit_on(self.at(), Some(original), window, cx);
+    }
+
+    fn edit_on(&mut self, at: At, original: Option<Original>, window: &mut Window, cx: &mut Context<Self>) {
+        let (github, project) = (self.github.clone(), self.project.clone());
+        let edit = cx.new(|cx| FileEdit::new(github, project, at, original, window, cx));
+        let done = cx.subscribe(&edit, |this: &mut Self, _, closed: &EditClosed, cx| {
+            this.editing = None;
+            match closed {
+                EditClosed::Left(Some(next)) => this.show(next.clone(), cx),
+                EditClosed::Left(None) => {}
+                EditClosed::Committed(made, path) => Self::committed(made, Some(path.clone()), cx),
+            }
+            cx.notify();
+        });
+        self.editing = Some((edit, done));
+        cx.notify();
+    }
+
+    /// Asks to confirm the deletion of the file shown.
+    fn delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.entry().map(|e| e.path.clone()) else {
+            return;
+        };
+        let message = msg!(
+            "github-edit-deleteMessage",
+            name = split_path(&path).1.to_string()
+        );
+        let what = Proposal {
+            at: self.at(),
+            title: t(&message, cx).to_string(),
+            changes: vec![FileChange::Delete { path }],
+            new_path: None,
+        };
+        let (github, project) = (self.github.clone(), self.project.clone());
+        let dialog = cx.new(|cx| CommitDialog::new(github, project, what, window, cx));
+        let done = cx.subscribe(&dialog, |this: &mut Self, _, closed: &CommitClosed, cx| {
+            this.deleting = None;
+            if let Some(made) = &closed.0 {
+                Self::committed(made, None, cx);
+            }
+            cx.notify();
+        });
+        self.deleting = Some((dialog, done));
+        cx.notify();
+    }
+
+    /// Says what was done on GitHub.
+    fn committed(made: &CodeCommit, path: Option<String>, cx: &mut Context<Self>) {
+        let branch = made.branch.clone();
+        match &made.pull {
+            None => {
+                let done = msg!("github-edit-committed", branch = branch.clone());
+                Toasts::success(done, ToastOptions::default(), cx);
+            }
+            Some(Ok(number)) => {
+                let done = msg!(
+                    "github-edit-pullOpened",
+                    branch = branch.clone(),
+                    number = number.to_string()
+                );
+                Toasts::success(done, ToastOptions::default(), cx);
+            }
+            Some(Err(e)) => {
+                tracing::warn!(error = %e, "pull request not opened");
+                let done = msg!("github-edit-pullFailed", branch = branch.clone());
+                Toasts::error(done, ToastOptions::default(), cx);
+            }
+        }
+        cx.emit(Committed {
+            branch,
+            sha: made.sha.clone(),
+            path,
+            pull: matches!(made.pull, Some(Ok(_))),
+        });
+    }
+
+    /// Shows the home page or a file; asks first when what is being written
+    /// would be lost.
     pub fn show(&mut self, opened: CodeOpened, cx: &mut Context<Self>) {
+        if let Some((edit, _)) = &self.editing {
+            edit.clone().update(cx, |e, cx| e.leave(Some(opened), cx));
+            return;
+        }
         self.reading += 1;
         self.part = Part::Content;
         self.source.clear();
+        self.encoding = None;
         self.file = Loading::Idle;
         self.blame = Loading::Idle;
         self.history = Loading::Idle;
@@ -269,7 +400,12 @@ impl CodePage {
 
     fn body_of(&mut self, content: Content, path: &str, cx: &mut Context<Self>) -> Body {
         match content {
-            Content::Text { text, partial, .. } => {
+            Content::Text {
+                text,
+                partial,
+                encoding,
+            } => {
+                self.encoding = (!partial).then_some(encoding);
                 let language = language_of(path);
                 let document = matches!(language.as_str(), "md" | "markdown") && !partial;
                 self.code
@@ -425,6 +561,8 @@ impl CodePage {
             .map(|e| format::bytes(e.size, language(cx)));
         let downloads = opened.file.as_ref().is_some_and(|e| e.kind == EntryKind::File);
         let source = self.source.clone();
+        // Once read: whether its text can be edited is then known.
+        let editable = opened.writable && downloads && matches!(self.file, Loading::Ready(_));
         div()
             .flex()
             .flex_wrap()
@@ -451,6 +589,20 @@ impl CodePage {
             }))
             .child(div().flex_1())
             .child(self.tabs(cx))
+            .when(editable, |d| {
+                d.child(
+                    IconButton::new("github-code-edit", IconName::Pencil, msg!("github-edit-edit"))
+                        .size(ButtonSize::Sm)
+                        .variant(ButtonVariant::Ghost)
+                        .on_click(cx.listener(|this, _, window, cx| this.edit(window, cx))),
+                )
+                .child(
+                    IconButton::new("github-code-delete", IconName::Trash2, msg!("github-edit-delete"))
+                        .size(ButtonSize::Sm)
+                        .variant(ButtonVariant::Ghost)
+                        .on_click(cx.listener(|this, _, window, cx| this.delete(window, cx))),
+                )
+            })
             .when(!source.is_empty(), |d| {
                 d.child(
                     IconButton::new("github-code-copy", IconName::Copy, msg!("github-code-copy"))
@@ -901,6 +1053,9 @@ impl Render for CodePage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let root = div().flex().flex_col().size_full().min_h_0().min_w_0();
+        if let Some((edit, _)) = &self.editing {
+            return root.child(edit.clone());
+        }
         let Some(opened) = self.opened.clone() else {
             return root
                 .items_center()
@@ -930,7 +1085,9 @@ impl Render for CodePage {
                 _ => Self::busy(),
             },
         };
-        root.child(header).child(body)
+        root.child(header)
+            .child(body)
+            .children(self.deleting.as_ref().map(|(d, _)| d.clone()))
     }
 }
 

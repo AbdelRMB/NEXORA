@@ -4,7 +4,7 @@
 //! changes and the history of the repository.
 
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -29,8 +29,8 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize
 
 use super::actions::view::{RunChanged, RunView};
 use super::actions::{RunList, RunSelected};
-use super::code::page::{BrowseCommit, CodePage};
-use super::code::{CodeOpened, CodeTree};
+use super::code::page::{BrowseCommit, CodePage, Committed};
+use super::code::{CodeOpened, CodeTree, NewFileRequested};
 use super::issues::form::{IssueDialog, IssueFormClosed};
 use super::issues::view::{IssueChanged, IssueView};
 use super::issues::{IssueList, IssueSelected, NewIssueRequested};
@@ -73,6 +73,9 @@ pub struct CurrentRepository {
     branch_slot: Slot,
     observe: Option<Subscription>,
     pulls: Vec<Subscription>,
+    /// The code of the repositories where a file is being written, and of the
+    /// one shown: what was typed is found again.
+    codes: HashMap<String, (Entity<CodeTree>, Entity<CodePage>)>,
     new_pull: Option<(Entity<NewPullDialog>, Subscription)>,
     new_issue: Option<(Entity<IssueDialog>, Subscription)>,
     settings: Option<(Entity<RepoSettingsDialog>, Subscription)>,
@@ -170,6 +173,7 @@ impl CurrentRepository {
             branch_slot: Rc::new(Cell::new(None)),
             observe: None,
             pulls: Vec::new(),
+            codes: HashMap::new(),
             new_pull: None,
             new_issue: None,
             settings: None,
@@ -416,8 +420,31 @@ impl CurrentRepository {
         cx: &mut Context<Self>,
     ) -> (Entity<CodeTree>, Entity<CodePage>) {
         let (github, id) = (self.github.clone(), project.to_string());
-        let tree = cx.new(|cx| CodeTree::new(github.clone(), id.clone(), window, cx));
-        let page = cx.new(|cx| CodePage::new(github, id, cx));
+        self.codes.retain(|_, (_, page)| page.read(cx).is_changed(cx));
+        let (tree, page) = self.codes.get(&id).cloned().unwrap_or_else(|| {
+            let tree = cx.new(|cx| CodeTree::new(github.clone(), id.clone(), window, cx));
+            (tree, cx.new(|cx| CodePage::new(github, id.clone(), cx)))
+        });
+        self.codes.insert(id, (tree.clone(), page.clone()));
+        self.pulls.push(cx.subscribe_in(&tree, window, {
+            let page = page.clone();
+            move |_, _, e: &NewFileRequested, window, cx| {
+                page.update(cx, |p, cx| p.create(e.0.clone(), window, cx));
+            }
+        }));
+        self.pulls.push(cx.subscribe(&page, {
+            let tree = tree.clone();
+            move |this, _, e: &Committed, cx| {
+                tree.update(cx, |t, cx| {
+                    t.show_commit(&e.branch, e.sha.clone(), e.path.clone(), cx);
+                });
+                if e.pull
+                    && let Some(list) = &this.list
+                {
+                    list.update(cx, |l, cx| l.load(true, cx));
+                }
+            }
+        }));
         self.pulls.push(cx.subscribe(&tree, {
             let page = page.clone();
             move |_, _, opened: &CodeOpened, cx| page.update(cx, |p, cx| p.show(opened.clone(), cx))

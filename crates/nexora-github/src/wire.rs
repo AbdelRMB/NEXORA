@@ -193,9 +193,35 @@ pub(crate) fn base64(text: &str) -> Option<Vec<u8>> {
     (count < 6).then_some(out)
 }
 
+/// Encodes in standard base64.
+pub(crate) fn to_base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for part in bytes.chunks(3) {
+        let at = |i: usize| u32::from(part.get(i).copied().unwrap_or_default());
+        let bits = (at(0) << 16) | (at(1) << 8) | at(2);
+        for i in 0..4 {
+            if i <= part.len() {
+                out.push(char::from(LETTERS[((bits >> (18 - 6 * i)) & 63) as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
-    use super::base64;
+    use super::{base64, to_base64};
+
+    #[test]
+    fn base64_is_encoded_as_it_is_decoded() {
+        assert_eq!(to_base64(b"on: push"), "b246IHB1c2g=");
+        for bytes in [b"".as_slice(), b"a", b"ab", b"abc", &[0xff, 0xfe, 0, 0x80]] {
+            assert_eq!(base64(&to_base64(bytes)).unwrap(), bytes);
+        }
+    }
 
     #[test]
     fn base64_is_decoded_or_refused() {

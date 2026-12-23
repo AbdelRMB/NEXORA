@@ -112,7 +112,7 @@ fn a_saved_command_runs_in_a_terminal() {
 fn an_account_connects_and_reads_github() {
     let world = World::new();
     world.github.with(|s| {
-        let (commit, blob) = ("a".repeat(40), "b".repeat(40));
+        let (commit, blob, made) = ("a".repeat(40), "b".repeat(40), "d".repeat(40));
         let repo = |path: &str| format!("/repos/octo/demo{path}");
         s.routes.extend([
             (
@@ -138,7 +138,20 @@ fn an_account_connects_and_reads_github() {
                     "repository": {"full_name": "octo/demo"},
                 }]),
             ),
+            (repo(&format!("/git/commits/{commit}")), json!({"sha": commit, "tree": {"sha": blob}})),
+            (
+                repo(&format!("/git/trees/{made}")),
+                json!({"tree": [{"path": "renamed.rs", "mode": "100644", "type": "blob", "sha": blob, "size": 12}]}),
+            ),
         ]);
+        for path in ["blobs", "trees", "commits"] {
+            s.write_routes
+                .insert(format!("POST {}", repo(&format!("/git/{path}"))), (201, json!({"sha": made})));
+        }
+        s.write_routes.insert(
+            format!("PATCH {}", repo("/git/refs/heads/main")),
+            (200, json!({"ref": "refs/heads/main"})),
+        );
     });
     world.repository("demo");
     let app = world.start();
@@ -159,6 +172,18 @@ fn an_account_connects_and_reads_github() {
     // The tab of the code, below that of the repository.
     app.click_last(Control::TAB, &app.t(&msg!("github-code-history")));
     app.find(Control::BUTTON, &app.t(&msg!("github-code-browse")));
+    // Renamed there, by a commit.
+    app.click(Control::BUTTON, &msg!("github-edit-edit"));
+    let path = app.t(&msg!("github-edit-path"));
+    app.click_named(Control::EDIT, &path);
+    for _ in 0.."remote.rs".len() {
+        app.press(Key::Backspace);
+    }
+    app.type_text("renamed.rs");
+    app.click(Control::BUTTON, &msg!("github-edit-propose"));
+    app.click(Control::BUTTON, &msg!("github-edit-commit", branch = "main"));
+    app.find(Control::TREE_ITEM, "renamed.rs");
+    assert_eq!(world.github.count("/repos/octo/demo/git/refs/heads/main"), 1);
     // The inbox too.
     app.click(Control::TAB, &msg!("github-page-notifications"));
     app.find(Control::BUTTON, "Zoom is broken");

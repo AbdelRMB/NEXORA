@@ -12,6 +12,7 @@ mod alias;
 mod auth;
 mod client;
 mod code;
+mod commits;
 mod issue_admin;
 mod issues;
 mod joblog;
@@ -53,6 +54,7 @@ pub use client::{
     RATE_LIMITED, RateLimit, TTL_BRANCH, TTL_LIST, TTL_REPOSITORY, TTL_USER, Tokens,
 };
 pub use code::{BlameRange, Contributor, EntryKind, FileTree, GitRef, MAX_FILE, Readme, TreeEntry};
+pub use commits::{FileChange, FileCommit};
 pub use issue_admin::{IssueFlags, IssueType, LockReason, SubIssues};
 pub use issues::{CloseReason, Issue, IssueEdit, IssueEvent, IssueFilter, IssueStatus, NewIssue, Rename};
 pub use joblog::{LogKind, LogLine, LogStyle, log_lines};

@@ -90,11 +90,14 @@ pub enum Key {
     Tab,
     /// Down arrow.
     Down,
+    /// Backspace.
+    Backspace,
 }
 
 impl Key {
     const fn code(self) -> usize {
         match self {
+            Self::Backspace => 0x08,
             Self::Tab => 0x09,
             Self::Enter => 0x0D,
             Self::Escape => 0x1B,

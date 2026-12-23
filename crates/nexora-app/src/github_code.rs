@@ -6,7 +6,8 @@ use std::path::Path;
 use nexora_core::{AppError, ErrorCode};
 use nexora_files::Content;
 use nexora_github::{
-    BlameRange, Contributor, FileTree, GitRef, MAX_FILE, Priority, PullCommit, Readme, Release, Repository,
+    BlameRange, Contributor, EntryKind, FileChange, FileCommit, FileTree, GitRef, MAX_FILE, NewPull,
+    Priority, PullCommit, Readme, Release, Repository,
 };
 
 use super::{GitHubService, joined};
@@ -20,6 +21,37 @@ pub struct RepoRefs {
     pub branches: Vec<GitRef>,
     /// The tags.
     pub tags: Vec<GitRef>,
+    /// The account may commit to the repository.
+    pub can_write: bool,
+}
+
+/// A commit written on GitHub.
+#[derive(Clone, Debug)]
+pub struct CodeCommit {
+    /// Its branch.
+    pub branch: String,
+    /// Its hash.
+    pub sha: String,
+    /// The pull request asked for, or why it could not be opened: the
+    /// commit is there in both cases.
+    pub pull: Option<Result<u64, String>>,
+}
+
+/// Whether the new file `path` can be put in `tree`: neither on another
+/// file, nor on a folder, nor below a file. The path freed by a move does
+/// not count.
+fn is_free(tree: &FileTree, path: &str, freed: Option<&str>) -> bool {
+    !tree
+        .entries
+        .iter()
+        .filter(|e| Some(e.path.as_str()) != freed)
+        .any(|e| {
+            e.path == path
+                || (e.kind != EntryKind::Folder
+                    && path
+                        .strip_prefix(e.path.as_str())
+                        .is_some_and(|rest| rest.starts_with('/')))
+        })
 }
 
 /// What the home page of a repository shows.
@@ -68,6 +100,7 @@ impl GitHubService {
             let branches = s.spawn(|| c.branch_refs(owner, name, force));
             let tags = s.spawn(|| c.tag_refs(owner, name, force).unwrap_or_default());
             let repo = c.repository(Priority::View, owner, name, force)?;
+            let can_write = repo.permissions.push && !repo.archived;
             let default = repo.default_branch.unwrap_or_default();
             let mut branches = joined(branches)?;
             default_first(&mut branches, &default);
@@ -75,6 +108,7 @@ impl GitHubService {
                 default,
                 branches,
                 tags: joined(tags),
+                can_write,
             })
         })
     }
@@ -181,11 +215,94 @@ impl GitHubService {
         let item = self.project(project_id)?;
         self.inner.client.blame(&item.owner, &item.name, sha, path)
     }
+
+    /// Writes `commit` on GitHub, if nothing is at `new_path` yet; `pull`:
+    /// then opens a pull request from its new branch, with the message of
+    /// the commit.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (parameter `field`: `path` when a file is already
+    /// there), `CONFLICT` (the branch moved), `NOT_FOUND`, `GITHUB_*`.
+    pub fn commit_code(
+        &self,
+        project_id: &str,
+        commit: &FileCommit,
+        new_path: Option<&str>,
+        pull: bool,
+    ) -> Result<CodeCommit, AppError> {
+        commit.validate()?;
+        let item = self.project(project_id)?;
+        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let tree = c.file_tree(owner, name, &commit.parent)?;
+        let freed = commit.changes.iter().find_map(|change| match change {
+            FileChange::Move { from, .. } => Some(from.as_str()),
+            FileChange::Delete { path } => Some(path.as_str()),
+            FileChange::Write { .. } => None,
+        });
+        if new_path.is_some_and(|path| !is_free(&tree, path, freed)) {
+            return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "path"));
+        }
+        let sha = c.commit_files(owner, name, commit)?;
+        // The branches kept are those of before.
+        if let Err(e) = c.branch_refs(owner, name, true) {
+            tracing::debug!(error = %e, "branches not read again");
+        }
+        let pull = (pull && commit.new_branch.is_some()).then(|| {
+            c.create_pull(
+                owner,
+                name,
+                &NewPull {
+                    base: commit.branch.clone(),
+                    head: commit.target().to_string(),
+                    title: commit.title.trim().to_string(),
+                    body: commit.body.trim().to_string(),
+                    draft: false,
+                },
+            )
+            .map(|p| p.number)
+            .map_err(|e| e.to_string())
+        });
+        Ok(CodeCommit {
+            branch: commit.target().to_string(),
+            sha,
+            pull,
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_file_never_lands_on_another() {
+        let entry = |path: &str, kind| nexora_github::TreeEntry {
+            path: path.into(),
+            kind,
+            sha: String::new(),
+            size: 0,
+            executable: false,
+        };
+        let tree = FileTree {
+            entries: vec![
+                entry("src", EntryKind::Folder),
+                entry("src/a.rs", EntryKind::File),
+                entry("LICENSE", EntryKind::File),
+            ],
+            truncated: false,
+        };
+        for (path, free) in [
+            ("src/b.rs", true),
+            ("src/a.rs", false),
+            ("src", false),
+            ("LICENSE/x", false),
+            ("LICENSES", true),
+        ] {
+            assert_eq!(is_free(&tree, path, None), free, "{path}");
+        }
+        assert!(is_free(&tree, "LICENSE/x", Some("LICENSE")), "moved below itself");
+    }
 
     #[test]
     fn the_default_branch_comes_first() {

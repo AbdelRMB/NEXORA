@@ -1079,3 +1079,92 @@ fn a_repository_is_created_with_its_first_files_or_from_a_template() {
     new.org.clear();
     assert!(f.client.create_repository(&new).is_err());
 }
+
+#[test]
+fn files_are_committed_on_a_branch_or_on_a_new_one() {
+    use crate::{FileChange, FileCommit};
+    use serde_json::json;
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let (parent, tree, blob, made) = ("a".repeat(40), "b".repeat(40), "c".repeat(40), "d".repeat(40));
+    let git = "/repos/octo/repo-1/git";
+    gh.with(|s| {
+        s.routes.insert(
+            format!("{git}/commits/{parent}"),
+            json!({"sha": parent, "tree": {"sha": tree}}),
+        );
+        for path in ["blobs", "trees", "commits"] {
+            s.write_routes
+                .insert(format!("POST {git}/{path}"), (201, json!({"sha": made})));
+        }
+        s.write_routes.insert(
+            format!("POST {git}/refs"),
+            (201, json!({"ref": "refs/heads/fix/a"})),
+        );
+        s.write_routes.insert(
+            format!("PATCH {git}/refs/heads/main"),
+            (422, json!({"message": "Update is not a fast forward"})),
+        );
+    });
+    let mut commit = FileCommit {
+        branch: "main".into(),
+        parent: parent.clone(),
+        new_branch: Some("fix/a".into()),
+        title: " Fix a ".into(),
+        body: "Why".into(),
+        changes: vec![
+            FileChange::Write {
+                path: "a.txt".into(),
+                content: b"on: push".to_vec(),
+                executable: false,
+            },
+            FileChange::Move {
+                from: "run".into(),
+                to: "bin/run".into(),
+                blob: blob.clone(),
+                executable: true,
+            },
+            FileChange::Delete { path: "old".into() },
+        ],
+    };
+    let c = &f.client;
+    assert_eq!(c.commit_files("octo", "repo-1", &commit).unwrap(), made);
+    let writes = gh.with(|s| s.writes.clone());
+    let sent = |end: &str| {
+        writes
+            .iter()
+            .find(|(m, p, _)| m == "POST" && p.ends_with(end))
+            .unwrap()
+            .2
+            .clone()
+    };
+    assert_eq!(sent("/blobs")["content"], "b246IHB1c2g=");
+    assert_eq!(
+        sent("/trees"),
+        json!({"base_tree": tree, "tree": [
+            {"path": "a.txt", "mode": "100644", "type": "blob", "sha": made},
+            {"path": "run", "mode": "100755", "type": "blob", "sha": null},
+            {"path": "bin/run", "mode": "100755", "type": "blob", "sha": blob},
+            {"path": "old", "mode": "100644", "type": "blob", "sha": null},
+        ]})
+    );
+    assert_eq!(
+        sent("/commits"),
+        json!({"message": "Fix a\n\nWhy", "tree": made, "parents": [parent]})
+    );
+    assert_eq!(sent("/refs"), json!({"ref": "refs/heads/fix/a", "sha": made}));
+
+    // Someone pushed meanwhile: nothing is overwritten.
+    commit.new_branch = None;
+    let err = c.commit_files("octo", "repo-1", &commit).unwrap_err();
+    assert_eq!(err.code(), ErrorCode::Conflict);
+
+    // Refused before anything is sent.
+    let before = gh.with(|s| s.writes.len());
+    commit.changes = vec![FileChange::Delete { path: "../x".into() }];
+    assert!(c.commit_files("octo", "repo-1", &commit).is_err());
+    commit.changes.clear();
+    assert!(c.commit_files("octo", "repo-1", &commit).is_err());
+    assert_eq!(gh.with(|s| s.writes.len()), before);
+}

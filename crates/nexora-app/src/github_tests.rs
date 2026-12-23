@@ -600,6 +600,7 @@ fn connected_to(url: String, data: &Path, repo: &Path) -> (GitHubService, String
 }
 
 #[gpui::test]
+#[allow(clippy::too_many_lines, reason = "one repository, seen from each page")]
 fn the_code_and_the_inbox_of_github_are_shown(cx: &mut gpui::TestAppContext) {
     use crate::views::github::code::page::CodePage;
     use crate::views::github::code::{CodeOpened, CodeTree};
@@ -621,6 +622,7 @@ fn the_code_and_the_inbox_of_github_are_shown(cx: &mut gpui::TestAppContext) {
                 "html_url": "https://github.com/octo/demo", "default_branch": "main",
                 "description": "A demo", "visibility": "public", "stargazers_count": 3,
                 "license": {"name": "MIT License", "spdx_id": "MIT"}, "topics": ["rust"],
+                "permissions": {"push": true},
             }),
         ),
         r("/branches", json!([{"name": "main", "commit": {"sha": commit}}])),
@@ -682,7 +684,7 @@ fn the_code_and_the_inbox_of_github_are_shown(cx: &mut gpui::TestAppContext) {
         let (gh, id) = (gh.clone(), id.clone());
         move |_, cx| CodePage::new(gh, id, cx)
     });
-    page.update(cx, |p, cx| p.show(home, cx));
+    page.update(cx, |p, cx| p.show(home.clone(), cx));
     cx.run_until_parked();
     let shown = Tree::capture(cx);
     assert!(shown.find(gpui::Role::Tab, "Home").is_some());
@@ -692,6 +694,31 @@ fn the_code_and_the_inbox_of_github_are_shown(cx: &mut gpui::TestAppContext) {
     assert!(testing::click(cx, gpui::Role::Tab, "Blame"));
     assert!(testing::click(cx, gpui::Role::Tab, "History"));
     cx.run_until_parked();
+    // Edited there: what was typed is not lost by a click elsewhere.
+    assert!(testing::click(cx, gpui::Role::Button, "Edit or rename"));
+    page.update(cx, |p, cx| assert!(!p.is_changed(cx)));
+    cx.simulate_input("// hi ");
+    page.update(cx, |p, cx| p.show(home.clone(), cx));
+    cx.run_until_parked();
+    assert!(testing::click(cx, gpui::Role::Button, "Keep editing"));
+    page.update(cx, |p, cx| assert!(p.is_changed(cx)));
+    assert!(testing::click(cx, gpui::Role::Button, "Commit changes…"));
+    let shown = Tree::capture(cx);
+    assert!(shown.find(gpui::Role::Dialog, "Commit on GitHub").is_some());
+    assert!(shown.find(gpui::Role::Button, "Commit to main").is_some());
+    assert!(testing::click(cx, gpui::Role::CheckBox, "Commit to a new branch"));
+    assert!(
+        Tree::capture(cx)
+            .find(gpui::Role::Button, "Commit to edit-main-rs")
+            .is_some()
+    );
+    let cancel = Tree::capture(cx).names(gpui::Role::Button);
+    assert!(cancel.iter().any(|n| n == "Cancel"));
+    testing::keys(cx, "escape");
+    page.update(cx, |p, cx| p.show(home.clone(), cx));
+    cx.run_until_parked();
+    assert!(testing::click(cx, gpui::Role::Button, "Discard changes"));
+    assert!(Tree::capture(cx).find(gpui::Role::Tab, "Home").is_some());
 
     let (_, cx) = cx.cx.add_window_view(move |_, cx| Inbox::new(gh, cx));
     cx.run_until_parked();

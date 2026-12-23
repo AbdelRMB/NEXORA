@@ -1115,7 +1115,7 @@ pub use actions::{FOLLOW_EVERY, LogView, RunDetail, WORKFLOW_COMPLETED, Workflow
 
 #[path = "github_code.rs"]
 mod code;
-pub use code::{RepoHome, RepoRefs};
+pub use code::{CodeCommit, RepoHome, RepoRefs};
 #[path = "github_issues.rs"]
 mod issues;
 #[path = "github_notifications.rs"]

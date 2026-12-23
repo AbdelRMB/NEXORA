@@ -536,6 +536,7 @@ impl RepositoriesTable {
                 CONNECTION_CHANGED,
                 STATUS_CHANGED,
                 CATALOGUE_CHANGED,
+                nexora_discovery::events::PROJECTS_DISCOVERED,
             ],
             |this: &mut Self, _, cx| this.load(cx),
         );

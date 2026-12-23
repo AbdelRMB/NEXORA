@@ -11,6 +11,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - GitHub : onglet *Notifications*. La boîte de réception se filtre par dépôt, par raison et sur les non lues ; une notification se marque lue ou terminée, on peut s’en désabonner, et elle s’ouvre dans NEXORA quand son dépôt est sur cet ordinateur.
 - GitHub : onglet *Code* du dépôt courant, sans rien cloner ni récupérer. Il parcourt une branche, un tag ou un commit, cherche un fichier, affiche le code coloré, le Markdown et les images, l’auteur de chaque ligne (*blame*) et l’historique, et télécharge un fichier.
 - GitHub : page d’accueil du dépôt dans l’onglet *Code* : description, topics, étoiles, forks, abonnés, licence, langages, dernières releases, contributeurs et README.
+- GitHub : dans l’onglet *Code*, modifier, créer, renommer ou supprimer un fichier directement sur GitHub, sans clone. Le commit se fait sur la branche affichée ou sur une nouvelle, avec une pull request. Si quelqu’un a modifié la branche entre-temps, rien n’est écrasé.
 - Nouveau dépôt : création directement sur GitHub, vide, avec README, `.gitignore` et licence, ou depuis un dépôt modèle, puis clonage si vous le voulez.
 - Terminal : quand un terminal est divisé, une liste à droite montre ses volets. Un clic y mène, et sa croix ferme ce volet sans fermer les autres.
 

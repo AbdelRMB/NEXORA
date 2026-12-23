@@ -53,6 +53,8 @@ pub struct TreeEntry {
     pub sha: String,
     /// Bytes (files).
     pub size: u64,
+    /// A program (files).
+    pub executable: bool,
 }
 
 /// Every file of a commit.
@@ -102,7 +104,7 @@ pub struct Readme {
 }
 
 /// A path of the repository that can be put in a request.
-fn valid_path(path: &str) -> Result<&str, AppError> {
+pub(crate) fn valid_path(path: &str) -> Result<&str, AppError> {
     let ok = !path.is_empty()
         && path.len() <= 4096
         && !path.chars().any(char::is_control)
@@ -110,7 +112,7 @@ fn valid_path(path: &str) -> Result<&str, AppError> {
     if ok { Ok(path) } else { Err(bad("path")) }
 }
 
-fn valid_sha(sha: &str) -> Result<&str, AppError> {
+pub(crate) fn valid_sha(sha: &str) -> Result<&str, AppError> {
     if is_sha(sha) { Ok(sha) } else { Err(bad("sha")) }
 }
 
@@ -201,6 +203,7 @@ impl Client {
                         (_, "120000") => EntryKind::Link,
                         _ => EntryKind::File,
                     },
+                    executable: e.mode == "100755",
                     path: e.path,
                     sha: e.sha,
                     size: e.size,
