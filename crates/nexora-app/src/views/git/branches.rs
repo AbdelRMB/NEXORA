@@ -96,6 +96,13 @@ impl GitView {
         window.focus(&focus, cx);
     }
 
+    /// Types `name` in the search field.
+    pub(super) fn search_branch(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.branches.text = name.to_lowercase();
+        let input = self.branches.search.read(cx).input().clone();
+        input.update(cx, |i, cx| i.set_text(name, window, cx));
+    }
+
     pub(super) fn load_branches(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.work(window, cx, GitService::branches, |this, result, _, _| {
             this.branches.list = match result {

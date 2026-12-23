@@ -25,6 +25,8 @@ pub mod pty;
 #[cfg(windows)]
 pub mod shell;
 pub mod system;
+#[cfg(windows)]
+pub mod toast;
 pub mod tree;
 
 #[cfg(windows)]

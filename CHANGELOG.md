@@ -6,6 +6,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Notifications : une cloche dans la barre du haut, avec le nombre de non lues, ouvre le centre de notifications. Il garde les 30 derniers jours, classés par jour, se filtre par catégorie ou sur les non lues ; une notification se marque lue, se retire, ou ouvre ce dont elle parle.
+- Notifications : NEXORA prévient aussi par une notification Windows quand une autre application est au premier plan. Un clic ramène la fenêtre au bon endroit.
+- Paramètres : section *Notifications*. Pour Git, GitHub, les terminaux, les tâches et la recherche de projets, choisissez : dans la fenêtre, dans le centre, par Windows, avec un son, ou rien du tout.
+- Notifications : *Ne pas déranger*, à la main ou chaque jour entre deux heures. Les notifications restent dans le centre ; les erreurs peuvent passer quand même.
+- Tableau de bord : trois nouveaux widgets, *Tâches à faire* (en retard, du jour et en cours, avec ajout rapide), *Notifications* et *Notes épinglées*.
+- Palette (`Ctrl+K`) : elle trouve aussi les fichiers (`f:`), les branches (`b:`) du projet affiché et des favoris, les commits (`c:`) du projet affiché et le dernier de chaque projet, et les paramètres (`@`). Ces préfixes étaient annoncés comme indisponibles.
+- Palette : `Ctrl+Maj+P` l’ouvre directement sur les commandes.
+- Palette : les dernières recherches sont proposées à l’ouverture. *Paramètres › Confidentialité* permet de ne plus les garder ou de les effacer.
+
 ## [0.1.0-alpha.19] - 2026-12-23
 
 ### Ajouté

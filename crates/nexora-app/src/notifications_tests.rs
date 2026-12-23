@@ -198,9 +198,145 @@ fn notifications_are_kept_then_purged() {
     let later = 1_000 + i64::try_from(RETENTION.as_millis()).unwrap() + 1;
     assert_eq!(purge(&db, later).unwrap(), 1);
     assert_eq!(count(), 0);
-    store(&db, &n).unwrap();
-    assert_eq!(clear(&db).unwrap(), 1);
-    assert_eq!(count(), 0);
+}
+
+fn registry() -> Registry {
+    let store = Box::new(nexora_settings::MemoryStore::default());
+    Registry::new(definitions::all(), store, None, Arc::new(SystemClock)).unwrap()
+}
+
+#[test]
+fn the_centre_lists_reads_and_removes() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Arc::new(Db::open(&dir.path().join("n.db")).unwrap());
+    nexora_db::migrate::migrate(&db, &dir.path().join("b"), std::time::SystemTime::now()).unwrap();
+    let bus = Bus::new(Arc::new(SystemClock));
+    let changes = bus.subscribe(events::names(&[CENTER_CHANGED]), 8);
+    let center = Center::new(db.clone(), bus.clone());
+    let mut batcher = Batcher::default();
+    let failed = batcher.push(rules_failed(&Fake::default()), 1_000).remove(0);
+    store(&db, &failed).unwrap();
+    let pushed = draft_of(&git("push", None), 0, &Fake::default()).unwrap();
+    batcher.push(pushed.clone(), 2_000);
+    batcher.push(pushed, 2_000);
+    let pushed = batcher.flush(2_000 + GROUP_WINDOW).remove(0);
+    store(&db, &pushed).unwrap();
+
+    // The last one first, with its texts and what it opens.
+    let list = center.list(None, false, 10).unwrap();
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].title.key(), "notifications-git-pushedMany");
+    assert!(
+        list[0]
+            .title
+            .args()
+            .any(|(k, v)| k == "count" && *v == Arg::Number(2.0))
+    );
+    assert_eq!(list[1].severity, Severity::Error);
+    assert_eq!(
+        list[1].description.as_ref().map(Msg::key),
+        failed.draft.description.as_ref().map(Msg::key)
+    );
+    assert_eq!(list[1].target, Some(Target::ProjectGit("p1".into())));
+    assert_eq!(center.list(Some(Category::Tasks), false, 10).unwrap().len(), 0);
+
+    center.set_read(&list[0].id, true).unwrap();
+    assert_eq!(center.unread().unwrap(), 1);
+    assert_eq!(center.list(None, true, 10).unwrap()[0].id, list[1].id);
+    center.read_all(Some(Category::GitHub)).unwrap();
+    assert_eq!(center.unread().unwrap(), 1);
+    center.read_all(None).unwrap();
+    assert_eq!(center.unread().unwrap(), 0);
+    center.delete(&list[0].id).unwrap();
+    assert_eq!(center.list(None, false, 10).unwrap().len(), 1);
+    center.clear().unwrap();
+    assert_eq!(center.list(None, false, 10).unwrap().len(), 0);
+    // Told of each change, not of what changed nothing.
+    let mut told = 0;
+    while changes.try_recv().is_some() {
+        told += 1;
+    }
+    assert_eq!(told, 4);
+}
+
+#[test]
+fn targets_are_read_back() {
+    for target in [
+        Target::ProjectGit("a".into()),
+        Target::Actions("a".into()),
+        Target::Terminal("t".into()),
+        Target::Projects,
+        Target::GitHubSettings,
+        Target::Tasks(None),
+        Target::Tasks(Some("x".into())),
+    ] {
+        assert_eq!(Target::parse(&target.as_string()), Some(target));
+    }
+    assert_eq!(Target::parse(""), None);
+    assert_eq!(Target::parse("project:a:other"), None);
+}
+
+#[test]
+fn a_kept_message_must_be_one_of_the_notifications() {
+    assert!(stored_msg("settings-sections-git".into(), "{}").is_none());
+    assert!(stored_msg("notifications-git-pushed".into(), "broken").is_none());
+}
+
+#[test]
+fn each_category_is_announced_as_chosen() {
+    let settings = registry();
+    let made = || {
+        Batcher::default()
+            .push(rules_failed(&Fake::default()), 0)
+            .remove(0)
+    };
+    let applied = |minute| Preferences(&settings).apply(made(), minute);
+    let n = applied(0).unwrap();
+    assert!(n.toast && n.center && n.system && !n.sound);
+
+    let set = |key: &str, value: serde_json::Value| settings.set(&[(key, value)]).unwrap();
+    set(definitions::NOTIFY_GIT, "center,sound".into());
+    let n = applied(0).unwrap();
+    assert!(!n.toast && n.center && !n.system && n.sound);
+    set(definitions::NOTIFY_GIT, "".into());
+    assert!(applied(0).is_none());
+    assert!(
+        settings
+            .set(&[(definitions::NOTIFY_GIT, "popup".into())])
+            .is_err()
+    );
+    let channels = Channels::parse("center,sound");
+    assert_eq!(channels.to_setting(), "center,sound");
+}
+
+#[test]
+fn quiet_hours_keep_everything_but_errors_silent() {
+    let settings = registry();
+    let set = |key: &str, value: serde_json::Value| settings.set(&[(key, value)]).unwrap();
+    let preferences = Preferences(&settings);
+    let (late, noon) = (23 * 60, 12 * 60);
+    assert!(!preferences.quiet(late));
+    set(definitions::QUIET_HOURS, true.into());
+    // 22:00 to 08:00, over midnight; the end is not quiet.
+    assert!(preferences.quiet(late) && preferences.quiet(0) && preferences.quiet(8 * 60 - 1));
+    assert!(!preferences.quiet(8 * 60) && !preferences.quiet(noon));
+    set(definitions::QUIET_FROM, "11:30".into());
+    set(definitions::QUIET_TO, "13:00".into());
+    assert!(preferences.quiet(noon) && !preferences.quiet(late));
+
+    let error = Batcher::default()
+        .push(rules_failed(&Fake::default()), 0)
+        .remove(0);
+    let mut warning = error.clone();
+    warning.draft.severity = Severity::Warning;
+    let quiet = preferences.apply(warning.clone(), noon).unwrap();
+    assert!(quiet.center && !quiet.toast && !quiet.system);
+    assert!(preferences.apply(error.clone(), noon).unwrap().toast);
+    set(definitions::QUIET_LETS_ERRORS, false.into());
+    assert!(!preferences.apply(error, noon).unwrap().toast);
+    set(definitions::QUIET_HOURS, false.into());
+    set(definitions::DO_NOT_DISTURB, true.into());
+    assert!(!preferences.apply(warning, late).unwrap().toast);
 }
 
 #[test]
@@ -222,7 +358,7 @@ fn events_of_the_bus_become_kept_notifications() {
         clock,
     ));
     let notified = bus.subscribe(events::names(&[NOTIFIED]), 4);
-    start(&bus, db.clone(), projects, terminals);
+    start(&bus, db.clone(), projects, terminals, Arc::new(registry()));
     bus.publish(
         nexora_discovery::events::COMPLETED,
         nexora_discovery::events::Completed {

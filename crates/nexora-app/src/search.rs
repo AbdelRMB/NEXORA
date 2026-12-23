@@ -29,6 +29,14 @@ pub enum Source {
     Task,
     /// Notes (full text index).
     Note,
+    /// Settings.
+    Setting,
+    /// Files of the project shown and of the favourites.
+    File,
+    /// Branches of the same projects.
+    Branch,
+    /// Commits.
+    Commit,
 }
 
 /// What the query is limited to.
@@ -46,8 +54,14 @@ pub enum Scope {
     Tasks,
     /// `n:`: notes.
     Notes,
-    /// A prefix of a source not available yet (`f:`, `c:`, `b:`, `@`).
-    Unavailable(&'static str),
+    /// `f:`: files.
+    Files,
+    /// `c:`: commits.
+    Commits,
+    /// `b:`: branches.
+    Branches,
+    /// `@`: settings.
+    Settings,
 }
 
 impl Scope {
@@ -61,7 +75,10 @@ impl Scope {
             Scope::Snippets => source == Source::Snippet,
             Scope::Tasks => source == Source::Task,
             Scope::Notes => source == Source::Note,
-            Scope::Unavailable(_) => false,
+            Scope::Files => source == Source::File,
+            Scope::Commits => source == Source::Commit,
+            Scope::Branches => source == Source::Branch,
+            Scope::Settings => source == Source::Setting,
         }
     }
 
@@ -75,13 +92,26 @@ impl Scope {
             Scope::Snippets => "s:",
             Scope::Tasks => "t:",
             Scope::Notes => "n:",
-            Scope::Unavailable(prefix) => prefix,
+            Scope::Files => "f:",
+            Scope::Commits => "c:",
+            Scope::Branches => "b:",
+            Scope::Settings => "@",
         }
     }
 }
 
-/// Prefixes of sources planned but not searchable yet.
-const UNAVAILABLE: [&str; 4] = ["f:", "c:", "b:", "@"];
+/// The scopes with a prefix.
+const PREFIXED: [Scope; 9] = [
+    Scope::Commands,
+    Scope::Projects,
+    Scope::Snippets,
+    Scope::Tasks,
+    Scope::Notes,
+    Scope::Files,
+    Scope::Commits,
+    Scope::Branches,
+    Scope::Settings,
+];
 
 /// A query: its scope and the text searched.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,21 +127,10 @@ pub struct Query {
 pub fn parse(input: &str) -> Query {
     let trimmed = input.trim_start();
     let lower = trimmed.to_lowercase();
-    let (scope, rest) = if let Some(rest) = trimmed.strip_prefix('>') {
-        (Scope::Commands, rest)
-    } else if lower.starts_with("p:") {
-        (Scope::Projects, &trimmed[2..])
-    } else if lower.starts_with("s:") {
-        (Scope::Snippets, &trimmed[2..])
-    } else if lower.starts_with("t:") {
-        (Scope::Tasks, &trimmed[2..])
-    } else if lower.starts_with("n:") {
-        (Scope::Notes, &trimmed[2..])
-    } else if let Some(prefix) = UNAVAILABLE.into_iter().find(|p| lower.starts_with(p)) {
-        (Scope::Unavailable(prefix), &trimmed[prefix.len()..])
-    } else {
-        (Scope::All, trimmed)
-    };
+    let (scope, rest) = PREFIXED
+        .into_iter()
+        .find(|s| lower.starts_with(s.prefix()))
+        .map_or((Scope::All, trimmed), |s| (s, &trimmed[s.prefix().len()..]));
     Query {
         scope,
         text: rest.trim().to_string(),
@@ -203,7 +222,13 @@ const DAY: i64 = 24 * 60 * 60 * 1000;
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Frecency {
     entries: BTreeMap<String, (u32, i64)>,
+    /// The texts searched, the last one first.
+    #[serde(default)]
+    searches: Vec<String>,
 }
+
+/// Searches kept.
+pub const MAX_SEARCHES: usize = 100;
 
 /// The file of the frecency, next to the layout of the window.
 #[must_use]
@@ -249,6 +274,25 @@ impl Frecency {
             };
             self.entries.remove(&oldest);
         }
+    }
+
+    /// Notes that `text` was searched, prefix included.
+    pub fn searched(&mut self, text: &str) {
+        let text = text.trim();
+        self.searches.retain(|s| s != text);
+        self.searches.insert(0, text.to_string());
+        self.searches.truncate(MAX_SEARCHES);
+    }
+
+    /// Forgets the texts searched.
+    pub fn forget_searches(&mut self) {
+        self.searches.clear();
+    }
+
+    /// The texts searched, the last one first.
+    #[must_use]
+    pub fn searches(&self) -> &[String] {
+        &self.searches
     }
 
     /// How often `key` was chosen, the recent choices counting more.
@@ -311,13 +355,21 @@ mod tests {
                 text: "nexora".into()
             }
         );
-        assert_eq!(parse("f:main.rs").scope, Scope::Unavailable("f:"));
+        assert_eq!(
+            parse("f:main.rs"),
+            Query {
+                scope: Scope::Files,
+                text: "main.rs".into()
+            }
+        );
+        assert_eq!(parse("C: fix").scope, Scope::Commits);
+        assert_eq!(parse("b:").scope, Scope::Branches);
         assert_eq!(parse("s: undo").scope, Scope::Snippets);
-        assert_eq!(parse("@font").scope, Scope::Unavailable("@"));
+        assert_eq!(parse("@font").scope, Scope::Settings);
         assert_eq!(parse("pnpm").scope, Scope::All);
         assert!(Scope::Commands.includes(Source::Saved));
         assert!(!Scope::Projects.includes(Source::Command));
-        assert!(!Scope::Unavailable("f:").includes(Source::Project));
+        assert!(!Scope::Files.includes(Source::Project) && Scope::All.includes(Source::File));
         assert_eq!(parse("t: bug").scope, Scope::Tasks);
         assert!(Scope::Notes.includes(Source::Note) && !Scope::Notes.includes(Source::Task));
     }
@@ -378,6 +430,24 @@ mod tests {
         f.record("command:once", now);
         assert_eq!(f.recent(now), ["project:a", "command:once", "command:old"]);
         assert!(f.score("missing", now).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn searches_are_kept_once_the_last_first() {
+        let mut f = Frecency::default();
+        for text in ["a", "f: b ", "a"] {
+            f.searched(text);
+        }
+        assert_eq!(f.searches(), ["a", "f: b"]);
+        for i in 0..MAX_SEARCHES + 5 {
+            f.searched(&i.to_string());
+        }
+        assert_eq!(f.searches().len(), MAX_SEARCHES);
+        f.forget_searches();
+        assert_eq!(f.searches(), <[String; 0]>::default());
+        // A file written before the searches were kept.
+        let old: Frecency = serde_json::from_str(r#"{"entries":{"command:a":[1,2]}}"#).unwrap();
+        assert!(old.searches().is_empty() && old.score("command:a", 2) > 0.0);
     }
 
     #[test]

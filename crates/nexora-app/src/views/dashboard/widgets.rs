@@ -122,6 +122,7 @@ fn project_route(id: &str, tab: ProjectTab) -> Option<Route> {
 }
 
 /// The "See all" link of a widget, and its own actions.
+#[allow(clippy::too_many_lines, reason = "one arm per widget")]
 pub(super) fn actions(
     view: &Dashboard,
     kind: Kind,
@@ -210,6 +211,36 @@ pub(super) fn actions(
             )
             .into_any_element()
         }
+        Kind::Tasks => {
+            let shell = view.shell.clone();
+            row.child(
+                IconButton::new("task-add", IconName::Plus, msg!("commands-tasks-new"))
+                    .size(ButtonSize::Xs)
+                    .variant(ButtonVariant::Ghost)
+                    .on_click(move |_, window, cx| {
+                        let _ = shell.update(cx, |s, cx| s.run(Action::NewTask, window, cx));
+                    }),
+            )
+            .child(see_all(Route::Page(Page::Tasks)))
+            .into_any_element()
+        }
+        Kind::PinnedNotes => row.child(see_all(Route::Page(Page::Notes))).into_any_element(),
+        Kind::Notifications => {
+            let shell = view.shell.clone();
+            row.child(
+                IconButton::new(
+                    "all-notifications",
+                    IconName::ArrowRight,
+                    msg!("views-dashboard-seeAll"),
+                )
+                .size(ButtonSize::Xs)
+                .variant(ButtonVariant::Ghost)
+                .on_click(move |_, window, cx| {
+                    let _ = shell.update(cx, |s, cx| s.run(Action::Notifications, window, cx));
+                }),
+            )
+            .into_any_element()
+        }
         Kind::GettingStarted | Kind::Build => row.into_any_element(),
     }
 }
@@ -272,6 +303,9 @@ pub(super) fn body(
             };
             activity(view, &data::activity(projects, author), placement.mine, cx)
         }
+        Kind::Tasks => tasks(view, &snapshot.tasks, projects, cx),
+        Kind::PinnedNotes => pinned_notes(view, &snapshot.notes, cx),
+        Kind::Notifications => notifications(view, &snapshot.notifications, cx),
         Kind::Shortcuts => shortcuts(view, &snapshot, cx),
         Kind::Discovery => discovery(view, &snapshot, cx),
         Kind::GettingStarted | Kind::Build | Kind::Terminals => div().into_any_element(),
@@ -583,6 +617,131 @@ fn activity(view: &Dashboard, rows: &[&Project], mine: bool, cx: &mut Context<Da
             .child(rail(i == 0, i + 1 == rows.len(), &theme))
             .child(names(git.last_commit_subject.clone(), Some(secondary), &theme))
             .child(when(format!("activity-{}-at", p.id), git.last_commit_at, &theme))
+        }))
+        .into_any_element()
+}
+
+fn tasks(
+    view: &Dashboard,
+    rows: &[nexora_tasks::Task],
+    projects: &[Project],
+    cx: &mut Context<Dashboard>,
+) -> AnyElement {
+    use crate::views::tasks::look;
+    if rows.is_empty() {
+        return empty(
+            &msg!("views-dashboard-empty-tasks"),
+            Some(&msg!("views-dashboard-empty-tasksHint")),
+            cx,
+        );
+    }
+    let theme = cx.global::<Theme>().clone();
+    let today = crate::tasks::today();
+    div()
+        .flex()
+        .flex_col()
+        .children(rows.iter().map(|task| {
+            let project = task
+                .project_id
+                .as_ref()
+                .and_then(|id| projects.iter().find(|p| p.id == *id))
+                .map(|p| p.title().to_string());
+            let late = task.is_late(today);
+            let day = task.due.map(|due| look::day_label(due, today, cx));
+            let (shell, id) = (view.shell.clone(), task.id.clone());
+            line(format!("task-{}", task.id), task.title.clone(), &theme)
+                .child(
+                    Icon::new(IconName::Flag)
+                        .size(IconSize::Sm)
+                        .color(look::priority_color(task.priority, &theme)),
+                )
+                .child(names(task.title.clone(), project, &theme))
+                .when_some(day, |d, day| {
+                    d.child(
+                        div()
+                            .flex_none()
+                            .text_size(text_px(text::XS.size))
+                            .text_color(if late {
+                                theme.palette.danger
+                            } else {
+                                theme.palette.text_faint
+                            })
+                            .child(day),
+                    )
+                })
+                .on_click(move |_, window, cx| {
+                    let target = crate::notifications::Target::Tasks(Some(id.clone()));
+                    let _ = shell.update(cx, |s, cx| s.open_target(target, window, cx));
+                })
+        }))
+        .into_any_element()
+}
+
+fn pinned_notes(view: &Dashboard, rows: &[nexora_notes::Note], cx: &mut Context<Dashboard>) -> AnyElement {
+    if rows.is_empty() {
+        return empty(
+            &msg!("views-dashboard-empty-pinnedNotes"),
+            Some(&msg!("views-dashboard-empty-pinnedNotesHint")),
+            cx,
+        );
+    }
+    let theme = cx.global::<Theme>().clone();
+    div()
+        .flex()
+        .flex_col()
+        .children(rows.iter().map(|note| {
+            let (shell, id) = (view.shell.clone(), uuid::Uuid::parse_str(&note.id).ok());
+            line(format!("note-{}", note.id), note.title.clone(), &theme)
+                .child(
+                    Icon::new(IconName::NotebookPen)
+                        .size(IconSize::Sm)
+                        .color(theme.palette.text_faint),
+                )
+                .child(names(note.title.clone(), Some(note.excerpt()), &theme))
+                .child(when(format!("note-when-{}", note.id), note.updated_at, &theme))
+                .on_click(move |_, window, cx| {
+                    if let Some(id) = id {
+                        let _ = shell.update(cx, |s, cx| s.run(Action::ShowNote(id), window, cx));
+                    }
+                })
+        }))
+        .into_any_element()
+}
+
+fn notifications(
+    view: &Dashboard,
+    rows: &[crate::notifications::Stored],
+    cx: &mut Context<Dashboard>,
+) -> AnyElement {
+    if rows.is_empty() {
+        return empty(&msg!("notifications-center-empty"), None, cx);
+    }
+    let theme = cx.global::<Theme>().clone();
+    div()
+        .flex()
+        .flex_col()
+        .children(rows.iter().map(|n| {
+            let title = t(&n.title, cx).to_string();
+            let details = n.description.as_ref().map(|d| t(d, cx).to_string());
+            let (shell, center) = (view.shell.clone(), view.services.notifications.clone());
+            let (id, target) = (n.id.clone(), n.target.clone());
+            line(format!("notified-{}", n.id), title.clone(), &theme)
+                .when(n.read, |d| d.text_color(theme.palette.text_muted))
+                .child(crate::views::notifications::severity_icon(n.severity, &theme))
+                .child(names(title, details, &theme))
+                .child(when(format!("notified-when-{}", n.id), n.created_at, &theme))
+                .on_click(move |_, window, cx| {
+                    let (center, id) = (center.clone(), id.clone());
+                    cx.background_spawn(async move {
+                        if let Err(e) = center.set_read(&id, true) {
+                            tracing::warn!(error = %e, "cannot mark a notification as read");
+                        }
+                    })
+                    .detach();
+                    if let Some(target) = target.clone() {
+                        let _ = shell.update(cx, |s, cx| s.open_target(target, window, cx));
+                    }
+                })
         }))
         .into_any_element()
 }

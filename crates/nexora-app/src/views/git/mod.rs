@@ -291,6 +291,19 @@ impl GitView {
         view
     }
 
+    /// Shows a branch in the list of the branches.
+    pub fn show_branch(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.show(Tab::Branches, window, cx);
+        self.search_branch(name, window, cx);
+    }
+
+    /// Shows a commit in the history, even of another branch; the history
+    /// alone when `hash` is empty.
+    pub fn show_commit(&mut self, hash: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.search_commit(hash, window, cx);
+        self.show(Tab::History, window, cx);
+    }
+
     /// Shows a part of the view.
     pub fn show(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
         self.tab = tab;

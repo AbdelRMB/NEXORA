@@ -118,6 +118,18 @@ fn ref_mark(commit: &Commit, theme: &Theme) -> Option<AnyElement> {
 }
 
 impl GitView {
+    /// Types `hash` in the search field and opens that commit; an empty one
+    /// gives the whole history.
+    pub(super) fn search_commit(&mut self, hash: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.history.path = String::new();
+        self.history.text = hash.to_string();
+        let input = self.history.search.read(cx).input().clone();
+        input.update(cx, |i, cx| i.set_text(hash, window, cx));
+        if !hash.is_empty() {
+            self.select_commit(hash.to_string(), window, cx);
+        }
+    }
+
     /// Shows the history of one file.
     pub(super) fn history_of(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
         self.history.path = path;

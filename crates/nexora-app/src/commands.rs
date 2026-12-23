@@ -15,6 +15,8 @@ use crate::nav::{Page, Route};
 pub enum Action {
     /// Opens or closes the command palette.
     Palette,
+    /// Opens the palette on the commands.
+    PaletteCommands,
     /// Lists the keyboard shortcuts.
     ShortcutsHelp,
     /// Opens or closes the sidebar.
@@ -23,6 +25,10 @@ pub enum Action {
     ToggleBottom,
     /// Opens or closes the details panel.
     ToggleRight,
+    /// Opens or closes the notification centre.
+    Notifications,
+    /// Turns "do not disturb" on or off.
+    DoNotDisturb,
     /// Reorders and hides the sidebar entries.
     CustomizeSidebar,
     /// Sets the theme setting (`dark`, `light`, `system`).
@@ -218,6 +224,14 @@ pub fn all() -> Vec<Command> {
         )
         .keys("Mod+K"),
         Command::new(
+            "palette.commands",
+            msg!("commands-palette-openCommands"),
+            general(),
+            IconName::Command,
+            Action::PaletteCommands,
+        )
+        .keys("Mod+Shift+P"),
+        Command::new(
             "shortcuts.help",
             msg!("commands-shortcuts-help"),
             general(),
@@ -256,6 +270,22 @@ pub fn all() -> Vec<Command> {
             IconName::SlidersHorizontal,
             Action::CustomizeSidebar,
         ),
+        Command::new(
+            "notifications.open",
+            msg!("commands-notifications-open"),
+            general(),
+            IconName::Bell,
+            Action::Notifications,
+        )
+        .keywords(&["notification", "bell", "alerts", "inbox"]),
+        Command::new(
+            "notifications.doNotDisturb",
+            msg!("commands-notifications-doNotDisturb"),
+            general(),
+            IconName::Moon,
+            Action::DoNotDisturb,
+        )
+        .keywords(&["notification", "quiet", "silent", "mute", "focus"]),
         Command::new(
             "theme.dark",
             msg!("commands-theme-dark"),

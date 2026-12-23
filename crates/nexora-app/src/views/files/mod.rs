@@ -43,8 +43,8 @@ use nexora_widgets::{ButtonSize, IconButton, IconName};
 
 use self::preview::{FilePreview, PreviewEvent};
 pub(crate) use self::preview::{format_of, language_of};
-pub(crate) use self::state::icon_of;
-use self::state::{FilesState, Marks, Node, Shown, WIDTH, favorites_id, find, flat};
+use self::state::{FilesState, Marks, Node, Shown, WIDTH, favorites_id, flat};
+pub(crate) use self::state::{find, icon_of};
 use super::tasks::{detail::failed, run};
 use crate::files::{FILES_CHANGED, Files, FilesChanged, Folder};
 use crate::startup::Services;

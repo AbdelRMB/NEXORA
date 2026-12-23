@@ -76,6 +76,10 @@ const RELOAD_ON: &[EventName] = &[
     crate::git::COMMIT_CREATED,
     crate::git::OPERATION_COMPLETED,
     crate::workspaces::WORKSPACE_SWITCHED,
+    crate::tasks::TASKS_CHANGED,
+    crate::notes::NOTES_CHANGED,
+    crate::notifications::NOTIFIED,
+    crate::notifications::CENTER_CHANGED,
 ];
 
 /// The events that only change what is drawn.
@@ -98,6 +102,12 @@ pub(crate) struct Snapshot {
     pub author: Option<String>,
     /// Saved commands that are not tied to a project.
     pub commands: Vec<nexora_terminal::store::Command>,
+    /// Tasks late, due today or in progress.
+    pub tasks: Vec<nexora_tasks::Task>,
+    /// Pinned notes.
+    pub notes: Vec<nexora_notes::Note>,
+    /// The last notifications.
+    pub notifications: Vec<crate::notifications::Stored>,
 }
 
 /// A widget being dragged.
@@ -530,10 +540,20 @@ impl Dashboard {
 /// Reads the data of the widgets.
 fn snapshot(services: &Services, mine: bool) -> Result<Snapshot, AppError> {
     let mut projects = services.projects.catalogue()?;
-    // The widgets show the projects of the active workspace.
+    let mut tasks = services.tasks.catalogue()?.tasks;
+    let mut notes = services.notes.catalogue()?.notes;
+    notes.retain(|n| n.pinned);
+    // The widgets show the projects of the active workspace, and the tasks
+    // and notes of those projects or of none.
     if let Some(members) = services.workspaces.members(&projects) {
+        let visible = |id: &Option<String>| id.as_ref().is_none_or(|id| members.contains(id));
         projects.retain(|p| members.contains(&p.id));
+        tasks.retain(|t| visible(&t.project_id));
+        notes.retain(|n| visible(&n.project_id));
     }
+    let tasks = data::tasks(tasks, crate::tasks::today());
+    notes.truncate(data::MAX_ROWS);
+    let notifications = services.notifications.list(None, false, data::MAX_ROWS)?;
     let last_run = services.discovery.service().runs(1)?.into_iter().next();
     let author = if mine {
         projects
@@ -551,6 +571,9 @@ fn snapshot(services: &Services, mine: bool) -> Result<Snapshot, AppError> {
         last_run,
         author,
         commands: commands.into_iter().filter(|c| c.project_id.is_empty()).collect(),
+        tasks,
+        notes,
+        notifications,
     })
 }
 

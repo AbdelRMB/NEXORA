@@ -1,7 +1,8 @@
 //! The command palette (Ctrl+K): commands, saved commands and projects,
-//! grouped by source, with prefixes (`>` commands, `p:` projects), the
+//! grouped by source, with prefixes (`>` commands, `p:` projects…), the
 //! recent choices first when nothing is typed, and the details of the
-//! selected result at the bottom.
+//! selected result at the bottom. The files, the commits and the branches
+//! come a moment later, under the others: they never move a result.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -12,8 +13,10 @@ use gpui::{
     IntoElement, KeyDownEvent, ParentElement, Render, Role, ScrollHandle, StatefulInteractiveElement, Styled,
     Subscription, Task, Window, div, prelude::FluentBuilder,
 };
+use nexora_core::CancelToken;
 use nexora_i18n::{Msg, msg};
 use nexora_projects::Project;
+use nexora_settings::definitions;
 use nexora_snippets::Snippet;
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
@@ -28,14 +31,25 @@ use nexora_widgets::tech_icon::TechIcon;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use crate::commands::{Action, Command, rank};
+use crate::deep::{self, Deep};
 use crate::dialogs::{DialogDone, scrim};
+use crate::nav::Route;
 use crate::search::{self, Frecency, Hit, Query, Scope, Source};
 use crate::startup::Services;
 use crate::views::projects::catalog::{Criteria, Sort, SortKey, filter_projects, short_path, sort_rows};
 use crate::views::projects::cells::highlighted;
+use crate::views::settings_generic;
 
 /// Wait after a key before searching.
 const DEBOUNCE: Duration = Duration::from_millis(60);
+/// Wait after the quick results before reading the disk and running git.
+const DEEP_DELAY: Duration = Duration::from_millis(120);
+/// Last commits of the projects listed: alone, and among the others.
+const MAX_LAST_COMMITS: (usize, usize) = (30, 4);
+/// Searches proposed when nothing is typed.
+const MAX_SEARCHES: usize = 5;
+/// Settings listed among other results, at most.
+const MAX_SETTINGS: usize = 6;
 /// Projects listed, at most.
 const MAX_PROJECTS: usize = 50;
 /// Snippets listed, at most.
@@ -56,6 +70,12 @@ enum Item {
     Snippet(usize),
     /// Index into the tasks and notes found in the full text index.
     Found(usize),
+    /// The key of a setting.
+    Setting(&'static str),
+    /// Index into the files, commits and branches found.
+    Deep(usize),
+    /// A text searched before.
+    Search(String),
 }
 
 /// A line of the list.
@@ -64,6 +84,18 @@ struct Row {
     item: Item,
     /// Matched characters of the title.
     matched: Vec<usize>,
+}
+
+/// A search of the files and repositories; dropped, it stops.
+struct Running {
+    cancel: CancelToken,
+    _task: Task<()>,
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+    }
 }
 
 /// The palette.
@@ -78,6 +110,10 @@ pub struct Palette {
     snippets: Vec<Snippet>,
     /// Tasks and notes of the full text index, for the text typed.
     found: Vec<nexora_search::Found>,
+    deep: Deep,
+    /// Files, commits and branches, for the text typed.
+    deep_found: Vec<deep::Found>,
+    running: Option<Running>,
     frecency: Frecency,
     groups: Vec<(Msg, Vec<Row>)>,
     query: Query,
@@ -129,17 +165,22 @@ fn source_title(source: Source) -> Msg {
         Source::Snippet => msg!("commands-palette-groups-snippets"),
         Source::Task => msg!("commands-palette-groups-tasks"),
         Source::Note => msg!("commands-palette-groups-notes"),
+        Source::Setting => msg!("commands-palette-groups-settings"),
+        Source::File => msg!("commands-palette-groups-files"),
+        Source::Branch => msg!("commands-palette-groups-branches"),
+        Source::Commit => msg!("commands-palette-groups-commits"),
     }
 }
 
 impl Palette {
     /// Opens the palette over `commands` and the catalogue (read in the
     /// background), the focus in its search field. `shown_project` ranks
-    /// that project higher.
+    /// that project higher; `scope` is the filter chosen first.
     pub fn new(
         services: Arc<Services>,
         commands: Rc<Vec<Command>>,
         shown_project: String,
+        scope: Scope,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -150,6 +191,9 @@ impl Palette {
                 cx,
             )
         });
+        if scope != Scope::All {
+            input.update(cx, |i, cx| i.set_text(scope.prefix(), window, cx));
+        }
         let changed = cx.subscribe(&input, |this: &mut Self, _, _: &Changed, cx| this.search_soon(cx));
         nexora_widgets::dialog::open(vec![input.focus_handle(cx)], window, cx);
         let (projects, snippets) = (services.projects.clone(), services.snippets.clone());
@@ -173,6 +217,7 @@ impl Palette {
         })
         .detach();
         let frecency = Frecency::load(&search::file(&services.paths.data));
+        let deep = Deep::new(services.files.clone(), services.git.clone());
         let mut palette = Self {
             services,
             shown_project,
@@ -182,6 +227,9 @@ impl Palette {
             members: None,
             snippets: Vec::new(),
             found: Vec::new(),
+            deep,
+            deep_found: Vec::new(),
+            running: None,
             frecency,
             groups: Vec::new(),
             query: search::parse(""),
@@ -224,10 +272,78 @@ impl Palette {
         } else {
             self.find(&query, cx)
         };
+        self.search_deep(&query, cx);
         self.query = query;
         self.active = 0;
         self.scroll.scroll_to_item(0);
         cx.notify();
+    }
+
+    /// Starts the search of the files, commits and branches; the one before
+    /// stops.
+    fn search_deep(&mut self, query: &Query, cx: &mut Context<Self>) {
+        self.running = None;
+        self.deep_found.clear();
+        // Without the catalogue there is nowhere to search yet.
+        if !Deep::wanted(query) || self.projects.is_empty() {
+            return;
+        }
+        let places = deep::places(&self.projects, &self.shown_project);
+        let mut last = Vec::new();
+        if query.scope.includes(Source::Commit) {
+            let max = if query.scope == Scope::Commits {
+                MAX_LAST_COMMITS.0
+            } else {
+                MAX_LAST_COMMITS.1
+            };
+            last = deep::last_commits(&self.projects, &query.text, max);
+        }
+        let (deep, query, cancel) = (self.deep.clone(), query.clone(), CancelToken::new());
+        let token = cancel.clone();
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(DEEP_DELAY).await;
+            let search = cx.background_spawn(async move { deep.search(&places, &query, &token) });
+            let mut found = search.await;
+            // The project searched already gave its last commit.
+            last.retain(|l| {
+                !found
+                    .iter()
+                    .any(|f| f.place.id == l.place.id && f.source() == Source::Commit)
+            });
+            found.append(&mut last);
+            let _ = this.update(cx, |this, cx| this.add_deep(found, cx));
+        });
+        self.running = Some(Running { cancel, _task: task });
+    }
+
+    /// Adds the files, commits and branches found under the other results.
+    fn add_deep(&mut self, found: Vec<deep::Found>, cx: &mut Context<Self>) {
+        for (i, f) in found.iter().enumerate() {
+            let title = source_title(f.source());
+            let row = Row {
+                item: Item::Deep(i),
+                matched: Vec::new(),
+            };
+            match self.groups.iter_mut().find(|(t, _)| t.key() == title.key()) {
+                Some((_, rows)) => rows.push(row),
+                None => self.groups.push((title, vec![row])),
+            }
+        }
+        self.deep_found = found;
+        self.running = None;
+        cx.notify();
+    }
+
+    /// The settings found by `text`, all of them without one.
+    fn settings(&self, text: &str, cx: &Context<Self>) -> Vec<&'static str> {
+        let definitions: Vec<_> = self.services.settings.schema().copied().collect();
+        if text.is_empty() {
+            return definitions.iter().filter(|d| !d.hidden).map(|d| d.key).collect();
+        }
+        settings_generic::search(&definitions, text, |m| t(m, cx).to_string())
+            .into_iter()
+            .map(|d| d.key)
+            .collect()
     }
 
     /// The tasks and notes of the full text index for `query`.
@@ -280,6 +396,13 @@ impl Palette {
             if !recent.is_empty() {
                 groups.push((msg!("commands-palette-groups-recent"), recent));
             }
+            if self.services.settings.bool(definitions::SEARCH_HISTORY) {
+                let searches = self.frecency.searches().iter().take(MAX_SEARCHES);
+                let searches: Vec<Row> = searches.map(|s| row(Item::Search(s.clone()))).collect();
+                if !searches.is_empty() {
+                    groups.push((msg!("commands-palette-groups-searches"), searches));
+                }
+            }
         }
         if scope == Scope::Projects {
             let mut order: Vec<usize> = (0..self.projects.len()).collect();
@@ -302,6 +425,9 @@ impl Palette {
                     order.into_iter().map(|i| row(Item::Snippet(i))).collect(),
                 ));
             }
+        } else if scope == Scope::Settings {
+            let rows = self.settings("", cx).into_iter().map(|k| row(Item::Setting(k)));
+            groups.push((source_title(Source::Setting), rows.collect()));
         } else if scope.includes(Source::Command) {
             for (i, command) in self.commands.iter().enumerate() {
                 let title = command.group.clone();
@@ -313,11 +439,11 @@ impl Palette {
                 }
             }
         }
-        let _ = cx;
         groups
     }
 
     /// Something typed: every source in scope, ranked and grouped.
+    #[allow(clippy::too_many_lines, reason = "one block per source")]
     fn find(&self, query: &Query, cx: &Context<Self>) -> Vec<(Msg, Vec<Row>)> {
         let now = now_millis();
         let mut hits: Vec<Hit<Row>> = Vec::new();
@@ -390,6 +516,25 @@ impl Palette {
         }
         if query.scope.includes(Source::Snippet) {
             self.find_snippets(&query.text, now, &mut hits);
+        }
+        if query.scope.includes(Source::Setting) {
+            let mut keys = self.settings(&query.text, cx);
+            if query.scope == Scope::All {
+                keys.truncate(MAX_SETTINGS);
+            }
+            let count = keys.len();
+            hits.extend(keys.into_iter().enumerate().map(|(position, key)| {
+                let title = t(&settings_generic::label(key), cx);
+                let base = search::base_score(&title, &query.text, position, count);
+                Hit {
+                    source: Source::Setting,
+                    score: search::final_score(base, self.frecency.score(&setting_key(key), now), false),
+                    item: Row {
+                        item: Item::Setting(key),
+                        matched: Vec::new(),
+                    },
+                }
+            }));
         }
         let count = self.found.len();
         hits.extend(self.found.iter().enumerate().map(|(position, f)| {
@@ -501,6 +646,32 @@ impl Palette {
                 };
                 (found_key(found), Some(action))
             }
+            Item::Setting(key) => {
+                let Some(section) = self
+                    .services
+                    .settings
+                    .schema()
+                    .find(|d| d.key == key)
+                    .map(settings_generic::section_of)
+                else {
+                    return;
+                };
+                (setting_key(key), Some(Action::Go(Route::Settings(section))))
+            }
+            Item::Deep(i) => {
+                let Some(found) = self.deep_found.get(i).cloned() else {
+                    return;
+                };
+                let key = format!("project:{}", found.place.id);
+                self.close_with(&key, None, window, cx);
+                crate::shell::open_found(&found, window, cx);
+                return;
+            }
+            Item::Search(text) => {
+                self.input.update(cx, |i, cx| i.set_text(&text, window, cx));
+                self.search(cx);
+                return;
+            }
         };
         let Some(action) = action else {
             return;
@@ -511,6 +682,12 @@ impl Palette {
     /// Remembers the choice `key`, then closes.
     fn close_with(&mut self, key: &str, action: Option<Action>, window: &mut Window, cx: &mut Context<Self>) {
         self.frecency.record(key, now_millis());
+        if !self.services.settings.bool(definitions::SEARCH_HISTORY) {
+            self.frecency.forget_searches();
+        } else if !self.query.text.is_empty() {
+            let text = self.input.read(cx).text().to_string();
+            self.frecency.searched(&text);
+        }
         let (frecency, file) = (self.frecency.clone(), search::file(&self.services.paths.data));
         cx.background_spawn(async move {
             if let Err(e) = frecency.save(&file) {
@@ -678,6 +855,42 @@ impl Palette {
                     )
                     .into_any_element()
             }
+            Item::Setting(key) => {
+                let title = t(&settings_generic::label(key), cx);
+                let definition = self.services.settings.schema().find(|d| d.key == *key)?;
+                let section = settings_generic::section_of(definition);
+                base.accessible(Role::ListBoxOption, title.clone())
+                    .child(
+                        Icon::new(section.icon())
+                            .size(IconSize::Sm)
+                            .color(theme.palette.text_muted),
+                    )
+                    .child(div().flex_1().min_w_0().truncate().child(title))
+                    .child(side(t(&section.label(), cx).to_string(), theme))
+                    .into_any_element()
+            }
+            Item::Deep(i) => {
+                let found = self.deep_found.get(*i)?;
+                let icon = match found.target {
+                    deep::Target::File(_) => IconName::File,
+                    deep::Target::Commit(_) => IconName::GitCommitHorizontal,
+                    deep::Target::Branch(_) => IconName::GitBranch,
+                };
+                base.accessible(Role::ListBoxOption, found.title.clone())
+                    .child(Icon::new(icon).size(IconSize::Sm).color(theme.palette.text_muted))
+                    .child(div().flex_1().min_w_0().truncate().child(found.title.clone()))
+                    .child(side(found.place.title.clone(), theme))
+                    .into_any_element()
+            }
+            Item::Search(text) => base
+                .accessible(Role::ListBoxOption, text.clone())
+                .child(
+                    Icon::new(IconName::Search)
+                        .size(IconSize::Sm)
+                        .color(theme.palette.text_muted),
+                )
+                .child(div().flex_1().min_w_0().truncate().child(text.clone()))
+                .into_any_element(),
         })
     }
 
@@ -754,8 +967,47 @@ impl Palette {
                 .child(hint("Enter", msg!("commands-palette-openItem"), cx))
                 .into_any_element()
             }
+            Item::Setting(key) => line
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(t(&settings_generic::description(key), cx)),
+                )
+                .child(hint("Enter", msg!("commands-palette-openItem"), cx))
+                .into_any_element(),
+            Item::Deep(i) => {
+                let found = self.deep_found.get(*i)?;
+                let detail = match &found.target {
+                    deep::Target::File(path) => path.clone(),
+                    _ => found.detail.clone(),
+                };
+                line.child(div().flex_1().min_w_0().truncate().child(detail))
+                    .child(hint("Enter", msg!("commands-palette-openItem"), cx))
+                    .into_any_element()
+            }
+            Item::Search(_) => line
+                .child(div().flex_1())
+                .child(hint("Enter", msg!("commands-palette-searchAgain"), cx))
+                .into_any_element(),
         })
     }
+}
+
+fn setting_key(key: &str) -> String {
+    format!("setting:{key}")
+}
+
+/// The faint text at the end of a line.
+fn side(text: String, theme: &Theme) -> impl IntoElement {
+    div()
+        .flex_none()
+        .max_w(px(220.0))
+        .truncate()
+        .text_size(text_px(text::XS.size))
+        .text_color(theme.palette.text_faint)
+        .child(text)
 }
 
 /// An excerpt of the index without its match marks.
@@ -802,9 +1054,10 @@ impl Render for Palette {
             }
         }
         let empty = position == 0;
-        let empty_text = match self.query.scope {
-            Scope::Unavailable(prefix) => msg!("commands-palette-unavailable", prefix = prefix),
-            _ => msg!("commands-palette-empty"),
+        let empty_text = if self.running.is_some() {
+            msg!("commands-palette-searching")
+        } else {
+            msg!("commands-palette-empty")
         };
         let this = cx.entity().downgrade();
         let chips = [
@@ -814,6 +1067,10 @@ impl Render for Palette {
             (Scope::Snippets, msg!("commands-palette-scopes-snippets")),
             (Scope::Tasks, msg!("commands-palette-scopes-tasks")),
             (Scope::Notes, msg!("commands-palette-scopes-notes")),
+            (Scope::Files, msg!("commands-palette-scopes-files")),
+            (Scope::Commits, msg!("commands-palette-scopes-commits")),
+            (Scope::Branches, msg!("commands-palette-scopes-branches")),
+            (Scope::Settings, msg!("commands-palette-scopes-settings")),
         ]
         .into_iter()
         .map(|(scope, label)| {
@@ -869,6 +1126,7 @@ impl Render for Palette {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
                     .gap(px(4.0))
                     .px(px(8.0))
@@ -914,7 +1172,10 @@ impl SharedId {
             Scope::Snippets => "palette-scope-snippets",
             Scope::Tasks => "palette-scope-tasks",
             Scope::Notes => "palette-scope-notes",
-            Scope::Unavailable(_) => "palette-scope-other",
+            Scope::Files => "palette-scope-files",
+            Scope::Commits => "palette-scope-commits",
+            Scope::Branches => "palette-scope-branches",
+            Scope::Settings => "palette-scope-settings",
         }
     }
 }

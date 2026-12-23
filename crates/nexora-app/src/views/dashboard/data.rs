@@ -2,6 +2,7 @@
 //! widgets never query anything themselves.
 
 use nexora_projects::{Project, Source, Status};
+use nexora_tasks::{Day, Task};
 
 /// Rows of a list widget, at most.
 pub const MAX_ROWS: usize = 12;
@@ -106,6 +107,34 @@ pub fn activity<'a>(projects: &'a [Project], author: Option<&str>) -> Vec<&'a Pr
     rows
 }
 
+/// The tasks to do now: late, due today, then in progress; the earliest
+/// day first, then the most important.
+#[must_use]
+pub fn tasks(mut tasks: Vec<Task>, today: Day) -> Vec<Task> {
+    let rank = |t: &Task| {
+        if t.is_late(today) {
+            Some(0)
+        } else if t.due == Some(today) {
+            Some(1)
+        } else if t.status == nexora_tasks::Status::InProgress {
+            Some(2)
+        } else {
+            None
+        }
+    };
+    tasks.retain(|t| !t.is_done() && rank(t).is_some());
+    tasks.sort_by_key(|t| {
+        (
+            rank(t),
+            t.due.is_none(),
+            t.due,
+            std::cmp::Reverse(t.priority.level()),
+        )
+    });
+    tasks.truncate(MAX_ROWS);
+    tasks
+}
+
 /// Projects found by the searches since `since` (Unix milliseconds), last
 /// first.
 #[must_use]
@@ -119,12 +148,12 @@ pub fn found_since(projects: &[Project], since: i64) -> Vec<&Project> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use nexora_projects::GitSummary;
 
     use super::*;
 
-    fn project(name: &str) -> Project {
+    pub(crate) fn project(name: &str) -> Project {
         Project {
             id: name.into(),
             name: name.into(),
@@ -269,5 +298,30 @@ mod tests {
         manual.source = Source::Manual;
         let all = [old, new, manual];
         assert_eq!(names(&found_since(&all, 10)), ["new"]);
+    }
+
+    #[test]
+    fn late_tasks_come_before_those_of_today_and_in_progress() {
+        let today = Day(100);
+        let task = |id: &str, due: Option<i64>, status| Task {
+            id: id.into(),
+            due: due.map(Day),
+            status,
+            ..Task::default()
+        };
+        let rows = tasks(
+            vec![
+                task("doing", None, nexora_tasks::Status::InProgress),
+                task("today", Some(100), nexora_tasks::Status::Todo),
+                task("later", Some(101), nexora_tasks::Status::Todo),
+                task("done", Some(90), nexora_tasks::Status::Done),
+                task("late", Some(98), nexora_tasks::Status::Todo),
+                task("later still", Some(95), nexora_tasks::Status::InProgress),
+                task("some day", None, nexora_tasks::Status::Todo),
+            ],
+            today,
+        );
+        let ids: Vec<&str> = rows.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["later still", "late", "today", "doing"]);
     }
 }

@@ -36,6 +36,12 @@ pub enum Kind {
     Terminals,
     /// Last commit of each repository.
     GitActivity,
+    /// Tasks late, due today or in progress.
+    Tasks,
+    /// The last notifications.
+    Notifications,
+    /// Pinned notes.
+    PinnedNotes,
     /// Buttons chosen by the user.
     Shortcuts,
     /// The last search for projects.
@@ -61,12 +67,15 @@ pub struct Spec {
 
 impl Kind {
     /// Every widget, in the order of the gallery.
-    pub const ALL: [Kind; 10] = [
+    pub const ALL: [Kind; 13] = [
         Kind::RecentProjects,
         Kind::GitAttention,
         Kind::Favorites,
         Kind::GitActivity,
         Kind::Terminals,
+        Kind::Tasks,
+        Kind::Notifications,
+        Kind::PinnedNotes,
         Kind::RecentlyModified,
         Kind::Shortcuts,
         Kind::Discovery,
@@ -84,6 +93,9 @@ impl Kind {
             Kind::GitAttention => "gitAttention",
             Kind::Terminals => "terminals",
             Kind::GitActivity => "gitActivity",
+            Kind::Tasks => "tasks",
+            Kind::Notifications => "notifications",
+            Kind::PinnedNotes => "pinnedNotes",
             Kind::Shortcuts => "shortcuts",
             Kind::Discovery => "discovery",
             Kind::GettingStarted => "gettingStarted",
@@ -107,6 +119,9 @@ impl Kind {
             Kind::GitAttention => msg!("views-dashboard-widgets-gitAttention"),
             Kind::Terminals => msg!("views-dashboard-widgets-terminals"),
             Kind::GitActivity => msg!("views-dashboard-widgets-gitActivity"),
+            Kind::Tasks => msg!("views-dashboard-widgets-tasks"),
+            Kind::Notifications => msg!("views-dashboard-widgets-notifications"),
+            Kind::PinnedNotes => msg!("views-dashboard-widgets-pinnedNotes"),
             Kind::Shortcuts => msg!("views-dashboard-widgets-shortcuts"),
             Kind::Discovery => msg!("views-dashboard-widgets-discovery"),
             Kind::GettingStarted => msg!("views-dashboard-widgets-gettingStarted"),
@@ -124,6 +139,9 @@ impl Kind {
             Kind::GitAttention => IconName::GitBranch,
             Kind::Terminals => IconName::SquareTerminal,
             Kind::GitActivity => IconName::GitCommitHorizontal,
+            Kind::Tasks => IconName::ListTodo,
+            Kind::Notifications => IconName::Bell,
+            Kind::PinnedNotes => IconName::Pin,
             Kind::Shortcuts => IconName::Command,
             Kind::Discovery => IconName::FolderSearch,
             Kind::GettingStarted => IconName::Play,
@@ -137,7 +155,13 @@ impl Kind {
         let (min_span, max_span, span, rows) = match self {
             Kind::RecentProjects | Kind::GitAttention => (4, 12, 6, 2),
             Kind::GitActivity => (4, 12, 8, 2),
-            Kind::Favorites | Kind::Terminals | Kind::RecentlyModified | Kind::Shortcuts => (3, 12, 4, 2),
+            Kind::Favorites
+            | Kind::Terminals
+            | Kind::RecentlyModified
+            | Kind::Shortcuts
+            | Kind::Tasks
+            | Kind::Notifications
+            | Kind::PinnedNotes => (3, 12, 4, 2),
             Kind::Discovery => (3, 8, 4, 2),
             Kind::GettingStarted => (3, 8, 6, 2),
             Kind::Build => (3, 6, 6, 2),

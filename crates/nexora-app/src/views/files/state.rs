@@ -218,7 +218,7 @@ pub(super) fn flat(paths: &[String], marks: &Marks) -> Vec<TreeItem> {
 
 /// The files of `names` that `query` finds, best first: `*.rs` keeps an
 /// extension; the rest is looked for in the name, then in the path.
-pub(super) fn find(names: &[String], query: &str) -> Vec<String> {
+pub(crate) fn find(names: &[String], query: &str) -> Vec<String> {
     let mut ends = Vec::new();
     let mut words = Vec::new();
     for word in query.split_whitespace() {

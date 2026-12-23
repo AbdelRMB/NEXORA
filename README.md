@@ -180,7 +180,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | GitHub | Commits distants | 📋 | Beta | Importante |
 | Terminaux | Terminaux multiples, onglets, splits, profils, terminaux par projet | ✅ | Prototype → MVP | Essentielle |
 | Dashboard | Widgets (récents, favoris, Git, terminaux, raccourcis, découverte), personnalisation | ✅ | MVP | Importante |
-| Dashboard | Galerie de widgets, préréglages, widgets tâches, notes, notifications, statistiques | 📋 | Beta → RC | Importante |
+| Dashboard | Widgets tâches, notes épinglées et notifications ✅ ; galerie, préréglages, statistiques 📋 | 🚧 | Beta → RC | Importante |
 | Tâches | Liste, Kanban, calendrier, détail, sous-tâches, récurrence, étiquettes, corbeille, vues enregistrées, création rapide, rappels ✅ ; liens 📋 | 🚧 | Beta | Importante |
 | Notes | Markdown, aperçu, dossiers, liens entre notes, historique, corbeille ✅ ; liens vers les tâches et les commits, export 📋 | 🚧 | Beta | Importante |
 | Snippets | Bibliothèque, coloration, langage deviné, catégories, copie depuis la palette, import/export ✅ ; variables 📋 | 🚧 | Beta | Secondaire |
@@ -188,10 +188,10 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Fichiers | Arborescence, aperçu, état Git, recherche, favoris | ✅ | Beta | Importante |
 | Éditeur | Modification des fichiers texte, coloration, curseurs multiples, rechercher et remplacer, `.editorconfig`, marge Git ✅ ; onglets, splits, LSP, `tree-sitter` 📋 | 🚧 | Beta | Importante |
 | Recherche | Palette multi-sources : commandes, commandes enregistrées, projets, snippets | ✅ | MVP | Importante |
-| Recherche | Fichiers, tâches, notes, commits, branches, paramètres, page de recherche | 📋 | Beta | Importante |
+| Recherche | Fichiers, tâches, notes, commits, branches, paramètres ✅ ; page de recherche 📋 | 🚧 | Beta | Importante |
 | Workspaces | Espaces de travail, sauvegarde et restauration de disposition | 📋 | Beta | Importante |
 | Notifications | Toasts des opérations Git, des commandes, de GitHub et de la découverte, regroupés | ✅ | MVP | Importante |
-| Notifications | Centre de notifications, préférences, notifications système | 📋 | Beta | Importante |
+| Notifications | Centre de notifications, préférences, notifications système, ne pas déranger | ✅ | Beta | Importante |
 | Extensions | Manifest, permissions, modules internes activables | 📋 | RC | Secondaire |
 | Statistiques | Statistiques locales, monitoring des ressources | 📋 | RC | Secondaire |
 | Paramètres | Recherche, sections Git, Confidentialité et Avancé, apparence complète, réinitialisation par paramètre | ✅ | MVP | Essentielle |

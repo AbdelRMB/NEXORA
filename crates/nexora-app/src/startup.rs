@@ -59,6 +59,26 @@ pub fn takes_focus() -> bool {
     e2e().is_none()
 }
 
+/// The notifications of Windows, under the name and the icon of NEXORA.
+/// Tests show none.
+#[must_use]
+pub fn system_toasts(paths: &AppPaths) -> Option<nexora_platform::toast::Toasts> {
+    if cfg!(test) || e2e().is_some() {
+        return None;
+    }
+    let icon = paths.cache.join("notification.png");
+    let image = include_bytes!("../resources/appicon.png");
+    if !std::fs::metadata(&icon).is_ok_and(|m| m.len() == image.len() as u64) {
+        let written = std::fs::create_dir_all(&paths.cache).and_then(|()| std::fs::write(&icon, image));
+        if let Err(e) = written {
+            tracing::warn!(error = %e, "cannot write the icon of the notifications");
+        }
+    }
+    nexora_platform::toast::Toasts::register(APP_ID, APP_TITLE, &icon)
+        .map_err(|e| tracing::warn!(error = %e, "no notifications of Windows"))
+        .ok()
+}
+
 /// The API used instead of GitHub's during an end-to-end test. Anything but
 /// this computer is refused: no token ever leaves for another server.
 fn e2e_github() -> Option<String> {
@@ -149,6 +169,8 @@ pub struct Services {
     pub environments: crate::environments::EnvService,
     /// Workspaces: groups of projects with their layout.
     pub workspaces: crate::workspaces::WorkspaceService,
+    /// The notification centre.
+    pub notifications: crate::notifications::Center,
     /// The full text index (tasks and notes in the palette).
     pub search: nexora_search::Index,
     /// Git.
@@ -272,6 +294,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
         environments,
         workspaces: crate::workspaces::WorkspaceService::new(db.clone(), projects.clone(), bus.clone()),
+        notifications: crate::notifications::Center::new(db.clone(), bus.clone()),
         search: nexora_search::Index::new(db.clone()),
         assistant,
         updates,
@@ -399,6 +422,7 @@ impl Services {
             self.db.clone(),
             self.projects.repository().clone(),
             self.terminals.clone(),
+            self.settings.clone(),
         );
         let this = self.clone();
         let settings = self.settings.clone();

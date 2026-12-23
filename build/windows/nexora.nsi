@@ -192,6 +192,8 @@ Section "Uninstall"
     DeleteRegKey ${ROOT} "${UNINST_KEY}"
     ; Start with Windows (Settings > General), written by the application.
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCT}"
+    ; The name and icon of the notifications of Windows, idem.
+    DeleteRegKey HKCU "Software\Classes\AppUserModelId\com.nexora.app"
     SetShellVarContext current
     RMDir /r "$APPDATA\${EXE}\EBWebView"
     RMDir "$APPDATA\${EXE}"

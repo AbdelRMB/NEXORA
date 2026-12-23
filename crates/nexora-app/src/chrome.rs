@@ -88,6 +88,8 @@ impl Shell {
                     .items_center()
                     .justify_end()
                     .gap(px(4.0))
+                    .child(self.notifications.clone())
+                    .child(separator(&theme))
                     .child(Self::panel_toggle(
                         "toggle-sidebar",
                         IconName::PanelLeft,

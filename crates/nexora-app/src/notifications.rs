@@ -1,8 +1,10 @@
 //! Notifications: rules turn some events of the bus into notifications,
 //! grouped ("3 pushes done") and limited per category, kept 30 days and
-//! shown as toasts by the shell ([`NOTIFIED`]).
+//! shown by the shell ([`NOTIFIED`]) as the user chose for each category
+//! ([`Preferences`]): a toast in the window, the notification centre
+//! ([`Center`]), a notification of Windows, a sound.
 //!
-//! The rules (default, no preferences yet):
+//! The rules:
 //! - Git: fetch, pull, push and commit done (discreet, grouped) or failed
 //!   (persistent); conflicts appearing in a repository (persistent).
 //! - GitHub: the connection expired (persistent); the request quota is low
@@ -21,9 +23,13 @@ use std::time::Duration;
 use nexora_core::{AppError, Bus, ErrorCode, Event, EventName, Id};
 use nexora_db::Db;
 use nexora_i18n::{Arg, Msg, msg};
+use nexora_settings::{Registry, definitions};
 
 /// A notification was made. Payload: [`Notification`].
 pub const NOTIFIED: EventName = EventName::new("notifications.created");
+
+/// The notifications kept changed: read, removed.
+pub const CENTER_CHANGED: EventName = EventName::new("notifications.centerChanged");
 
 /// How long notifications are kept.
 pub const RETENTION: Duration = Duration::from_hours(30 * 24);
@@ -72,7 +78,46 @@ pub enum Category {
 }
 
 impl Category {
-    const fn as_str(self) -> &'static str {
+    /// Every category, in the order of the settings.
+    pub const ALL: [Category; 5] = [
+        Category::Git,
+        Category::GitHub,
+        Category::Terminal,
+        Category::Tasks,
+        Category::Discovery,
+    ];
+
+    /// The setting that says how it is announced.
+    #[must_use]
+    pub const fn setting(self) -> &'static str {
+        match self {
+            Category::Git => definitions::NOTIFY_GIT,
+            Category::GitHub => definitions::NOTIFY_GITHUB,
+            Category::Terminal => definitions::NOTIFY_TERMINAL,
+            Category::Tasks => definitions::NOTIFY_TASKS,
+            Category::Discovery => definitions::NOTIFY_DISCOVERY,
+        }
+    }
+
+    /// Its name.
+    #[must_use]
+    pub fn label(self) -> Msg {
+        match self {
+            Category::Git => msg!("notifications-categories-git"),
+            Category::GitHub => msg!("notifications-categories-github"),
+            Category::Terminal => msg!("notifications-categories-terminal"),
+            Category::Tasks => msg!("notifications-categories-tasks"),
+            Category::Discovery => msg!("notifications-categories-discovery"),
+        }
+    }
+
+    fn parse(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.as_str() == key)
+    }
+
+    /// Its stable identifier.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
         match self {
             Category::Git => "git",
             Category::GitHub => "github",
@@ -97,6 +142,13 @@ pub enum Severity {
 }
 
 impl Severity {
+    fn parse(key: &str) -> Self {
+        [Severity::Success, Severity::Warning, Severity::Error]
+            .into_iter()
+            .find(|s| s.as_str() == key)
+            .unwrap_or(Severity::Info)
+    }
+
     const fn as_str(self) -> &'static str {
         match self {
             Severity::Info => "info",
@@ -136,6 +188,38 @@ impl Target {
             Target::Tasks(Some(id)) => format!("task:{id}"),
         }
     }
+
+    /// Reads what [`Target::as_string`] wrote.
+    fn parse(text: &str) -> Option<Self> {
+        match text {
+            "projects" => return Some(Target::Projects),
+            "settings:github" => return Some(Target::GitHubSettings),
+            "tasks" => return Some(Target::Tasks(None)),
+            _ => {}
+        }
+        let (kind, rest) = text.split_once(':')?;
+        match (kind, rest.split_once(':')) {
+            ("project", Some((id, "git"))) => Some(Target::ProjectGit(id.into())),
+            ("project", Some((id, "actions"))) => Some(Target::Actions(id.into())),
+            ("terminal", None) => Some(Target::Terminal(rest.into())),
+            ("task", None) => Some(Target::Tasks(Some(rest.into()))),
+            _ => None,
+        }
+    }
+
+    /// What the button that opens it says.
+    #[must_use]
+    pub fn label(&self) -> Msg {
+        match self {
+            Target::ProjectGit(_) => msg!("notifications-actions-git"),
+            Target::Terminal(_) => msg!("notifications-actions-terminal"),
+            Target::Projects => msg!("notifications-actions-projects"),
+            Target::GitHubSettings => msg!("notifications-actions-github"),
+            Target::Actions(_) => msg!("notifications-actions-runs"),
+            Target::Tasks(None) => msg!("notifications-actions-tasks"),
+            Target::Tasks(Some(_)) => msg!("notifications-actions-task"),
+        }
+    }
 }
 
 /// A notification before grouping.
@@ -162,6 +246,7 @@ pub struct Draft {
 }
 
 /// A notification.
+#[allow(clippy::struct_excessive_bools, reason = "one switch per channel")]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Notification {
     /// Identifier.
@@ -172,6 +257,12 @@ pub struct Notification {
     pub count: usize,
     /// Shown as a toast (false past the rate limit).
     pub toast: bool,
+    /// Kept in the notification centre.
+    pub center: bool,
+    /// Given to Windows when the window is not used.
+    pub system: bool,
+    /// Heard.
+    pub sound: bool,
     /// Unix milliseconds.
     pub created_at: i64,
 }
@@ -186,6 +277,92 @@ impl Notification {
                 .arg("count", i64::try_from(count).unwrap_or(i64::MAX)),
             _ => self.draft.message.clone(),
         }
+    }
+}
+
+/// How the notifications of a category are announced.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools, reason = "one switch per channel")]
+pub struct Channels {
+    /// A toast in the window.
+    pub toast: bool,
+    /// Kept in the notification centre.
+    pub center: bool,
+    /// A notification of Windows.
+    pub system: bool,
+    /// A sound.
+    pub sound: bool,
+}
+
+impl Channels {
+    /// Reads a setting of [`Category::setting`].
+    #[must_use]
+    pub fn parse(text: &str) -> Self {
+        let has = |name: &str| text.split(',').any(|c| c == name);
+        Self {
+            toast: has("toast"),
+            center: has("center"),
+            system: has("system"),
+            sound: has("sound"),
+        }
+    }
+
+    /// The setting that says it.
+    #[must_use]
+    pub fn to_setting(self) -> String {
+        [
+            (self.toast, "toast"),
+            (self.center, "center"),
+            (self.system, "system"),
+            (self.sound, "sound"),
+        ]
+        .into_iter()
+        .filter_map(|(on, name)| on.then_some(name))
+        .collect::<Vec<_>>()
+        .join(",")
+    }
+}
+
+/// Minutes since midnight of `HH:MM`.
+fn minutes(time: &str) -> Option<i64> {
+    let (h, m) = time.split_once(':')?;
+    Some(h.parse::<i64>().ok()? * 60 + m.parse::<i64>().ok()?)
+}
+
+/// What the user chose, read again for each notification.
+#[derive(Clone, Copy, Debug)]
+pub struct Preferences<'a>(pub &'a Registry);
+
+impl Preferences<'_> {
+    /// Whether not to disturb at `minute` (since midnight, local time).
+    #[must_use]
+    pub fn quiet(&self, minute: i64) -> bool {
+        if self.0.bool(definitions::DO_NOT_DISTURB) {
+            return true;
+        }
+        if !self.0.bool(definitions::QUIET_HOURS) {
+            return false;
+        }
+        let at = |key| minutes(&self.0.string(key)).unwrap_or(0);
+        let (from, to) = (at(definitions::QUIET_FROM), at(definitions::QUIET_TO));
+        if from <= to {
+            (from..to).contains(&minute)
+        } else {
+            minute >= from || minute < to
+        }
+    }
+
+    /// Keeps of `n` the channels wanted at `minute`; `None`: none is.
+    #[must_use]
+    pub fn apply(&self, mut n: Notification, minute: i64) -> Option<Notification> {
+        let wanted = Channels::parse(&self.0.string(n.draft.category.setting()));
+        let silent = self.quiet(minute)
+            && !(n.draft.severity == Severity::Error && self.0.bool(definitions::QUIET_LETS_ERRORS));
+        n.center = wanted.center;
+        n.toast &= wanted.toast && !silent;
+        n.system &= wanted.system && !silent;
+        n.sound &= wanted.sound && !silent;
+        (n.center || n.toast || n.system || n.sound).then_some(n)
     }
 }
 
@@ -538,6 +715,10 @@ impl Batcher {
             draft,
             count,
             toast,
+            center: true,
+            // Past the limit, Windows is left alone too.
+            system: toast,
+            sound: toast,
             created_at: now,
         }
     }
@@ -580,6 +761,170 @@ fn params_json(msg: &Msg) -> String {
     serde_json::to_string(&map).unwrap_or_else(|_| "{}".into())
 }
 
+/// The message kept under `key`; `None` for a key that is not one of the
+/// notifications, or an unreadable row.
+fn stored_msg(key: String, params: &str) -> Option<Msg> {
+    if !key.starts_with("notifications-") && !key.starts_with("common-errors-") {
+        return None;
+    }
+    let params: BTreeMap<String, serde_json::Value> = serde_json::from_str(params).ok()?;
+    Some(Msg::stored(
+        key,
+        params.into_iter().filter_map(|(k, v)| {
+            let arg = match v {
+                serde_json::Value::String(s) => Arg::Text(s),
+                other => Arg::Number(other.as_f64()?),
+            };
+            Some((k, arg))
+        }),
+    ))
+}
+
+/// A notification of the centre.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stored {
+    /// Identifier.
+    pub id: String,
+    /// Its category.
+    pub category: Category,
+    /// Its severity.
+    pub severity: Severity,
+    /// What it says.
+    pub title: Msg,
+    /// Details.
+    pub description: Option<Msg>,
+    /// What it opens.
+    pub target: Option<Target>,
+    /// Already seen.
+    pub read: bool,
+    /// Unix milliseconds.
+    pub created_at: i64,
+}
+
+impl Stored {
+    fn of_row(row: nexora_db::queries::notifications::NotificationRow) -> Option<Self> {
+        Some(Self {
+            category: Category::parse(&row.category)?,
+            severity: Severity::parse(&row.severity),
+            title: stored_msg(row.message_key, &row.params_json)?,
+            description: stored_msg(row.description_key, &row.description_params_json),
+            target: Target::parse(&row.target),
+            read: row.is_read,
+            created_at: row.created_at,
+            id: row.id,
+        })
+    }
+}
+
+/// The notification centre: what was announced in the last 30 days.
+#[derive(Clone, Debug)]
+pub struct Center {
+    db: Arc<Db>,
+    bus: Bus,
+}
+
+impl Center {
+    /// The notifications kept in `db`.
+    #[must_use]
+    pub const fn new(db: Arc<Db>, bus: Bus) -> Self {
+        Self { db, bus }
+    }
+
+    /// The last `limit` notifications, the newest first: those of a
+    /// category, those not read.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn list(
+        &self,
+        category: Option<Category>,
+        unread: bool,
+        limit: usize,
+    ) -> Result<Vec<Stored>, AppError> {
+        use nexora_db::DbResultExt;
+        let category = category.map_or("", Category::as_str);
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let rows = self.db.read(|c| {
+            nexora_db::queries::notifications::list_notifications(c, category, unread, limit).db()
+        })?;
+        Ok(rows.into_iter().filter_map(Stored::of_row).collect())
+    }
+
+    /// How many are not read.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn unread(&self) -> Result<usize, AppError> {
+        use nexora_db::DbResultExt;
+        let count = self
+            .db
+            .read(|c| nexora_db::queries::notifications::count_unread_notifications(c).db())?;
+        Ok(usize::try_from(count).unwrap_or(0))
+    }
+
+    fn changed(&self, result: Result<usize, AppError>) -> Result<(), AppError> {
+        if result? > 0 {
+            self.bus.publish(CENTER_CHANGED, ());
+        }
+        Ok(())
+    }
+
+    /// Marks one as read, or not.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn set_read(&self, id: &str, read: bool) -> Result<(), AppError> {
+        use nexora_db::DbResultExt;
+        self.changed(
+            self.db
+                .write(|tx| nexora_db::queries::notifications::set_notification_read(tx, id, read).db()),
+        )
+    }
+
+    /// Marks all those of a category (`None`: all) as read.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn read_all(&self, category: Option<Category>) -> Result<(), AppError> {
+        use nexora_db::DbResultExt;
+        let category = category.map_or("", Category::as_str);
+        self.changed(
+            self.db
+                .write(|tx| nexora_db::queries::notifications::read_notifications(tx, category).db()),
+        )
+    }
+
+    /// Removes one.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn delete(&self, id: &str) -> Result<(), AppError> {
+        use nexora_db::DbResultExt;
+        self.changed(
+            self.db
+                .write(|tx| nexora_db::queries::notifications::delete_notification(tx, id).db()),
+        )
+    }
+
+    /// Removes them all (Settings › Privacy).
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn clear(&self) -> Result<(), AppError> {
+        use nexora_db::DbResultExt;
+        self.changed(
+            self.db
+                .write(|tx| nexora_db::queries::notifications::delete_notifications(tx).db()),
+        )
+    }
+}
+
 /// Keeps a notification.
 ///
 /// # Errors
@@ -602,6 +947,16 @@ pub fn store(db: &Db, n: &Notification) -> Result<(), AppError> {
             .map_or_else(String::new, Target::as_string),
         count: i64::try_from(n.count).unwrap_or(i64::MAX),
         created_at: n.created_at,
+        description_key: n
+            .draft
+            .description
+            .as_ref()
+            .map_or_else(String::new, |d| d.key().to_string()),
+        description_params_json: n
+            .draft
+            .description
+            .as_ref()
+            .map_or_else(|| "{}".into(), params_json),
     };
     db.write(|tx| nexora_db::queries::notifications::insert_notification(tx, &params).db())
 }
@@ -617,14 +972,10 @@ pub fn purge(db: &Db, now: i64) -> Result<usize, AppError> {
     db.write(|tx| nexora_db::queries::notifications::purge_notifications(tx, before).db())
 }
 
-/// Removes every notification (Settings › Privacy).
-///
-/// # Errors
-///
-/// Database errors.
-pub fn clear(db: &Db) -> Result<usize, AppError> {
-    use nexora_db::DbResultExt;
-    db.write(|tx| nexora_db::queries::notifications::delete_notifications(tx).db())
+/// Minutes since midnight at `now` (Unix milliseconds), local time.
+fn local_minute(now: i64) -> i64 {
+    let offset = i64::from(nexora_platform::locale::utc_offset_minutes());
+    (now.div_euclid(60_000) + offset).rem_euclid(24 * 60)
 }
 
 /// Starts the rules on a thread of their own, until the bus closes.
@@ -633,6 +984,7 @@ pub fn start(
     db: Arc<Db>,
     projects: Arc<nexora_projects::Repository>,
     terminals: Arc<nexora_terminal::Manager>,
+    settings: Arc<Registry>,
 ) {
     if let Err(e) = purge(&db, now_millis()) {
         tracing::warn!(error = %e, "cannot purge the notifications");
@@ -657,8 +1009,14 @@ pub fn start(
                     Err(_) => {}
                 }
                 out.extend(batcher.flush(now_millis()));
+                let minute = local_minute(now_millis());
                 for n in out {
-                    if let Err(e) = store(&db, &n) {
+                    let Some(n) = Preferences(&settings).apply(n, minute) else {
+                        continue;
+                    };
+                    if n.center
+                        && let Err(e) = store(&db, &n)
+                    {
                         tracing::warn!(error = %e, "cannot keep a notification");
                     }
                     bus.publish(NOTIFIED, n);

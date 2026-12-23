@@ -160,6 +160,8 @@ pub enum SettingsSection {
     Git,
     /// Account, quota, refresh.
     GitHub,
+    /// How each category is announced, do not disturb.
+    Notifications,
     /// Version, automatic updates.
     Updates,
     /// What is kept on the computer, and clearing it.
@@ -170,13 +172,14 @@ pub enum SettingsSection {
 
 impl SettingsSection {
     /// Every section, in order.
-    pub const ALL: [SettingsSection; 9] = [
+    pub const ALL: [SettingsSection; 10] = [
         SettingsSection::General,
         SettingsSection::Appearance,
         SettingsSection::Projects,
         SettingsSection::Terminal,
         SettingsSection::Git,
         SettingsSection::GitHub,
+        SettingsSection::Notifications,
         SettingsSection::Updates,
         SettingsSection::Privacy,
         SettingsSection::Advanced,
@@ -192,6 +195,7 @@ impl SettingsSection {
             SettingsSection::Terminal => "terminal",
             SettingsSection::Git => "git",
             SettingsSection::GitHub => "github",
+            SettingsSection::Notifications => "notifications",
             SettingsSection::Updates => "updates",
             SettingsSection::Privacy => "privacy",
             SettingsSection::Advanced => "advanced",
@@ -208,6 +212,7 @@ impl SettingsSection {
             SettingsSection::Terminal => IconName::SquareTerminal,
             SettingsSection::Git => IconName::GitBranch,
             SettingsSection::GitHub => IconName::GitPullRequest,
+            SettingsSection::Notifications => IconName::Bell,
             SettingsSection::Updates => IconName::CloudDownload,
             SettingsSection::Privacy => IconName::ShieldCheck,
             SettingsSection::Advanced => IconName::Settings,
@@ -224,6 +229,7 @@ impl SettingsSection {
             SettingsSection::Terminal => msg!("settings-sections-terminal"),
             SettingsSection::Git => msg!("settings-sections-git"),
             SettingsSection::GitHub => msg!("settings-sections-github"),
+            SettingsSection::Notifications => msg!("settings-sections-notifications"),
             SettingsSection::Updates => msg!("settings-sections-updates"),
             SettingsSection::Privacy => msg!("settings-sections-privacy"),
             SettingsSection::Advanced => msg!("settings-sections-advanced"),

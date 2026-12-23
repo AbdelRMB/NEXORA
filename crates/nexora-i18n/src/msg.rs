@@ -62,6 +62,16 @@ impl Msg {
         msg
     }
 
+    /// A message read back from the database: its key, checked by the
+    /// caller, and its arguments.
+    #[must_use]
+    pub fn stored(key: String, args: impl IntoIterator<Item = (String, Arg)>) -> Self {
+        Self {
+            key: Cow::Owned(key),
+            args: args.into_iter().map(|(k, v)| (Cow::Owned(k), v)).collect(),
+        }
+    }
+
     /// Adds an argument.
     #[must_use]
     pub fn arg(mut self, name: &'static str, value: impl Into<Arg>) -> Self {

@@ -2400,3 +2400,262 @@ fn the_palette_finds_tasks_and_notes_in_the_full_text_index(cx: &mut TestAppCont
     f.cx.run_until_parked();
     assert!(Tree::capture(f.cx).find(Role::Link, "Notes").is_some());
 }
+
+/// Keeps a failed push of a project that does not exist, and a workflow
+/// that passed.
+fn seed_notifications(f: &Fixture<'_>) {
+    use crate::notifications::{Batcher, Category, Draft, Severity, Target, store};
+    let mut batcher = Batcher::default();
+    let draft = |key: &str, category, severity, message| Draft {
+        key: key.into(),
+        category,
+        severity,
+        message,
+        many: None,
+        description: None,
+        target: Some(Target::Projects),
+        persistent: false,
+        source: crate::notifications::NOTIFIED,
+    };
+    let now = nexora_widgets::data::now_millis();
+    let made = [
+        draft(
+            "a",
+            Category::Git,
+            Severity::Error,
+            nexora_i18n::msg!("notifications-git-failed", operation = "push", project = "shop"),
+        ),
+        draft(
+            "b",
+            Category::GitHub,
+            Severity::Success,
+            nexora_i18n::msg!(
+                "notifications-github-runPassed",
+                workflow = "CI",
+                project = "shop"
+            ),
+        ),
+    ];
+    for (i, draft) in made.into_iter().enumerate() {
+        let at = now + i64::try_from(i).unwrap();
+        for n in batcher.push(draft, at) {
+            store(&f.services.db, &n).unwrap();
+        }
+    }
+}
+
+#[gpui::test]
+fn the_notification_centre_filters_reads_and_opens(cx: &mut TestAppContext) {
+    let f = open(cx);
+    seed_notifications(&f);
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.run(crate::commands::Action::Notifications, window, cx);
+    });
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    assert!(tree.find(Role::Dialog, "Notifications").is_some());
+    assert!(tree.find(Role::Link, "CI passed in shop").is_some());
+    assert!(tree.find(Role::Link, "push failed in shop").is_some());
+    assert!(tree.find(Role::Button, "Notifications, 2 unread").is_some());
+
+    // "GitHub" is also a link of the sidebar: the filter is a button.
+    assert!(testing::click(f.cx, Role::Button, "GitHub"));
+    f.cx.run_until_parked();
+    let tree = Tree::capture(f.cx);
+    assert!(tree.find(Role::Link, "push failed in shop").is_none());
+    assert!(testing::click(f.cx, Role::Button, "All"));
+    f.cx.run_until_parked();
+
+    // Opening one reads it, closes the panel and goes there.
+    assert!(testing::click(f.cx, Role::Link, "push failed in shop"));
+    f.cx.run_until_parked();
+    assert_eq!(
+        f.shell.read_with(f.cx, |s, _| s.route()),
+        Route::of(Page::Projects)
+    );
+    assert!(Tree::capture(f.cx).find(Role::Dialog, "Notifications").is_none());
+    assert_eq!(f.services.notifications.unread().unwrap(), 1);
+}
+
+#[gpui::test]
+fn the_channels_of_a_category_are_chosen_in_the_settings(cx: &mut TestAppContext) {
+    let mut f = open(cx);
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(1400.0)));
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Settings(SettingsSection::Notifications), window, cx);
+    });
+    // Each line has the same boxes: the click finds those of the last one.
+    assert!(testing::click(f.cx, Role::CheckBox, "Sound"));
+    assert!(testing::click(f.cx, Role::CheckBox, "In the window"));
+    assert_eq!(
+        setting(&mut f, nexora_settings::definitions::NOTIFY_DISCOVERY),
+        "center,system,sound"
+    );
+    assert!(testing::click(f.cx, Role::Switch, "Do not disturb"));
+    assert!(
+        f.services
+            .settings
+            .bool(nexora_settings::definitions::DO_NOT_DISTURB)
+    );
+}
+
+#[gpui::test]
+fn the_dashboard_shows_tasks_notes_and_notifications(cx: &mut TestAppContext) {
+    let f = open(cx);
+    seed_notifications(&f);
+    let task = nexora_tasks::NewTask {
+        title: "Ship it".into(),
+        due: Some(crate::tasks::today()),
+        ..Default::default()
+    };
+    f.services.tasks.create(&task).unwrap();
+    f.services
+        .tasks
+        .create(&nexora_tasks::NewTask {
+            title: "Some day".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let note = f
+        .services
+        .notes
+        .create(&nexora_notes::NewNote {
+            title: "Keep me".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    f.services
+        .notes
+        .update(&[note], &[nexora_notes::Change::Pinned(true)])
+        .unwrap();
+    std::fs::write(
+        crate::views::dashboard::layout::file(&f.services.paths.data),
+        r#"{"widgets":[{"kind":"tasks","span":4,"rows":2},{"kind":"pinnedNotes","span":4,"rows":2},
+            {"kind":"notifications","span":4,"rows":2}]}"#,
+    )
+    .unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::of(Page::Projects), window, cx);
+        s.navigate(Route::of(Page::Dashboard), window, cx);
+    });
+    f.cx.run_until_parked();
+    let links = Tree::capture(f.cx).names(Role::Link);
+    for wanted in ["Ship it", "Keep me", "CI passed in shop"] {
+        assert!(links.iter().any(|l| l == wanted), "{wanted}: {links:?}");
+    }
+    assert!(!links.iter().any(|l| l == "Some day"));
+}
+
+#[gpui::test]
+fn the_palette_finds_settings_and_proposes_the_last_searches(cx: &mut TestAppContext) {
+    let f = open(cx);
+    let wait = |cx: &mut VisualTestContext| {
+        cx.executor().advance_clock(std::time::Duration::from_millis(100));
+        cx.run_until_parked();
+    };
+    testing::keys(f.cx, "ctrl-k");
+    f.cx.simulate_input("@do not disturb");
+    wait(f.cx);
+    assert!(testing::click(f.cx, Role::ListBoxOption, "Do not disturb"));
+    assert_eq!(
+        f.shell.read_with(f.cx, |s, _| s.route()),
+        Route::Settings(SettingsSection::Notifications)
+    );
+    // The search is proposed again, and typed when chosen.
+    testing::keys(f.cx, "ctrl-k");
+    assert!(testing::click(f.cx, Role::ListBoxOption, "@do not disturb"));
+    let options = Tree::capture(f.cx).names(Role::ListBoxOption);
+    assert_eq!(options.first().map(String::as_str), Some("Do not disturb"));
+    testing::keys(f.cx, "escape");
+    // Not once the history is off.
+    f.services
+        .settings
+        .set(&[(nexora_settings::definitions::SEARCH_HISTORY, false.into())])
+        .unwrap();
+    testing::keys(f.cx, "ctrl-k");
+    let options = Tree::capture(f.cx).names(Role::ListBoxOption);
+    assert!(!options.iter().any(|o| o == "@do not disturb"));
+    testing::keys(f.cx, "escape");
+    // Ctrl+Shift+P goes straight to the commands.
+    testing::keys(f.cx, "ctrl-shift-p");
+    f.cx.simulate_input("terminals");
+    wait(f.cx);
+    testing::keys(f.cx, "enter");
+    assert_eq!(
+        f.shell.read_with(f.cx, |s, _| s.route()),
+        Route::of(Page::Terminals)
+    );
+}
+
+#[gpui::test]
+fn the_palette_finds_files_commits_and_branches(cx: &mut TestAppContext) {
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let repo = tempfile::tempdir().unwrap();
+    let dir = repo.path();
+    git(dir, &["init", "-q", "-b", "main"]);
+    git(dir, &["config", "user.name", "Test"]);
+    git(dir, &["config", "user.email", "test@example.com"]);
+    std::fs::create_dir(dir.join("src")).unwrap();
+    std::fs::write(dir.join("src/export.rs"), "one\n").unwrap();
+    git(dir, &["add", "."]);
+    git(dir, &["commit", "-q", "-m", "Write the CSV"]);
+    git(dir, &["branch", "feature/invoices"]);
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+    let project = uuid::Uuid::parse_str(&id).unwrap();
+    let look = |cx: &mut VisualTestContext, text: &str, wanted: &str| {
+        cx.run_until_parked();
+        testing::keys(cx, "ctrl-k");
+        cx.simulate_input(text);
+        // The debounce of the keys, then the wait before the slow sources.
+        for _ in 0..2 {
+            cx.executor().advance_clock(std::time::Duration::from_millis(200));
+            cx.run_until_parked();
+        }
+        let options = Tree::capture(cx).names(Role::ListBoxOption);
+        assert!(options.iter().any(|o| o == wanted), "{text}: {options:?}");
+        assert!(testing::click(cx, Role::ListBoxOption, wanted));
+        cx.run_until_parked();
+    };
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(
+            Route::Project(project, crate::nav::ProjectTab::Overview),
+            window,
+            cx,
+        );
+    });
+    let route = |f: &mut Fixture<'_>| f.shell.read_with(f.cx, |s, _| s.route());
+    let mut f = f;
+    look(f.cx, "f:export", "export.rs");
+    assert_eq!(
+        route(&mut f),
+        Route::Project(project, crate::nav::ProjectTab::Files)
+    );
+    look(f.cx, "c:csv", "Write the CSV");
+    assert_eq!(
+        route(&mut f),
+        Route::Project(project, crate::nav::ProjectTab::Git)
+    );
+    look(f.cx, "b:invoices", "feature/invoices");
+    assert_eq!(
+        route(&mut f),
+        Route::Project(project, crate::nav::ProjectTab::Git)
+    );
+    let tree = Tree::capture(f.cx);
+    // Only the branch found is listed.
+    assert!(tree.find(Role::Button, "Actions of feature/invoices").is_some());
+    assert!(tree.find(Role::Button, "Actions of main").is_none());
+    // Without a prefix, they come under the other results.
+    look(f.cx, "export", "export.rs");
+    assert_eq!(
+        route(&mut f),
+        Route::Project(project, crate::nav::ProjectTab::Files)
+    );
+}

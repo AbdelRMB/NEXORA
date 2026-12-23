@@ -141,6 +141,66 @@ pub const TERMINAL_RESTORE_CONTENT: &str = "terminal.restoreContent";
 /// Run the approved startup commands when reopening.
 pub const TERMINAL_RUN_STARTUP: &str = "terminal.runStartupOnRestore";
 
+/// How each category of notifications is announced: `toast`, `center`,
+/// `system` and `sound`, separated by commas (empty: never).
+pub const NOTIFY_GIT: &str = "notifications.git";
+/// See [`NOTIFY_GIT`].
+pub const NOTIFY_GITHUB: &str = "notifications.github";
+/// See [`NOTIFY_GIT`].
+pub const NOTIFY_TERMINAL: &str = "notifications.terminal";
+/// See [`NOTIFY_GIT`].
+pub const NOTIFY_TASKS: &str = "notifications.tasks";
+/// See [`NOTIFY_GIT`].
+pub const NOTIFY_DISCOVERY: &str = "notifications.discovery";
+/// Notifications of Windows even while the window of NEXORA is used.
+pub const NOTIFY_SYSTEM_ALWAYS: &str = "notifications.systemAlways";
+/// Do not disturb: notifications only go to the notification centre.
+pub const DO_NOT_DISTURB: &str = "notifications.doNotDisturb";
+/// Do not disturb every day between two times.
+pub const QUIET_HOURS: &str = "notifications.quietHours";
+/// Start of the quiet hours, `HH:MM`.
+pub const QUIET_FROM: &str = "notifications.quietFrom";
+/// End of the quiet hours, `HH:MM` (the next day when before the start).
+pub const QUIET_TO: &str = "notifications.quietTo";
+/// Errors are announced even when not to disturb.
+pub const QUIET_LETS_ERRORS: &str = "notifications.quietLetsErrors";
+
+/// Keeps the texts searched in the palette.
+pub const SEARCH_HISTORY: &str = "search.history";
+
+const fn matching(
+    key: &'static str,
+    default: &'static str,
+    pattern: &'static str,
+    category: &'static str,
+) -> Definition {
+    Definition::new(
+        key,
+        Kind::String {
+            max_length: 64,
+            pattern: Some(pattern),
+        },
+        crate::Default::String(default),
+        category,
+    )
+}
+
+/// The channels of a category: chosen in a table of their own.
+const fn channels(key: &'static str) -> Definition {
+    let mut definition = matching(
+        key,
+        "toast,center,system",
+        "^(|(toast|center|system|sound)(,(toast|center|system|sound))*)$",
+        "notifications",
+    );
+    definition.hidden = true;
+    definition
+}
+
+const fn time(key: &'static str, default: &'static str) -> Definition {
+    matching(key, default, "^([01][0-9]|2[0-3]):[0-5][0-9]$", "notifications")
+}
+
 const fn int(key: &'static str, default: i64, min: i64, max: i64, category: &'static str) -> Definition {
     Definition::new(
         key,
@@ -266,6 +326,20 @@ pub fn all() -> Vec<Definition> {
         text(GIT_PROTECTED_BRANCHES, "main, master", 512, "git"),
         text(GITHUB_FOLDER, "", 1024, "github"),
         choice(GITHUB_SYNC_INTERVAL, "60", &["off", "15", "60", "360"], "github"),
+        // Notifications.
+        channels(NOTIFY_GIT),
+        channels(NOTIFY_GITHUB),
+        channels(NOTIFY_TERMINAL),
+        channels(NOTIFY_TASKS),
+        channels(NOTIFY_DISCOVERY),
+        boolean(NOTIFY_SYSTEM_ALWAYS, false, "notifications"),
+        boolean(DO_NOT_DISTURB, false, "notifications"),
+        boolean(QUIET_HOURS, false, "notifications"),
+        time(QUIET_FROM, "22:00"),
+        time(QUIET_TO, "08:00"),
+        boolean(QUIET_LETS_ERRORS, true, "notifications"),
+        // Search.
+        boolean(SEARCH_HISTORY, true, "search"),
         // Terminal.
         text(TERMINAL_CUSTOM_SHELL_PATH, "", 1024, "terminal"),
         text(TERMINAL_CUSTOM_SHELL_ARGS, "", 1024, "terminal"),

@@ -92,6 +92,7 @@ pub struct SettingsView {
     gemini: Option<Entity<super::settings_gemini::GeminiSettings>>,
     terminal: Option<Entity<super::settings_terminal::TerminalSettings>>,
     editor: Option<Entity<super::settings_editor::EditorSettings>>,
+    notifications: Option<Entity<super::settings_notifications::NotificationSettings>>,
     updates: Option<Entity<super::settings_updates::UpdateSettings>>,
     generic: Option<Entity<GenericSettings>>,
     /// Size, density and transparency (Appearance).
@@ -219,6 +220,11 @@ impl SettingsView {
             }),
             terminal: (section == SettingsSection::Terminal).then(|| {
                 cx.new(|cx| super::settings_terminal::TerminalSettings::new(services.clone(), window, cx))
+            }),
+            notifications: (section == SettingsSection::Notifications).then(|| {
+                cx.new(|cx| {
+                    super::settings_notifications::NotificationSettings::new(services.settings.clone(), cx)
+                })
             }),
             updates: (section == SettingsSection::Updates).then(|| {
                 cx.new(|cx| super::settings_updates::UpdateSettings::new(services.clone(), shell.clone(), cx))
@@ -655,17 +661,18 @@ impl SettingsView {
             msg!("settings-privacy-clear"),
         );
         self.ask(spec, window, cx, |this, cx| {
-            let db = this.services.db.clone();
-            let task = cx.background_spawn(async move { crate::notifications::clear(&db) });
+            let center = this.services.notifications.clone();
+            let task = cx.background_spawn(async move { center.clear() });
             cx.spawn(async move |_, cx| {
-                let result = task.await.map(|_| ());
+                let result = task.await;
                 cx.update(|cx| done(result, msg!("settings-privacy-notificationsCleared"), cx));
             })
             .detach();
         });
     }
 
-    fn privacy(cx: &mut Context<Self>) -> Vec<AnyElement> {
+    #[allow(clippy::too_many_lines, reason = "one tree, one row per kind of data")]
+    fn privacy(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let theme = cx.global::<Theme>().clone();
         let points = [
             msg!("settings-privacy-localData"),
@@ -755,7 +762,10 @@ impl SettingsView {
             div().flex().flex_col().children(rows),
             cx,
         );
-        vec![local, clear]
+        let mut sections = vec![local];
+        sections.extend(self.generic_section(&msg!("settings-privacy-historyTitle"), cx));
+        sections.push(clear);
+        sections
     }
 
     fn advanced(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -1070,6 +1080,15 @@ fn generic_keys(section: SettingsSection) -> Option<&'static [&'static str]> {
             definitions::GIT_PROTECTED_BRANCHES,
         ]),
         SettingsSection::Advanced => Some(&[definitions::LOG_LEVEL]),
+        SettingsSection::Privacy => Some(&[definitions::SEARCH_HISTORY]),
+        SettingsSection::Notifications => Some(&[
+            definitions::NOTIFY_SYSTEM_ALWAYS,
+            definitions::DO_NOT_DISTURB,
+            definitions::QUIET_HOURS,
+            definitions::QUIET_FROM,
+            definitions::QUIET_TO,
+            definitions::QUIET_LETS_ERRORS,
+        ]),
         SettingsSection::General => Some(&[
             definitions::START_WITH_SYSTEM,
             definitions::START_PAGE,
@@ -1176,7 +1195,21 @@ impl Render for SettingsView {
                     .chain(self.generic_section(&msg!("settings-git-title"), cx))
                     .collect()
             }
-            SettingsSection::Privacy => Self::privacy(cx),
+            SettingsSection::Notifications => {
+                let table = self.notifications.clone().map(|table| {
+                    section(
+                        &msg!("settings-notifications-title"),
+                        Some(&msg!("settings-notifications-description")),
+                        table,
+                        cx,
+                    )
+                });
+                table
+                    .into_iter()
+                    .chain(self.generic_section(&msg!("settings-notifications-when"), cx))
+                    .collect()
+            }
+            SettingsSection::Privacy => self.privacy(cx),
             SettingsSection::Advanced => self.advanced(cx),
         };
         div()

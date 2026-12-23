@@ -223,6 +223,8 @@ pub struct Shell {
     pub(crate) discovery_status: Entity<crate::discovery_status::DiscoveryStatus>,
     pub(crate) github_status: Entity<crate::views::github::status::GitHubStatusItem>,
     pub(crate) update_status: Entity<crate::views::update_status::UpdateStatusItem>,
+    pub(crate) notifications: Entity<crate::views::notifications::NotificationCenter>,
+    system_toasts: Option<SystemToasts>,
     nav_menu_page: Option<Page>,
     pub(crate) workspace_menu: Entity<Menu>,
     /// The name dialog of the workspace selector.
@@ -297,10 +299,9 @@ impl Shell {
         observe_events(
             cx,
             &[crate::notifications::NOTIFIED],
-            |_: &mut Self, event, cx| {
+            |this: &mut Self, event, cx| {
                 if let Some(n) = event.payload::<crate::notifications::Notification>() {
-                    let shell = cx.entity().downgrade();
-                    toast(n, shell, cx);
+                    this.announce(n, cx);
                 }
             },
         );
@@ -364,6 +365,11 @@ impl Shell {
         let update_status =
             cx.new(|cx| crate::views::update_status::UpdateStatusItem::new(updates, shell, cx));
         announce_update(&services, cx);
+        let shell = cx.entity().downgrade();
+        let center = services.clone();
+        let notifications =
+            cx.new(|cx| crate::views::notifications::NotificationCenter::new(center, shell, cx));
+        let system_toasts = SystemToasts::new(&services, window, cx);
         subscriptions.push(cx.subscribe_in(&nav_menu, window, Self::on_nav_menu));
         let workspace_menu = cx.new(|cx| Menu::new(msg!("shell-workspace-title"), Vec::new(), cx));
         subscriptions.push(cx.subscribe_in(&workspace_menu, window, Self::on_workspace_menu));
@@ -389,6 +395,8 @@ impl Shell {
             discovery_status,
             github_status,
             update_status,
+            notifications,
+            system_toasts,
             nav_menu_page: None,
             workspace_menu,
             workspace_naming: None,
@@ -403,6 +411,45 @@ impl Shell {
             view,
             chord_timer: None,
             _subscriptions: subscriptions,
+        }
+    }
+
+    /// Announces a notification the ways the user chose.
+    fn announce(&self, n: &crate::notifications::Notification, cx: &mut Context<Self>) {
+        toast(n, cx.entity().downgrade(), cx);
+        let Some(system) = &self.system_toasts else {
+            return;
+        };
+        let used = cx.active_window().is_some() && !self.settings.bool(definitions::NOTIFY_SYSTEM_ALWAYS);
+        if n.system && !used {
+            system.show(n, cx);
+        }
+        if n.sound {
+            nexora_platform::toast::beep();
+        }
+    }
+
+    /// Opens what a notification is about.
+    pub(crate) fn open_target(
+        &mut self,
+        target: crate::notifications::Target,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::notifications::Target;
+        match target {
+            Target::ProjectGit(id) => {
+                if let Ok(id) = uuid::Uuid::parse_str(&id) {
+                    self.navigate(Route::Project(id, crate::nav::ProjectTab::Git), window, cx);
+                }
+            }
+            Target::Terminal(id) => self.show_terminal(&id, window, cx),
+            Target::Projects => self.navigate(Route::of(Page::Projects), window, cx),
+            Target::Actions(id) => self.show_actions(id, window, cx),
+            Target::Tasks(id) => self.show_tasks(id, window, cx),
+            Target::GitHubSettings => {
+                self.navigate(Route::Settings(crate::nav::SettingsSection::GitHub), window, cx);
+            }
         }
     }
 
@@ -563,10 +610,15 @@ impl Shell {
     #[allow(clippy::too_many_lines, reason = "one arm per command")]
     pub fn run(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
-            Action::Palette => {
+            Action::Palette | Action::PaletteCommands => {
                 if self.overlay_kind() == Some(OverlayKind::Palette) {
                     self.close_overlay(window, cx);
                 } else {
+                    let scope = if action == Action::PaletteCommands {
+                        crate::search::Scope::Commands
+                    } else {
+                        crate::search::Scope::All
+                    };
                     let mut saved = self.saved_commands();
                     saved.extend(self.workspace_commands(cx));
                     let commands = if saved.is_empty() {
@@ -575,7 +627,7 @@ impl Shell {
                         Rc::new(self.commands.iter().cloned().chain(saved).collect())
                     };
                     let (services, shown) = (self.services.clone(), self.shown_project());
-                    let palette = cx.new(|cx| Palette::new(services, commands, shown, window, cx));
+                    let palette = cx.new(|cx| Palette::new(services, commands, shown, scope, window, cx));
                     self.show_overlay(OverlayKind::Palette, palette, window, cx);
                 }
             }
@@ -590,6 +642,11 @@ impl Shell {
                 let dialog = cx.new(|cx| CustomizeSidebar::new(shell, &layout, window, cx));
                 self.show_overlay(OverlayKind::CustomizeSidebar, dialog, window, cx);
             }
+            Action::Notifications => self
+                .notifications
+                .clone()
+                .update(cx, |n, cx| n.toggle(window, cx)),
+            Action::DoNotDisturb => self.toggle_do_not_disturb(cx),
             Action::ToggleSidebar => self.panels.sidebar.update(cx, PanelState::toggle),
             Action::ToggleBottom => self.panels.bottom.update(cx, PanelState::toggle),
             Action::ToggleRight => self.panels.right.update(cx, PanelState::toggle),
@@ -688,6 +745,19 @@ impl Shell {
                 }
             }
         }
+    }
+
+    /// Turns "do not disturb" on or off, and says so.
+    fn toggle_do_not_disturb(&self, cx: &mut Context<Self>) {
+        let on = !self.settings.bool(definitions::DO_NOT_DISTURB);
+        match self
+            .settings
+            .set(&[(definitions::DO_NOT_DISTURB, serde_json::json!(on))])
+        {
+            Ok(()) if on => Toasts::info(msg!("notifications-center-quietOn"), ToastOptions::default(), cx),
+            Ok(()) => Toasts::info(msg!("notifications-center-quietOff"), ToastOptions::default(), cx),
+            Err(e) => Toasts::error(Msg::error(&e), ToastOptions::default(), cx),
+        };
     }
 
     /// Shows the confirmation of the GitHub links the views ask to open.
@@ -814,6 +884,26 @@ impl Shell {
             .and_then(|v| v.read(cx).files_view());
         if let Some(files) = files {
             files.update(cx, |f, cx| f.open_file(path, at, window, cx));
+        }
+    }
+
+    /// Opens the Git tab of a project, and acts there.
+    fn with_git(
+        &mut self,
+        project: uuid::Uuid,
+        act: impl FnOnce(&mut crate::views::git::GitView, &mut Window, &mut Context<crate::views::git::GitView>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.navigate(Route::Project(project, crate::nav::ProjectTab::Git), window, cx);
+        let git = self
+            .view
+            .clone()
+            .downcast::<crate::views::projects::project::ProjectView>()
+            .ok()
+            .and_then(|v| v.read(cx).git_view());
+        if let Some(git) = git {
+            git.update(cx, |g, cx| act(g, window, cx));
         }
     }
 
@@ -1249,36 +1339,15 @@ fn start_route(settings: &Registry, layout: &Layout) -> Route {
 /// Shows a notification as a toast, with a button that opens what it is
 /// about.
 fn toast(n: &crate::notifications::Notification, shell: gpui::WeakEntity<Shell>, cx: &mut App) {
-    use crate::notifications::{Severity, Target};
+    use crate::notifications::Severity;
     if !n.toast {
         return;
     }
     let action = n.draft.target.clone().map(|target| {
-        let label = match &target {
-            Target::ProjectGit(_) => msg!("notifications-actions-git"),
-            Target::Terminal(_) => msg!("notifications-actions-terminal"),
-            Target::Projects => msg!("notifications-actions-projects"),
-            Target::GitHubSettings => msg!("notifications-actions-github"),
-            Target::Actions(_) => msg!("notifications-actions-runs"),
-            Target::Tasks(None) => msg!("notifications-actions-tasks"),
-            Target::Tasks(Some(_)) => msg!("notifications-actions-task"),
-        };
+        let label = target.label();
         let run: nexora_widgets::toast::ToastRun = Rc::new(move |window, cx| {
             let target = target.clone();
-            let _ = shell.update(cx, |shell, cx| match target {
-                Target::ProjectGit(id) => {
-                    if let Ok(id) = uuid::Uuid::parse_str(&id) {
-                        shell.navigate(Route::Project(id, crate::nav::ProjectTab::Git), window, cx);
-                    }
-                }
-                Target::Terminal(id) => shell.show_terminal(&id, window, cx),
-                Target::Projects => shell.navigate(Route::of(Page::Projects), window, cx),
-                Target::Actions(id) => shell.show_actions(id, window, cx),
-                Target::Tasks(id) => shell.show_tasks(id, window, cx),
-                Target::GitHubSettings => {
-                    shell.navigate(Route::Settings(crate::nav::SettingsSection::GitHub), window, cx);
-                }
-            });
+            let _ = shell.update(cx, |shell, cx| shell.open_target(target, window, cx));
         });
         nexora_widgets::toast::ToastAction {
             label: label.into(),
@@ -1295,6 +1364,58 @@ fn toast(n: &crate::notifications::Notification, shell: gpui::WeakEntity<Shell>,
         Severity::Error => Toasts::error(n.title(), options, cx),
         Severity::Info | Severity::Warning => Toasts::info(n.title(), options, cx),
     };
+}
+
+/// The notifications of Windows, and where their clicks go.
+struct SystemToasts {
+    toasts: nexora_platform::toast::Toasts,
+    clicked: futures::channel::mpsc::UnboundedSender<Option<crate::notifications::Target>>,
+}
+
+impl Drop for SystemToasts {
+    fn drop(&mut self) {
+        if let Err(e) = self.toasts.clear() {
+            tracing::debug!(error = %e, "notifications of Windows not removed");
+        }
+    }
+}
+
+impl SystemToasts {
+    /// Those of this run, if Windows shows them. A click brings the window
+    /// to the front, on what the notification is about.
+    fn new(services: &Services, window: &mut Window, cx: &mut Context<Shell>) -> Option<Self> {
+        use futures::StreamExt;
+        let toasts = crate::startup::system_toasts(&services.paths)?;
+        let (clicked, mut clicks) = futures::channel::mpsc::unbounded();
+        cx.spawn_in(window, async move |shell, cx| {
+            while let Some(target) = clicks.next().await {
+                let _ = shell.update_in(cx, |shell, window, cx| {
+                    window.activate_window();
+                    if let Some(target) = target {
+                        shell.open_target(target, window, cx);
+                    }
+                });
+            }
+        })
+        .detach();
+        Some(Self { toasts, clicked })
+    }
+
+    fn show(&self, n: &crate::notifications::Notification, cx: &App) {
+        let title = nexora_ui::i18n::t(&n.title(), cx);
+        let body = n
+            .draft
+            .description
+            .as_ref()
+            .map_or_default(|d| nexora_ui::i18n::t(d, cx));
+        let (clicked, target) = (self.clicked.clone(), n.draft.target.clone());
+        let shown = self.toasts.show(&title, &body, move || {
+            let _ = clicked.unbounded_send(target.clone());
+        });
+        if let Err(e) = shown {
+            tracing::warn!(error = %e, "notification of Windows not shown");
+        }
+    }
 }
 
 /// Says whether the update started before this run installed.
@@ -1407,6 +1528,37 @@ pub(crate) fn open_in_files(
     };
     window.defer(cx, move |window, cx| {
         shell.update(cx, |s, cx| s.open_in_files(project, &path, at, window, cx));
+    });
+}
+
+/// Opens a file, a commit or a branch found by the palette, once the
+/// palette is closed.
+pub(crate) fn open_found(found: &crate::deep::Found, window: &mut Window, cx: &mut App) {
+    use crate::deep::Target;
+    let target = found.target.clone();
+    if let Target::File(path) = target {
+        open_in_files(&found.place.id, path, None, window, cx);
+        return;
+    }
+    let Ok(project) = uuid::Uuid::parse_str(&found.place.id) else {
+        return;
+    };
+    let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+        return;
+    };
+    window.defer(cx, move |window, cx| {
+        shell.update(cx, |s, cx| {
+            s.with_git(
+                project,
+                move |git, window, cx| match &target {
+                    Target::Commit(hash) => git.show_commit(hash, window, cx),
+                    Target::Branch(name) => git.show_branch(name, window, cx),
+                    Target::File(_) => {}
+                },
+                window,
+                cx,
+            );
+        });
     });
 }
 

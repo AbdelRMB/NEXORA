@@ -3,6 +3,7 @@
 pub mod assistant;
 mod chrome;
 pub mod commands;
+pub mod deep;
 pub mod dialogs;
 pub mod discovery;
 pub mod discovery_status;
