@@ -3338,7 +3338,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nexora-ai"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "serde",
@@ -3348,7 +3348,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-app"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "embed-resource",
  "futures",
@@ -3394,7 +3394,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-core"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "crossbeam-channel",
  "proptest",
@@ -3406,7 +3406,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-db"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "regex",
@@ -3419,7 +3419,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-discovery"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "nexora-db",
@@ -3436,7 +3436,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-e2e"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-github",
  "nexora-i18n",
@@ -3447,7 +3447,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-editor"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "proptest",
  "regex",
@@ -3455,7 +3455,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-environments"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "nexora-db",
@@ -3470,7 +3470,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-files"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "nexora-db",
@@ -3485,7 +3485,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-git"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "nexora-db",
@@ -3499,7 +3499,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-github"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "nexora-db",
@@ -3515,7 +3515,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-i18n"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "fluent-bundle",
  "nexora-core",
@@ -3524,7 +3524,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-jobs"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "tracing",
@@ -3532,7 +3532,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-notes"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "nexora-db",
@@ -3543,7 +3543,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-platform"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "proptest",
@@ -3553,7 +3553,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-process"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "nexora-platform",
@@ -3562,7 +3562,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-projects"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "nexora-db",
@@ -3576,7 +3576,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-search"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "nexora-db",
@@ -3586,7 +3586,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-secrets"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "nexora-platform",
@@ -3596,7 +3596,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-settings"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "nexora-db",
@@ -3607,7 +3607,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-snippets"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "nexora-db",
@@ -3620,7 +3620,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-syntax"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "tracing",
  "tree-sitter",
@@ -3647,7 +3647,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-tasks"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "nexora-db",
@@ -3658,7 +3658,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-terminal"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "alacritty_terminal",
  "nexora-core",
@@ -3676,7 +3676,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-ui"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "accesskit",
  "futures",
@@ -3693,7 +3693,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-updates"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "ed25519-dalek",
  "hex",
@@ -3709,7 +3709,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-widgets"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "gpui",
  "gpui_platform",
@@ -3727,7 +3727,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-workspaces"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "nexora-db",
@@ -4733,7 +4733,7 @@ dependencies = [
 
 [[package]]
 name = "proto-r01"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -7629,7 +7629,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "getrandom 0.3.4",
  "nexora-secrets",
