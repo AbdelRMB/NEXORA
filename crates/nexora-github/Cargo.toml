@@ -21,5 +21,9 @@ serde_json.workspace = true
 tracing.workspace = true
 ureq.workspace = true
 
+[features]
+# The simulated GitHub: tests only.
+fake = []
+
 [dev-dependencies]
 tempfile.workspace = true

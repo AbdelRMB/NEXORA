@@ -6,6 +6,8 @@
 // The one place of the workspace where `unsafe` is allowed (ADR-0011).
 #![allow(unsafe_code)]
 
+#[cfg(all(windows, feature = "automation"))]
+pub mod automation;
 #[cfg(windows)]
 pub mod autostart;
 pub mod credentials;

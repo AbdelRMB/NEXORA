@@ -27,6 +27,7 @@ cargo xtask dev                     # nexora-dev.exe, séparé de NEXORA install
 | `cargo xtask version` · `changelog` | Fixe la version (SemVer, préversions `-alpha.N`, `-beta.N`, `-rc.N`) et date le changelog · brouillon du changelog depuis les commits ([ADR-0014](./adr/0014-versions-et-changelog.md)) |
 | `cargo xtask lint` | `rustfmt`, `clippy`, couches, traductions, licences, `cargo deny` |
 | `cargo xtask test` | Tous les tests |
+| `cargo xtask e2e` | Tests de bout en bout sur la vraie application, dans chaque langue ; ouvre des fenêtres en arrière-plan, sans prendre la souris, le clavier ni le focus (`--lang en`, `fr` ou `en-XA` : une seule langue ; un mot : les scénarios dont le nom le contient) |
 | `cargo xtask check-layers` | Dépendances entre crates, `unsafe` confiné |
 | `cargo xtask i18n-check` · `i18n-extract` | Catalogues complets · ajoute les clés utilisées et absentes, à traduire |
 | `cargo xtask licenses` | Régénère la liste des crates de `THIRD_PARTY_NOTICES.md` |

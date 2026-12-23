@@ -1,0 +1,328 @@
+//! The scenarios, on the real application. They open windows:
+//! `cargo xtask e2e` runs them, in English, in French and in the
+//! pseudo-language; `cargo xtask test` leaves them out.
+#![cfg(windows)]
+
+use std::time::{Duration, Instant};
+
+use nexora_e2e::{App, Control, Key, World};
+use nexora_i18n::{Msg, msg};
+use serde_json::json;
+
+/// Opens the page `nav` of the sidebar.
+fn page(app: &App, nav: &Msg) {
+    app.click(Control::LINK, nav);
+}
+
+/// Waits for something outside the window (a file, a commit).
+fn wait_for(what: &str, test: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !test() {
+        assert!(start.elapsed() < Duration::from_secs(25), "never: {what}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Opens the view of the project `name`, once it is found.
+fn open_project(app: &App, name: &str) {
+    page(app, &msg!("shell-nav-projects"));
+    app.open(&app.row(name));
+    app.find(Control::TAB, &app.t(&msg!("views-project-tabs-overview")));
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_first_start_finds_the_projects_and_opens_one() {
+    let world = World::new();
+    world.repository("demo");
+    world.repository("autre projet é");
+    let app = world.start();
+    page(&app, &msg!("shell-nav-projects"));
+    app.row("demo");
+    app.row("autre projet é");
+    app.fill(&app.t(&msg!("projects-toolbar-search")), "autre");
+    app.gone("demo");
+    app.open(&app.row("autre projet é"));
+    app.see(&app.t(&msg!("views-project-overview")));
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_file_is_staged_and_committed() {
+    let world = World::new();
+    let dir = world.repository("demo");
+    std::fs::write(dir.join("new.txt"), "hello\n").unwrap();
+    let app = world.start();
+    // Opened before the search of the computer ends: the page must follow.
+    page(&app, &msg!("shell-nav-github"));
+    app.click(Control::BUTTON, &msg!("git-changes-stageFile", path = "new.txt"));
+    wait_for("the file is staged", || {
+        world.git(&dir, &["diff", "--cached", "--name-only"]) == "new.txt"
+    });
+    app.find(
+        Control::BUTTON,
+        &app.t(&msg!("git-changes-unstageFile", path = "new.txt")),
+    );
+    app.fill(&app.t(&msg!("git-commit-title")), "feat: new file");
+    app.click(Control::BUTTON, &msg!("git-commit-button", branch = "main"));
+    // The default branch asks first.
+    app.see(&app.t(&msg!("git-commit-confirmTitle")));
+    app.click(Control::BUTTON, &msg!("git-commit-confirm"));
+    wait_for("the commit", || {
+        world.git(&dir, &["log", "-1", "--format=%s"]) == "feat: new file"
+    });
+    app.click(Control::TAB, &msg!("git-desktop-history"));
+    app.see("feat: new file");
+    assert_eq!(world.git(&dir, &["status", "--porcelain"]), "");
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_saved_command_runs_in_a_terminal() {
+    let world = World::new();
+    let dir = world.repository("demo");
+    let app = world.start();
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-terminals"));
+    app.click(Control::RADIO, &msg!("terminal-project-commands"));
+    app.click(Control::BUTTON, &msg!("terminal-commands-new"));
+    app.fill(&app.t(&msg!("terminal-commands-name")), "Mark");
+    app.fill(
+        &app.t(&msg!("terminal-commands-command")),
+        "git branch made-by-nexora",
+    );
+    app.click(Control::BUTTON, &msg!("terminal-commands-save"));
+    app.click(Control::BUTTON, &msg!("terminal-commands-run", name = "Mark"));
+    // Nothing runs without the approval of the user.
+    app.see(&app.t(&msg!("terminal-consent-title", name = "Mark")));
+    assert_eq!(world.git(&dir, &["branch", "--list", "made-by-nexora"]), "");
+    app.click(Control::BUTTON, &msg!("terminal-consent-run"));
+    wait_for("the command ran", || {
+        !world
+            .git(&dir, &["branch", "--list", "made-by-nexora"])
+            .is_empty()
+    });
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn an_account_connects_and_reads_github() {
+    let world = World::new();
+    world.github.with(|s| {
+        let (commit, blob) = ("a".repeat(40), "b".repeat(40));
+        let repo = |path: &str| format!("/repos/octo/demo{path}");
+        s.routes.extend([
+            (
+                repo("/branches"),
+                json!([{"name": "main", "commit": {"sha": commit}}]),
+            ),
+            (repo("/tags"), json!([])),
+            (
+                repo(&format!("/git/trees/{commit}")),
+                json!({"tree": [{"path": "remote.rs", "mode": "100644", "type": "blob", "sha": blob, "size": 12}]}),
+            ),
+            (repo(&format!("/git/blobs/{blob}")), json!("fn main() {}")),
+            (
+                repo("/commits"),
+                json!([{"sha": commit, "commit": {"message": "First"}}]),
+            ),
+            (
+                "/notifications".into(),
+                json!([{
+                    "id": "1", "unread": true, "reason": "mention", "updated_at": "2026-12-01T10:00:00Z",
+                    "subject": {"title": "Zoom is broken", "type": "Issue",
+                        "url": "https://api.github.com/repos/octo/demo/issues/7"},
+                    "repository": {"full_name": "octo/demo"},
+                }]),
+            ),
+        ]);
+    });
+    world.repository("demo");
+    let app = world.start();
+    page(&app, &msg!("shell-nav-github"));
+    app.click(Control::TAB, &msg!("github-page-repositories"));
+    app.row("octo/demo");
+    app.click(Control::BUTTON, &msg!("github-settings-connect"));
+    app.click(Control::BUTTON, &msg!("github-connect-start"));
+    // The simulated GitHub approves at the first question.
+    app.gone(&app.t(&msg!("github-settings-connect")));
+    wait_for("the repository is asked for", || {
+        world.github.count("/repos/octo/demo") > 0
+    });
+    // Its code is read on GitHub, without a clone.
+    app.click(Control::TAB, &msg!("github-page-current"));
+    app.click(Control::TAB, &msg!("git-desktop-code"));
+    app.click_named(Control::TREE_ITEM, "remote.rs");
+    // The tab of the code, below that of the repository.
+    app.click_last(Control::TAB, &app.t(&msg!("github-code-history")));
+    app.find(Control::BUTTON, &app.t(&msg!("github-code-browse")));
+    // The inbox too.
+    app.click(Control::TAB, &msg!("github-page-notifications"));
+    app.find(Control::BUTTON, "Zoom is broken");
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_task_goes_through_the_board() {
+    let world = World::new();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-tasks"));
+    app.fill(&app.t(&msg!("tasks-new")), "Write the tests");
+    app.press(Key::Enter);
+    app.click(Control::RADIO, &msg!("tasks-mode-board"));
+    app.click_named(Control::BUTTON, "Write the tests");
+    app.click(Control::BUTTON, &msg!("tasks-finish"));
+    app.find(Control::BUTTON, &app.t(&msg!("tasks-reopen")));
+    app.close();
+    // It is still there at the next start, on the page left open.
+    let app = world.start();
+    app.find(Control::BUTTON, "Write the tests");
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_note_links_to_another() {
+    let world = World::new();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-notes"));
+    let title = app.t(&msg!("notes-title"));
+    for (name, text) in [("Target ", "The end"), ("Start ", "Go to [[Target ]]")] {
+        app.click(Control::BUTTON, &msg!("notes-new"));
+        app.fill(&title, name);
+        app.click_named(Control::EDIT, &app.t(&msg!("notes-text")));
+        app.type_text(text);
+        app.see(name);
+    }
+    app.click(Control::RADIO, &msg!("notes-mode-preview"));
+    app.see("Go to");
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_palette_opens_a_page() {
+    let world = World::new();
+    let app = world.start();
+    app.click(Control::BUTTON, &msg!("shell-palette-trigger"));
+    app.see(&app.t(&msg!("commands-palette-label")));
+    let snippets = app.t(&msg!("shell-nav-snippets"));
+    app.type_text(&snippets);
+    app.find(Control::LIST_ITEM, &snippets);
+    app.press(Key::Enter);
+    app.find(Control::BUTTON, &app.t(&msg!("snippets-new")));
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_workspace_is_created_and_kept() {
+    let world = World::new();
+    let app = world.start();
+    app.click(Control::BUTTON, &msg!("shell-workspace-all"));
+    app.click(Control::MENU_ITEM, &msg!("shell-workspace-new"));
+    app.fill(&app.t(&msg!("shell-workspace-name")), "Client");
+    app.click(Control::BUTTON, &msg!("shell-workspace-create"));
+    app.find(Control::BUTTON, "Client");
+    app.close();
+    let app = world.start();
+    app.find(Control::BUTTON, "Client");
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_setting_is_kept_at_the_next_start() {
+    let world = World::new();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-settings"));
+    app.click(Control::LINK, &msg!("settings-sections-appearance"));
+    let size = |app: &App| {
+        let name = app.t(&msg!("settings-keys-appearance-fontSize"));
+        app.find(Control::EDIT, &name).value
+    };
+    assert_eq!(size(&app), "13");
+    app.click_named(Control::EDIT, &app.t(&msg!("settings-keys-appearance-fontSize")));
+    let increase = app.t(&msg!("ui-numberInput-increment"));
+    let field = app.find(Control::EDIT, &app.t(&msg!("settings-keys-appearance-fontSize")));
+    let button = app.until("its increase button", |list| {
+        list.iter()
+            .find(|e| e.name == increase && (e.bounds.top - field.bounds.top).abs() < 10)
+            .cloned()
+    });
+    app.click_on(&button);
+    app.until("14", |list| {
+        list.iter()
+            .any(|e| e.name == field.name && e.value == "14")
+            .then_some(())
+    });
+    app.close();
+    let app = world.start();
+    assert_eq!(size(&app), "14");
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn no_page_shows_a_raw_key_or_a_cut_text() {
+    let world = World::new();
+    world.repository("demo");
+    let app = world.start();
+    let mut problems = Vec::new();
+    let mut check = |name: &str| {
+        std::thread::sleep(Duration::from_millis(500));
+        problems.extend(app.text_problems().into_iter().map(|p| format!("{name}: {p}")));
+    };
+    page(&app, &msg!("shell-nav-projects"));
+    app.row("demo");
+    for (name, nav) in [
+        ("dashboard", msg!("shell-nav-dashboard")),
+        ("projects", msg!("shell-nav-projects")),
+        ("github", msg!("shell-nav-github")),
+        ("terminals", msg!("shell-nav-terminals")),
+        ("tasks", msg!("shell-nav-tasks")),
+        ("notes", msg!("shell-nav-notes")),
+        ("snippets", msg!("shell-nav-snippets")),
+        ("environments", msg!("shell-nav-environments")),
+        ("settings", msg!("shell-nav-settings")),
+    ] {
+        page(&app, &nav);
+        check(name);
+    }
+    for section in [
+        msg!("settings-sections-appearance"),
+        msg!("settings-sections-projects"),
+        msg!("settings-sections-terminal"),
+        msg!("settings-sections-git"),
+        msg!("settings-sections-updates"),
+        msg!("settings-sections-privacy"),
+        msg!("settings-sections-advanced"),
+    ] {
+        app.click_last(Control::LINK, &app.t(&section));
+        check(section.key());
+    }
+    page(&app, &msg!("shell-nav-github"));
+    for tab in [
+        msg!("github-page-repositories"),
+        msg!("github-page-notifications"),
+    ] {
+        app.click(Control::TAB, &tab);
+        check(tab.key());
+    }
+    open_project(&app, "demo");
+    for tab in [
+        msg!("views-project-tabs-git"),
+        msg!("views-project-tabs-files"),
+        msg!("views-project-tabs-terminals"),
+        msg!("views-project-tabs-settings"),
+    ] {
+        app.click(Control::TAB, &tab);
+        check(tab.key());
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    app.close();
+}

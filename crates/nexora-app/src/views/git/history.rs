@@ -5,11 +5,12 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder, uniform_list,
 };
 use nexora_git::{Commit, GraphRow, LogOptions};
 use nexora_i18n::{Text, msg};
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::Changed;
@@ -242,6 +243,8 @@ impl GitView {
             .collect();
         div()
             .id(SharedString::from(format!("git-commit-{}", commit.hash)))
+            .accessible(Role::ListItem, commit.subject.clone())
+            .aria_selected(selected)
             .h(px(ROW))
             .w_full()
             .flex()

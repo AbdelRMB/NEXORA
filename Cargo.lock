@@ -3435,6 +3435,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexora-e2e"
+version = "0.1.0-alpha.17"
+dependencies = [
+ "nexora-github",
+ "nexora-i18n",
+ "nexora-platform",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "nexora-editor"
 version = "0.1.0-alpha.17"
 dependencies = [

@@ -111,6 +111,7 @@ impl Server {
             .collect()
     }
 
+    #[cfg(test)]
     pub fn last(&self) -> Request {
         self.requests.lock().unwrap().last().cloned().unwrap_or_default()
     }

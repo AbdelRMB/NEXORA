@@ -7,11 +7,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 use nexora_git::PushOptions;
 use nexora_i18n::{Msg, msg};
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, radius, text};
@@ -132,6 +133,10 @@ impl GitView {
             || (tab == Tab::Changes && matches!(self.tab, Tab::Stashes | Tab::Branches | Tab::Tags));
         div()
             .id(("git-desktop-tab", tab as usize))
+            .accessible(Role::Tab, t(label, cx))
+            .aria_selected(selected)
+            .tab_index(0)
+            .focus_visible(|s| s.bg(theme.palette.surface_hover))
             .flex_auto()
             .flex()
             .items_center()
@@ -171,6 +176,8 @@ impl GitView {
 
     fn desktop_tabs(&self, details: &Details, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         div()
+            .id("git-desktop-tabs")
+            .accessible(Role::TabList, t(&msg!("git-desktop-tabs"), cx))
             .flex()
             .flex_wrap()
             .flex_none()

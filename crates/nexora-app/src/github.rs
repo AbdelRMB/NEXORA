@@ -470,14 +470,15 @@ impl GitHubService {
     pub fn new(deps: Deps) -> Self {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         let mut cfg = Config::new(deps.db.clone(), deps.bus.clone(), clock.clone());
+        let mut account = AuthConfig::new(deps.db.clone(), deps.store, deps.bus.clone(), CLIENT_ID);
         if let Some(url) = deps.api_url {
+            // A simulated GitHub also connects the account.
+            account.client_id = "simulated".into();
+            account.oauth_url.clone_from(&url);
             cfg.base_url = url;
         }
         let client = Client::new(cfg);
-        let auth = Auth::new(
-            AuthConfig::new(deps.db.clone(), deps.store, deps.bus.clone(), CLIENT_ID),
-            &client,
-        );
+        let auth = Auth::new(account, &client);
         Self {
             inner: Arc::new(Inner {
                 auth,

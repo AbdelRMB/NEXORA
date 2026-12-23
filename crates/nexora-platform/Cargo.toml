@@ -40,6 +40,16 @@ windows = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[features]
+# Drives the window of another process: the end-to-end tests only.
+automation = [
+    "windows/Win32_Graphics_Gdi",
+    "windows/Win32_System_Ole",
+    "windows/Win32_System_Variant",
+    "windows/Win32_UI_Accessibility",
+    "windows/Win32_UI_HiDpi",
+]
+
 [dev-dependencies]
 nexora-core = { workspace = true, features = ["fuzz"] }
 proptest.workspace = true

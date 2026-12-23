@@ -30,6 +30,8 @@ Tasks:
   changelog      Draft of the changelog from the commits since the last tag (--since <ref>)
   dev            Build and start nexora-dev.exe, apart from the installed application
   test           Run every test of the workspace
+  e2e            End-to-end tests on the real application, in every language; opens windows
+                 (--lang en|fr|en-XA: one language; a name: only the scenarios that contain it)
   lint           rustfmt, clippy, layers, licences and cargo-deny
   coverage       Line coverage per crate against its threshold (--strict: fail below it)
   check-layers   Check the dependencies allowed between crates and the use of unsafe
@@ -59,6 +61,7 @@ fn main() -> ExitCode {
         "dev" => tools::dev(),
         "gallery" => tools::cargo(&["run", "--package", "nexora-widgets", "--example", "gallery"]),
         "test" => tools::cargo(&["test", "--workspace", "--locked"]),
+        "e2e" => e2e(rest),
         "lint" => lint(),
         "coverage" => coverage::run(rest),
         "check-layers" => layers::check(),
@@ -78,6 +81,50 @@ fn main() -> ExitCode {
             eprintln!("error: {message}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Runs the end-to-end tests on a development build, once per language.
+fn e2e(args: &[String]) -> Result<(), String> {
+    let mut languages = vec!["en", "fr", "en-XA"];
+    let mut filter = Vec::new();
+    let mut args = args.iter().map(String::as_str);
+    while let Some(arg) = args.next() {
+        if arg == "--lang" {
+            let asked = args.next().unwrap_or_default();
+            languages.retain(|l| *l == asked);
+            if languages.is_empty() {
+                return Err(format!("unknown language `{asked}` (en, fr, en-XA)"));
+            }
+        } else {
+            filter.push(arg);
+        }
+    }
+    tools::cargo(&["build", "--locked", "--package", "nexora-app"])?;
+    let mut failed = Vec::new();
+    for language in languages {
+        println!("end-to-end tests: {language}");
+        let mut command = vec![
+            "test",
+            "--locked",
+            "--package",
+            "nexora-e2e",
+            "--test",
+            "scenarios",
+            "--",
+            "--ignored",
+            // Each scenario has its own window, data and GitHub.
+            "--test-threads=3",
+        ];
+        command.extend(&filter);
+        if let Err(e) = tools::cargo_with(&command, &[("NEXORA_E2E_LANG", language)]) {
+            failed.push(format!("{language}: {e}"));
+        }
+    }
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(failed.join("\n"))
     }
 }
 

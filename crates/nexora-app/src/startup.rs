@@ -25,6 +25,58 @@ pub const APP_ID: &str = if cfg!(debug_assertions) {
     "com.nexora.app"
 };
 
+/// The folder-independent identity of a run driven by the end-to-end tests:
+/// [`APP_ID`] followed by the value of [`ENV_E2E`].
+#[must_use]
+pub fn app_id() -> String {
+    e2e().map_or_else(|| APP_ID.to_string(), |run| format!("{APP_ID}.e2e.{run}"))
+}
+
+/// Set by the end-to-end tests to the name of their run. Development builds
+/// only: the vault of Windows, the startup entry, the updates and the
+/// services of the Internet are then left alone.
+pub const ENV_E2E: &str = "NEXORA_E2E";
+/// The simulated GitHub of an end-to-end test (`http://127.0.0.1:port`).
+pub const ENV_E2E_GITHUB: &str = "NEXORA_E2E_GITHUB";
+/// The language of an end-to-end test, instead of that of Windows.
+pub const ENV_E2E_LANGUAGE: &str = "NEXORA_E2E_LANGUAGE";
+/// An address of this computer where nothing answers.
+const NOWHERE: &str = "http://127.0.0.1:1";
+
+/// The run of the end-to-end tests this process belongs to, if any.
+fn e2e() -> Option<String> {
+    if cfg!(debug_assertions) {
+        std::env::var(ENV_E2E).ok().filter(|v| !v.is_empty())
+    } else {
+        None
+    }
+}
+
+/// Whether the window comes to the front when it opens. That of an
+/// end-to-end test stays behind: what the user types must not reach it.
+#[must_use]
+pub fn takes_focus() -> bool {
+    e2e().is_none()
+}
+
+/// The API used instead of GitHub's during an end-to-end test. Anything but
+/// this computer is refused: no token ever leaves for another server.
+fn e2e_github() -> Option<String> {
+    e2e()?;
+    Some(
+        std::env::var(ENV_E2E_GITHUB)
+            .ok()
+            .filter(|url| on_this_computer(url))
+            .unwrap_or_else(|| NOWHERE.to_string()),
+    )
+}
+
+/// Whether `url` is `http://127.0.0.1:<port>`, and nothing else.
+fn on_this_computer(url: &str) -> bool {
+    url.strip_prefix("http://127.0.0.1:")
+        .is_some_and(|port| port.parse::<u16>().is_ok())
+}
+
 /// The title of the window: a development build says it is one.
 pub const APP_TITLE: &str = if cfg!(debug_assertions) {
     "NEXORA Dev"
@@ -152,6 +204,11 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         Arc::new(SystemClock),
     )?;
     settings.load()?;
+    if e2e().is_some()
+        && let Ok(language) = std::env::var(ENV_E2E_LANGUAGE)
+    {
+        settings.set(&[(definitions::LANGUAGE, serde_json::json!(language))])?;
+    }
     let settings = Arc::new(settings);
     let jobs = Manager::new(bus.clone(), Arc::new(SystemClock), JOB_SLOTS);
     let discovery = Arc::new(Discovery::new(
@@ -170,7 +227,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         crate::projects::Projects::new(db.clone(), discovery.clone(), settings.clone(), bus.clone());
     let store = Arc::new(vault());
     // Tests never touch Google.
-    let server = cfg!(test).then(|| "http://127.0.0.1:1".to_string());
+    let server = (cfg!(test) || e2e().is_some()).then(|| NOWHERE.to_string());
     let assistant = crate::assistant::Assistant::new(store.clone(), server);
     let git = crate::git::GitService::new(crate::git::Deps {
         db: db.clone(),
@@ -190,7 +247,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         store: store.clone(),
         git: git.clone(),
         discovery: discovery.service().clone(),
-        api_url: None,
+        api_url: e2e_github(),
     });
     let environments =
         crate::environments::EnvService::new(db.clone(), store.clone(), projects.clone(), bus.clone());
@@ -236,7 +293,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
 
 /// The vault of the machine; tests never touch it.
 fn vault() -> nexora_secrets::Store {
-    if cfg!(test) {
+    if cfg!(test) || e2e().is_some() {
         nexora_secrets::Store::memory()
     } else {
         nexora_secrets::Store::system()
@@ -257,7 +314,9 @@ fn updates_service(
         jobs: jobs.clone(),
         backups: Backups::new(db.clone(), paths.backups.clone(), Arc::new(SystemClock)),
         dir: paths.cache.join("updates"),
-        url: nexora_updates::server_url().map(str::to_string),
+        url: nexora_updates::server_url()
+            .filter(|_| e2e().is_none())
+            .map(str::to_string),
         key: nexora_updates::public_key(),
         // Tests never look at the copy that runs them.
         scope: if cfg!(test) {
@@ -332,7 +391,9 @@ impl Services {
     /// the database (which publishes [`DATABASE_DAMAGED`] on failure), and
     /// discovery (a scan at startup, then its periodic work).
     pub fn start_background(&self) {
-        self.follow_autostart();
+        if e2e().is_none() {
+            self.follow_autostart();
+        }
         crate::notifications::start(
             &self.bus,
             self.db.clone(),
@@ -491,6 +552,20 @@ pub fn wait_for_previous_instance(args: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_end_to_end_test_only_reaches_this_computer() {
+        assert!(on_this_computer("http://127.0.0.1:4321"));
+        for wrong in [
+            "https://api.github.com",
+            "http://127.0.0.1:80@evil.example",
+            "http://127.0.0.1:80/x",
+            "http://127.0.0.1.evil.example:80",
+            "http://127.0.0.1:",
+        ] {
+            assert!(!on_this_computer(wrong), "{wrong}");
+        }
+    }
 
     #[test]
     fn starts_on_an_empty_folder_and_again_on_the_same_data() {

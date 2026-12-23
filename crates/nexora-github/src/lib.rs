@@ -26,9 +26,17 @@ mod slots;
 mod wire;
 mod workflows;
 
-#[cfg(test)]
-mod fake;
-#[cfg(test)]
+#[cfg(any(test, feature = "fake"))]
+#[allow(
+    clippy::unwrap_used,
+    missing_debug_implementations,
+    clippy::missing_panics_doc,
+    clippy::must_use_candidate,
+    reason = "a test tool, built as a library for the end-to-end tests"
+)]
+pub mod fake;
+#[cfg(any(test, feature = "fake"))]
+#[allow(clippy::unwrap_used, reason = "a test tool")]
 mod test_server;
 #[cfg(test)]
 mod tests;

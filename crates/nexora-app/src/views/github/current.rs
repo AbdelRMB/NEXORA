@@ -14,6 +14,7 @@ use gpui::{
     Subscription, Window, canvas, div, point, prelude::FluentBuilder,
 };
 use nexora_core::{AppError, ErrorCode};
+use nexora_discovery::events::PROJECTS_DISCOVERED;
 use nexora_github::{ACCOUNT_CHANGED, Subjects};
 use nexora_i18n::{Msg, msg};
 use nexora_ui::a11y::Accessible;
@@ -76,6 +77,8 @@ pub struct CurrentRepository {
     new_issue: Option<(Entity<IssueDialog>, Subscription)>,
     settings: Option<(Entity<RepoSettingsDialog>, Subscription)>,
     drafting: bool,
+    /// The window it is in, to show a repository found later.
+    window: gpui::AnyWindowHandle,
 }
 
 impl std::fmt::Debug for CurrentRepository {
@@ -171,25 +174,41 @@ impl CurrentRepository {
             new_issue: None,
             settings: None,
             drafting: false,
+            window: window.window_handle(),
         };
         this.load(window, cx);
         observe_events(
             cx,
-            &[ACCOUNT_CHANGED, REPOSITORIES_CHANGED, CATALOGUE_CHANGED],
+            &[
+                ACCOUNT_CHANGED,
+                REPOSITORIES_CHANGED,
+                CATALOGUE_CHANGED,
+                PROJECTS_DISCOVERED,
+            ],
             |this: &mut Self, _, cx| this.reload(cx),
         );
         this
     }
 
     /// Reads the repositories again: what GitHub says of them changes with
-    /// the account.
+    /// the account. The first repository found by the search of the computer
+    /// is shown.
     fn reload(&mut self, cx: &mut Context<Self>) {
-        let (github, projects) = (self.github.clone(), self.projects.clone());
-        let task = cx.background_spawn(async move { all_repositories(&github, &projects) });
+        let (github, projects, data) = (self.github.clone(), self.projects.clone(), self.data.clone());
+        let handle = self.window;
+        let task = cx.background_spawn(async move {
+            let repos = all_repositories(&github, &projects)?;
+            Ok::<_, AppError>((repos, last_shown(&data)))
+        });
         cx.spawn(async move |this, cx| {
-            if let Ok(repos) = task.await {
+            if let Ok((repos, last)) = task.await {
+                let _ = handle.update(cx, |_, window, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        this.repos = repos;
+                        this.show_first(last.as_ref(), window, cx);
+                    });
+                });
                 let _ = this.update(cx, |this, cx| {
-                    this.repos = repos;
                     let page = this.web_page();
                     if let Some(view) = &this.view {
                         view.update(cx, |v, _| v.with_web_page(page));
@@ -213,19 +232,27 @@ impl CurrentRepository {
             };
             let _ = this.update_in(cx, |this, window, cx| {
                 this.repos = repos;
-                if let Some(first) = this
-                    .repos
-                    .iter()
-                    .max_by_key(|r| (Some(&r.project_id) == last.as_ref(), r.last_commit_at))
-                    .map(|r| r.project_id.clone())
-                    && this.project.is_none()
-                {
-                    this.show(first, window, cx);
-                }
+                this.show_first(last.as_ref(), window, cx);
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    /// Shows the last repository seen, else the one with the latest commit,
+    /// when none is shown yet.
+    fn show_first(&mut self, last: Option<&String>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.project.is_some() {
+            return;
+        }
+        let first = self
+            .repos
+            .iter()
+            .max_by_key(|r| (Some(&r.project_id) == last, r.last_commit_at))
+            .map(|r| r.project_id.clone());
+        if let Some(first) = first {
+            self.show(first, window, cx);
+        }
     }
 
     /// Shows a project's repository.

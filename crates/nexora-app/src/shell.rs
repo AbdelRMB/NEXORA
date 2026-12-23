@@ -102,6 +102,7 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
     let (min_w, min_h) = win::MIN_SIZE;
     #[allow(clippy::cast_precision_loss)]
     let options = WindowOptions {
+        focus: crate::startup::takes_focus(),
         window_bounds: Some(placement::initial_bounds(saved, cx)),
         window_min_size: Some(size(gpui::px(min_w as f32), gpui::px(min_h as f32))),
         titlebar: Some(gpui::TitlebarOptions {
@@ -151,7 +152,9 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
     });
     cx.spawn(async move |cx| match opening.await {
         Ok(handle) => {
-            let _ = handle.update(cx, |_, window, _| window.activate_window());
+            if crate::startup::takes_focus() {
+                let _ = handle.update(cx, |_, window, _| window.activate_window());
+            }
         }
         Err(e) => {
             tracing::error!(error = %e, "cannot open the window");

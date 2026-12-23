@@ -11,6 +11,7 @@ Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md
 | Avec un programme réel | Tests qui lancent `git`, `cmd.exe`… dans un dossier temporaire | `cargo xtask test` | Ignorés si le programme n'est pas installé ; jamais la configuration de l'utilisateur (`nexora-git`, module `testgit`) |
 | Compatibilité | `crates/nexora-db/tests/old_database.rs` | `cargo xtask test` | Une base d'une ancienne version (`tests/fixtures/v11.db`) s'ouvre, se lit et se modifie ; seules les migrations ajoutées depuis s'y appliquent |
 | Interface | Tests de `nexora-app`, `nexora-ui`, `nexora-widgets` | `cargo xtask test` | `TestAppContext` de GPUI, sans fenêtre visible : frappes et clics simulés, éléments trouvés par rôle et nom d'accessibilité |
+| De bout en bout | `crates/nexora-e2e/tests/scenarios.rs` | `cargo xtask e2e` (ouvre des fenêtres ; ignorés par `cargo xtask test`) | La vraie application, compilée en développement, sur des données temporaires et un faux GitHub : dix parcours, joués en anglais, en français et en pseudo-langue, et un contrôle des clés brutes et des libellés coupés |
 | Fuzzing | Tests `fuzz_*` (`proptest`) | `cargo test --release --workspace fuzz_` | Chaque parseur d'entrée externe reçoit des exemples de son corpus (`crates/<crate>/fuzz/corpus/<cible>/`) mutés octet par octet, et des octets quelconques : sorties et fichiers de Git, chemins, `.env`, `package.json`, manifeste de mise à jour, `layout.json`, `dashboard.json`, sortie du terminal, Markdown, adresses GitHub, lignes de commande ; quelques centaines de cas dans `cargo xtask test`, 200 000 chaque nuit en CI (`fuzz.yml`) |
 | Couverture | `cargo xtask coverage` | Manuel, CI (non bloquant) | Lignes couvertes par crate : 80 % pour `core`, `discovery`, `git`, `github`, `process`, `secrets`, `db`, 60 % ailleurs ; bloquant avec `--strict` à partir des RC |
 
@@ -18,9 +19,9 @@ Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md
 
 - **Nommage** : une phrase en anglais qui décrit le comportement (`a_go_session_saved_without_its_screen_reads`).
 - **Aucune dépendance au poste** : dossiers temporaires (`tempfile`), horloge `FakeClock` quand une date compte, dossier de données par `NEXORA_DATA_DIR` dans les essais manuels.
-- **Processus** : un test ne lance un programme que par `nexora-process`, jamais par `std::process::Command`, sauf les tests de `nexora-process` lui-même.
+- **Processus** : un test ne lance un programme que par `nexora-process`, jamais par `std::process::Command`, sauf les tests de `nexora-process` lui-même et `nexora-e2e`, qui lance l’application comme le ferait Windows.
 - **Données personnelles** : aucun chemin réel, nom d'utilisateur ou identifiant dans les tests et les fixtures ; un faux jeton se construit à l'exécution.
-- **Interface** : chercher un élément par son rôle et son nom accessible, comme un lecteur d'écran ; textes attendus en anglais.
+- **Interface** : chercher un élément par son rôle et son nom accessible, comme un lecteur d'écran ; textes attendus en anglais, sauf dans les tests de bout en bout, qui passent par les clés (`msg!`) pour valoir dans chaque langue.
 - **Une correction de bogue** s'accompagne d'un test qui échoue sans elle. Une entrée qui a cassé un parseur rejoint son corpus de fuzzing ; les cas gardés par `proptest` dans `proptest-regressions/` se versionnent.
 
 ## 3. Outils
@@ -29,6 +30,8 @@ Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md
 |---|---|
 | `nexora_ui::testing` (fonctionnalité `test-support`) | Arbre d'accessibilité capturé (`Tree::capture`, `find`, `names`), `click` par rôle et nom, `keys`, `press`, `bounds` |
 | `nexora-github`, module `fake` | Faux GitHub local : compte, dépôts, organisations, `ETag` et `304`, pagination `Link`, quota, pannes par chemin (`fail`), réponses du Device Flow |
+| `nexora-e2e` | `World` (dossiers, dépôts et faux GitHub d’un scénario) et `App` (la fenêtre : `click`, `fill`, `press`, `see`, `gone`, `text_problems`) ; les variables `NEXORA_E2E*` ne sont lues que par les builds de développement et ne laissent joindre que cet ordinateur |
+| `nexora_platform::automation` (fonctionnalité `automation`) | Lecture de l’écran par UI Automation, clics et touches envoyés à une seule fenêtre ; pas de combinaison de touches |
 | `nexora_core::fuzz` (fonctionnalité `fuzz`) | Corpus d'une cible (`crate_corpus`) et entrées mutées (`inputs`, `text_inputs`) |
 | `nexora-git`, module `testgit` | Dépôts réels dans des dossiers temporaires, avec une configuration isolée (`env()`) |
 | `nexora-platform`, jonctions | Création de jonctions sans privilège, pour les tests de liens et de boucles de la découverte |

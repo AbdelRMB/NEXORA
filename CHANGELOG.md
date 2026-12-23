@@ -13,6 +13,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - GitHub : page d’accueil du dépôt dans l’onglet *Code* : description, topics, étoiles, forks, abonnés, licence, langages, dernières releases, contributeurs et README.
 - Nouveau dépôt : création directement sur GitHub, vide, avec README, `.gitignore` et licence, ou depuis un dépôt modèle, puis clonage si vous le voulez.
 
+### Corrigé
+
+- GitHub : ouverte avant la fin de la recherche des projets, la page restait sur « aucun dépôt Git » ; elle affiche maintenant le dépôt dès qu’il est trouvé.
+- Accessibilité : les onglets du dépôt courant (Modifications, Historique, Code…) et les commits de l’historique sont annoncés par les lecteurs d’écran, et ces onglets s’atteignent au clavier.
+
 ## [0.1.0-alpha.17] - 2026-12-22
 
 ### Ajouté

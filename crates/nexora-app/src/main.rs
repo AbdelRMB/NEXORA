@@ -16,7 +16,7 @@ fn main() {
     // A restart (to restore a backup) waits for the instance it replaces.
     startup::wait_for_previous_instance(&std::env::args().collect::<Vec<_>>());
     // A second start shows the running window and ends.
-    let instance = match SingleInstance::acquire(startup::APP_ID) {
+    let instance = match SingleInstance::acquire(&startup::app_id()) {
         Ok(Acquired::First(instance)) => Some(instance),
         Ok(Acquired::AlreadyRunning) => return,
         // Without the lock the application still works.
