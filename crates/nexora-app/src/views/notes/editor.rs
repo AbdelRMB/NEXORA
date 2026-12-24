@@ -12,7 +12,7 @@ use gpui::{
 };
 use nexora_core::{AppError, ErrorCode};
 use nexora_i18n::{Msg, Text, msg};
-use nexora_notes::links::key;
+use nexora_notes::links::{Entity as Leads, entity, key};
 use nexora_notes::{Change, Note};
 use nexora_projects::TagInfo;
 use nexora_ui::i18n::t;
@@ -133,7 +133,36 @@ fn folder_options(catalogue: &Catalogue) -> Vec<SelectOption> {
 }
 
 fn titles_of(catalogue: &Catalogue) -> Rc<HashSet<String>> {
-    Rc::new(catalogue.notes.iter().map(|n| key(&n.title)).collect())
+    let notes = catalogue.notes.iter().map(|n| key(&n.title));
+    Rc::new(notes.chain(named(catalogue).map(|t| key(&t))).collect())
+}
+
+/// The tasks and the projects, as a link names them.
+fn named(catalogue: &Catalogue) -> impl Iterator<Item = String> {
+    let tasks = catalogue.tasks.iter().map(|(_, title)| format!("task:{title}"));
+    tasks.chain(
+        catalogue
+            .projects
+            .iter()
+            .map(|(_, title)| format!("project:{title}")),
+    )
+}
+
+/// Whether a link leads somewhere. A commit is only looked for once it is
+/// opened: its project is enough.
+fn leads(titles: &HashSet<String>, title: &str, in_project: bool) -> bool {
+    titles.contains(&key(title))
+        || match entity(title) {
+            Some(Leads::Task(name)) => titles.contains(&key(&format!("task:{name}"))),
+            Some(
+                Leads::Project(name)
+                | Leads::Commit {
+                    project: Some(name), ..
+                },
+            ) => titles.contains(&key(&format!("project:{name}"))),
+            Some(Leads::Commit { project: None, .. }) => in_project,
+            None => false,
+        }
 }
 
 /// The titles a link can have, in the order of the notes.
@@ -142,8 +171,10 @@ fn names_of(catalogue: &Catalogue, note: &Note) -> Vec<SharedString> {
     let mut seen = HashSet::from([key(&note.title)]);
     let titles = catalogue.notes.iter().map(|n| &n.title);
     titles
+        .cloned()
+        .chain(named(catalogue))
         .filter(|t| nexora_notes::links::linkable(t) && seen.insert(key(t)))
-        .map(|t| SharedString::from(t.clone()))
+        .map(SharedString::from)
         .collect()
 }
 
@@ -603,7 +634,8 @@ impl NoteEditor {
             let blocks = task.await;
             let _ = this.update(cx, |this, cx| {
                 let titles = this.titles.clone();
-                let exists: NoteExists = Rc::new(move |title| titles.contains(&key(title)));
+                let in_project = this.note.project_id.is_some();
+                let exists: NoteExists = Rc::new(move |title| leads(&titles, title, in_project));
                 if let Some(preview) = &this.preview {
                     preview.update(cx, |p, cx| p.replace(blocks, Some(exists), cx));
                     return;
@@ -930,10 +962,10 @@ impl NoteEditor {
             .links
             .targets
             .iter()
-            .filter(|t| t.note.is_none())
+            .filter(|t| t.note.is_none() && entity(&t.title).is_none())
             .map(|t| t.title.clone())
             .collect();
-        if self.links.back.is_empty() && missing.is_empty() {
+        if self.links.back.is_empty() && self.links.tasks.is_empty() && missing.is_empty() {
             return None;
         }
         let row = |label: &Msg, cx: &App| {
@@ -960,6 +992,28 @@ impl NoteEditor {
                 })
                 .collect();
             row(&msg!("notes-backlinks"), cx).children(links)
+        });
+        let tasks = (!self.links.tasks.is_empty()).then(|| {
+            let links: Vec<_> = self
+                .links
+                .tasks
+                .iter()
+                .map(|(id, title)| {
+                    let task = uuid::Uuid::parse_str(id).ok();
+                    Button::new(
+                        SharedString::from(format!("note-task-{id}")),
+                        Text::data(title.clone()),
+                    )
+                    .size(ButtonSize::Xs)
+                    .icon(IconName::ListTodo)
+                    .on_click(move |_, window, cx| {
+                        if let Some(task) = task {
+                            crate::shell::run_action(crate::commands::Action::ShowTask(task), window, cx);
+                        }
+                    })
+                })
+                .collect();
+            row(&msg!("notes-linkedTasks"), cx).children(links)
         });
         let missing = (!missing.is_empty()).then(|| {
             let links: Vec<_> = missing
@@ -992,6 +1046,7 @@ impl NoteEditor {
                 .text_size(text_px(text::XS.size))
                 .text_color(theme.palette.text_muted)
                 .children(back)
+                .children(tasks)
                 .children(missing)
                 .into_any_element(),
         )

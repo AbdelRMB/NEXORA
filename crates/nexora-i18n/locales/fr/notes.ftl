@@ -123,3 +123,5 @@ notes-importSkipped =
         [one] Un fichier n’est pas du texte ou est trop volumineux.
        *[other] { $count } fichiers ne sont pas du texte ou sont trop volumineux.
     }
+notes-linkedTasks = Tâches liées
+notes-linkNotFound = La cible de ce lien est introuvable

@@ -8,7 +8,7 @@ use nexora_core::{AppError, Bus, Clock, EventName, SystemClock};
 use nexora_db::Db;
 use nexora_projects::TagInfo;
 use nexora_tasks::quick::{self, Quick};
-use nexora_tasks::{Change, Day, Event, NewTask, Repository, Status, Task};
+use nexora_tasks::{Change, Day, Event, Link, LinkKind, NewTask, Repository, Status, Task};
 
 use crate::projects::Projects;
 
@@ -124,6 +124,62 @@ impl Tasks {
     /// Database errors.
     pub fn events(&self, id: &str) -> Result<Vec<Event>, AppError> {
         self.repo.events(id)
+    }
+
+    /// What a task is linked to.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn links(&self, id: &str) -> Result<Vec<Link>, AppError> {
+        self.repo.links(id)
+    }
+
+    /// Links a task.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, database errors.
+    pub fn link(&self, id: &str, link: &Link) -> Result<(), AppError> {
+        self.changed(self.repo.link(id, link))
+    }
+
+    /// Removes a link of a task.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn unlink(&self, id: &str, kind: LinkKind, reference: &str) -> Result<(), AppError> {
+        self.changed(self.repo.unlink(id, kind, reference))
+    }
+
+    /// The task about something: the one already linked to it, or a new one
+    /// (`true`), with its title and its project.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, database errors.
+    pub fn about(&self, link: &Link) -> Result<(String, bool), AppError> {
+        if let Some((id, _)) = self
+            .repo
+            .linked_to(link.kind, &link.reference)?
+            .into_iter()
+            .next()
+        {
+            return Ok((id, false));
+        }
+        let new = NewTask {
+            title: link
+                .title
+                .chars()
+                .take(nexora_tasks::repository::MAX_TITLE)
+                .collect(),
+            project_id: link.project_id.clone(),
+            ..NewTask::default()
+        };
+        let id = self.repo.create(&new)?;
+        self.link(&id, link)?;
+        Ok((id, true))
     }
 
     /// Creates a task and returns its identifier.

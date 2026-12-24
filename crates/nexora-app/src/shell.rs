@@ -23,7 +23,7 @@ use nexora_ui::window::{self as win, CloseGuard};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::splitter::{PanelResized, PanelState};
-use nexora_widgets::toast::{ToastOptions, Toaster, Toasts};
+use nexora_widgets::toast::{ToastAction, ToastOptions, Toaster, Toasts};
 use nexora_widgets::{IconName, Msg};
 
 use crate::commands::{self, Action, Command, TerminalCommand, Zoom};
@@ -1432,7 +1432,7 @@ fn toast(n: &crate::notifications::Notification, shell: gpui::WeakEntity<Shell>,
             let target = target.clone();
             let _ = shell.update(cx, |shell, cx| shell.open_target(target, window, cx));
         });
-        nexora_widgets::toast::ToastAction {
+        ToastAction {
             label: label.into(),
             run,
         }
@@ -1674,6 +1674,71 @@ pub(crate) fn open_found(found: &crate::deep::Found, window: &mut Window, cx: &m
             );
         });
     });
+}
+
+/// Opens what a task is linked to.
+pub(crate) fn open_link(link: &nexora_tasks::Link, window: &mut Window, cx: &mut App) {
+    use crate::deep::{Found, Place, Target};
+    use nexora_tasks::LinkKind;
+    let number = nexora_tasks::links::number_of(&link.reference).unwrap_or_default();
+    let target = match link.kind {
+        LinkKind::Note => {
+            if let Ok(id) = uuid::Uuid::parse_str(&link.reference) {
+                run_action(Action::ShowNote(id), window, cx);
+            }
+            return;
+        }
+        LinkKind::Commit if link.project_id.is_none() => {
+            Toasts::error(msg!("tasks-linkNoProject"), ToastOptions::default(), cx);
+            return;
+        }
+        LinkKind::Commit => Target::Commit(link.reference.clone()),
+        LinkKind::Issue => Target::Issue(number, link.reference.clone()),
+        LinkKind::Pull => Target::Pull(number, link.reference.clone()),
+    };
+    let found = Found {
+        place: Place {
+            id: link.project_id.clone().unwrap_or_default(),
+            title: String::new(),
+        },
+        target,
+        title: link.title.clone(),
+        detail: String::new(),
+        at: 0,
+    };
+    open_found(&found, window, cx);
+}
+
+/// Creates the task about something, unless one is linked to it, and offers
+/// to show it.
+pub(crate) fn task_about(link: nexora_tasks::Link, cx: &mut App) {
+    let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+        return;
+    };
+    let tasks = shell.read(cx).services.tasks.clone();
+    let task = cx.background_spawn(async move { tasks.about(&link) });
+    cx.spawn(async move |cx| {
+        let result = task.await;
+        cx.update(|cx| match result {
+            Ok((id, created)) => {
+                let action = uuid::Uuid::parse_str(&id).ok().map(|id| ToastAction {
+                    label: msg!("tasks-showTask").into(),
+                    run: Rc::new(move |window, cx| run_action(Action::ShowTask(id), window, cx)),
+                });
+                let options = ToastOptions {
+                    action,
+                    ..ToastOptions::default()
+                };
+                if created {
+                    Toasts::success(msg!("tasks-created"), options, cx);
+                } else {
+                    Toasts::info(msg!("tasks-alreadyLinked"), options, cx);
+                }
+            }
+            Err(e) => crate::views::tasks::detail::failed(&e, cx),
+        });
+    })
+    .detach();
 }
 
 /// Runs a command, once the view asking is done.

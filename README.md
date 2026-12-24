@@ -181,8 +181,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Terminaux | Terminaux multiples, onglets, splits, profils, terminaux par projet | ✅ | Prototype → MVP | Essentielle |
 | Dashboard | Widgets (récents, favoris, Git, terminaux, raccourcis, découverte), personnalisation | ✅ | MVP | Importante |
 | Dashboard | Widgets tâches, notes épinglées, notifications et GitHub, galerie, préréglages ✅ ; statistiques 📋 | 🚧 | Beta → RC | Importante |
-| Tâches | Liste, Kanban, calendrier, détail, sous-tâches, récurrence, étiquettes, corbeille, vues enregistrées, création rapide, rappels ✅ ; liens 📋 | 🚧 | Beta | Importante |
-| Notes | Markdown, aperçu, dossiers, liens entre notes, historique, corbeille, export et import Markdown ✅ ; liens vers les tâches et les commits 📋 | 🚧 | Beta | Importante |
+| Tâches | Liste, Kanban, calendrier, détail, sous-tâches, récurrence, étiquettes, corbeille, vues enregistrées, création rapide, rappels, liens vers notes, commits et issues | ✅ | Beta | Importante |
+| Notes | Markdown, aperçu, dossiers, liens entre notes, historique, corbeille, export et import Markdown, liens vers les tâches, les projets et les commits | ✅ | Beta | Importante |
 | Snippets | Bibliothèque, coloration, langage deviné, catégories, copie depuis la palette, import/export, variables ✅ | ✅ | Beta | Secondaire |
 | Environnements | Détection d'outils et de leurs versions, gestionnaires de versions, variables du système et par projet | ✅ | Beta | Secondaire |
 | Fichiers | Arborescence, aperçu, état Git, recherche, favoris | ✅ | Beta | Importante |

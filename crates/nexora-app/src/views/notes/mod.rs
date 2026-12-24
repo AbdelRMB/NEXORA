@@ -19,7 +19,7 @@ use gpui::{
 };
 use nexora_core::{AppError, Event, EventName};
 use nexora_i18n::{Text, msg};
-use nexora_notes::links::key;
+use nexora_notes::links::{Entity as Named, entity, key};
 use nexora_notes::{Folder, NewNote, Note};
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
@@ -47,6 +47,7 @@ use crate::startup::Services;
 /// The events after which the notes are read again.
 const RELOAD_ON: &[EventName] = &[
     NOTES_CHANGED,
+    crate::tasks::TASKS_CHANGED,
     crate::projects::CATALOGUE_CHANGED,
     crate::workspaces::WORKSPACE_SWITCHED,
 ];
@@ -603,8 +604,68 @@ impl NotesView {
                 self.wanted = Some((id, Focus::Text));
                 self.open_wanted(cx);
             }
-            None => self.create_named(title.to_string(), Focus::Text, cx),
+            None => match entity(title) {
+                Some(named) => self.go_to(named, cx),
+                None => self.create_named(title.to_string(), Focus::Text, cx),
+            },
         }
+    }
+
+    /// Opens the task, the project or the commit a link names.
+    fn go_to(&self, named: Named<'_>, cx: &mut Context<Self>) {
+        use crate::commands::Action;
+        use crate::nav::{ProjectTab, Route};
+        let id_of = |list: &[(String, String)], name: &str| {
+            let found = list.iter().find(|(_, title)| key(title) == key(name));
+            found.and_then(|(id, _)| uuid::Uuid::parse_str(id).ok())
+        };
+        let window = self.window;
+        let project = match named {
+            Named::Task(name) => {
+                let Some(task) = id_of(&self.catalogue.tasks, name) else {
+                    Toasts::error(msg!("notes-linkNotFound"), ToastOptions::default(), cx);
+                    return;
+                };
+                cx.defer(move |cx| {
+                    let _ = window.update(cx, |_, window, cx| {
+                        crate::shell::run_action(Action::ShowTask(task), window, cx);
+                    });
+                });
+                return;
+            }
+            Named::Project(name)
+            | Named::Commit {
+                project: Some(name), ..
+            } => id_of(&self.catalogue.projects, name),
+            Named::Commit { project: None, .. } => {
+                let note = self.editor.as_ref().map(|(e, _)| e.read(cx).note().id.clone());
+                let note = self.catalogue.notes.iter().find(|n| Some(&n.id) == note.as_ref());
+                note.and_then(|n| uuid::Uuid::parse_str(n.project_id.as_deref()?).ok())
+            }
+        };
+        let Some(project) = project else {
+            Toasts::error(msg!("notes-linkNotFound"), ToastOptions::default(), cx);
+            return;
+        };
+        let commit = match named {
+            Named::Commit { hash, .. } => Some(nexora_tasks::Link {
+                kind: nexora_tasks::LinkKind::Commit,
+                reference: hash.to_string(),
+                title: String::new(),
+                project_id: Some(project.to_string()),
+            }),
+            _ => None,
+        };
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, cx| match commit {
+                Some(link) => crate::shell::open_link(&link, window, cx),
+                None => crate::shell::run_action(
+                    Action::Go(Route::Project(project, ProjectTab::Overview)),
+                    window,
+                    cx,
+                ),
+            });
+        });
     }
 
     /// Opens a note (from the palette), once the notes are read.

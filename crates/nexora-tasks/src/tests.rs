@@ -321,3 +321,70 @@ fn days_read_and_write_dates() {
     assert_eq!(Day::from_millis(at, 60).iso(), "2026-12-22");
     assert_eq!(Day::from_millis(day(TODAY).noon_millis(60), 60), day(TODAY));
 }
+
+#[test]
+fn a_task_is_linked_to_notes_commits_and_issues() {
+    use nexora_db::queries::notes as nq;
+    let f = open();
+    let id = f.add("Payer");
+    let note = Id::new().to_string();
+    let write = |deleted_at| {
+        let row = nq::NoteRow {
+            id: note.clone(),
+            title: "Factures".into(),
+            title_key: "factures".into(),
+            deleted_at,
+            ..nq::NoteRow::default()
+        };
+        f.db.write(|tx| nq::put_note(tx, &row).db().map(drop)).unwrap();
+    };
+    write(None);
+    let link = |kind, reference: &str, title: &str| Link {
+        kind,
+        reference: reference.into(),
+        title: title.into(),
+        project_id: None,
+    };
+    let page = "https://github.com/octo/app/issues/7";
+    f.repo
+        .link(&id, &link(LinkKind::Note, &note, "Old title"))
+        .unwrap();
+    f.repo
+        .link(&id, &link(LinkKind::Commit, &"AB".repeat(20), "Add it"))
+        .unwrap();
+    f.repo.link(&id, &link(LinkKind::Issue, page, "Broken")).unwrap();
+    // The same one again: its new title only.
+    f.repo
+        .link(&id, &link(LinkKind::Issue, page, "Repaired"))
+        .unwrap();
+    let titles = |f: &Fixture| {
+        let mut titles: Vec<String> = f.repo.links(&id).unwrap().into_iter().map(|l| l.title).collect();
+        titles.sort();
+        titles
+    };
+    // The note has the title it has now.
+    assert_eq!(titles(&f), ["Add it", "Factures", "Repaired"]);
+    write(Some(1));
+    assert_eq!(titles(&f), ["Add it", "Repaired"]);
+
+    let linked = |f: &Fixture| f.repo.linked_to(LinkKind::Commit, &"ab".repeat(20)).unwrap();
+    assert_eq!(linked(&f), [(id.clone(), "Payer".to_string())]);
+    f.repo.delete(std::slice::from_ref(&id)).unwrap();
+    assert_eq!(linked(&f), []);
+    f.repo.restore(std::slice::from_ref(&id)).unwrap();
+    f.repo.unlink(&id, LinkKind::Commit, &"ab".repeat(20)).unwrap();
+    assert_eq!(linked(&f), []);
+
+    for bad in [
+        link(LinkKind::Note, "x", "t"),
+        link(LinkKind::Commit, "abc", "t"),
+        link(LinkKind::Issue, "https://example.com/a/b/issues/1", "t"),
+        link(LinkKind::Issue, page, " "),
+    ] {
+        assert!(f.repo.link(&id, &bad).is_err(), "{bad:?}");
+    }
+    let unknown = f
+        .repo
+        .link(&Id::new().to_string(), &link(LinkKind::Issue, page, "t"));
+    assert_eq!(unknown.unwrap_err().code(), ErrorCode::NotFound);
+}

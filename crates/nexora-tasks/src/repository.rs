@@ -38,7 +38,7 @@ pub struct Reminder {
 /// The tasks of a database.
 #[derive(Clone, Debug)]
 pub struct Repository {
-    db: Arc<Db>,
+    pub(crate) db: Arc<Db>,
     clock: Arc<dyn Clock>,
 }
 
@@ -46,7 +46,7 @@ fn invalid(field: &str) -> AppError {
     AppError::new(ErrorCode::InvalidArgument).param("field", field)
 }
 
-fn clean_title(title: &str) -> Result<String, AppError> {
+pub(crate) fn clean_title(title: &str) -> Result<String, AppError> {
     let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
     if title.is_empty() || title.chars().count() > MAX_TITLE {
         return Err(invalid("title"));
@@ -61,7 +61,7 @@ fn clean_description(text: &str) -> Result<String, AppError> {
     Ok(text.to_string())
 }
 
-fn read(tx: &Transaction<'_>, id: &str) -> Result<TaskRow, AppError> {
+pub(crate) fn read(tx: &Transaction<'_>, id: &str) -> Result<TaskRow, AppError> {
     match q::get_task(tx, id) {
         Err(rusqlite::Error::QueryReturnedNoRows) => {
             Err(AppError::new(ErrorCode::NotFound).param("task", id))
@@ -323,7 +323,7 @@ impl Repository {
         Self { db, clock }
     }
 
-    fn now(&self) -> i64 {
+    pub(crate) fn now(&self) -> i64 {
         unix_millis(self.clock.now())
     }
 

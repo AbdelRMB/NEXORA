@@ -217,6 +217,26 @@ fn excerpts_drop_the_marks() {
 }
 
 #[test]
+fn a_link_can_name_a_task_a_project_or_a_commit() {
+    use crate::links::{Entity, entity};
+    assert_eq!(entity("Task: Pay it: now"), Some(Entity::Task("Pay it: now")));
+    assert_eq!(entity("project:NEXORA"), Some(Entity::Project("NEXORA")));
+    let commit = |project, hash| Some(Entity::Commit { project, hash });
+    assert_eq!(entity("commit:1a2b3c4"), commit(None, "1a2b3c4"));
+    assert_eq!(entity("commit: a@b @ 1A2B"), commit(Some("a@b"), "1A2B"));
+    for text in [
+        "Plan",
+        "task:",
+        "commit:xyz1",
+        "commit:abc",
+        "commit:@1a2b",
+        "Idea: b",
+    ] {
+        assert_eq!(entity(text), None, "{text}");
+    }
+}
+
+#[test]
 fn code_holds_no_link() {
     let text =
         "```\n[[a]]\n```\n~~~~\n[[b]]\n~~~\n[[c]]\n~~~~\n`` ` [[d]] `` [[e]] \\[[f]]\n[[g\nh]] [[]] [[ | x]]";

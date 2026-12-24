@@ -4,6 +4,7 @@
 mod board;
 mod calendar;
 pub(crate) mod detail;
+mod link_picker;
 mod list;
 pub(crate) mod look;
 mod menus;
@@ -109,6 +110,7 @@ pub(crate) fn run<V: 'static>(
 #[allow(clippy::struct_excessive_bools, reason = "independent states of the view")]
 pub struct TasksView {
     window: gpui::AnyWindowHandle,
+    services: Arc<Services>,
     tasks: Tasks,
     /// The project whose tasks are shown; `None`: all.
     project: Option<String>,
@@ -272,6 +274,7 @@ impl TasksView {
         observe_events(cx, RELOAD_ON, |this: &mut Self, _: &Event, cx| this.load(cx));
         let mut view = Self {
             window: window.window_handle(),
+            services: services.clone(),
             tasks: services.tasks.clone(),
             workspaces: services.workspaces.clone(),
             filtered: false,
@@ -557,9 +560,9 @@ impl TasksView {
         let Some(task) = self.task(id) else {
             return;
         };
-        let (tasks, projects) = (self.tasks.clone(), self.projects.clone());
+        let (services, projects) = (self.services.clone(), self.projects.clone());
         let catalogue = &self.catalogue;
-        let panel = cx.new(|cx| TaskDetail::new(tasks, task, catalogue, projects, window, cx));
+        let panel = cx.new(|cx| TaskDetail::new(services, task, catalogue, projects, window, cx));
         let events = cx.subscribe_in(
             &panel,
             window,

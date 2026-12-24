@@ -2644,6 +2644,67 @@ fn the_search_page_keeps_its_words_and_opens_a_note(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_task_is_linked_to_a_note_that_names_it_back(cx: &mut TestAppContext) {
+    let f = open(cx);
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(1000.0)));
+    let task = nexora_tasks::NewTask {
+        title: "Pay the invoice".into(),
+        ..Default::default()
+    };
+    let task = f.services.tasks.create(&task).unwrap();
+    for (title, body) in [("Invoices", ""), ("Diary", "Done: [[task:pay the INVOICE]]")] {
+        let note = nexora_notes::NewNote {
+            title: title.into(),
+            body: body.into(),
+            ..Default::default()
+        };
+        f.services.notes.create(&note).unwrap();
+    }
+    let show = |f: &mut Fixture<'_>| {
+        let id = uuid::Uuid::parse_str(&task).unwrap();
+        f.shell.update_in(f.cx, |s, window, cx| {
+            s.run(crate::commands::Action::ShowTask(id), window, cx);
+        });
+        f.cx.run_until_parked();
+    };
+    let mut f = f;
+    show(&mut f);
+    // The note that names the task is there, and only linked there.
+    assert!(
+        Tree::capture(f.cx)
+            .names(Role::Link)
+            .contains(&"Diary".to_string())
+    );
+    assert!(testing::click(f.cx, Role::Button, "Link…"));
+    f.cx.run_until_parked();
+    f.cx.simulate_input("invoi");
+    f.cx.executor()
+        .advance_clock(std::time::Duration::from_millis(200));
+    f.cx.run_until_parked();
+    testing::keys(f.cx, "enter");
+    // The event of the change reaches the views.
+    f.cx.executor()
+        .advance_clock(std::time::Duration::from_millis(50));
+    f.cx.run_until_parked();
+    let links = f.services.tasks.links(&task).unwrap();
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0].title, "Invoices");
+
+    // From the note to the task, and back.
+    assert!(testing::click(f.cx, Role::Link, "Invoices"));
+    f.cx.run_until_parked();
+    assert_eq!(f.shell.read_with(f.cx, |s, _| s.route()), Route::of(Page::Notes));
+    assert!(testing::click(f.cx, Role::Button, "Pay the invoice"));
+    f.cx.run_until_parked();
+    assert_eq!(f.shell.read_with(f.cx, |s, _| s.route()), Route::of(Page::Tasks));
+    assert!(testing::click(f.cx, Role::Button, "Remove the link to Invoices"));
+    f.cx.run_until_parked();
+    assert_eq!(f.services.tasks.links(&task).unwrap(), []);
+}
+
+#[gpui::test]
 fn the_shortcuts_work_once_what_had_the_focus_is_gone(cx: &mut TestAppContext) {
     let f = open(cx);
     // Its field has the focus, and leaves with the page.

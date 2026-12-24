@@ -248,6 +248,7 @@ impl GitView {
     ) {
         let mut entries = vec![
             MenuEntry::Item(MenuItem::new("copy", msg!("git-history-copyHash")).icon(IconName::Copy)),
+            MenuEntry::Item(MenuItem::new("task", msg!("tasks-fromThis")).icon(IconName::ListTodo)),
             MenuEntry::Separator,
             MenuEntry::Item(MenuItem::new("reset", msg!("git-history-reset")).icon(IconName::RotateCcw)),
             MenuEntry::Item(
@@ -423,6 +424,15 @@ impl GitView {
                 self.rewrite_action(a, hash, &subject, window, cx);
             }
             (Target::Commit { hash, .. }, "copy") => Self::copy_hash(&hash, cx),
+            (Target::Commit { hash, subject }, "task") => {
+                let link = nexora_tasks::Link {
+                    kind: nexora_tasks::LinkKind::Commit,
+                    reference: hash,
+                    title: subject,
+                    project_id: Some(self.id.clone()),
+                };
+                crate::shell::task_about(link, cx);
+            }
             (Target::Commit { hash, .. }, "reset") => self.ask_reset(hash, window, cx),
             (Target::Commit { hash, .. }, "checkout") => self.ask_checkout_commit(hash, window, cx),
             (Target::Commit { hash, .. }, "github") => self.open_on_github(&hash, cx),

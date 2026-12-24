@@ -88,6 +88,10 @@ FROM projects n WHERE projects.id = ?1 AND n.id = ?2",
         "UPDATE tasks SET project_id = ?1 WHERE project_id = ?2",
     ),
     (
+        "AbsorbTaskLinks",
+        "UPDATE task_links SET project_id = ?1 WHERE project_id = ?2",
+    ),
+    (
         "AbsorbNotes",
         "UPDATE notes SET project_id = ?1 WHERE project_id = ?2",
     ),

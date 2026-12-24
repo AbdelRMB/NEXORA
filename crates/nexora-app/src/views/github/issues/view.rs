@@ -550,6 +550,8 @@ impl IssueView {
             MenuEntry::Item(MenuItem::new(value, label).icon(icon))
         };
         let mut entries = vec![
+            item("task", msg!("tasks-fromThis"), IconName::ListTodo),
+            MenuEntry::Separator,
             if shown.issue.locked {
                 item("unlock", msg!("github-issues-unlock"), IconName::Lock)
             } else {
@@ -579,6 +581,15 @@ impl IssueView {
         };
         let node = issue.node_id.clone();
         match value {
+            "task" => {
+                let link = nexora_tasks::Link {
+                    kind: nexora_tasks::LinkKind::Issue,
+                    reference: issue.html_url,
+                    title: issue.title,
+                    project_id: Some(self.project.clone()),
+                };
+                crate::shell::task_about(link, cx);
+            }
             "lock" => self.ask(Action::Lock(true), window, cx),
             "unlock" => self.ask(Action::Lock(false), window, cx),
             "pin" => self.ask(Action::Pin(true, node), window, cx),

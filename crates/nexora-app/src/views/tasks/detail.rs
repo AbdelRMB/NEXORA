@@ -2,16 +2,18 @@
 //! saved when their field loses the focus, and when the panel closes.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, Focusable, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
     Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_i18n::{Msg, Text, msg};
 use nexora_projects::TagInfo;
-use nexora_tasks::{Change, Day, Event, EventKind, NewTask, Priority, Status, Task};
+use nexora_tasks::{Change, Day, Event, EventKind, Link, LinkKind, NewTask, Priority, Status, Task};
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::Submitted;
@@ -28,7 +30,9 @@ use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
+use super::link_picker::{self, LinkPicked, LinkPicker};
 use super::look;
+use crate::startup::Services;
 use crate::tasks::{Catalogue, Tasks, today};
 use crate::views::projects::name_dialog::{NameDialog, NameSpec, Named};
 
@@ -50,6 +54,7 @@ pub(crate) enum DetailEvent {
 
 /// The panel.
 pub(crate) struct TaskDetail {
+    services: Arc<Services>,
     tasks: Tasks,
     task: Rc<Task>,
     subtasks: Vec<Task>,
@@ -70,6 +75,10 @@ pub(crate) struct TaskDetail {
     new_subtask: Entity<TextField>,
     tag_menu: Entity<Menu>,
     naming: Option<(Entity<NameDialog>, Subscription)>,
+    links: Vec<Link>,
+    /// The notes that name the task in their text.
+    mentions: Vec<nexora_notes::Backlink>,
+    linking: Option<(Entity<LinkPicker>, Subscription)>,
     events: Vec<Event>,
     all_events: bool,
     _subscriptions: Vec<Subscription>,
@@ -115,13 +124,14 @@ impl TaskDetail {
     /// The panel of `task`.
     #[allow(clippy::too_many_lines, reason = "builds every field of the panel")]
     pub(crate) fn new(
-        tasks: Tasks,
+        services: Arc<Services>,
         task: Rc<Task>,
         catalogue: &Catalogue,
         projects: Rc<Vec<(String, String)>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let tasks = services.tasks.clone();
         let title = cx.new(|cx| TextField::growing(msg!("tasks-title"), Text::data(""), 6, window, cx));
         title.update(cx, |f, cx| f.load_text(&task.title, window, cx));
         let description = cx.new(|cx| {
@@ -245,6 +255,7 @@ impl TaskDetail {
         ];
         let preview = preview_of(&task.description, cx);
         let mut this = Self {
+            services,
             tasks,
             editing: task.description.is_empty(),
             task,
@@ -265,12 +276,15 @@ impl TaskDetail {
             new_subtask,
             tag_menu,
             naming: None,
+            links: Vec::new(),
+            mentions: Vec::new(),
+            linking: None,
             events: Vec::new(),
             all_events: false,
             _subscriptions: subscriptions,
         };
         this.relate(catalogue);
-        this.read_events(cx);
+        this.read_around(cx);
         this
     }
 
@@ -339,19 +353,28 @@ impl TaskDetail {
         ] {
             picker.update(cx, |p, cx| p.set_value(day.map(|d| d.0), cx));
         }
-        self.read_events(cx);
+        self.read_around(cx);
         cx.notify();
     }
 
-    fn read_events(&self, cx: &mut Context<Self>) {
-        let (tasks, id) = (self.tasks.clone(), self.task.id.clone());
-        let task = cx.background_spawn(async move { tasks.events(&id) });
+    /// Reads the history, the links and the notes that name the task.
+    fn read_around(&self, cx: &mut Context<Self>) {
+        let (tasks, notes) = (self.tasks.clone(), self.services.notes.clone());
+        let (id, title) = (self.task.id.clone(), self.task.title.clone());
+        let task = cx.background_spawn(async move {
+            Ok::<_, AppError>((tasks.events(&id)?, tasks.links(&id)?, notes.naming_task(&title)?))
+        });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
                 match result {
-                    Ok(events) => this.events = events,
-                    Err(e) => tracing::warn!(error = %e, "history of the task not read"),
+                    Ok((events, links, mut mentions)) => {
+                        mentions.retain(|m| links.iter().all(|l| l.reference != m.id));
+                        this.events = events;
+                        this.links = links;
+                        this.mentions = mentions;
+                    }
+                    Err(e) => tracing::warn!(error = %e, "history and links of the task not read"),
                 }
                 cx.notify();
             });
@@ -722,6 +745,112 @@ impl TaskDetail {
             .child(div().pt(px(2.0)).child(self.new_subtask.clone()))
     }
 
+    fn open_link_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (services, project) = (self.services.clone(), self.task.project_id.clone());
+        let linked = self.links.iter().map(|l| l.reference.clone()).collect();
+        let dialog = cx.new(|cx| LinkPicker::new(services, project, linked, window, cx));
+        let picked = cx.subscribe(&dialog, |this: &mut Self, _, e: &LinkPicked, cx| {
+            this.linking = None;
+            if let Some(link) = e.0.clone() {
+                let (tasks, id) = (this.tasks.clone(), this.task.id.clone());
+                Self::run(move || tasks.link(&id, &link), cx);
+            }
+            cx.notify();
+        });
+        self.linking = Some((dialog, picked));
+        cx.notify();
+    }
+
+    fn link_row(link: &Link, removable: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let id = format!("{}-{}", link.kind.as_str(), link.reference);
+        let detail = match link.kind {
+            LinkKind::Note => String::new(),
+            LinkKind::Commit => link.reference.chars().take(7).collect(),
+            LinkKind::Issue | LinkKind::Pull => {
+                nexora_tasks::links::number_of(&link.reference).map_or_else(String::new, |n| format!("#{n}"))
+            }
+        };
+        let (open, remove) = (link.clone(), (link.kind, link.reference.clone()));
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .min_h(px(24.0))
+            .child(
+                Icon::new(link_picker::icon(link.kind))
+                    .size(IconSize::Sm)
+                    .color(theme.palette.text_muted),
+            )
+            .child(
+                div()
+                    .id(SharedString::from(format!("task-link-{id}")))
+                    .accessible(Role::Link, link.title.clone())
+                    .tab_index(0)
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .cursor_pointer()
+                    .text_size(text_px(text::SM.size))
+                    .hover(|s| s.text_color(theme.accent_text()))
+                    .focus_visible(|s| s.text_color(theme.accent_text()))
+                    .on_click(move |_, window, cx| crate::shell::open_link(&open, window, cx))
+                    .child(link.title.clone()),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(text_px(text::XS.size))
+                    .text_color(theme.palette.text_faint)
+                    .child(detail),
+            )
+            .when(removable, |d| {
+                d.child(
+                    IconButton::new(
+                        SharedString::from(format!("task-unlink-{id}")),
+                        IconName::X,
+                        msg!("tasks-linkRemove", title = link.title.clone()),
+                    )
+                    .size(ButtonSize::Xs)
+                    .variant(ButtonVariant::Ghost)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let (tasks, id) = (this.tasks.clone(), this.task.id.clone());
+                        let (kind, reference) = remove.clone();
+                        Self::run(move || tasks.unlink(&id, kind, &reference), cx);
+                    })),
+                )
+            })
+            .into_any_element()
+    }
+
+    fn links(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let mut rows: Vec<AnyElement> = self
+            .links
+            .iter()
+            .map(|l| Self::link_row(l, true, theme, cx))
+            .collect();
+        // Removed in the note itself.
+        rows.extend(self.mentions.iter().map(|m| {
+            let link = Link {
+                kind: LinkKind::Note,
+                reference: m.id.clone(),
+                title: m.title.clone(),
+                project_id: None,
+            };
+            Self::link_row(&link, false, theme, cx)
+        }));
+        let add = Button::new("task-link-add", msg!("tasks-linkAdd"))
+            .size(ButtonSize::Sm)
+            .variant(ButtonVariant::Ghost)
+            .icon(IconName::Plus)
+            .on_click(cx.listener(|this, _, window, cx| this.open_link_picker(window, cx)));
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .child(heading(&msg!("tasks-links"), None, theme, cx).child(add))
+            .children(rows)
+    }
+
     fn event_line(&self, event: &Event, cx: &App) -> String {
         let project = |id: &str| {
             if id.is_empty() {
@@ -859,9 +988,11 @@ impl Render for TaskDetail {
                     .child(self.tags(cx))
                     .child(self.description(&theme, cx))
                     .when(!subtask, |d| d.child(self.subtasks(&theme, cx)))
+                    .child(self.links(&theme, cx))
                     .child(self.history(&theme, cx))
                     .scrollbar(),
             )
             .children(self.naming.as_ref().map(|(dialog, _)| dialog.clone()))
+            .children(self.linking.as_ref().map(|(dialog, _)| dialog.clone()))
     }
 }

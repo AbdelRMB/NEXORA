@@ -28,6 +28,8 @@ pub struct Catalogue {
     pub projects: Vec<(String, String)>,
     /// The tags.
     pub tags: Vec<TagInfo>,
+    /// Identifier and title of the tasks, which notes link to.
+    pub tasks: Vec<(String, String)>,
 }
 
 /// What surrounds an open note.
@@ -37,12 +39,15 @@ pub struct Links {
     pub back: Vec<Backlink>,
     /// Where its links lead.
     pub targets: Vec<Target>,
+    /// Identifier and title of the tasks linked to it.
+    pub tasks: Vec<(String, String)>,
 }
 
 /// The notes.
 #[derive(Clone, Debug)]
 pub struct Notes {
     repo: Repository,
+    tasks: nexora_tasks::Repository,
     projects: Projects,
     bus: Bus,
 }
@@ -52,7 +57,8 @@ impl Notes {
     #[must_use]
     pub fn new(db: Arc<Db>, projects: Projects, bus: Bus) -> Self {
         Self {
-            repo: Repository::new(db, Arc::new(SystemClock)),
+            repo: Repository::new(db.clone(), Arc::new(SystemClock)),
+            tasks: nexora_tasks::Repository::new(db, Arc::new(SystemClock)),
             projects,
             bus,
         }
@@ -76,6 +82,7 @@ impl Notes {
             folders: self.repo.folders()?,
             projects: self.projects.names()?,
             tags: self.projects.tags()?,
+            tasks: self.tasks.list()?.into_iter().map(|t| (t.id, t.title)).collect(),
         })
     }
 
@@ -115,7 +122,17 @@ impl Notes {
         Ok(Links {
             back: self.repo.backlinks(title)?,
             targets: self.repo.targets(id)?,
+            tasks: self.tasks.linked_to(nexora_tasks::LinkKind::Note, id)?,
         })
+    }
+
+    /// Identifier and title of the notes that name a task (`[[task:…]]`).
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn naming_task(&self, title: &str) -> Result<Vec<Backlink>, AppError> {
+        self.repo.backlinks(&format!("task:{title}"))
     }
 
     /// Creates a note and returns its identifier.

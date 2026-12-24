@@ -572,3 +572,41 @@ fn the_search_page_finds_everything_and_filters() {
     app.see("report-7.txt");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_task_made_from_a_commit_is_linked_to_a_note() {
+    let world = World::new();
+    let demo = world.repository("demo");
+    std::fs::write(demo.join("invoice.txt"), "x").unwrap();
+    world.git(&demo, &["add", "."]);
+    world.git(&demo, &["commit", "-q", "-m", "Add the invoice"]);
+    let app = world.start();
+    page(&app, &msg!("shell-nav-notes"));
+    app.click(Control::BUTTON, &msg!("notes-new"));
+    app.find(Control::EDIT, &app.t(&msg!("notes-title")));
+    // The whole title is selected: it is replaced.
+    app.type_text("Invoices");
+    app.click_named(Control::EDIT, &app.t(&msg!("notes-text")));
+    app.type_text("See [[project:demo]] ");
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-git"));
+    app.click(Control::TAB, &msg!("git-view-history"));
+    let hash = world.git(&demo, &["rev-parse", "HEAD"]);
+    let hash = hash.trim().get(..7).unwrap().to_string();
+    app.click(Control::BUTTON, &msg!("git-history-actions", hash = hash));
+    app.click(Control::MENU_ITEM, &msg!("tasks-fromThis"));
+    app.click(Control::BUTTON, &msg!("tasks-showTask"));
+    app.find(Control::LINK, "Add the invoice");
+    app.click(Control::BUTTON, &msg!("tasks-linkAdd"));
+    app.find(Control::LIST_ITEM, "Invoices");
+    app.shot("task-link-picker");
+    app.type_text("invoi");
+    app.press(Key::Enter);
+    app.find(Control::LINK, "Invoices");
+    app.shot("task-links");
+    app.click_named(Control::LINK, "Invoices");
+    app.find(Control::BUTTON, "Add the invoice");
+    app.shot("note-tasks");
+    app.close();
+}

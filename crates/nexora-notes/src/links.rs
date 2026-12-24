@@ -27,6 +27,46 @@ pub fn key(title: &str) -> String {
         .to_lowercase()
 }
 
+/// What a link leads to when it is not a note: `[[task:Title]]`,
+/// `[[project:Name]]`, `[[commit:hash]]` or `[[commit:project@hash]]`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entity<'a> {
+    /// A task, by its title.
+    Task(&'a str),
+    /// A project, by its name.
+    Project(&'a str),
+    /// A commit.
+    Commit {
+        /// The name of its project; `None`: the project of the note.
+        project: Option<&'a str>,
+        /// Its hash, or its start.
+        hash: &'a str,
+    },
+}
+
+/// What the title of a link leads to, when it names something else than a
+/// note.
+#[must_use]
+pub fn entity(title: &str) -> Option<Entity<'_>> {
+    let (kind, rest) = title.split_once(':')?;
+    let rest = rest.trim();
+    if rest.is_empty() {
+        return None;
+    }
+    match kind.trim().to_ascii_lowercase().as_str() {
+        "task" => Some(Entity::Task(rest)),
+        "project" => Some(Entity::Project(rest)),
+        "commit" => {
+            let (project, hash) = rest
+                .rsplit_once('@')
+                .map_or((None, rest), |(p, h)| (Some(p.trim()), h.trim()));
+            let valid = (4..=64).contains(&hash.len()) && hash.bytes().all(|b| b.is_ascii_hexdigit());
+            (valid && project != Some("")).then_some(Entity::Commit { project, hash })
+        }
+        _ => None,
+    }
+}
+
 /// The opening of a fenced block: its mark and its length.
 fn fence(line: &str) -> Option<(char, usize)> {
     let indent = line.len() - line.trim_start_matches(' ').len();

@@ -3,6 +3,7 @@
 
 pub mod day;
 pub mod filter;
+pub mod links;
 pub mod model;
 pub mod order;
 pub mod quick;
@@ -11,6 +12,7 @@ pub mod repository;
 
 pub use day::Day;
 pub use filter::{Due, Filter, Sort};
+pub use links::{Link, LinkKind};
 pub use model::{Change, Event, EventKind, NewTask, Priority, Status, Tag, Task};
 pub use recurrence::{Frequency, Rule};
 pub use repository::{Reminder, Repository, TRASH_DAYS};

@@ -123,3 +123,5 @@ notes-importSkipped =
         [one] One file could not be read as text or is too large.
        *[other] { $count } files could not be read as text or are too large.
     }
+notes-linkedTasks = Linked tasks
+notes-linkNotFound = What this link leads to was not found
