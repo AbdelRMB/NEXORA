@@ -118,6 +118,8 @@ pub struct ProjectsView {
     /// Every project shown despite the workspace ("Show all").
     show_all: bool,
     tags: Vec<TagInfo>,
+    /// Missing projects that seem to be somewhere else now.
+    moves: Vec<nexora_discovery::FoundMove>,
     /// Where the last runs stand, by project.
     ci: HashMap<String, nexora_github::RunState>,
     loaded: Loaded,
@@ -281,6 +283,7 @@ impl ProjectsView {
             members: None,
             show_all: false,
             tags: Vec::new(),
+            moves: Vec::new(),
             ci: HashMap::new(),
             loaded: Loaded::Loading,
             loading: false,
@@ -328,14 +331,19 @@ impl ProjectsView {
             // Only an icon of the list: it never hides the projects.
             let ci = github.ci_states().unwrap_or_default();
             let members = workspaces.members(&projects);
-            Ok::<_, AppError>((projects, actions.tags()?, ci, members))
+            let moves = actions.found_moves().unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "cannot look for moved projects");
+                Vec::new()
+            });
+            Ok::<_, AppError>((projects, actions.tags()?, ci, members, moves))
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.loading = false;
                 match result {
-                    Ok((projects, tags, ci, members)) => {
+                    Ok((projects, tags, ci, members, moves)) => {
+                        this.moves = moves;
                         if members.is_none() {
                             this.show_all = false;
                         }
@@ -588,6 +596,9 @@ impl Render for ProjectsView {
             .when(self.selection.len() > 1, |d| {
                 d.child(self.selection_bar(&theme, cx))
             })
+            .when_some(self.moves.first(), |d, found| {
+                d.child(Self::move_bar(found, &theme, cx))
+            })
             .child(body)
             .child(self.row_menu.clone())
             .when_some(self.confirm.clone(), ParentElement::child)
@@ -822,6 +833,79 @@ impl ProjectsView {
                     .size(ButtonSize::Sm)
                     .variant(ButtonVariant::Ghost)
                     .on_click(cx.listener(|this, _, _, cx| this.clear_selection(cx))),
+            )
+    }
+
+    /// "Was this project moved?", one project at a time.
+    fn move_bar(
+        found: &nexora_discovery::FoundMove,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let answer = |id: &'static str, label: Msg, moved: bool| {
+            let found = found.clone();
+            Button::new(id, label)
+                .size(ButtonSize::Sm)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let found = found.clone();
+                    // Answered: hidden at once, a second click has no target.
+                    this.moves.retain(|m| *m != found);
+                    actions::run(
+                        this,
+                        move |a| a.answer_move(&found, moved),
+                        moved.then(|| msg!("projects-locate-done")),
+                        cx,
+                    );
+                    cx.notify();
+                }))
+        };
+        let title = t(&msg!("projects-moved-title", name = found.name.clone()), cx);
+        div()
+            .id("projects-moved")
+            .accessible(gpui::Role::Group, title.clone())
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .px(px(16.0))
+            .py(px(8.0))
+            .bg(theme.palette.bg_subtle)
+            .border_b_1()
+            .border_color(theme.palette.border)
+            .child(nexora_widgets::Icon::new(IconName::FolderGit2).size(nexora_widgets::IconSize::Sm))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .text_size(text_px(text::SM.size))
+                            .font_weight(FontWeight::MEDIUM)
+                            .truncate()
+                            .child(title),
+                    )
+                    .child(
+                        div()
+                            .text_size(text_px(text::XS.size))
+                            .text_color(theme.palette.text_muted)
+                            .truncate()
+                            .child(t(
+                                &msg!(
+                                    "projects-moved-paths",
+                                    old = found.old_path.clone(),
+                                    new = found.new_path.clone()
+                                ),
+                                cx,
+                            )),
+                    ),
+            )
+            .child(
+                answer("projects-moved-no", msg!("projects-moved-no"), false).variant(ButtonVariant::Ghost),
+            )
+            .child(
+                answer("projects-moved-yes", msg!("projects-moved-yes"), true)
+                    .variant(ButtonVariant::Primary),
             )
     }
 

@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use nexora_core::{AppError, Bus, ErrorCode, EventName, Id, SystemClock, pathguard};
 use nexora_db::Db;
-use nexora_discovery::Service;
+use nexora_discovery::{FoundMove, Service};
 use nexora_projects::editors::{self, Editor, System, Target};
 use nexora_projects::repository::MAX_BATCH;
 use nexora_projects::{Filter, Metadata, Project, Repository, Status, Tag, TagInfo};
@@ -388,6 +388,31 @@ impl Projects {
     pub fn relocate(&self, id: &str, path: &str) -> Result<(), AppError> {
         Id::parse(id)?;
         let result = self.discovery.relocate(id, path);
+        self.changed();
+        result
+    }
+
+    /// The missing projects that seem to be in another folder.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn found_moves(&self) -> Result<Vec<FoundMove>, AppError> {
+        self.discovery.found_moves()
+    }
+
+    /// Answers "Was this project moved?": the project takes the new folder,
+    /// or the pair is not proposed again.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Service::accept_move`].
+    pub fn answer_move(&self, found: &FoundMove, moved: bool) -> Result<(), AppError> {
+        let result = if moved {
+            self.discovery.accept_move(&found.missing, &found.found)
+        } else {
+            self.discovery.refuse_move(&found.missing, &found.found)
+        };
         self.changed();
         result
     }

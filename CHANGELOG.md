@@ -32,6 +32,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Environnements : gestionnaires de versions trouvés (nvm-windows, fnm, Volta, pyenv-win, rustup) et versions qu’ils contiennent.
 - Environnements : variables système affichées à la demande, celles qui ressemblent à des secrets restant masquées.
 - Projets : onglet « Dépendances », qui montre les dépendances directes déclarées dans les manifestes, sans rien installer.
+- Projets : un dépôt déplacé à la main est reconnu ; NEXORA propose de relier le projet à son nouveau dossier, avec ses tâches, ses notes et ses terminaux.
 
 ### Corrigé
 

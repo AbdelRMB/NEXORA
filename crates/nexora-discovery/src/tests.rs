@@ -339,6 +339,81 @@ fn verification_marks_missing_and_restored_projects_and_relocation_follows_a_mov
 }
 
 #[test]
+fn a_project_moved_by_hand_keeps_what_is_attached_to_it() {
+    let f = open();
+    let log = "0000 1111 A <a@example.com> 1700000000 +0000\tcommit (initial): first\n";
+    f.repo("app", "https://github.com/o/app");
+    f.repo("local", "");
+    write(&f.code(), "local/.git/logs/HEAD", log);
+    f.scan();
+    let (app, local) = (project_id(&f, "app"), project_id(&f, "local"));
+    let sql = |text: &str| {
+        f.db.write(|tx| {
+            tx.execute_batch(text).unwrap();
+            Ok(())
+        })
+        .unwrap();
+    };
+    let count = |text: &str| -> i64 {
+        f.db.read(|c| Ok(c.query_row(text, [], |r| r.get(0)).unwrap()))
+            .unwrap()
+    };
+    sql(&format!(
+        "INSERT INTO file_favorites VALUES ('{app}', 'a.txt', 1);
+         INSERT INTO project_env_profiles VALUES ('p-000001', '{app}', 'dev', 1, 1);"
+    ));
+    assert_eq!(f.service.found_moves().unwrap(), []);
+
+    // One is found by its remote and branch, the other by its reflog.
+    std::fs::create_dir_all(f.code().join("sub")).unwrap();
+    std::fs::rename(f.code().join("app"), f.code().join("sub/renamed")).unwrap();
+    std::fs::rename(f.code().join("local"), f.code().join("sub/local")).unwrap();
+    f.scan();
+    let moves = f.service.found_moves().unwrap();
+    assert_eq!(moves.len(), 2, "{moves:?}");
+    let of = |id: &str| moves.iter().find(|m| m.missing == id).unwrap().clone();
+    assert!(of(&local).new_path.ends_with("local"));
+
+    let renamed = of(&app);
+    sql(&format!(
+        "INSERT INTO file_favorites VALUES ('{0}', 'a.txt', 1), ('{0}', 'b.txt', 1);
+         INSERT INTO project_env_profiles VALUES ('p-000002', '{0}', 'dev', 1, 1);",
+        renamed.found
+    ));
+    f.service.accept_move(&app, &renamed.found).unwrap();
+    assert_eq!(status(&f, &app), "active");
+    assert_eq!(project_id(&f, "renamed"), app);
+    assert_eq!(count("SELECT count(*) FROM file_favorites"), 2);
+    assert_eq!(count("SELECT count(*) FROM project_env_profiles"), 2);
+    assert_eq!(count("SELECT sum(is_default) FROM project_env_profiles"), 1);
+    assert_eq!(
+        f.service.accept_move(&app, &renamed.found).unwrap_err().code(),
+        ErrorCode::NotFound
+    );
+
+    // Refused: never proposed again, both projects stay.
+    let other = of(&local);
+    f.service.refuse_move(&local, &other.found).unwrap();
+    assert_eq!(f.service.found_moves().unwrap(), []);
+    assert_eq!(status(&f, &local), "missing");
+    assert_eq!(status(&f, &other.found), "active");
+}
+
+#[test]
+fn a_second_clone_already_known_is_not_a_move() {
+    let f = open();
+    f.repo("app", "https://github.com/o/app");
+    f.repo("copy", "https://github.com/o/app");
+    f.scan();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    f.scan();
+    std::fs::remove_dir_all(f.code().join("app")).unwrap();
+    f.scan();
+    assert_eq!(status(&f, &project_id(&f, "app")), "missing");
+    assert_eq!(f.service.found_moves().unwrap(), []);
+}
+
+#[test]
 fn only_a_repository_outside_protected_folders_is_deleted() {
     let f = open();
     f.repo("app", "https://github.com/o/app");

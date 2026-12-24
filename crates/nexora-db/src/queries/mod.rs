@@ -7,6 +7,7 @@ pub mod files;
 pub mod git;
 pub mod github;
 pub mod models;
+pub mod moves;
 pub mod notes;
 pub mod notifications;
 pub mod projects;
@@ -32,6 +33,7 @@ pub(crate) fn all() -> Vec<(&'static str, &'static str)> {
         snippets::ALL,
         tasks::ALL,
         terminal::ALL,
+        &moves::all(),
     ]
     .concat()
 }

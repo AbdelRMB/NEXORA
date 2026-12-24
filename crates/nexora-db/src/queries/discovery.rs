@@ -1183,12 +1183,13 @@ pub struct UpsertGitRepositoryParams {
     pub is_detached: i64,
     pub config_includes: i64,
     pub last_activity_at: Option<i64>,
+    pub origin_hash: Option<String>,
 }
 
 const UPSERT_GIT_REPOSITORY: &str = r"
 INSERT INTO git_repositories (id, project_id, kind, git_dir, common_dir, head_branch, head_commit,
-                              is_detached, config_includes, last_activity_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              is_detached, config_includes, last_activity_at, origin_hash)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (project_id) DO UPDATE SET
     kind             = excluded.kind,
     git_dir          = excluded.git_dir,
@@ -1197,7 +1198,8 @@ ON CONFLICT (project_id) DO UPDATE SET
     head_commit      = excluded.head_commit,
     is_detached      = excluded.is_detached,
     config_includes  = excluded.config_includes,
-    last_activity_at = excluded.last_activity_at
+    last_activity_at = excluded.last_activity_at,
+    origin_hash      = excluded.origin_hash
 RETURNING id";
 
 /// `UpsertGitRepository` (`:one`).
@@ -1218,7 +1220,8 @@ pub fn upsert_git_repository(conn: &Connection, arg: &UpsertGitRepositoryParams)
             arg.head_commit,
             arg.is_detached,
             arg.config_includes,
-            arg.last_activity_at
+            arg.last_activity_at,
+            arg.origin_hash
         ],
         |r| r.get(0),
     )

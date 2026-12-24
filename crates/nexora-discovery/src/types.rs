@@ -144,6 +144,9 @@ pub struct GitInfo {
     /// The configuration includes other files: the remotes read here may
     /// be incomplete until git itself is asked.
     pub includes: bool,
+    /// Hash of the first line of the reflog, empty without one: it follows
+    /// the folder when it moves, and another clone has another one.
+    pub origin_hash: String,
 }
 
 impl GitInfo {

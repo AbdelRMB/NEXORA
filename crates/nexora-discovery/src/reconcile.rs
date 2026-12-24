@@ -250,6 +250,7 @@ impl Reconciler {
                         is_detached: i64::from(g.head.detached),
                         config_includes: i64::from(g.includes),
                         last_activity_at: millis(c.last_activity),
+                        origin_hash: optional(&g.origin_hash),
                     },
                 )
                 .db()?;

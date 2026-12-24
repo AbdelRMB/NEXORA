@@ -14,11 +14,14 @@ use nexora_platform::files::{self, FileAttributes};
 use nexora_projects::Workspace;
 use nexora_projects::markers::{self, Detection, Strength};
 use nexora_projects::workspace::detect_workspace;
+use sha2::{Digest, Sha256};
 
 use crate::types::{Candidate, GitInfo, Kind, RemoteInfo};
 
 const MAX_HEAD_SIZE: u64 = 4 << 10;
 const MAX_GIT_FILE_SIZE: u64 = 4 << 10;
+/// Bytes read from the reflog to find its first line.
+const MAX_REFLOG_LINE: u64 = 4 << 10;
 /// Submodules read from one `.gitmodules`.
 const MAX_SUBMODULES: usize = 256;
 
@@ -125,12 +128,36 @@ fn common_dir(info: &GitInfo) -> &str {
     }
 }
 
+/// The hash of the first line of the reflog of `HEAD`: the first commit or
+/// the clone, with its date and author. Only the hash is kept, as the line
+/// holds an email address.
+fn origin_hash(git_dir: &Path) -> Option<String> {
+    use std::fmt::Write;
+    let path = git_dir.join("logs").join("HEAD");
+    if files::attributes(&path).ok()?.is_placeholder() {
+        return None;
+    }
+    let mut data = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(MAX_REFLOG_LINE)
+        .read_to_end(&mut data)
+        .ok()?;
+    let line = data.split(|b| *b == b'\n').next().filter(|l| !l.is_empty())?;
+    let hash = Sha256::digest(line);
+    Some(hash.iter().fold(String::with_capacity(64), |mut out, b| {
+        let _ = write!(out, "{b:02x}");
+        out
+    }))
+}
+
 /// Reads `HEAD` and the remotes. A missing or invalid file leaves the
 /// fields empty: the repository is still listed.
 fn read_git_metadata(info: &mut GitInfo) {
     if let Some(data) = read_small(&Path::new(&info.git_dir).join("HEAD"), MAX_HEAD_SIZE) {
         info.head = config::parse_head(&data).unwrap_or_default();
     }
+    info.origin_hash = origin_hash(Path::new(&info.git_dir)).unwrap_or_default();
     let Some(data) = read_small(
         &Path::new(common_dir(info)).join("config"),
         config::MAX_SIZE as u64,

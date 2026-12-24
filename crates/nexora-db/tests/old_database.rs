@@ -26,7 +26,7 @@ fn an_old_database_only_gets_the_migrations_added_since() {
     let (dir, db) = copy_of_fixture();
     let now = SystemTime::UNIX_EPOCH + Duration::from_hours(500_000);
     let result = migrate::migrate(&db, &dir.path().join("backups"), now).unwrap();
-    assert_eq!((result.from, result.to), (11, 23));
+    assert_eq!((result.from, result.to), (11, 24));
     assert!(result.backup.is_some(), "a backup before changing the database");
 }
 

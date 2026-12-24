@@ -521,3 +521,23 @@ fn a_project_shows_what_its_manifests_declare() {
     app.find(Control::LIST_ITEM, "serde 1");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_project_moved_by_hand_is_linked_again() {
+    let world = World::new();
+    let demo = world.repository("demo");
+    let app = world.start();
+    page(&app, &msg!("shell-nav-projects"));
+    app.row("demo");
+    let moved = world.projects().join("clients").join("demo-2");
+    std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
+    std::fs::rename(&demo, &moved).unwrap();
+    app.click(Control::BUTTON, &msg!("projects-refresh"));
+    app.see(&app.t(&msg!("projects-moved-title", name = "demo")));
+    app.shot("project-moved");
+    app.click(Control::BUTTON, &msg!("projects-moved-yes"));
+    app.gone(&app.t(&msg!("projects-moved-title", name = "demo")));
+    app.row("demo-2");
+    app.close();
+}

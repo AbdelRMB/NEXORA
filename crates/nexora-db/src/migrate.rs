@@ -48,6 +48,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("00021_workspaces.sql"),
     migration!("00022_search_index.sql"),
     migration!("00023_notification_center.sql"),
+    migration!("00024_project_moves.sql"),
 ];
 
 /// A parsed migration.
