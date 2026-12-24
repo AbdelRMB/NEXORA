@@ -1200,4 +1200,13 @@ fn the_pull_requests_of_the_account_are_searched() {
         .collect();
     assert_eq!(asked.len(), 3, "{asked:?}");
     assert!(asked[0].contains("review-requested%3A%40me"), "{asked:?}");
+    // The palette and the Search page read them again without asking.
+    let before = gh.paths().len();
+    let kept = f.client.cached_subjects().unwrap();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(
+        (kept[0].number, kept[0].repository.as_str(), kept[0].pull),
+        (7, "octo/app", true)
+    );
+    assert_eq!(gh.paths().len(), before);
 }

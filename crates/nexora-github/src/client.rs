@@ -605,6 +605,14 @@ impl Client {
             .map(|_| ())
     }
 
+    /// The cached lists of issues and pull requests of the account.
+    pub(crate) fn cached_lists(&self, limit: i64) -> Result<Vec<Vec<u8>>, AppError> {
+        let (account, _) = self.tokens()?.token()?;
+        self.inner
+            .db
+            .read(|c| q::list_github_cached_subjects(c, &format!("{account} GET "), limit).db())
+    }
+
     /// Removes the cached responses expired for more than 30 days.
     ///
     /// # Errors

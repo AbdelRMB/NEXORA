@@ -33,6 +33,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Environnements : variables système affichées à la demande, celles qui ressemblent à des secrets restant masquées.
 - Projets : onglet « Dépendances », qui montre les dépendances directes déclarées dans les manifestes, sans rien installer.
 - Projets : un dépôt déplacé à la main est reconnu ; NEXORA propose de relier le projet à son nouveau dossier, avec ses tâches, ses notes et ses terminaux.
+- Recherche : page « Recherche » (`Ctrl+Shift+F`) avec filtres par type, projet et période ; la palette trouve aussi les pull requests et issues déjà lues, et les outils installés.
 
 ### Corrigé
 

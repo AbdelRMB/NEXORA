@@ -75,3 +75,43 @@ fn the_title_ranks_first_and_a_rebuild_keeps_everything() {
     index.rebuild().unwrap();
     assert_eq!(index.search("icones", &[], 10).unwrap().len(), 1);
 }
+
+#[test]
+fn a_page_is_limited_by_kind_project_and_date() {
+    let (index, db, _dir) = open();
+    exec(
+        &db,
+        "INSERT INTO projects (id, name, path, path_key, source, created_at, updated_at) VALUES ('p', 'Cache', 'C:/a', 'c:/a', 'manual', 1, 1);
+         INSERT INTO tasks (id, project_id, title, status, sort_key, created_at, updated_at) VALUES ('old', 'p', 'Cache un', 'todo', 'a', 1, 10);
+         INSERT INTO tasks (id, project_id, title, status, sort_key, created_at, updated_at) VALUES ('new', 'p', 'Cache deux', 'todo', 'b', 1, 90);
+         INSERT INTO tasks (id, title, description, status, sort_key, created_at, updated_at) VALUES ('alone', 'Autre', 'du cache', 'todo', 'c', 1, 50);",
+    );
+    let page = |kind, project, since, limit| -> Vec<(String, i64)> {
+        let filter = Filter {
+            kind,
+            project,
+            since,
+            limit,
+        };
+        let found = index.page("cache", &filter).unwrap();
+        let mut ids: Vec<_> = found.into_iter().map(|(f, at)| (f.id, at)).collect();
+        ids.sort();
+        ids
+    };
+    let s = String::from;
+    assert_eq!(
+        page(Kind::Task, "", 0, 10),
+        [(s("alone"), 50), (s("new"), 90), (s("old"), 10)]
+    );
+    assert_eq!(page(Kind::Task, "p", 50, 10), [(s("new"), 90)]);
+    assert_eq!(page(Kind::Task, "", 0, 2).len(), 2);
+    assert_eq!(page(Kind::Project, "", 0, 10), [(s("p"), 0)]);
+    assert_eq!(page(Kind::Note, "", 0, 10), []);
+    let none = Filter {
+        kind: Kind::Task,
+        project: "",
+        since: 0,
+        limit: 5,
+    };
+    assert_eq!(index.page("-", &none).unwrap(), []);
+}

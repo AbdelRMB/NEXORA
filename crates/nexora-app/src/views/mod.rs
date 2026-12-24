@@ -10,6 +10,7 @@ pub mod notes;
 pub mod notifications;
 pub mod projects;
 mod prompt;
+pub mod search;
 pub mod settings;
 pub mod settings_editor;
 pub mod settings_gemini;
@@ -105,6 +106,9 @@ pub fn build(
             .into(),
         Route::Page(Page::Snippets) => cx
             .new(|cx| snippets::SnippetsView::new(services, window, cx))
+            .into(),
+        Route::Page(Page::Search) => cx
+            .new(|cx| search::SearchView::new(services.clone(), window, cx))
             .into(),
         other @ Route::Page(_) => cx.new(|_| module::ModuleView::new(other.page())).into(),
     }

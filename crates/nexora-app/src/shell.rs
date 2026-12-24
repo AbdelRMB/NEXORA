@@ -1623,9 +1623,36 @@ pub(crate) fn open_in_files(
 pub(crate) fn open_found(found: &crate::deep::Found, window: &mut Window, cx: &mut App) {
     use crate::deep::Target;
     let target = found.target.clone();
-    if let Target::File(path) = target {
-        open_in_files(&found.place.id, path, None, window, cx);
-        return;
+    match &target {
+        Target::File(path) => {
+            open_in_files(&found.place.id, path.clone(), None, window, cx);
+            return;
+        }
+        Target::Tool(_) => {
+            run_action(Action::Go(Route::of(Page::Environments)), window, cx);
+            return;
+        }
+        Target::Pull(number, url) | Target::Issue(number, url) => {
+            // Not on this computer: on GitHub.
+            if found.place.id.is_empty() {
+                crate::views::github::external::open(url, cx);
+                return;
+            }
+            let subject = if matches!(target, Target::Pull(..)) {
+                nexora_github::Subjects::Pull(*number)
+            } else {
+                nexora_github::Subjects::Issue(*number)
+            };
+            let subject = crate::views::github::notifications::OpenSubject(found.place.id.clone(), subject);
+            let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+                return;
+            };
+            window.defer(cx, move |window, cx| {
+                shell.update(cx, |s, cx| s.show_subject(&subject, window, cx));
+            });
+            return;
+        }
+        Target::Commit(_) | Target::Branch(_) => {}
     }
     let Ok(project) = uuid::Uuid::parse_str(&found.place.id) else {
         return;
@@ -1640,12 +1667,22 @@ pub(crate) fn open_found(found: &crate::deep::Found, window: &mut Window, cx: &m
                 move |git, window, cx| match &target {
                     Target::Commit(hash) => git.show_commit(hash, window, cx),
                     Target::Branch(name) => git.show_branch(name, window, cx),
-                    Target::File(_) => {}
+                    _ => {}
                 },
                 window,
                 cx,
             );
         });
+    });
+}
+
+/// Runs a command, once the view asking is done.
+pub(crate) fn run_action(action: Action, window: &mut Window, cx: &mut App) {
+    let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+        return;
+    };
+    window.defer(cx, move |window, cx| {
+        shell.update(cx, |s, cx| s.run(action, window, cx));
     });
 }
 

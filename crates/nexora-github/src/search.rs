@@ -101,7 +101,87 @@ struct Found {
     items: Vec<FoundPull>,
 }
 
+/// Lists read from the cache, at most.
+const MAX_CACHED_LISTS: i64 = 60;
+
+/// An issue or a pull request read before, from the cache.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CachedSubject {
+    /// `owner/name` of its repository.
+    pub repository: String,
+    /// Number.
+    pub number: u64,
+    /// A pull request, not an issue.
+    pub pull: bool,
+    /// Title.
+    pub title: String,
+    /// Last change, Unix milliseconds.
+    pub updated: i64,
+    /// Page on GitHub.
+    pub url: String,
+}
+
+#[derive(Deserialize)]
+struct RawSubject {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    html_url: String,
+    #[serde(default)]
+    updated_at: String,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawList {
+    Plain(Vec<RawSubject>),
+    Found { items: Vec<RawSubject> },
+}
+
+/// Reads `https://github.com/owner/name/pull/12`.
+fn subject_of(raw: RawSubject) -> Option<CachedSubject> {
+    let mut parts = raw.html_url.rsplit('/');
+    let number = parts.next()?.parse().ok()?;
+    let pull = match parts.next()? {
+        "pull" => true,
+        "issues" => false,
+        _ => return None,
+    };
+    let (name, owner) = (parts.next()?, parts.next()?);
+    Some(CachedSubject {
+        repository: format!("{owner}/{name}"),
+        number,
+        pull,
+        updated: rfc3339_millis(&raw.updated_at).unwrap_or(0),
+        title: raw.title,
+        url: raw.html_url,
+    })
+}
+
 impl Client {
+    /// The issues and pull requests of the lists already read, the last
+    /// changed first. Nothing is asked to GitHub.
+    ///
+    /// # Errors
+    ///
+    /// `GITHUB_NOT_CONNECTED`, database errors.
+    pub fn cached_subjects(&self) -> Result<Vec<CachedSubject>, AppError> {
+        let bodies = self.cached_lists(MAX_CACHED_LISTS)?;
+        let mut known = std::collections::HashSet::new();
+        // The last read list knows best.
+        let mut found: Vec<CachedSubject> = bodies
+            .iter()
+            .filter_map(|b| serde_json::from_slice::<RawList>(b).ok())
+            .flat_map(|list| match list {
+                RawList::Plain(items) | RawList::Found { items } => items,
+            })
+            .filter_map(subject_of)
+            .filter(|s| known.insert((s.repository.to_lowercase(), s.number)))
+            .collect();
+        found.sort_by_key(|s| std::cmp::Reverse(s.updated));
+        Ok(found)
+    }
+
     /// The open pull requests that concern the account, most recently
     /// updated first (100 at most).
     ///

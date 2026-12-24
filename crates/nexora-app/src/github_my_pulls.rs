@@ -4,6 +4,7 @@ use nexora_core::AppError;
 use nexora_github::{Concern, FoundPull, Priority};
 
 use super::GitHubService;
+use crate::deep::{Found, Place, Target};
 
 /// An open pull request, why it concerns the account, and the project of
 /// its repository if there is one here.
@@ -63,6 +64,41 @@ impl GitHubService {
             item.project = projects.get(&item.pull.repository().to_lowercase()).cloned();
         }
         Ok(list)
+    }
+}
+
+impl GitHubService {
+    /// The issues and pull requests of the lists already read, with their
+    /// project on this computer, if any. Nothing is asked to GitHub.
+    ///
+    /// # Errors
+    ///
+    /// `GITHUB_NOT_CONNECTED`, database errors.
+    pub fn cached_subjects(&self) -> Result<Vec<Found>, AppError> {
+        let projects = self.projects_by_repository()?;
+        Ok(self
+            .inner
+            .client
+            .cached_subjects()?
+            .into_iter()
+            .map(|s| Found {
+                place: Place {
+                    id: projects
+                        .get(&s.repository.to_lowercase())
+                        .cloned()
+                        .unwrap_or_default(),
+                    title: s.repository,
+                },
+                detail: format!("#{}", s.number),
+                title: s.title,
+                at: s.updated,
+                target: if s.pull {
+                    Target::Pull(s.number, s.url)
+                } else {
+                    Target::Issue(s.number, s.url)
+                },
+            })
+            .collect())
     }
 }
 

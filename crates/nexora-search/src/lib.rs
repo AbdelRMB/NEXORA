@@ -64,6 +64,19 @@ pub struct Found {
     pub rank: f64,
 }
 
+/// What a page of results is limited to.
+#[derive(Clone, Copy, Debug)]
+pub struct Filter<'a> {
+    /// The kind.
+    pub kind: Kind,
+    /// The project; empty: all.
+    pub project: &'a str,
+    /// Changed since (Unix milliseconds); 0: whenever.
+    pub since: i64,
+    /// Results, at most.
+    pub limit: usize,
+}
+
 /// The FTS5 query of what is typed: every word as a quoted prefix, all
 /// needed; `None` when nothing searchable is typed.
 #[must_use]
@@ -144,6 +157,58 @@ impl Index {
                 }
             }
             Ok(found)
+        })
+    }
+
+    /// The best results of one kind for `text`, each with the time of its
+    /// last change (the last opening of a project, if later).
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn page(&self, text: &str, filter: &Filter<'_>) -> Result<Vec<(Found, i64)>, AppError> {
+        let Some(query) = query(text) else {
+            return Ok(Vec::new());
+        };
+        // Of this file only: nothing typed is in the statement.
+        let at = match filter.kind {
+            Kind::Project => {
+                "SELECT max(COALESCE(p.last_modified_at, 0), COALESCE(p.last_opened_at, 0)) FROM projects p"
+            }
+            Kind::Task => "SELECT p.updated_at FROM tasks p",
+            Kind::Note => "SELECT p.updated_at FROM notes p",
+            Kind::Snippet => "SELECT p.updated_at FROM snippets p",
+        };
+        let sql = format!(
+            "SELECT id, project, title, snippet(search_index, 4, char(2), char(3), '…', 24), \
+             bm25(search_index, 0.0, 0.0, 0.0, 10.0, 1.0, 5.0) AS rank, \
+             COALESCE(({at} WHERE p.id = search_index.id), 0) AS changed \
+             FROM search_index WHERE search_index MATCH ?1 AND kind = ?2 \
+             AND (?3 = '' OR project = ?3) AND changed >= ?4 ORDER BY rank LIMIT ?5"
+        );
+        let limit = i64::try_from(filter.limit).unwrap_or(i64::MAX);
+        self.db.read(|c| {
+            let mut statement = c.prepare_cached(&sql).db()?;
+            let rows = statement
+                .query_map(
+                    rusqlite::params![query, filter.kind.key(), filter.project, filter.since, limit],
+                    |r| {
+                        let mut found = Found {
+                            kind: filter.kind,
+                            id: r.get(0)?,
+                            project: r.get(1)?,
+                            title: r.get(2)?,
+                            excerpt: r.get(3)?,
+                            rank: r.get(4)?,
+                        };
+                        if !found.excerpt.contains('\u{2}') {
+                            found.excerpt.clear();
+                        }
+                        Ok((found, r.get(5)?))
+                    },
+                )
+                .db()?;
+            rows.collect::<Result<_, _>>().db()
         })
     }
 

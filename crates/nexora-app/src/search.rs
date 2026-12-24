@@ -37,6 +37,10 @@ pub enum Source {
     Branch,
     /// Commits.
     Commit,
+    /// Issues and pull requests already read.
+    GitHub,
+    /// Development tools of this computer.
+    Tool,
 }
 
 /// What the query is limited to.

@@ -151,6 +151,28 @@ pub fn get_github_cache(conn: &Connection, key: &str) -> rusqlite::Result<Github
     })
 }
 
+const LIST_GITHUB_CACHED_SUBJECTS: &str = r"
+SELECT body FROM github_api_cache
+WHERE substr(key, 1, length(?1)) = ?1
+  AND (key LIKE '% GET /repos/%/issues?%' OR key LIKE '% GET /repos/%/pulls?%' OR key LIKE '% GET /search/issues?%')
+ORDER BY fetched_at DESC LIMIT ?2";
+
+/// The cached lists of issues and pull requests whose key starts with
+/// `prefix` (an account), the last read first.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn list_github_cached_subjects(
+    conn: &Connection,
+    prefix: &str,
+    limit: i64,
+) -> rusqlite::Result<Vec<Vec<u8>>> {
+    let mut stmt = conn.prepare_cached(LIST_GITHUB_CACHED_SUBJECTS)?;
+    stmt.query_map(rusqlite::params![prefix, limit], |r| r.get(0))?
+        .collect()
+}
+
 const GET_GITHUB_REPOSITORY: &str = r"SELECT repo_key, full_name, description, visibility, default_branch, is_fork, parent_full_name, is_archived, stars, open_issues, pushed_at, html_url, can_push, access, renamed_to, checked_at, remote_branch, remote_sha, tracking_sha, compare_ahead, compare_behind, verified_at FROM github_repositories WHERE repo_key = ?";
 
 /// `GetGitHubRepository` (`:one`).
@@ -675,6 +697,7 @@ pub(crate) const ALL: &[(&str, &str)] = &[
     ("DeleteGitHubAccounts", DELETE_GITHUB_ACCOUNTS),
     ("GetGitHubAccount", GET_GITHUB_ACCOUNT),
     ("GetGitHubCache", GET_GITHUB_CACHE),
+    ("ListGitHubCachedSubjects", LIST_GITHUB_CACHED_SUBJECTS),
     ("GetGitHubRepository", GET_GITHUB_REPOSITORY),
     ("ListGitHubRemotes", LIST_GITHUB_REMOTES),
     ("ListGitHubRepositoryCache", LIST_GITHUB_REPOSITORY_CACHE),

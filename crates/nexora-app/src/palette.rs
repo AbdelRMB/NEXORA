@@ -157,7 +157,7 @@ fn source_of(c: &Command) -> Source {
     }
 }
 
-fn source_title(source: Source) -> Msg {
+pub(crate) fn source_title(source: Source) -> Msg {
     match source {
         Source::Command => msg!("commands-palette-groups-commands"),
         Source::Saved => msg!("commands-palette-groups-saved"),
@@ -169,6 +169,8 @@ fn source_title(source: Source) -> Msg {
         Source::File => msg!("commands-palette-groups-files"),
         Source::Branch => msg!("commands-palette-groups-branches"),
         Source::Commit => msg!("commands-palette-groups-commits"),
+        Source::GitHub => msg!("commands-palette-groups-github"),
+        Source::Tool => msg!("commands-palette-groups-tools"),
     }
 }
 
@@ -217,7 +219,7 @@ impl Palette {
         })
         .detach();
         let frecency = Frecency::load(&search::file(&services.paths.data));
-        let deep = Deep::new(services.files.clone(), services.git.clone());
+        let deep = Deep::of_services(&services);
         let mut palette = Self {
             services,
             shown_project,
@@ -662,7 +664,10 @@ impl Palette {
                 let Some(found) = self.deep_found.get(i).cloned() else {
                     return;
                 };
-                let key = format!("project:{}", found.place.id);
+                let key = match &found.target {
+                    deep::Target::Tool(id) => format!("tool:{id}"),
+                    _ => format!("project:{}", found.place.id),
+                };
                 self.close_with(&key, None, window, cx);
                 crate::shell::open_found(&found, window, cx);
                 return;
@@ -871,11 +876,7 @@ impl Palette {
             }
             Item::Deep(i) => {
                 let found = self.deep_found.get(*i)?;
-                let icon = match found.target {
-                    deep::Target::File(_) => IconName::File,
-                    deep::Target::Commit(_) => IconName::GitCommitHorizontal,
-                    deep::Target::Branch(_) => IconName::GitBranch,
-                };
+                let icon = found.target.icon();
                 base.accessible(Role::ListBoxOption, found.title.clone())
                     .child(Icon::new(icon).size(IconSize::Sm).color(theme.palette.text_muted))
                     .child(div().flex_1().min_w_0().truncate().child(found.title.clone()))

@@ -541,3 +541,34 @@ fn a_project_moved_by_hand_is_linked_again() {
     app.row("demo-2");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_search_page_finds_everything_and_filters() {
+    let world = World::new();
+    let demo = world.repository("demo");
+    for i in 0..8 {
+        std::fs::write(demo.join(format!("report-{i}.txt")), "x").unwrap();
+    }
+    world.git(&demo, &["add", "."]);
+    world.git(&demo, &["commit", "-q", "-m", "Add the report files"]);
+    world.git(&demo, &["branch", "feature/report"]);
+    let app = world.start();
+    page(&app, &msg!("shell-nav-projects"));
+    app.row("demo");
+    page(&app, &msg!("shell-nav-search"));
+    app.see(&app.t(&msg!("views-search-start")));
+    app.fill(&app.t(&msg!("views-search-field")), "report");
+    app.find(Control::BUTTON, "Add the report files");
+    app.find(Control::BUTTON, "feature/report");
+    app.find(Control::BUTTON, "report-0.txt");
+    app.gone("report-7.txt");
+    app.shot("search");
+    app.click(Control::BUTTON, &msg!("views-search-all"));
+    app.find(Control::BUTTON, "report-7.txt");
+    app.gone("feature/report");
+    app.shot("search-files");
+    app.click_named(Control::BUTTON, "report-7.txt");
+    app.see("report-7.txt");
+    app.close();
+}

@@ -40,6 +40,12 @@ pub enum Target {
     Commit(String),
     /// A branch, by its name.
     Branch(String),
+    /// A pull request, by its number and its page.
+    Pull(u64, String),
+    /// An issue, by its number and its page.
+    Issue(u64, String),
+    /// A development tool, by its identifier.
+    Tool(String),
 }
 
 /// A result.
@@ -54,6 +60,8 @@ pub struct Found {
     /// The folder of the file, the author of the commit, the last commit of
     /// the branch.
     pub detail: String,
+    /// When it changed last (Unix milliseconds); 0: no date.
+    pub at: i64,
 }
 
 impl Found {
@@ -64,6 +72,8 @@ impl Found {
             Target::File(_) => Source::File,
             Target::Commit(_) => Source::Commit,
             Target::Branch(_) => Source::Branch,
+            Target::Pull(..) | Target::Issue(..) => Source::GitHub,
+            Target::Tool(_) => Source::Tool,
         }
     }
 }
@@ -74,6 +84,31 @@ impl Found {
 pub fn places(projects: &[Project], shown: &str) -> Vec<Place> {
     let mut chosen: Vec<&Project> = projects.iter().filter(|p| p.id == shown || p.favorite).collect();
     chosen.sort_by_key(|p| (p.id != shown, std::cmp::Reverse(p.last_opened_at)));
+    chosen.truncate(MAX_PLACES);
+    chosen
+        .into_iter()
+        .map(|p| Place {
+            id: p.id.clone(),
+            title: p.title().to_string(),
+        })
+        .collect()
+}
+
+/// Without a project shown: the favourites, then the last opened, then the
+/// last modified. A project whose folder is gone is not searched.
+#[must_use]
+pub fn recent_places(projects: &[Project]) -> Vec<Place> {
+    let mut chosen: Vec<&Project> = projects
+        .iter()
+        .filter(|p| p.status == nexora_projects::Status::Active)
+        .collect();
+    chosen.sort_by_key(|p| {
+        (
+            !p.favorite,
+            std::cmp::Reverse(p.last_opened_at),
+            std::cmp::Reverse(p.last_modified_at),
+        )
+    });
     chosen.truncate(MAX_PLACES);
     chosen
         .into_iter()
@@ -109,6 +144,7 @@ pub fn last_commits(projects: &[Project], text: &str, max: usize) -> Vec<Found> 
             target: Target::Commit(String::new()),
             title: git.last_commit_subject.clone(),
             detail: git.last_commit_author.clone(),
+            at: git.last_commit_at,
         })
         .collect()
 }
@@ -119,6 +155,9 @@ pub fn last_commits(projects: &[Project], text: &str, max: usize) -> Vec<Found> 
 pub struct Deep {
     files: Files,
     git: GitService,
+    github: crate::github::GitHubService,
+    environments: crate::environments::EnvService,
+    subjects: Arc<std::sync::OnceLock<Vec<Found>>>,
     names: Arc<Mutex<HashMap<String, Arc<Vec<String>>>>>,
 }
 
@@ -129,12 +168,16 @@ impl std::fmt::Debug for Deep {
 }
 
 impl Deep {
-    /// The search over the files and the repositories.
+    /// The search over the files, the repositories, and what is kept of
+    /// GitHub and of the tools.
     #[must_use]
-    pub fn new(files: Files, git: GitService) -> Self {
+    pub fn of_services(services: &crate::startup::Services) -> Self {
         Self {
-            files,
-            git,
+            files: services.files.clone(),
+            git: services.git.clone(),
+            github: services.github.clone(),
+            environments: services.environments.clone(),
+            subjects: Arc::default(),
             names: Arc::default(),
         }
     }
@@ -158,25 +201,91 @@ impl Deep {
         } else {
             MAX_ALONE
         };
-        let mut found = Vec::new();
-        if query.scope.includes(Source::File) {
-            found.extend(self.each(places, max, cancel, |p| {
-                self.files_of(p, &query.text, max, cancel)
-            }));
-        }
-        if query.scope.includes(Source::Branch) {
-            found.extend(self.each(places, max, cancel, |p| self.branches_of(p, &query.text, max)));
-        }
-        if query.scope.includes(Source::Commit) {
-            // The history of the project shown only: the others give their
-            // last commit (see `last_commits`).
-            let shown = places.get(..1).unwrap_or_default();
-            found.extend(self.each(shown, max, cancel, |p| self.commits_of(p, &query.text, max)));
-        }
+        // The history of the project shown only: the others give their last
+        // commit (see `last_commits`).
+        let shown = places.get(..1).unwrap_or_default();
+        [
+            (Source::File, places),
+            (Source::Branch, places),
+            (Source::Commit, shown),
+            (Source::GitHub, places),
+            (Source::Tool, places),
+        ]
+        .into_iter()
+        .filter(|(source, _)| query.scope.includes(*source))
+        .flat_map(|(source, places)| self.of(source, places, &query.text, max, cancel))
+        .collect()
+    }
+
+    /// The results of one source, at most `max`: none for a source that is
+    /// not searched here. Blocks; empty once cancelled.
+    #[must_use]
+    pub fn of(
+        &self,
+        source: Source,
+        places: &[Place],
+        text: &str,
+        max: usize,
+        cancel: &CancelToken,
+    ) -> Vec<Found> {
+        let found = match source {
+            Source::File => self.each(places, max, cancel, |p| self.files_of(p, text, max, cancel)),
+            Source::Branch => self.each(places, max, cancel, |p| self.branches_of(p, text, max)),
+            Source::Commit => self.each(places, max, cancel, |p| self.commits_of(p, text, max)),
+            Source::GitHub => self.subjects_of(text, max),
+            Source::Tool => self.tools_of(text, max),
+            _ => Vec::new(),
+        };
         if cancel.is_cancelled() {
             return Vec::new();
         }
         found
+    }
+
+    /// The issues and pull requests already read, with every word of `text`
+    /// in their title, their repository or their number.
+    fn subjects_of(&self, text: &str, max: usize) -> Vec<Found> {
+        let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
+        self.subjects
+            .get_or_init(|| {
+                self.github.cached_subjects().unwrap_or_else(|e| {
+                    tracing::debug!(error = %e, "GitHub is not searched");
+                    Vec::new()
+                })
+            })
+            .iter()
+            .filter(|f| {
+                let text = format!("{} {}", f.title, f.detail).to_lowercase();
+                words.iter().all(|w| text.contains(w.as_str()))
+            })
+            .take(max)
+            .cloned()
+            .collect()
+    }
+
+    /// The installed tools named like `text`, as last detected.
+    fn tools_of(&self, text: &str, max: usize) -> Vec<Found> {
+        use nexora_environments::catalog;
+        let text = text.trim().to_lowercase();
+        let tools = self.environments.cached().ok().flatten().unwrap_or_default();
+        tools
+            .into_iter()
+            .filter(|d| !d.installs.is_empty())
+            .filter_map(|d| {
+                let name = catalog::tool(&d.id)?.name;
+                (name.to_lowercase().contains(&text) || d.id.contains(&text)).then(|| Found {
+                    place: Place {
+                        id: String::new(),
+                        title: String::new(),
+                    },
+                    title: name.to_string(),
+                    detail: d.version.unwrap_or_default(),
+                    at: 0,
+                    target: Target::Tool(d.id),
+                })
+            })
+            .take(max)
+            .collect()
     }
 
     #[allow(clippy::unused_self, reason = "reads as a step of the search")]
@@ -238,6 +347,7 @@ impl Deep {
                     place: place.clone(),
                     title: name.to_string(),
                     detail: folder.to_string(),
+                    at: 0,
                     target: Target::File(path.clone()),
                 }
             })
@@ -264,6 +374,7 @@ impl Deep {
                 target: Target::Branch(branches[i].name.clone()),
                 title: branches[i].name.clone(),
                 detail: branches[i].subject.clone(),
+                at: branches[i].date * 1000,
             })
             .collect())
     }
@@ -283,6 +394,7 @@ impl Deep {
                 place: place.clone(),
                 title: c.subject,
                 detail: format!("{} · {}", c.hash.get(..7).unwrap_or(&c.hash), c.author_name),
+                at: c.author_time * 1000,
                 target: Target::Commit(c.hash),
             })
             .collect())
@@ -317,6 +429,8 @@ mod tests {
         let ids = |shown| -> Vec<String> { places(&projects, shown).into_iter().map(|p| p.id).collect() };
         assert_eq!(ids("d"), ["d", "c", "a"]);
         assert_eq!(ids(""), ["c", "a"]);
+        let recent: Vec<String> = recent_places(&projects).into_iter().map(|p| p.id).collect();
+        assert_eq!(recent, ["c", "a", "b", "d"]);
     }
 
     #[test]

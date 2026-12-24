@@ -2608,6 +2608,58 @@ fn the_palette_finds_settings_and_proposes_the_last_searches(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn the_search_page_keeps_its_words_and_opens_a_note(cx: &mut TestAppContext) {
+    let f = open(cx);
+    // The search waits for the end of the typing, then reads in the
+    // background, one kind after the other.
+    let wait = |cx: &mut VisualTestContext| {
+        for _ in 0..3 {
+            cx.executor().advance_clock(std::time::Duration::from_millis(300));
+            cx.run_until_parked();
+        }
+    };
+    f.services
+        .notes
+        .create(&nexora_notes::NewNote {
+            title: "Invoice layout".into(),
+            body: "Columns of the export".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    testing::keys(f.cx, "ctrl-shift-f");
+    assert_eq!(f.shell.read_with(f.cx, |s, _| s.route()), Route::of(Page::Search));
+    // The field has the focus.
+    f.cx.simulate_input("columns");
+    f.cx.executor()
+        .advance_clock(std::time::Duration::from_millis(300));
+    wait(f.cx);
+    assert!(testing::click(f.cx, Role::Button, "Invoice layout"));
+    assert_eq!(f.shell.read_with(f.cx, |s, _| s.route()), Route::of(Page::Notes));
+    // Back: the same search.
+    testing::keys(f.cx, "alt-left");
+    wait(f.cx);
+    assert_eq!(f.shell.read_with(f.cx, |s, _| s.route()), Route::of(Page::Search));
+    let names = Tree::capture(f.cx).names(Role::Button);
+    assert!(names.contains(&"Invoice layout".to_string()), "{names:?}");
+}
+
+#[gpui::test]
+fn the_shortcuts_work_once_what_had_the_focus_is_gone(cx: &mut TestAppContext) {
+    let f = open(cx);
+    // Its field has the focus, and leaves with the page.
+    testing::keys(f.cx, "ctrl-shift-f");
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::of(Page::Environments), window, cx);
+    });
+    f.cx.run_until_parked();
+    f.cx.executor()
+        .advance_clock(std::time::Duration::from_millis(60));
+    f.cx.run_until_parked();
+    testing::keys(f.cx, "alt-left");
+    assert_eq!(f.shell.read_with(f.cx, |s, _| s.route()), Route::of(Page::Search));
+}
+
+#[gpui::test]
 fn the_palette_finds_files_commits_and_branches(cx: &mut TestAppContext) {
     if nexora_process::Runner::new().look_path("git").is_err() {
         return;

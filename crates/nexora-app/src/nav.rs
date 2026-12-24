@@ -119,6 +119,7 @@ impl Page {
                 | Page::Notes
                 | Page::Snippets
                 | Page::Environments
+                | Page::Search
                 | Page::Settings
         )
     }
@@ -139,6 +140,7 @@ impl Page {
             Page::Terminals => Some("Mod+4"),
             Page::Tasks => Some("Mod+5"),
             Page::Notes => Some("Mod+6"),
+            Page::Search => Some("Mod+Shift+F"),
             Page::Settings => Some("Mod+,"),
             _ => None,
         }
