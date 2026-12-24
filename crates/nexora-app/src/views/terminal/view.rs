@@ -368,6 +368,21 @@ impl TerminalView {
         }
     }
 
+    /// Its selection is the one a command reads.
+    fn offer_selection(&self, cx: &mut Context<Self>) {
+        let session = Arc::downgrade(&self.session);
+        nexora_ui::selection::used(
+            move |_| {
+                let text = session.upgrade()?.term().lock().selection_to_string()?;
+                Some(nexora_ui::selection::Selected {
+                    text,
+                    language: String::new(),
+                })
+            },
+            cx,
+        );
+    }
+
     fn copy(&mut self, cx: &mut Context<Self>) {
         let text = {
             let mut term = self.session.term().lock();
@@ -502,6 +517,7 @@ impl TerminalView {
 
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
+        self.offer_selection(cx);
         let Some((row, col, side)) = self.cell_at(event.position) else {
             return;
         };

@@ -622,9 +622,9 @@ impl Palette {
                     return;
                 };
                 if mode == Mode::Open {
-                    crate::views::snippets::copy(&self.services.snippets, snippet, cx);
-                    let key = snippet_key(snippet);
-                    self.close_with(&key, None, window, cx);
+                    let snippet = snippet.clone();
+                    self.close_with(&snippet_key(&snippet), None, window, cx);
+                    crate::views::snippets::copy(&self.services.snippets, &snippet, window, cx);
                     return;
                 }
                 let Ok(id) = uuid::Uuid::parse_str(&snippet.id) else {

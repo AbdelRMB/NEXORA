@@ -179,10 +179,10 @@ impl SnippetsView {
                     msg!("snippets-copy"),
                 )
                 .size(ButtonSize::Sm)
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(cx.listener(move |this, _, window, cx| {
                     // The row stays as it is.
                     cx.stop_propagation();
-                    copy(&this.snippets, &copied, cx);
+                    copy(&this.snippets, &copied, window, cx);
                 })),
             )
     }
@@ -205,7 +205,7 @@ impl SnippetsView {
             "end" => last,
             "enter" => {
                 if let Some(snippet) = opened {
-                    copy(&self.snippets, &snippet, cx);
+                    copy(&self.snippets, &snippet, window, cx);
                 }
                 cx.stop_propagation();
                 return;

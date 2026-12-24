@@ -2659,3 +2659,85 @@ fn the_palette_finds_files_commits_and_branches(cx: &mut TestAppContext) {
         Route::Project(project, crate::nav::ProjectTab::Files)
     );
 }
+
+#[gpui::test]
+fn the_variables_of_a_snippet_are_asked_before_the_copy(cx: &mut TestAppContext) {
+    let f = open(cx);
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(900.0)));
+    let copied =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
+    let id = f
+        .services
+        .snippets
+        .put(
+            None,
+            &nexora_snippets::Draft {
+                title: "Push".into(),
+                code: "git push ${2:remote} ${1:branch}".into(),
+                ..nexora_snippets::Draft::default()
+            },
+        )
+        .unwrap();
+    f.cx.simulate_keystrokes("ctrl-k");
+    f.cx.run_until_parked();
+    f.cx.simulate_input("s:push");
+    f.cx.run_until_parked();
+    f.cx.simulate_keystrokes("enter");
+    f.cx.run_until_parked();
+    // The first variable has the focus; the second is left empty.
+    f.cx.simulate_input("main");
+    f.cx.run_until_parked();
+    assert_eq!(copied(f.cx), None);
+    f.cx.simulate_keystrokes("enter");
+    f.cx.run_until_parked();
+    assert_eq!(copied(f.cx).as_deref(), Some("git push remote main"));
+    let all = f.services.snippets.list().unwrap();
+    assert_eq!((all[0].id.as_str(), all[0].uses), (id.as_str(), 1));
+}
+
+#[gpui::test]
+fn a_snippet_is_made_from_the_selection(cx: &mut TestAppContext) {
+    let f = open(cx);
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(900.0)));
+    // Nothing selected: nothing opens.
+    f.cx.simulate_keystrokes("ctrl-alt-s");
+    f.cx.run_until_parked();
+    assert_eq!(
+        f.shell.read_with(f.cx, |s, _| s.route()),
+        Route::of(Page::Dashboard)
+    );
+    f.cx.update(|_, cx| {
+        nexora_ui::selection::used(
+            |_| {
+                Some(nexora_ui::selection::Selected {
+                    text: "SELECT 1;".into(),
+                    language: "sql".into(),
+                })
+            },
+            cx,
+        );
+    });
+    f.cx.simulate_keystrokes("ctrl-alt-s");
+    f.cx.run_until_parked();
+    assert_eq!(
+        f.shell.read_with(f.cx, |s, _| s.route()),
+        Route::of(Page::Snippets)
+    );
+    f.cx.executor()
+        .advance_clock(std::time::Duration::from_millis(1200));
+    f.cx.run_until_parked();
+    f.cx.simulate_input("One");
+    f.cx.simulate_keystrokes("enter");
+    f.cx.executor()
+        .advance_clock(std::time::Duration::from_millis(1200));
+    f.cx.run_until_parked();
+    let all = f.services.snippets.list().unwrap();
+    assert_eq!(
+        (
+            all[0].title.as_str(),
+            all[0].code.as_str(),
+            all[0].language.as_str()
+        ),
+        ("One", "SELECT 1;", "sql")
+    );
+}

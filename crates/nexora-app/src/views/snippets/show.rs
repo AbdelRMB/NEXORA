@@ -106,7 +106,9 @@ impl SnippetsView {
                     .size(ButtonSize::Sm)
                     .variant(ButtonVariant::Primary)
                     .icon(IconName::Copy)
-                    .on_click(cx.listener(move |this, _, _, cx| copy(&this.snippets, &copied, cx))),
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| copy(&this.snippets, &copied, window, cx)),
+                    ),
             )
     }
 

@@ -1,5 +1,5 @@
 //! Integration of GPUI into NEXORA: theme, fonts, accessibility, shortcut
-//! registry, state model, text editing, translations, window state and test helpers. Views
+//! registry, state model, last selection, text editing, translations, window state and test helpers. Views
 //! reach GPUI through this crate and `nexora-widgets` (ADR-0012).
 
 pub mod a11y;
@@ -10,6 +10,7 @@ pub mod layers;
 pub mod motion;
 pub mod paint;
 pub mod scale;
+pub mod selection;
 pub mod shortcuts;
 pub mod state;
 #[cfg(any(test, feature = "test-support"))]

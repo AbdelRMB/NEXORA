@@ -116,7 +116,7 @@ impl SnippetsView {
             return;
         };
         match chosen.0.as_ref() {
-            "copy" => copy(&self.snippets, &snippet, cx),
+            "copy" => copy(&self.snippets, &snippet, window, cx),
             "edit" => {
                 let draft = self.draft_of(&id);
                 self.go_next(Next::Edit(Some(id), draft), window, cx);

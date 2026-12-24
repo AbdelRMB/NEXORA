@@ -16,6 +16,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Palette (`Ctrl+K`) : elle trouve aussi les fichiers (`f:`), les branches (`b:`) du projet affiché et des favoris, les commits (`c:`) du projet affiché et le dernier de chaque projet, et les paramètres (`@`). Ces préfixes étaient annoncés comme indisponibles.
 - Palette : `Ctrl+Maj+P` l’ouvre directement sur les commandes.
 - Palette : les dernières recherches sont proposées à l’ouverture. *Paramètres › Confidentialité* permet de ne plus les garder ou de les effacer.
+- Snippets : une variable écrite `${1:nom}` est demandée avant la copie, avec l’aperçu du résultat.
+- Snippets : `Ctrl+Alt+S` crée un snippet depuis le texte sélectionné dans un fichier ou un terminal.
 
 ## [0.1.0-alpha.19] - 2026-12-23
 

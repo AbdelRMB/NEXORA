@@ -123,3 +123,7 @@ snippets-importSize = Ce fichier est trop gros.
 snippets-importEntry = Le snippet { $index } du fichier n’est pas valable. Rien n’a été importé.
 snippets-export = Exporter…
 snippets-exported = Snippets exportés
+snippets-fillTitle = Compléter « { $title } »
+snippets-fillDescription = Un champ laissé vide garde son nom dans le code.
+snippets-fillPreview = Ce qui sera copié
+snippets-noSelection = Sélectionnez d’abord du texte dans un fichier ou un terminal.

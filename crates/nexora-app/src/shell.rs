@@ -172,6 +172,7 @@ pub(crate) enum OverlayKind {
     CustomizeSidebar,
     GoToProject,
     NewTask,
+    FillSnippet,
 }
 
 pub(crate) struct Overlay {
@@ -688,6 +689,7 @@ impl Shell {
             }
             Action::NewNote => self.with_notes(crate::views::notes::NotesView::create, window, cx),
             Action::NewSnippet => self.with_snippets(SnippetsView::create, window, cx),
+            Action::SnippetFromSelection => self.snippet_from_selection(window, cx),
             Action::ShowSnippet(id) => self.with_snippets(|v, cx| v.show(id.to_string(), cx), window, cx),
             Action::ShowTask(id) => self.show_tasks(Some(id.to_string()), window, cx),
             Action::ShowNote(id) => {
@@ -963,6 +965,41 @@ impl Shell {
         if let Ok(view) = self.view.clone().downcast::<SnippetsView>() {
             view.update(cx, act);
         }
+    }
+
+    /// Opens the form of a new snippet on the text selected last, for the
+    /// project shown.
+    fn snippet_from_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(selected) = nexora_ui::selection::last(cx) else {
+            Toasts::info(msg!("snippets-noSelection"), ToastOptions::default(), cx);
+            return;
+        };
+        let draft = nexora_snippets::Draft {
+            language: nexora_snippets::language::known(&selected.language)
+                .unwrap_or_default()
+                .to_string(),
+            code: selected.text,
+            project_id: match self.history.current() {
+                Route::Project(id, _) => Some(id.to_string()),
+                _ => None,
+            },
+            ..nexora_snippets::Draft::default()
+        };
+        self.with_snippets(|v, cx| v.create_from(draft, cx), window, cx);
+    }
+
+    /// Asks for the variables of a snippet, then copies it.
+    fn fill_snippet(
+        &mut self,
+        snippet: nexora_snippets::Snippet,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_overlay(window, cx);
+        let snippets = self.services.snippets.clone();
+        let dialog =
+            cx.new(|cx| crate::views::snippets::fill::FillDialog::new(snippets, snippet, window, cx));
+        self.show_overlay(OverlayKind::FillSnippet, dialog, window, cx);
     }
 
     /// Opens the tasks, and one of them.
@@ -1559,6 +1596,16 @@ pub(crate) fn open_found(found: &crate::deep::Found, window: &mut Window, cx: &m
                 cx,
             );
         });
+    });
+}
+
+/// Asks for the variables of a snippet, once the view asking is done.
+pub(crate) fn fill_snippet(snippet: nexora_snippets::Snippet, window: &mut Window, cx: &mut App) {
+    let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+        return;
+    };
+    window.defer(cx, move |window, cx| {
+        shell.update(cx, |s, cx| s.fill_snippet(snippet, window, cx));
     });
 }
 

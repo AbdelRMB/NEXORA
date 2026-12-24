@@ -255,6 +255,8 @@ struct ScrollBar {
 pub struct Editor {
     label: Text,
     doc: Document,
+    /// The language of the text, as given to `open`.
+    language: String,
     colours: Option<LineColours>,
     /// The depth of brackets at the start of each line read so far.
     depths: Vec<usize>,
@@ -392,6 +394,7 @@ impl Editor {
         Self {
             label: label.into(),
             doc: Document::new(""),
+            language: String::new(),
             colours: None,
             depths: Vec::new(),
             read_only: false,
@@ -449,6 +452,7 @@ impl Editor {
         doc.comments = nexora_editor::Comments::of(language);
         self.doc = doc;
         self.colours = LineColours::new(language);
+        self.language = language.to_string();
         self.depths.clear();
         self.parse_soon(cx);
         self.read_only = read_only;
@@ -886,6 +890,23 @@ impl Editor {
         self.changed(true, cx);
     }
 
+    /// Its selection is the one a command reads.
+    fn offer_selection(cx: &mut Context<Self>) {
+        let editor = cx.weak_entity();
+        nexora_ui::selection::used(
+            move |cx| {
+                let editor = editor.upgrade()?;
+                let editor = editor.read(cx);
+                let (text, whole) = editor.doc.copied();
+                (!whole).then(|| nexora_ui::selection::Selected {
+                    text,
+                    language: editor.language.clone(),
+                })
+            },
+            cx,
+        );
+    }
+
     fn copy(&mut self, cx: &mut Context<Self>) {
         let (text, whole) = self.doc.copied();
         let text = match self.ending() {
@@ -910,6 +931,9 @@ impl Editor {
         let m = event.keystroke.modifiers;
         let key = event.keystroke.key.as_str();
         let (c, s, a) = (m.control, m.shift, m.alt);
+        if s || (c && key == "a") {
+            Self::offer_selection(cx);
+        }
         let panel_keys = match (key, c, s, a) {
             ("f", true, false, false) => {
                 self.show_panel(Panel::Find, window, cx);
@@ -1191,6 +1215,7 @@ impl Editor {
 
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
+        Self::offer_selection(cx);
         self.marked = None;
         let at = event.position;
         if self.bar.max > Pixels::ZERO && at.x >= self.view.right() - px(BAR) {

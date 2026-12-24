@@ -1,6 +1,7 @@
 //! The snippets: the categories, the list of the place chosen, and the
 //! snippet open beside it, read or changed.
 
+pub(crate) mod fill;
 mod form;
 mod import;
 mod list;
@@ -64,9 +65,18 @@ pub(crate) fn language_name(code: &str) -> Text {
     }
 }
 
-/// Copies the code of a snippet, says so and counts it.
-pub(crate) fn copy(snippets: &Snippets, snippet: &Snippet, cx: &mut App) {
-    cx.write_to_clipboard(ClipboardItem::new_string(snippet.code.clone()));
+/// Copies the code of a snippet; its variables are asked for first.
+pub(crate) fn copy(snippets: &Snippets, snippet: &Snippet, window: &mut Window, cx: &mut App) {
+    if nexora_snippets::variables(&snippet.code).is_empty() {
+        copy_text(snippets, snippet, snippet.code.clone(), cx);
+    } else {
+        crate::shell::fill_snippet(snippet.clone(), window, cx);
+    }
+}
+
+/// Copies `code`, written from a snippet, says so and counts it.
+fn copy_text(snippets: &Snippets, snippet: &Snippet, code: String, cx: &mut App) {
+    cx.write_to_clipboard(ClipboardItem::new_string(code));
     Toasts::success(
         msg!("snippets-copied", title = snippet.title.clone()),
         ToastOptions::default(),
@@ -508,6 +518,11 @@ impl SnippetsView {
             project_id: self.filters.project.clone(),
             ..Draft::default()
         };
+        self.create_from(draft, cx);
+    }
+
+    /// Opens the form of a new snippet on a code taken elsewhere.
+    pub(crate) fn create_from(&mut self, draft: Draft, cx: &mut Context<Self>) {
         if matches!(self.loaded, Loaded::Ready) {
             self.later(
                 move |this, window, cx| this.go_next(Next::Edit(None, draft), window, cx),

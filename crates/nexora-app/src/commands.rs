@@ -53,6 +53,8 @@ pub enum Action {
     TodayNote,
     /// Opens the form of a new snippet.
     NewSnippet,
+    /// Opens the form of a new snippet on the text selected last.
+    SnippetFromSelection,
     /// Shows a snippet.
     ShowSnippet(uuid::Uuid),
     /// Searches a file of the project shown.
@@ -422,6 +424,17 @@ pub fn all() -> Vec<Command> {
             Action::NewSnippet,
         )
         .keywords(&["snippet", "code", "add", "create"]),
+    );
+    list.push(
+        Command::new(
+            "snippets.fromSelection",
+            msg!("commands-snippets-fromSelection"),
+            msg!("commands-groups-snippets"),
+            IconName::Braces,
+            Action::SnippetFromSelection,
+        )
+        .keys("Mod+Alt+S")
+        .keywords(&["snippet", "selection", "selected", "save"]),
     );
     list.push(
         Command::new(
