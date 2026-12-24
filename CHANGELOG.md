@@ -28,6 +28,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Tableau de bord : dispositions toutes faites « Focus code », « Revue GitHub » et « Gestion de projet », avec retour en arrière.
 - Tableau de bord : widget « Activité GitHub » (workflows en échec, pull requests à relire et les vôtres).
 - GitHub : onglet « Mes pull requests », avec celles à relire, créées par vous ou assignées, sur tous vos dépôts.
+- Notifications : export dans un fichier CSV, selon les filtres affichés.
 
 ### Corrigé
 

@@ -925,6 +925,29 @@ impl Center {
     }
 }
 
+/// A cell of a CSV file. Quoted always; a text a spreadsheet would take for
+/// a formula is made a plain one.
+fn csv_cell(text: &str) -> String {
+    let formula = text.starts_with(['=', '+', '-', '@', '\t', '\r']);
+    format!(
+        "\"{}{}\"",
+        if formula { "'" } else { "" },
+        text.replace('"', "\"\"")
+    )
+}
+
+/// `rows` as a CSV file, with the mark spreadsheets expect from UTF-8.
+#[must_use]
+pub fn csv(rows: &[Vec<String>]) -> String {
+    let mut out = String::from("\u{feff}");
+    for row in rows {
+        let cells: Vec<String> = row.iter().map(|c| csv_cell(c)).collect();
+        out.push_str(&cells.join(","));
+        out.push_str("\r\n");
+    }
+    out
+}
+
 /// Keeps a notification.
 ///
 /// # Errors

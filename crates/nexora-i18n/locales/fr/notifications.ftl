@@ -67,3 +67,13 @@ notifications-center-title = Notifications
 notifications-center-today = Aujourd’hui
 notifications-center-unread = Non lues
 notifications-center-yesterday = Hier
+notifications-center-export = Exporter dans un fichier CSV
+notifications-center-exported =
+    { $count ->
+        [one] { $count } notification exportée
+       *[other] { $count } notifications exportées
+    }
+notifications-export-date = Date
+notifications-export-category = Catégorie
+notifications-export-title = Notification
+notifications-export-details = Détails

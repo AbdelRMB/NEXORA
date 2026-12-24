@@ -46,6 +46,30 @@ pub(crate) fn severity_icon(severity: Severity, theme: &Theme) -> Icon {
     Icon::new(icon).size(IconSize::Sm).color(color)
 }
 
+/// The lines of an export: the titles, then a line for each notification,
+/// in the language of the interface.
+fn export_rows(list: &[Stored], cx: &gpui::App) -> Vec<Vec<String>> {
+    let format = Format::of(cx);
+    let titles = [
+        msg!("notifications-export-date"),
+        msg!("notifications-export-category"),
+        msg!("notifications-export-title"),
+        msg!("notifications-export-details"),
+    ];
+    std::iter::once(titles.iter().map(|m| t(m, cx).to_string()).collect())
+        .chain(list.iter().map(|n| {
+            vec![
+                format.date_time(n.created_at),
+                t(&n.category.label(), cx).to_string(),
+                t(&n.title, cx).to_string(),
+                n.description
+                    .as_ref()
+                    .map_or_else(String::new, |d| t(d, cx).to_string()),
+            ]
+        }))
+        .collect()
+}
+
 /// The bell and its panel.
 pub struct NotificationCenter {
     center: Center,
@@ -151,6 +175,43 @@ impl NotificationCenter {
         .detach();
     }
 
+    /// Writes the notifications of the filters, all of them, in a file
+    /// chosen by the user.
+    fn export(&self, cx: &mut Context<Self>) {
+        let folder = std::path::PathBuf::from(crate::discovery::home_dir());
+        let chosen = cx.prompt_for_new_path(&folder, Some("notifications.csv"));
+        let (center, category, unread_only) = (self.center.clone(), self.category, self.unread_only);
+        cx.spawn(async move |_, cx| {
+            let Ok(Ok(Some(path))) = chosen.await else {
+                return;
+            };
+            let list = cx
+                .background_spawn(async move { center.list(category, unread_only, usize::MAX) })
+                .await;
+            let result = match list {
+                Ok(list) => {
+                    let rows = cx.update(|cx| export_rows(&list, cx));
+                    cx.background_spawn(async move {
+                        std::fs::write(&path, crate::notifications::csv(&rows))
+                            .map(|()| rows.len() - 1)
+                            .map_err(AppError::internal)
+                    })
+                    .await
+                }
+                Err(e) => Err(e),
+            };
+            cx.update(|cx| match result {
+                Ok(count) => Toasts::success(
+                    msg!("notifications-center-exported", count = count),
+                    ToastOptions::default(),
+                    cx,
+                ),
+                Err(e) => Toasts::error(Msg::error(&e), ToastOptions::default(), cx),
+            });
+        })
+        .detach();
+    }
+
     fn activate(&mut self, n: &Stored, window: &mut Window, cx: &mut Context<Self>) {
         if !n.read {
             let id = n.id.clone();
@@ -212,6 +273,16 @@ impl NotificationCenter {
                     let category = this.category;
                     this.change(move |c| c.read_all(category), cx);
                 })),
+            )
+            .child(
+                IconButton::new(
+                    "notifications-export",
+                    IconName::Download,
+                    msg!("notifications-center-export"),
+                )
+                .size(ButtonSize::Sm)
+                .disabled(!matches!(&self.list, Ok(list) if !list.is_empty()))
+                .on_click(cx.listener(|this, _, _, cx| this.export(cx))),
             )
             .child(
                 IconButton::new(

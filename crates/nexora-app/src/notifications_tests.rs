@@ -408,3 +408,15 @@ fn tasks_due_are_told_together() {
         store(&db, &n).unwrap();
     }
 }
+
+#[test]
+fn an_exported_text_is_never_a_formula() {
+    let rows = [
+        vec!["=1+1".to_string(), "a \"b\", c".into()],
+        vec!["line\nnext".into()],
+    ];
+    assert_eq!(
+        csv(&rows),
+        "\u{feff}\"'=1+1\",\"a \"\"b\"\", c\"\r\n\"line\nnext\"\r\n"
+    );
+}
