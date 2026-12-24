@@ -38,6 +38,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 - L’activité des projets expirée est maintenant supprimée de la base ; elle y restait pour toujours.
 - Tableau de bord : deux widgets qui remplissent une ligne restent côte à côte quelle que soit la largeur de la fenêtre.
+- Raccourcis clavier : ils continuent de marcher quand l'élément actif disparaît, par exemple après l'ouverture d'un résultat ; `Alt+←` et `Alt+→` marchent aussi dans un champ de texte.
 
 ## [0.1.0-alpha.19] - 2026-12-23
 

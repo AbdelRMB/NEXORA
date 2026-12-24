@@ -181,6 +181,9 @@ pub(crate) struct Overlay {
     _done: Subscription,
 }
 
+/// Without the focus for this long, the window takes it back.
+const FOCUS_GRACE: std::time::Duration = std::time::Duration::from_millis(50);
+
 /// Favorites pinned in the sidebar, at most.
 const MAX_PINNED: usize = 15;
 
@@ -378,6 +381,20 @@ impl Shell {
         register_shortcuts(&commands, cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        // What had the focus is gone (a result that opened a page): without
+        // it, the window would get no key, shortcuts included. What has just
+        // got it (a new terminal) is given the time to be drawn.
+        subscriptions.push(cx.on_focus_lost(window, |_: &mut Self, window, cx| {
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(FOCUS_GRACE).await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    if !this.focus.contains_focused(window, cx) {
+                        window.focus(&this.focus, cx);
+                    }
+                });
+            })
+            .detach();
+        }));
         let view = crate::views::build(history.current(), cx.entity().downgrade(), &services, window, cx);
         let terminal_panel = crate::views::terminal::bottom_panel(&services, window, cx);
         Self {
@@ -1520,6 +1537,10 @@ fn register_shortcuts(commands: &[Command], cx: &mut App) {
             continue;
         };
         match Shortcut::new(&command.id, keys, command.scope, command.title.key(), mac) {
+            // Back and forward: no text field uses Alt and an arrow.
+            Ok(shortcut) if matches!(command.action, Action::Back | Action::Forward) => {
+                registry.register(shortcut.in_input());
+            }
             Ok(shortcut) => registry.register(shortcut),
             Err(e) => tracing::warn!(error = %e, id = %command.id, "shortcut ignored"),
         }
