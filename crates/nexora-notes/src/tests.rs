@@ -242,3 +242,61 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_folder_is_written_then_read_again() {
+    use crate::exchange::Files;
+    let f = open();
+    let work = f.repo.create_folder("Work", None).unwrap();
+    let inner = f.repo.create_folder("a/b", Some(&work)).unwrap();
+    let file = |title: &str, folder: &str| {
+        f.repo
+            .create(&NewNote {
+                title: title.into(),
+                body: format!("text of {title}"),
+                folder_id: Some(folder.into()),
+                ..NewNote::default()
+            })
+            .unwrap()
+    };
+    file("Plan", &work);
+    file("plan", &work);
+    file("Deep: one", &inner);
+    f.add("Outside", "");
+    let dir = tempfile::tempdir().unwrap();
+    let (root, count) = f.repo.export_folder(Some(&work), dir.path(), "Work").unwrap();
+    assert_eq!((count, root.clone()), (3, dir.path().join("Work")));
+    assert!(root.join("a-b").join("Deep- one.md").is_file());
+    // A second time goes beside.
+    let (second, _) = f.repo.export_folder(None, dir.path(), "Work").unwrap();
+    assert_eq!(second, dir.path().join("Work (2)"));
+    // What is not Markdown, or hidden, is left alone; what is not text is counted.
+    std::fs::write(root.join("image.png"), "x").unwrap();
+    std::fs::write(root.join("bad.md"), [0xff, 0xfe, 0x00]).unwrap();
+    std::fs::create_dir(root.join(".git")).unwrap();
+    std::fs::write(root.join(".git").join("x.md"), "x").unwrap();
+    let files = Files::read(std::slice::from_ref(&root)).unwrap();
+    assert_eq!((files.files.len(), files.skipped), (3, 1));
+    // The folder there is used, and the titles come back whole.
+    let g = open();
+    let there = g.repo.create_folder("work", None).unwrap();
+    let made = g
+        .repo
+        .import(&files, None, None, &std::collections::HashMap::new())
+        .unwrap();
+    assert_eq!(made.len(), 3);
+    let mut titles = g.titles();
+    titles.sort();
+    assert_eq!(titles, ["Deep: one", "Plan", "plan"]);
+    assert_eq!(g.repo.folders().unwrap().len(), 2);
+    assert_eq!(
+        g.repo
+            .list()
+            .unwrap()
+            .iter()
+            .filter(|n| n.folder_id.as_ref() == Some(&there))
+            .count(),
+        2
+    );
+    assert_eq!(Files::read(&[dir.path().join("missing")]).unwrap().skipped, 1);
+}

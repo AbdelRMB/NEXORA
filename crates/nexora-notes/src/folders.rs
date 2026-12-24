@@ -9,9 +9,9 @@ use nexora_db::queries::notes::{self as q, NoteFolderRow};
 use crate::repository::{Repository, invalid};
 
 /// Characters of a name at most.
-const MAX_NAME: usize = 100;
+pub(crate) const MAX_NAME: usize = 100;
 /// Levels of folders at most.
-const MAX_DEPTH: usize = 10;
+pub(crate) const MAX_DEPTH: usize = 10;
 
 /// A folder.
 #[derive(Clone, Debug, PartialEq, Eq)]

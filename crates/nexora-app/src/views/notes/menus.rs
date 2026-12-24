@@ -5,6 +5,7 @@ use gpui::{AppContext, Context, Entity, Pixels, Point, Window};
 use nexora_core::{AppError, ErrorCode};
 use nexora_i18n::{Text, msg};
 use nexora_notes::Change;
+use nexora_ui::i18n::t;
 use nexora_widgets::IconName;
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
@@ -55,6 +56,9 @@ impl NotesView {
             item("rename", msg!("notes-rename"), IconName::Pencil).into(),
             item("move", msg!("notes-move"), IconName::Folder).into(),
             MenuEntry::Separator,
+            item("import", msg!("notes-importFiles"), IconName::FileText).into(),
+            item("export", msg!("notes-export"), IconName::Download).into(),
+            MenuEntry::Separator,
             item("delete", msg!("notes-deleteFolder"), IconName::Trash2)
                 .danger()
                 .into(),
@@ -81,6 +85,8 @@ impl NotesView {
             "folder" => self.ask_folder(Some(id), window, cx),
             "rename" => self.ask_folder_name(id, window, cx),
             "move" => self.open_folders(Pick::Folder(id), window, cx),
+            "import" => Self::import(false, Some(id), cx),
+            "export" => self.export_folder(Some(id), cx),
             "delete" => self.ask_delete_folder(id, window, cx),
             _ => {}
         }
@@ -112,6 +118,7 @@ impl NotesView {
             item("move", msg!("notes-move"), IconName::Folder).into(),
             item("link", msg!("notes-copyLink"), IconName::Link).into(),
             item("history", msg!("notes-history"), IconName::History).into(),
+            item("export", msg!("notes-export"), IconName::Download).into(),
             MenuEntry::Separator,
             item("delete", msg!("notes-delete"), IconName::Trash2)
                 .danger()
@@ -145,6 +152,11 @@ impl NotesView {
                 Toasts::success(msg!("notes-linkCopied"), ToastOptions::default(), cx);
                 return;
             }
+            "export" => {
+                let title = note.title.clone();
+                self.export_note(id, &title, cx);
+                return;
+            }
             "history" => {
                 self.open(&id, Focus::History, window, cx);
                 return;
@@ -160,6 +172,149 @@ impl NotesView {
         };
         let notes = self.notes.clone();
         run(move || notes.update(&[id], &[change]), cx);
+    }
+
+    pub(super) fn open_page_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let entries = vec![
+            item("importFiles", msg!("notes-importFiles"), IconName::FileText).into(),
+            item("importFolder", msg!("notes-importFolder"), IconName::Folder).into(),
+            MenuEntry::Separator,
+            item("export", msg!("notes-exportAll"), IconName::Download)
+                .disabled(self.catalogue.notes.is_empty())
+                .into(),
+        ];
+        self.page_menu.update(cx, |m, cx| {
+            m.set_entries(entries, cx);
+            m.open_at(at, window, cx);
+        });
+    }
+
+    pub(super) fn on_page_menu(
+        &mut self,
+        _: &Entity<Menu>,
+        chosen: &MenuChosen,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match chosen.0.as_ref() {
+            "importFiles" => Self::import(false, None, cx),
+            "importFolder" => Self::import(true, None, cx),
+            _ => self.export_folder(None, cx),
+        }
+    }
+
+    /// Writes a note in a file chosen by the user.
+    fn export_note(&self, id: String, title: &str, cx: &mut Context<Self>) {
+        let home = std::path::PathBuf::from(crate::discovery::home_dir());
+        let name = format!("{}.md", nexora_notes::exchange::file_stem(title));
+        let chosen = cx.prompt_for_new_path(&home, Some(&name));
+        let notes = self.notes.clone();
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(path))) = chosen.await else {
+                return;
+            };
+            // What was just typed goes with it.
+            let _ = this.update(cx, |this, cx| this.write_typed(cx));
+            let result = cx
+                .background_spawn(async move { notes.export_note(&id, &path) })
+                .await;
+            cx.update(|cx| match result {
+                Ok(()) => {
+                    Toasts::success(msg!("notes-exported", count = 1), ToastOptions::default(), cx);
+                }
+                Err(e) => failed(&e, cx),
+            });
+        })
+        .detach();
+    }
+
+    /// Writes the notes of a folder, or all of them, in a new folder where
+    /// the user chooses.
+    fn export_folder(&self, folder: Option<String>, cx: &mut Context<Self>) {
+        let name = folder
+            .as_ref()
+            .and_then(|id| self.catalogue.folders.iter().find(|f| f.id == *id))
+            .map_or_else(|| t(&msg!("notes-label"), cx).to_string(), |f| f.name.clone());
+        let chosen = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(t(&msg!("notes-exportHere"), cx)),
+        });
+        let notes = self.notes.clone();
+        cx.spawn(async move |this, cx| {
+            let Some(dir) = chosen
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .flatten()
+                .and_then(|p| p.into_iter().next())
+            else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| this.write_typed(cx));
+            let work = async move { notes.export_folder(folder.as_deref(), &dir, &name) };
+            let result = cx.background_spawn(work).await;
+            cx.update(|cx| match result {
+                Ok(count) => {
+                    Toasts::success(msg!("notes-exported", count = count), ToastOptions::default(), cx);
+                }
+                Err(e) => failed(&e, cx),
+            });
+        })
+        .detach();
+    }
+
+    /// Creates notes from the Markdown files, or the folder of files, the
+    /// user chooses.
+    fn import(directories: bool, folder: Option<String>, cx: &mut Context<Self>) {
+        let chosen = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: !directories,
+            directories,
+            multiple: !directories,
+            prompt: Some(t(&msg!("notes-importChoose"), cx)),
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = chosen.await {
+                let _ = this.update(cx, |this, cx| this.import_paths(paths, folder, cx));
+            }
+        })
+        .detach();
+    }
+
+    pub(super) fn import_paths(
+        &self,
+        paths: Vec<std::path::PathBuf>,
+        folder: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let (notes, project) = (self.notes.clone(), self.project.clone());
+        let work = async move { notes.import(&paths, folder.as_deref(), project.as_deref()) };
+        let task = cx.background_spawn(work);
+        cx.spawn(async move |_, cx| {
+            let result = task.await;
+            cx.update(|cx| match result {
+                Ok((0, _)) => {
+                    Toasts::info(msg!("notes-importEmpty"), ToastOptions::default(), cx);
+                }
+                Ok((count, skipped)) => {
+                    let mut options = ToastOptions::default();
+                    if skipped > 0 {
+                        options.description = Some(msg!("notes-importSkipped", count = skipped).into());
+                    }
+                    Toasts::success(msg!("notes-imported", count = count), options, cx);
+                }
+                Err(e) => failed(&e, cx),
+            });
+        })
+        .detach();
+    }
+
+    /// Saves what is typed in the note open.
+    fn write_typed(&self, cx: &mut Context<Self>) {
+        if let Some((editor, _)) = &self.editor {
+            editor.update(cx, super::editor::NoteEditor::write_typed);
+        }
     }
 
     /// The folders where `pick` can go.

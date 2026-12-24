@@ -1,11 +1,13 @@
 //! The notes for the views: every change goes through here, so that the
 //! views shown are told ([`NOTES_CHANGED`]).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use nexora_core::{AppError, Bus, EventName, SystemClock};
 use nexora_db::Db;
+use nexora_notes::exchange::Files;
 use nexora_notes::{Backlink, Change, Folder, NewNote, Note, Repository, Revision, Saved, Target};
 use nexora_projects::TagInfo;
 
@@ -252,6 +254,50 @@ impl Notes {
     /// `NOT_FOUND`, database errors.
     pub fn restore_revision(&self, revision: &str) -> Result<(), AppError> {
         self.changed(self.repo.restore_revision(revision))
+    }
+
+    /// Writes a note in the file chosen by the user.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INTERNAL` when it cannot be written, database errors.
+    pub fn export_note(&self, id: &str, path: &Path) -> Result<(), AppError> {
+        self.repo.export_note(id, path)
+    }
+
+    /// Writes the notes of a folder (`None`: all) in a new folder of `dir`
+    /// called `name`; returns how many there are.
+    ///
+    /// # Errors
+    ///
+    /// `INTERNAL` when a file cannot be written, database errors.
+    pub fn export_folder(&self, folder: Option<&str>, dir: &Path, name: &str) -> Result<usize, AppError> {
+        self.repo.export_folder(folder, dir, name).map(|(_, count)| count)
+    }
+
+    /// Creates a note for each Markdown file of `paths` (files or folders);
+    /// returns how many, and how many files were left out.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INTERNAL` when a folder cannot be read, database
+    /// errors.
+    pub fn import(
+        &self,
+        paths: &[PathBuf],
+        folder: Option<&str>,
+        project: Option<&str>,
+    ) -> Result<(usize, usize), AppError> {
+        let files = Files::read(paths)?;
+        let mut tags = HashMap::new();
+        for name in files.tags() {
+            let id = self.create_tag(&name)?;
+            tags.insert(name.to_lowercase(), id);
+        }
+        let result = self.repo.import(&files, folder, project, &tags);
+        // Some may be written even when it fails.
+        self.bus.publish(NOTES_CHANGED, ());
+        Ok((result?.len(), files.skipped))
     }
 
     /// Makes the links to the title `old` lead to `new`.

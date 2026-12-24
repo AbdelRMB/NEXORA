@@ -126,6 +126,7 @@ pub struct NotesView {
     list_focus: FocusHandle,
     list_scroll: UniformListScrollHandle,
     folder_menu: Entity<Menu>,
+    page_menu: Entity<Menu>,
     note_menu: Entity<Menu>,
     pick_menu: Entity<Menu>,
     pick: Pick,
@@ -169,6 +170,7 @@ impl NotesView {
         let tree = cx.new(|cx| TreeView::new(msg!("notes-folders"), Vec::new(), cx));
         let menu = |cx: &mut Context<Self>| cx.new(|cx| Menu::new(msg!("notes-actions"), Vec::new(), cx));
         let (folder_menu, note_menu, pick_menu) = (menu(cx), menu(cx), menu(cx));
+        let page_menu = menu(cx);
         let subscriptions = vec![
             cx.subscribe(&search, |this: &mut Self, _, _: &Changed, cx| this.look_for(cx)),
             cx.subscribe(&tree, |this: &mut Self, _, e: &TreeSelected, cx| {
@@ -182,6 +184,7 @@ impl NotesView {
             cx.subscribe_in(&folder_menu, window, Self::on_folder_menu),
             cx.subscribe_in(&note_menu, window, Self::on_note_menu),
             cx.subscribe_in(&pick_menu, window, Self::on_pick_menu),
+            cx.subscribe_in(&page_menu, window, Self::on_page_menu),
         ];
         observe_events(cx, RELOAD_ON, |this: &mut Self, _: &Event, cx| this.load(cx));
         let mut view = Self {
@@ -206,6 +209,7 @@ impl NotesView {
             list_focus: cx.focus_handle(),
             list_scroll: UniformListScrollHandle::new(),
             folder_menu,
+            page_menu,
             note_menu,
             pick_menu,
             pick: Pick::Tag,
@@ -993,7 +997,15 @@ impl Render for NotesView {
                                 },
                             )),
                         )
-                    }),
+                    })
+                    .child(
+                        IconButton::new("notes-more", IconName::MoreHorizontal, msg!("notes-actions"))
+                            .size(ButtonSize::Sm)
+                            .no_tooltip()
+                            .on_click(cx.listener(|this, e: &gpui::ClickEvent, window, cx| {
+                                this.open_page_menu(e.position(), window, cx);
+                            })),
+                    ),
             )
         });
         div()
@@ -1005,6 +1017,7 @@ impl Render for NotesView {
             .children(header)
             .child(body)
             .child(self.folder_menu.clone())
+            .child(self.page_menu.clone())
             .child(self.note_menu.clone())
             .child(self.pick_menu.clone())
             .children(self.dialog.as_ref().map(|(d, _)| d.clone()))

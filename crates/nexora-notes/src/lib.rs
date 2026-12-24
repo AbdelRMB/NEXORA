@@ -1,6 +1,7 @@
 //! Notes in Markdown: global or of a project, in folders, with links
 //! between them (`[[Title]]`), revisions and a trash.
 
+pub mod exchange;
 pub mod folders;
 pub mod links;
 pub mod model;

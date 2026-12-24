@@ -101,3 +101,25 @@ notes-historyMore =
     }
 notes-historyEmpty = Aucune version antérieure
 notes-historyEmptyDescription = Une version est gardée au plus toutes les 5 minutes pendant l’écriture.
+notes-export = Exporter…
+notes-exportAll = Exporter toutes les notes…
+notes-exportHere = Exporter ici
+notes-exported =
+    { $count ->
+        [one] Une note exportée
+       *[other] { $count } notes exportées
+    }
+notes-importFiles = Importer des fichiers Markdown…
+notes-importFolder = Importer un dossier de fichiers…
+notes-importChoose = Importer
+notes-imported =
+    { $count ->
+        [one] Une note importée
+       *[other] { $count } notes importées
+    }
+notes-importEmpty = Aucun fichier Markdown à importer
+notes-importSkipped =
+    { $count ->
+        [one] Un fichier n’est pas du texte ou est trop volumineux.
+       *[other] { $count } fichiers ne sont pas du texte ou sont trop volumineux.
+    }

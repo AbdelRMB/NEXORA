@@ -18,6 +18,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Palette : les dernières recherches sont proposées à l’ouverture. *Paramètres › Confidentialité* permet de ne plus les garder ou de les effacer.
 - Snippets : une variable écrite `${1:nom}` est demandée avant la copie, avec l’aperçu du résultat.
 - Snippets : `Ctrl+Alt+S` crée un snippet depuis le texte sélectionné dans un fichier ou un terminal.
+- Notes : exporter une note, un dossier ou toutes les notes en fichiers Markdown, et importer des fichiers ou un dossier `.md`.
 
 ## [0.1.0-alpha.19] - 2026-12-23
 

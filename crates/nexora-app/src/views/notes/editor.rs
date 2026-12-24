@@ -496,6 +496,24 @@ impl NoteEditor {
         self.status = Status::Saved;
     }
 
+    /// Writes what is typed now, for a read that follows.
+    pub(super) fn write_typed(&mut self, cx: &mut Context<Self>) {
+        if self.status != Status::Typed || !self.is_changed(cx) {
+            return;
+        }
+        let (title, body) = self.current(cx);
+        // Otherwise the usual save says why.
+        if let Ok(saved) = self.notes.save(&self.note.id, &title, &body, self.note.version) {
+            self.note.title = title;
+            self.note.body = body;
+            self.note.version = saved.version;
+            self.note.updated_at = saved.updated_at;
+            self.save_timer = None;
+            self.status = Status::Saved;
+            cx.notify();
+        }
+    }
+
     fn keep_mine(&mut self, cx: &mut Context<Self>) {
         let (title, body) = self.current(cx);
         let (notes, id) = (self.notes.clone(), self.note.id.clone());
