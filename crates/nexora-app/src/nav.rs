@@ -258,19 +258,22 @@ pub enum ProjectTab {
     Tasks,
     /// Notes.
     Notes,
+    /// What the manifests declare.
+    Dependencies,
     /// Metadata, tags, status, removal.
     Settings,
 }
 
 impl ProjectTab {
     /// Every tab, in order.
-    pub const ALL: [ProjectTab; 7] = [
+    pub const ALL: [ProjectTab; 8] = [
         ProjectTab::Overview,
         ProjectTab::Files,
         ProjectTab::Git,
         ProjectTab::Terminals,
         ProjectTab::Tasks,
         ProjectTab::Notes,
+        ProjectTab::Dependencies,
         ProjectTab::Settings,
     ];
 
@@ -284,6 +287,7 @@ impl ProjectTab {
             ProjectTab::Terminals => "terminals",
             ProjectTab::Tasks => "tasks",
             ProjectTab::Notes => "notes",
+            ProjectTab::Dependencies => "dependencies",
             ProjectTab::Settings => "settings",
         }
     }

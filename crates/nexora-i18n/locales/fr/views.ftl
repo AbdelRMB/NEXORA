@@ -240,3 +240,21 @@ views-environments-showVars = Afficher les variables système
 views-environments-hideVars = Masquer les variables système
 views-environments-varsHint = Lecture seule. Les valeurs qui ressemblent à des secrets restent masquées.
 views-environments-hidden = Valeur masquée
+views-project-tabs-dependencies = Dépendances
+views-dependencies-search = Rechercher une dépendance
+views-dependencies-count =
+    { $count ->
+        [one] { $count } dépendance
+       *[other] { $count } dépendances
+    }
+views-dependencies-refresh = Relire les manifestes
+views-dependencies-none = Aucune dépendance déclarée
+views-dependencies-noneHint = NEXORA lit package.json, Cargo.toml, go.mod, pyproject.toml, requirements.txt, pom.xml et composer.json.
+views-dependencies-noMatch = Aucune dépendance ne correspond
+views-dependencies-invalid = Non valide
+views-dependencies-anyVersion = Toute version
+views-dependencies-scope-runtime = Exécution
+views-dependencies-scope-dev = Développement
+views-dependencies-scope-build = Compilation
+views-dependencies-scope-peer = Paire
+views-dependencies-scope-optional = Facultative

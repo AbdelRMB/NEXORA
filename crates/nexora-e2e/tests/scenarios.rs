@@ -491,3 +491,33 @@ fn the_system_variables_are_shown_on_demand() {
     app.shot("notifications-export");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_project_shows_what_its_manifests_declare() {
+    let world = World::new();
+    let demo = world.repository("demo");
+    let write = |path: &str, text: &str| {
+        let file = demo.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    write(
+        "package.json",
+        r#"{"dependencies":{"react":"^19.1.0","shared":"workspace:*"},"devDependencies":{"vite":"7.2.0"}}"#,
+    );
+    write(
+        "server/Cargo.toml",
+        "[dependencies]\nserde = \"1\"\nlocal = { path = \"../local\" }\n",
+    );
+    write("broken/composer.json", "{ not json");
+    let app = world.start();
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-dependencies"));
+    app.find(Control::LIST_ITEM, "react ^19.1.0");
+    app.shot("dependencies");
+    app.fill(&app.t(&msg!("views-dependencies-search")), "serde");
+    app.gone("react ^19.1.0");
+    app.find(Control::LIST_ITEM, "serde 1");
+    app.close();
+}

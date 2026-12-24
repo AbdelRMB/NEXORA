@@ -122,6 +122,7 @@ pub struct ProjectView {
     tasks: Option<Entity<crate::views::tasks::TasksView>>,
     notes: Option<Entity<crate::views::notes::NotesView>>,
     files: Option<Entity<FilesView>>,
+    dependencies: Option<Entity<super::dependencies::DependenciesView>>,
     /// The environment of the project (Overview: versions; Settings:
     /// variables).
     environment: Option<Entity<super::environment::ProjectEnvironment>>,
@@ -228,6 +229,7 @@ impl ProjectView {
             tasks: None,
             notes: None,
             files: None,
+            dependencies: None,
             terminal: services.terminal.clone(),
             launchers: Vec::new(),
             environment: None,
@@ -335,6 +337,28 @@ impl ProjectView {
         };
         if let Some(shell) = self.shell.upgrade() {
             shell.update(cx, |s, cx| s.navigate(Route::Project(uuid, tab), window, cx));
+        }
+    }
+
+    /// Whether the tab shown scrolls by itself, in the whole height.
+    fn fills(&self, project: &Project) -> bool {
+        match self.tab {
+            ProjectTab::Git => self.git.is_some(),
+            ProjectTab::Terminals => self.terminals.is_some(),
+            ProjectTab::Tasks => self.tasks.is_some(),
+            ProjectTab::Notes => self.notes.is_some(),
+            ProjectTab::Files => self.files.is_some() && present(project),
+            ProjectTab::Dependencies => self.dependencies.is_some() && present(project),
+            ProjectTab::Overview | ProjectTab::Settings => false,
+        }
+    }
+
+    /// Reads the manifests when their tab is first shown.
+    fn ensure_dependencies(&mut self, project: &Project, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tab == ProjectTab::Dependencies && self.dependencies.is_none() && present(project) {
+            let root = std::path::PathBuf::from(&project.path);
+            self.dependencies =
+                Some(cx.new(|cx| super::dependencies::DependenciesView::new(root, window, cx)));
         }
     }
 
@@ -1263,6 +1287,7 @@ impl Render for ProjectView {
             }
             Loaded::Ready(p) => p.clone(),
         };
+        self.ensure_dependencies(&project, window, cx);
         if self.tab == ProjectTab::Settings {
             self.ensure_form(&project, window, cx);
         }
@@ -1289,17 +1314,17 @@ impl Render for ProjectView {
                 Some(files) => files.clone().into_any_element(),
                 None => self.coming_soon(cx).into_any_element(),
             },
+            ProjectTab::Dependencies if present(&project) => match &self.dependencies {
+                Some(view) => view.clone().into_any_element(),
+                None => self.coming_soon(cx).into_any_element(),
+            },
             ProjectTab::Notes => match &self.notes {
                 Some(notes) => notes.clone().into_any_element(),
                 None => self.coming_soon(cx).into_any_element(),
             },
             _ => self.coming_soon(cx).into_any_element(),
         };
-        let full = (self.tab == ProjectTab::Git && self.git.is_some())
-            || (self.tab == ProjectTab::Terminals && self.terminals.is_some())
-            || (self.tab == ProjectTab::Tasks && self.tasks.is_some())
-            || (self.tab == ProjectTab::Notes && self.notes.is_some())
-            || (self.tab == ProjectTab::Files && self.files.is_some() && present(&project));
+        let full = self.fills(&project);
         div()
             .id("project-view")
             .flex()

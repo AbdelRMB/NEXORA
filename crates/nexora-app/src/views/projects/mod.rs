@@ -5,6 +5,7 @@
 pub(crate) mod actions;
 pub mod catalog;
 pub(crate) mod cells;
+mod dependencies;
 pub mod environment;
 pub mod go_to;
 pub(crate) mod menus;
