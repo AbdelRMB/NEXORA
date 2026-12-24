@@ -417,6 +417,7 @@ fn row_entries(connected: bool, movable: bool) -> Vec<MenuEntry> {
         MenuEntry::Item(MenuItem::new("push", msg!("github-table-push"))),
         MenuEntry::Separator,
         MenuEntry::Item(refresh),
+        MenuEntry::Item(MenuItem::new("forget", msg!("github-table-clearCache")).icon(IconName::Trash2)),
     ];
     if movable {
         entries.push(move_entry());
@@ -674,6 +675,22 @@ impl RepositoriesTable {
             "current" => cx.emit(OpenHere(project)),
             "github" => {
                 super::external::open(&super::menus::page_of(r), cx);
+            }
+            "forget" => {
+                let (github, name) = (self.github.clone(), r.full_name.clone());
+                let task = cx.background_spawn(async move { github.clear_cache_of(&name) });
+                cx.spawn(async move |_, cx| {
+                    let result = task.await;
+                    cx.update(|cx| match result {
+                        Ok(()) => {
+                            Toasts::success(msg!("github-table-cacheCleared"), ToastOptions::default(), cx);
+                        }
+                        Err(e) => {
+                            Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                        }
+                    });
+                })
+                .detach();
             }
             "fetch" | "pull" | "push" | "refresh" => {
                 let (git, github, op) = (self.git.clone(), self.github.clone(), id.to_string());

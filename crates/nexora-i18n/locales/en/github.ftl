@@ -797,3 +797,5 @@ github-edit-workflowScope = GitHub refused this workflow file. The account needs
 github-edit-committed = Committed to { $branch }
 github-edit-pullOpened = Committed to { $branch }, pull request #{ $number } opened
 github-edit-pullFailed = Committed to { $branch }, but the pull request could not be opened. Open it from the Pull requests tab.
+github-table-clearCache = Clear the cached data
+github-table-cacheCleared = Cached data cleared

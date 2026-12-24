@@ -1,4 +1,4 @@
-//! The settings: *General* (language, backups, folders) and *Appearance*
+//! The settings: *General* (language, folders) and *Appearance*
 //! (theme, accent, size, density, transparency, animations, sidebar and
 //! panels). Every control writes the registry at once;
 //! the numbers take their bounds from the registry definitions.
@@ -12,21 +12,20 @@ use gpui::{
 };
 use nexora_core::AppError;
 use nexora_core::events::SETTINGS_CHANGED;
-use nexora_db::backups::{BackupFile, BackupKind};
 use nexora_i18n::{Lang, Msg, Text, msg};
-use nexora_settings::{Kind, definitions};
+use nexora_settings::definitions;
 use nexora_ui::a11y::Accessible;
-use nexora_ui::i18n::{Format, t};
+use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{ACCENT_PRESETS, Rgb, Theme, radius, text};
 use nexora_widgets::choice::{Choice, SegmentedControl, Switch};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
-use nexora_widgets::feedback::{Badge, EmptyState, ErrorState};
+use nexora_widgets::feedback::EmptyState;
 use nexora_widgets::field::Field;
 use nexora_widgets::icon::{Icon, IconSize};
-use nexora_widgets::input::{NumberChanged, NumberInput, TextField};
+use nexora_widgets::input::TextField;
 use nexora_widgets::navigation::ViewHeader;
 use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
@@ -47,16 +46,6 @@ fn language_name(lang: Lang) -> &'static str {
     }
 }
 
-fn kind_label(kind: BackupKind) -> Msg {
-    match kind {
-        BackupKind::Daily => msg!("settings-backups-kinds-daily"),
-        BackupKind::Manual => msg!("settings-backups-kinds-manual"),
-        BackupKind::Migration => msg!("settings-backups-kinds-migration"),
-        BackupKind::BeforeRestore => msg!("settings-backups-kinds-beforeRestore"),
-        BackupKind::BeforeUpdate => msg!("settings-backups-kinds-beforeUpdate"),
-    }
-}
-
 pub(crate) fn accent_label(id: &str) -> Msg {
     match id {
         "blue" => msg!("settings-appearance-accents-blue"),
@@ -68,25 +57,13 @@ pub(crate) fn accent_label(id: &str) -> Msg {
     }
 }
 
-/// The backups of the folder, newest first.
-#[derive(Debug, Default)]
-enum BackupList {
-    #[default]
-    Loading,
-    Loaded(Vec<BackupFile>),
-    Failed(AppError),
-}
-
 /// The settings view, on one section.
 pub struct SettingsView {
     section: SettingsSection,
     shell: WeakEntity<Shell>,
     services: Arc<Services>,
     language: Entity<Select>,
-    keep: Entity<NumberInput>,
     custom_accent: Entity<TextField>,
-    backups: BackupList,
-    creating: bool,
     projects: Option<Entity<super::settings_projects::ProjectsSettings>>,
     github: Option<Entity<super::github::settings::GitHubSettings>>,
     gemini: Option<Entity<super::settings_gemini::GeminiSettings>>,
@@ -94,6 +71,7 @@ pub struct SettingsView {
     editor: Option<Entity<super::settings_editor::EditorSettings>>,
     notifications: Option<Entity<super::settings_notifications::NotificationSettings>>,
     updates: Option<Entity<super::settings_updates::UpdateSettings>>,
+    storage: Option<Entity<super::settings_storage::StorageSettings>>,
     generic: Option<Entity<GenericSettings>>,
     /// Size, density and transparency (Appearance).
     size: Option<Entity<GenericSettings>>,
@@ -153,16 +131,6 @@ impl SettingsView {
                 cx,
             )
         });
-        let (min, max) = match settings.definition(definitions::BACKUP_KEEP).map(|d| d.kind) {
-            #[allow(clippy::cast_precision_loss, reason = "small bounds")]
-            Some(Kind::Int { min, max }) => (min as f64, max as f64),
-            _ => (1.0, 60.0),
-        };
-        #[allow(clippy::cast_precision_loss, reason = "a small count")]
-        let keep_value = settings.int(definitions::BACKUP_KEEP) as f64;
-        let keep = cx.new(|cx| {
-            NumberInput::new(msg!("settings-backups-keep"), Some(keep_value), window, cx).range(min, max)
-        });
         let custom_accent = cx.new(|cx| {
             TextField::new(
                 msg!("settings-appearance-customAccent"),
@@ -191,12 +159,6 @@ impl SettingsView {
             cx.subscribe(&language, |this: &mut Self, _, e: &SelectChanged, cx| {
                 this.set(definitions::LANGUAGE, serde_json::json!(e.0.as_ref()), cx);
             }),
-            cx.subscribe(&keep, |this: &mut Self, _, e: &NumberChanged, cx| {
-                if let Some(v) = e.0 {
-                    #[allow(clippy::cast_possible_truncation, reason = "bounded by the field")]
-                    this.set(definitions::BACKUP_KEEP, serde_json::json!(v.round() as i64), cx);
-                }
-            }),
             cx.subscribe(&custom_accent, |this: &mut Self, field, _: &Changed, cx| {
                 let value = field.read(cx).text(cx).trim().to_string();
                 if let Some(color) = Rgb::parse(&value) {
@@ -210,7 +172,7 @@ impl SettingsView {
             cx.notify();
         });
         subscriptions.shrink_to_fit();
-        let mut this = Self {
+        Self {
             section,
             projects: (section == SettingsSection::Projects).then(|| {
                 cx.new(|cx| super::settings_projects::ProjectsSettings::new(services.clone(), window, cx))
@@ -229,6 +191,11 @@ impl SettingsView {
             updates: (section == SettingsSection::Updates).then(|| {
                 cx.new(|cx| super::settings_updates::UpdateSettings::new(services.clone(), shell.clone(), cx))
             }),
+            storage: (section == SettingsSection::Storage).then(|| {
+                cx.new(|cx| {
+                    super::settings_storage::StorageSettings::new(services.clone(), shell.clone(), window, cx)
+                })
+            }),
             gemini: (section == SettingsSection::Git).then(|| {
                 cx.new(|cx| {
                     super::settings_gemini::GeminiSettings::new(services.assistant.clone(), window, cx)
@@ -245,17 +212,10 @@ impl SettingsView {
             shell,
             services,
             language,
-            keep,
             custom_accent,
-            backups: BackupList::Loading,
-            creating: false,
             confirm: None,
             subscriptions,
-        };
-        if section == SettingsSection::General {
-            this.load_backups(cx);
         }
-        this
     }
 
     /// Shows the settings matching `query` instead of the section.
@@ -348,101 +308,6 @@ impl SettingsView {
         cx.notify();
     }
 
-    fn load_backups(&mut self, cx: &mut Context<Self>) {
-        let backups = self.services.backups();
-        let task = cx.background_spawn(async move { backups.list() });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.backups = match result {
-                    Ok(mut list) => {
-                        list.sort_by_key(|b| std::cmp::Reverse(b.created_at));
-                        BackupList::Loaded(list)
-                    }
-                    Err(e) => BackupList::Failed(e),
-                };
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    fn create_backup(&mut self, cx: &mut Context<Self>) {
-        if self.creating {
-            return;
-        }
-        self.creating = true;
-        cx.notify();
-        let backups = self.services.backups();
-        let task = cx.background_spawn(async move { backups.create(BackupKind::Manual) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.creating = false;
-                match result {
-                    Ok(_) => {
-                        Toasts::success(msg!("settings-backups-created"), ToastOptions::default(), cx);
-                    }
-                    Err(e) => {
-                        Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
-                    }
-                }
-                this.load_backups(cx);
-            });
-        })
-        .detach();
-    }
-
-    fn ask_restore(&mut self, file: &BackupFile, window: &mut Window, cx: &mut Context<Self>) {
-        let date = Format::of(cx).date_time(file.created_at);
-        let mut spec = Confirmation::new(
-            msg!("settings-backups-restoreTitle", date = date),
-            msg!("settings-backups-restoreConfirm"),
-        );
-        spec.consequences = vec![
-            msg!("settings-backups-restoreRestart").into(),
-            msg!("settings-backups-restoreKeep").into(),
-        ];
-        let name = file.name.clone();
-        let confirm = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
-        self.subscriptions.push(cx.subscribe_in(
-            &confirm,
-            window,
-            move |this, _, outcome: &ConfirmOutcome, window, cx| {
-                this.confirm = None;
-                if *outcome == ConfirmOutcome::Confirmed {
-                    this.restore(&name, window, cx);
-                }
-                cx.notify();
-            },
-        ));
-        self.confirm = Some(confirm);
-        cx.notify();
-    }
-
-    fn restore(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let scheduled = self
-            .services
-            .backups()
-            .schedule_restore(&self.services.paths.data, name);
-        match scheduled {
-            Ok(()) => {
-                if let Some(shell) = self.shell.upgrade() {
-                    shell.update(cx, |s, cx| s.restart(window, cx));
-                }
-            }
-            Err(e) => {
-                Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
-            }
-        }
-    }
-
-    fn reveal_backups(&self, cx: &mut Context<Self>) {
-        if let Err(e) = nexora_platform::shell::reveal(&self.services.paths.backups) {
-            Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
-        }
-    }
-
     fn nav(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let searching = !self.results.is_empty() || !self.search.read(cx).text(cx).trim().is_empty();
@@ -493,7 +358,6 @@ impl SettingsView {
 
     #[allow(clippy::too_many_lines, reason = "one builder per section, in screen order")]
     fn general(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let settings = self.services.settings.clone();
         let language = section(
             &msg!("settings-general-language"),
             Some(&msg!("settings-general-languageDescription")),
@@ -501,50 +365,6 @@ impl SettingsView {
                 msg!("settings-general-languageLabel"),
                 self.language.clone(),
             )),
-            cx,
-        );
-        let this = cx.entity().downgrade();
-        let daily = Switch::new(
-            "backup-daily",
-            msg!("settings-backups-daily"),
-            settings.bool(definitions::BACKUP_DAILY),
-        )
-        .on_change(move |on, _, cx| {
-            let _ = this.update(cx, |this, cx| {
-                this.set(definitions::BACKUP_DAILY, serde_json::json!(on), cx);
-            });
-        });
-        let backups = section(
-            &msg!("settings-backups-title"),
-            Some(&msg!("settings-backups-description")),
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(12.0))
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(8.0))
-                        .child(
-                            Button::new("backup-create", msg!("settings-backups-create"))
-                                .icon(IconName::DatabaseBackup)
-                                .loading(self.creating)
-                                .on_click(cx.listener(|this, _, _, cx| this.create_backup(cx))),
-                        )
-                        .child(
-                            Button::new("backup-reveal", msg!("settings-backups-reveal"))
-                                .variant(ButtonVariant::Ghost)
-                                .icon(IconName::FolderOpen)
-                                .on_click(cx.listener(|this, _, _, cx| this.reveal_backups(cx))),
-                        ),
-                )
-                .child(self.backup_list(cx))
-                .child(daily)
-                .child(
-                    div()
-                        .w(px(256.0))
-                        .child(Field::new(msg!("settings-backups-keep"), self.keep.clone())),
-                ),
             cx,
         );
         let paths = &self.services.paths;
@@ -605,7 +425,7 @@ impl SettingsView {
             || div().into_any_element(),
             |rows| section(&msg!("settings-general-startup"), None, rows, cx),
         );
-        vec![language, startup, editor, backups, about]
+        vec![language, startup, editor, about]
     }
 
     fn generic_section(&self, title: &Msg, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -671,6 +491,47 @@ impl SettingsView {
         });
     }
 
+    fn forget_secrets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut spec = Confirmation::new(
+            msg!("settings-privacy-secretsTitle"),
+            msg!("settings-privacy-secretsConfirm"),
+        );
+        spec.consequences = vec![
+            msg!("settings-privacy-secretsGitHub").into(),
+            msg!("settings-privacy-secretsGemini").into(),
+            msg!("settings-privacy-secretsVariables").into(),
+        ];
+        self.ask(spec, window, cx, |this, cx| {
+            let (storage, github) = (this.services.storage.clone(), this.services.github.clone());
+            let task = cx.background_spawn(async move {
+                github.logout()?;
+                storage.forget_secrets().map(drop)
+            });
+            cx.spawn(async move |_, cx| {
+                let result = task.await;
+                cx.update(|cx| done(result, msg!("settings-privacy-secretsCleared"), cx));
+            })
+            .detach();
+        });
+    }
+
+    /// Writes the diagnostic file where the user chooses.
+    fn export_diagnostic(&self, cx: &mut Context<Self>) {
+        let storage = self.services.storage.clone();
+        let folder = std::path::PathBuf::from(crate::discovery::home_dir());
+        let chosen = cx.prompt_for_new_path(&folder, Some("nexora-diagnostic.txt"));
+        cx.spawn(async move |_, cx| {
+            let Ok(Ok(Some(path))) = chosen.await else {
+                return;
+            };
+            let result = cx
+                .background_spawn(async move { storage.write_diagnostic(&path) })
+                .await;
+            cx.update(|cx| done(result, msg!("settings-advanced-diagnosticDone"), cx));
+        })
+        .detach();
+    }
+
     #[allow(clippy::too_many_lines, reason = "one tree, one row per kind of data")]
     fn privacy(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let theme = cx.global::<Theme>().clone();
@@ -704,34 +565,6 @@ impl SettingsView {
                 })),
             cx,
         );
-        let row = |i: usize, title: Msg, description: Msg, button: AnyElement, cx: &mut Context<Self>| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(16.0))
-                .when(i > 0, |d| {
-                    d.mt(px(12.0))
-                        .pt(px(12.0))
-                        .border_t_1()
-                        .border_color(theme.palette.border)
-                })
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .gap(px(4.0))
-                        .child(div().text_size(text_px(text::SM.size)).child(t(&title, cx)))
-                        .child(
-                            div()
-                                .text_size(text_px(text::XS.size))
-                                .text_color(theme.palette.text_muted)
-                                .child(t(&description, cx)),
-                        ),
-                )
-                .child(div().flex_none().child(button))
-        };
         let search_button = Button::new("clear-search", msg!("settings-privacy-clear"))
             .icon(IconName::Trash2)
             .on_click(cx.listener(|this, _, window, cx| this.clear_search_history(window, cx)))
@@ -740,19 +573,30 @@ impl SettingsView {
             .icon(IconName::Trash2)
             .on_click(cx.listener(|this, _, window, cx| this.clear_notifications(window, cx)))
             .into_any_element();
+        let secrets_button = Button::new("forget-secrets", msg!("settings-privacy-clear"))
+            .icon(IconName::Trash2)
+            .on_click(cx.listener(|this, _, window, cx| this.forget_secrets(window, cx)))
+            .into_any_element();
         let rows = vec![
-            row(
+            action_row(
                 0,
-                msg!("settings-privacy-search"),
+                &msg!("settings-privacy-search"),
                 msg!("settings-privacy-searchDescription"),
                 search_button,
                 cx,
             ),
-            row(
+            action_row(
                 1,
-                msg!("settings-privacy-notifications"),
+                &msg!("settings-privacy-notifications"),
                 msg!("settings-privacy-notificationsDescription"),
                 notifications_button,
+                cx,
+            ),
+            action_row(
+                2,
+                &msg!("settings-privacy-secrets"),
+                msg!("settings-privacy-secretsDescription"),
+                secrets_button,
                 cx,
             ),
         ];
@@ -830,80 +674,22 @@ impl SettingsView {
             div().flex().flex_col().children(rows),
             cx,
         ));
+        let export = Button::new("export-diagnostic", msg!("settings-advanced-diagnosticExport"))
+            .icon(IconName::Download)
+            .on_click(cx.listener(|this, _, _, cx| this.export_diagnostic(cx)));
+        sections.push(section(
+            &msg!("settings-advanced-diagnostic"),
+            None,
+            action_row(
+                0,
+                &msg!("settings-advanced-diagnosticTitle"),
+                msg!("settings-advanced-diagnosticDescription"),
+                export,
+                cx,
+            ),
+            cx,
+        ));
         sections
-    }
-
-    fn backup_list(&self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.global::<Theme>().clone();
-        match &self.backups {
-            BackupList::Loading => div().into_any_element(),
-            BackupList::Failed(e) => {
-                let this = cx.entity().downgrade();
-                ErrorState::new("backups-error", e)
-                    .on_retry(move |_, _, cx| {
-                        let _ = this.update(cx, |this, cx| {
-                            this.backups = BackupList::Loading;
-                            this.load_backups(cx);
-                        });
-                    })
-                    .into_any_element()
-            }
-            BackupList::Loaded(list) if list.is_empty() => div()
-                .text_size(text_px(text::XS.size))
-                .text_color(theme.palette.text_faint)
-                .child(t(&msg!("settings-backups-none"), cx))
-                .into_any_element(),
-            BackupList::Loaded(list) => {
-                let format = Format::of(cx);
-                div()
-                    .id("backup-list")
-                    .accessible(Role::List, t(&msg!("settings-backups-title"), cx))
-                    .flex()
-                    .flex_col()
-                    .max_h(px(288.0))
-                    .overflow_y_scroll()
-                    .rounded(px(radius::MD))
-                    .border_1()
-                    .border_color(theme.palette.border)
-                    .children(list.iter().enumerate().map(|(i, file)| {
-                        let restore_file = file.clone();
-                        div()
-                            .id(("backup", i))
-                            .accessible(Role::ListItem, format.date_time(file.created_at))
-                            .flex()
-                            .items_center()
-                            .gap(px(8.0))
-                            .px(px(8.0))
-                            .py(px(6.0))
-                            .when(i > 0, |d| d.border_t_1().border_color(theme.palette.border))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(format.date_time(file.created_at))
-                                    .child(
-                                        div()
-                                            .text_size(text_px(text::XS2.size))
-                                            .text_color(theme.palette.text_faint)
-                                            .child(format.bytes(file.size)),
-                                    ),
-                            )
-                            .child(Badge::new(kind_label(file.kind)))
-                            .child(
-                                Button::new(("restore", i), msg!("settings-backups-restore"))
-                                    .size(ButtonSize::Xs)
-                                    .icon(IconName::History)
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.ask_restore(&restore_file, window, cx);
-                                    })),
-                            )
-                    }))
-                    .scrollbar()
-                    .into_any_element()
-            }
-        }
     }
 
     #[allow(clippy::too_many_lines, reason = "one builder per section, in screen order")]
@@ -1106,8 +892,45 @@ fn generic_keys(section: SettingsSection) -> Option<&'static [&'static str]> {
     }
 }
 
+/// A line of a section: what a button does, and the button.
+pub(super) fn action_row(
+    i: usize,
+    title: &Msg,
+    description: impl Into<Text>,
+    button: impl IntoElement,
+    cx: &App,
+) -> gpui::Div {
+    let theme = cx.global::<Theme>();
+    div()
+        .flex()
+        .items_center()
+        .gap(px(16.0))
+        .when(i > 0, |d| {
+            d.mt(px(12.0))
+                .pt(px(12.0))
+                .border_t_1()
+                .border_color(theme.palette.border)
+        })
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(px(4.0))
+                .child(div().text_size(text_px(text::SM.size)).child(t(title, cx)))
+                .child(
+                    div()
+                        .text_size(text_px(text::XS.size))
+                        .text_color(theme.palette.text_muted)
+                        .child(nexora_ui::i18n::text(&description.into(), cx)),
+                ),
+        )
+        .child(div().flex_none().child(button))
+}
+
 /// A toast with the result of clearing something.
-fn done(result: Result<(), AppError>, cleared: Msg, cx: &mut App) {
+pub(super) fn done(result: Result<(), AppError>, cleared: Msg, cx: &mut App) {
     match result {
         Ok(()) => {
             Toasts::success(cleared, ToastOptions::default(), cx);
@@ -1184,6 +1007,12 @@ impl Render for SettingsView {
                 .collect(),
             SettingsSection::Updates => self
                 .updates
+                .clone()
+                .map(IntoElement::into_any_element)
+                .into_iter()
+                .collect(),
+            SettingsSection::Storage => self
+                .storage
                 .clone()
                 .map(IntoElement::into_any_element)
                 .into_iter()

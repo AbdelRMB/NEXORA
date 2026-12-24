@@ -166,13 +166,15 @@ pub enum SettingsSection {
     Updates,
     /// What is kept on the computer, and clearing it.
     Privacy,
+    /// Sizes, backups, clean-up, reset.
+    Storage,
     /// Logs and diagnostics.
     Advanced,
 }
 
 impl SettingsSection {
     /// Every section, in order.
-    pub const ALL: [SettingsSection; 10] = [
+    pub const ALL: [SettingsSection; 11] = [
         SettingsSection::General,
         SettingsSection::Appearance,
         SettingsSection::Projects,
@@ -182,6 +184,7 @@ impl SettingsSection {
         SettingsSection::Notifications,
         SettingsSection::Updates,
         SettingsSection::Privacy,
+        SettingsSection::Storage,
         SettingsSection::Advanced,
     ];
 
@@ -198,6 +201,7 @@ impl SettingsSection {
             SettingsSection::Notifications => "notifications",
             SettingsSection::Updates => "updates",
             SettingsSection::Privacy => "privacy",
+            SettingsSection::Storage => "storage",
             SettingsSection::Advanced => "advanced",
         }
     }
@@ -215,6 +219,7 @@ impl SettingsSection {
             SettingsSection::Notifications => IconName::Bell,
             SettingsSection::Updates => IconName::CloudDownload,
             SettingsSection::Privacy => IconName::ShieldCheck,
+            SettingsSection::Storage => IconName::DatabaseBackup,
             SettingsSection::Advanced => IconName::Settings,
         }
     }
@@ -232,6 +237,7 @@ impl SettingsSection {
             SettingsSection::Notifications => msg!("settings-sections-notifications"),
             SettingsSection::Updates => msg!("settings-sections-updates"),
             SettingsSection::Privacy => msg!("settings-sections-privacy"),
+            SettingsSection::Storage => msg!("settings-sections-storage"),
             SettingsSection::Advanced => msg!("settings-sections-advanced"),
         }
     }

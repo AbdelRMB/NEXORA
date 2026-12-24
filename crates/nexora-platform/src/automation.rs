@@ -22,7 +22,7 @@ use windows::Win32::UI::Accessibility::{
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClientRect, GetWindowRect, GetWindowTextLengthW, GetWindowThreadProcessId,
     IsWindowVisible, PostMessageW, WM_CHAR, WM_CLOSE, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP,
 };
 use windows::core::BOOL;
 
@@ -312,6 +312,14 @@ impl Window {
         self.post(WM_MOUSEMOVE, 0, at);
         self.post(WM_RBUTTONDOWN, 2, at);
         self.post(WM_RBUTTONUP, 0, at);
+    }
+
+    /// Turns the wheel over a point of the screen, down when `notches` is
+    /// negative.
+    pub fn wheel(self, x: i32, y: i32, notches: i16) {
+        let turn = notches.saturating_mul(120).cast_unsigned();
+        let at = ((y as isize & 0xFFFF) << 16) | (x as isize & 0xFFFF);
+        self.post(WM_MOUSEWHEEL, usize::from(turn) << 16, at);
     }
 
     /// What the window shows, even behind others; `None` when it is gone or

@@ -561,6 +561,19 @@ impl GitHubService {
         Ok(())
     }
 
+    /// Forgets the answers kept about `repository` (`owner/name`): they are
+    /// asked again.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn clear_cache_of(&self, repository: &str) -> Result<(), AppError> {
+        self.inner
+            .db
+            .write(|tx| q::clear_github_cache_of(tx, repository).db())
+            .map(drop)
+    }
+
     fn after_login(&self) {
         if let Err(e) = self.refresh_all() {
             tracing::info!(error = %e, "GitHub repositories not verified");

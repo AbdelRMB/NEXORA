@@ -136,6 +136,11 @@ const BACKUP_FIRST: Duration = Duration::from_mins(5);
 const INTEGRITY_CHECK: Duration = Duration::from_hours(24);
 const INTEGRITY_FIRST: Duration = Duration::from_mins(2);
 
+/// How often what expired is removed from the database, and the wait before
+/// the first time.
+const MAINTENANCE: Duration = Duration::from_hours(24);
+const MAINTENANCE_FIRST: Duration = Duration::from_mins(10);
+
 /// The services shared by the interface.
 #[derive(Clone, Debug)]
 pub struct Services {
@@ -183,6 +188,8 @@ pub struct Services {
     pub terminal: crate::terminals::TerminalService,
     /// Writes commit messages, with the Gemini key of the user.
     pub assistant: crate::assistant::Assistant,
+    /// Sizes, clean-up, reset and diagnostics.
+    pub storage: crate::storage::Storage,
     /// Automatic updates.
     pub updates: crate::updates::UpdateService,
 }
@@ -199,6 +206,9 @@ pub struct Services {
 )]
 pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     paths.ensure()?;
+    if crate::storage::apply_pending_reset(&paths)? {
+        tracing::info!("application reset");
+    }
     let now = SystemTime::now();
     let db_file = paths.database_file();
     let restored = match nexora_db::backups::apply_pending_restore(&db_file, &paths.backups, now) {
@@ -288,6 +298,13 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     terminal.follow(&bus);
     let updates = updates_service(&paths, &db, &bus, &settings, &jobs);
     Ok(Services {
+        storage: crate::storage::Storage::new(
+            db.clone(),
+            paths.clone(),
+            settings.clone(),
+            store,
+            projects.repository().clone(),
+        ),
         tasks: crate::tasks::Tasks::new(db.clone(), projects.clone(), bus.clone()),
         notes: crate::notes::Notes::new(db.clone(), projects.clone(), bus.clone()),
         files: crate::files::Files::new(db.clone(), projects.clone(), git.clone(), bus.clone()),
@@ -474,6 +491,15 @@ impl Services {
             || TRASH_CHECK,
             move |_| notes.purge().map(|_| ()),
         ));
+        let storage = self.storage.clone();
+        self.scheduler.add(
+            Task::new(
+                "db.maintenance",
+                || MAINTENANCE,
+                move |_| storage.maintain(nexora_core::clock::unix_millis(SystemTime::now())),
+            )
+            .first_delay(MAINTENANCE_FIRST),
+        );
         self.start_discovery();
         self.git.start_background(&self.scheduler);
         self.github.start_background(&self.scheduler);

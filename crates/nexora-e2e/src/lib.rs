@@ -341,6 +341,18 @@ impl App {
         std::thread::sleep(LOOK);
     }
 
+    /// Turns the wheel in the middle of the window, down when `notches` is
+    /// negative.
+    pub fn scroll(&self, notches: i16) {
+        let b = self.window().bounds();
+        self.window().wheel(
+            i32::midpoint(b.left, b.right),
+            i32::midpoint(b.top, b.bottom),
+            notches,
+        );
+        std::thread::sleep(LOOK);
+    }
+
     /// Writes what the window shows in `<name>.png`, in the folder of
     /// `NEXORA_E2E_SHOTS`; nothing without it.
     pub fn shot(&self, name: &str) {

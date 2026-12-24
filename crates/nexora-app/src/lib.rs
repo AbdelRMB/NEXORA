@@ -26,6 +26,7 @@ pub mod shell;
 mod shell_workspaces;
 pub mod snippets;
 pub mod startup;
+pub mod storage;
 pub mod tasks;
 pub mod terminals;
 pub mod updates;

@@ -258,11 +258,13 @@ fn the_settings_are_searched_and_drawn_from_the_registry(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-fn a_backup_is_made_from_the_general_settings(cx: &mut TestAppContext) {
+fn a_backup_is_made_from_the_storage_settings(cx: &mut TestAppContext) {
     let f = open(cx);
     // The list of the backups ends the page.
     f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(2000.0)));
     assert!(testing::click(f.cx, Role::Link, "Settings"));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Link, "Storage"));
     f.cx.run_until_parked();
     assert_eq!(Tree::capture(f.cx).names(Role::ListItem), Vec::<String>::new());
     assert!(testing::click(f.cx, Role::Button, "Back up now"));

@@ -37,6 +37,8 @@ pub(super) struct Unsaved {
     pub(super) text: String,
 }
 
+/// The folder of the sessions, in the data folder.
+pub(crate) const DIR: &str = "files-sessions";
 const SESSION: &str = "session.json";
 const UNSAVED: &str = "unsaved-";
 
@@ -70,7 +72,7 @@ impl Store {
     pub(super) fn new(data: &Path, project: &str) -> Option<Self> {
         nexora_core::Id::parse(project).ok()?;
         Some(Self {
-            folder: data.join("files-sessions").join(project),
+            folder: data.join(DIR).join(project),
         })
     }
 

@@ -26,7 +26,9 @@ pub enum Value {
 }
 
 impl Value {
-    fn to_json(&self) -> Json {
+    /// The value, as it is stored.
+    #[must_use]
+    pub fn to_json(&self) -> Json {
         match self {
             Value::Bool(b) => Json::Bool(*b),
             Value::Int(n) => Json::from(*n),

@@ -58,6 +58,7 @@ Aucune commande Git ne peut attendre des identifiants : `GIT_TERMINAL_PROMPT=0`,
 ## Secrets
 
 - Stockés uniquement dans le coffre du système (`nexora-secrets`, Gestionnaire d'identifiants Windows) ; si le coffre est indisponible, l'opération échoue (`SECRET_STORE_UNAVAILABLE`) : jamais de repli en clair.
+- *Paramètres › Confidentialité* supprime tous les secrets de l’application ; la réinitialisation aussi. La désinstallation ne touche pas au coffre : les supprimer avant.
 - La base, les événements et les logs ne contiennent jamais de secret. Le type `Secret` ne s'affiche jamais (`***`).
 - Tous les logs passent par le masquage, qui remplace les tokens GitHub, les en-têtes `Authorization`, les jetons `Bearer`, les clés privées et les identifiants dans les URL. Un test vérifie qu'aucun token d'un corpus d'exemples n'apparaît dans la sortie.
 

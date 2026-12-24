@@ -31,7 +31,8 @@ use crate::startup::Services;
 #[must_use]
 pub fn section_of(definition: &Definition) -> SettingsSection {
     match definition.category {
-        "general" | "backup" | "editor" => SettingsSection::General,
+        "general" | "editor" => SettingsSection::General,
+        "backup" => SettingsSection::Storage,
         "appearance" => SettingsSection::Appearance,
         "discovery" => SettingsSection::Projects,
         "terminal" => SettingsSection::Terminal,

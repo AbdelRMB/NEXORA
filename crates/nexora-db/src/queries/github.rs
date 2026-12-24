@@ -17,6 +17,50 @@ pub fn clear_github_cache(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
+const CLEAR_GITHUB_CACHE_OF: &str = r"DELETE FROM github_api_cache
+WHERE instr(lower(key) || '/', '/repos/' || lower(?1) || '/') > 0
+   OR instr(lower(key), '/repos/' || lower(?1) || '?') > 0";
+
+/// `ClearGitHubCacheOf` (`:execrows`): the answers about one repository
+/// (`owner/name`).
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn clear_github_cache_of(conn: &Connection, repository: &str) -> rusqlite::Result<usize> {
+    let mut stmt = conn.prepare_cached(CLEAR_GITHUB_CACHE_OF)?;
+    stmt.execute(rusqlite::params![repository])
+}
+
+const GITHUB_CACHE_SIZE: &str = r"SELECT COALESCE(SUM(LENGTH(body)), 0) FROM github_api_cache";
+
+/// `GitHubCacheSize` (`:one`): the bytes of the answers kept.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn github_cache_size(conn: &Connection) -> rusqlite::Result<i64> {
+    let mut stmt = conn.prepare_cached(GITHUB_CACHE_SIZE)?;
+    stmt.query_row([], |r| r.get(0))
+}
+
+const TRIM_GITHUB_CACHE: &str = r"DELETE FROM github_api_cache WHERE key IN (
+  SELECT key FROM (
+    SELECT key, SUM(LENGTH(body)) OVER (ORDER BY fetched_at DESC, key) AS kept FROM github_api_cache
+  ) WHERE kept > ?
+)";
+
+/// `TrimGitHubCache` (`:execrows`): keeps the newest answers, up to
+/// `bytes`.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn trim_github_cache(conn: &Connection, bytes: i64) -> rusqlite::Result<usize> {
+    let mut stmt = conn.prepare_cached(TRIM_GITHUB_CACHE)?;
+    stmt.execute(rusqlite::params![bytes])
+}
+
 const CLEAR_GITHUB_REPOSITORIES: &str = r"DELETE FROM github_repositories";
 
 /// `ClearGitHubRepositories` (`:exec`).
@@ -623,6 +667,9 @@ pub(crate) const ALL: &[(&str, &str)] = &[
     ("DeleteGitHubCi", DELETE_GITHUB_CI),
     ("ClearGitHubCi", CLEAR_GITHUB_CI),
     ("ClearGitHubCache", CLEAR_GITHUB_CACHE),
+    ("ClearGitHubCacheOf", CLEAR_GITHUB_CACHE_OF),
+    ("GitHubCacheSize", GITHUB_CACHE_SIZE),
+    ("TrimGitHubCache", TRIM_GITHUB_CACHE),
     ("ClearGitHubRepositories", CLEAR_GITHUB_REPOSITORIES),
     ("CountLocalOnlyRepositories", COUNT_LOCAL_ONLY_REPOSITORIES),
     ("DeleteGitHubAccounts", DELETE_GITHUB_ACCOUNTS),

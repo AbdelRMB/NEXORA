@@ -9,7 +9,7 @@ mod menus;
 mod moves;
 mod preview;
 mod run;
-mod session;
+pub(crate) mod session;
 mod state;
 mod tabs;
 

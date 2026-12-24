@@ -836,6 +836,20 @@ pub fn list_runs(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<Discover
     .collect()
 }
 
+const PURGE_RUNS: &str = r"DELETE FROM discovery_runs
+WHERE started_at < ? AND status NOT IN ('running', 'paused')
+  AND id NOT IN (SELECT id FROM discovery_runs ORDER BY started_at DESC LIMIT 10)";
+
+/// `PurgeRuns` (`:execrows`): the last ten always stay.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn purge_runs(conn: &Connection, started_at: i64) -> rusqlite::Result<usize> {
+    let mut stmt = conn.prepare_cached(PURGE_RUNS)?;
+    stmt.execute(rusqlite::params![started_at])
+}
+
 /// Row of [`list_unseen_active_projects`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ListUnseenActiveProjectsRow {
@@ -1310,6 +1324,7 @@ pub(crate) const ALL: &[(&str, &str)] = &[
     ("ListUnseenActiveProjects", LIST_UNSEEN_ACTIVE_PROJECTS),
     ("ListVolumes", LIST_VOLUMES),
     ("MarkVolumeProjectsUnavailable", MARK_VOLUME_PROJECTS_UNAVAILABLE),
+    ("PurgeRuns", PURGE_RUNS),
     ("SetDefaultExclusion", SET_DEFAULT_EXCLUSION),
     ("SetDetectedLanguage", SET_DETECTED_LANGUAGE),
     ("SetProjectParent", SET_PROJECT_PARENT),

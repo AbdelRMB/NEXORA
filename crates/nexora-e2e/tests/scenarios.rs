@@ -388,3 +388,35 @@ fn the_notes_offer_files() {
     app.shot("notes-menu");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_storage_is_shown_cleaned_and_reset_after_a_word() {
+    let world = World::new();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-settings"));
+    page(&app, &msg!("settings-sections-privacy"));
+    app.find(Control::BUTTON, &app.t(&msg!("settings-privacy-clear")));
+    app.shot("settings-privacy");
+    page(&app, &msg!("settings-sections-advanced"));
+    app.find(
+        Control::BUTTON,
+        &app.t(&msg!("settings-advanced-diagnosticExport")),
+    );
+    app.shot("settings-advanced");
+    page(&app, &msg!("settings-sections-storage"));
+    app.click(Control::BUTTON, &msg!("settings-backups-create"));
+    app.click(Control::BUTTON, &msg!("settings-storage-compact"));
+    app.find(Control::BUTTON, &app.t(&msg!("settings-backups-restore")));
+    app.shot("settings-storage");
+    assert_eq!(app.text_problems(), Vec::<String>::new());
+    app.scroll(-20);
+    app.click(Control::BUTTON, &msg!("settings-storage-reset"));
+    app.find(
+        Control::EDIT,
+        &app.t(&msg!("ui-confirm-typeToConfirm", text = "NEXORA")),
+    );
+    app.shot("settings-reset");
+    app.press(Key::Escape);
+    app.close();
+}
