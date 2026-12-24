@@ -1168,3 +1168,36 @@ fn files_are_committed_on_a_branch_or_on_a_new_one() {
     assert!(c.commit_files("octo", "repo-1", &commit).is_err());
     assert_eq!(gh.with(|s| s.writes.len()), before);
 }
+
+#[test]
+fn the_pull_requests_of_the_account_are_searched() {
+    use crate::Concern;
+    use serde_json::json;
+    let gh = FakeGitHub::start(State::default());
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    gh.with(|s| {
+        s.routes.insert(
+            "/search/issues".into(),
+            json!({"total_count": 1, "items": [{
+                "number": 7, "title": "Zoom", "state": "open", "draft": true, "user": {"login": "ann"},
+                "updated_at": "2026-12-20T10:00:00Z", "html_url": "https://github.com/octo/app/pull/7",
+                "repository_url": "https://api.github.com/repos/octo/app", "pull_request": {},
+            }]}),
+        );
+    });
+    for concern in Concern::ALL {
+        let list = f.client.my_pulls(Priority::Page, concern, false).unwrap();
+        assert_eq!((list[0].number, list[0].repository()), (7, "octo/app"));
+        assert_eq!(list[0].status(), PullStatus::Draft);
+    }
+    // Each one is a search of its own, then kept.
+    f.client.my_pulls(Priority::Page, Concern::Review, false).unwrap();
+    let asked: Vec<String> = gh
+        .paths()
+        .into_iter()
+        .filter(|p| p.starts_with("/search"))
+        .collect();
+    assert_eq!(asked.len(), 3, "{asked:?}");
+    assert!(asked[0].contains("review-requested%3A%40me"), "{asked:?}");
+}

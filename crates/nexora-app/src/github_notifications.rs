@@ -72,7 +72,19 @@ impl GitHubService {
     pub fn inbox(&self, all: bool, force: bool) -> Result<Vec<InboxThread>, AppError> {
         let list = self.inner.client.notifications(all, force)?;
         let list = without_done(list, &self.done_threads());
-        // The clone used last, when there are several.
+        let projects = self.projects_by_repository()?;
+        Ok(list
+            .into_iter()
+            .map(|thread| InboxThread {
+                project: projects.get(&thread.repository.full_name.to_lowercase()).cloned(),
+                thread,
+            })
+            .collect())
+    }
+
+    /// The project of each repository on this computer, by `owner/name` in
+    /// lowercase; the clone used last when there are several.
+    pub(super) fn projects_by_repository(&self) -> Result<HashMap<String, String>, AppError> {
         let mut projects: HashMap<String, (i64, String)> = HashMap::new();
         for repo in self.items()? {
             for name in [
@@ -86,15 +98,7 @@ impl GitHubService {
                 }
             }
         }
-        Ok(list
-            .into_iter()
-            .map(|thread| InboxThread {
-                project: projects
-                    .get(&thread.repository.full_name.to_lowercase())
-                    .map(|(_, id)| id.clone()),
-                thread,
-            })
-            .collect())
+        Ok(projects.into_iter().map(|(name, (_, id))| (name, id)).collect())
     }
 
     /// Marks a thread read or done, or unsubscribes from it.

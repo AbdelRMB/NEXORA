@@ -799,3 +799,17 @@ github-edit-pullOpened = Committed to { $branch }, pull request #{ $number } ope
 github-edit-pullFailed = Committed to { $branch }, but the pull request could not be opened. Open it from the Pull requests tab.
 github-table-clearCache = Clear the cached data
 github-table-cacheCleared = Cached data cleared
+github-page-pulls = My pull requests
+github-mine-which = Pull requests shown
+github-mine-review = To review
+github-mine-author = Created by me
+github-mine-assigned = Assigned to me
+github-mine-count =
+    { $count ->
+        [one] { $count } pull request
+       *[other] { $count } pull requests
+    }
+github-mine-noReview = No review is waiting for you
+github-mine-noAuthor = You have no open pull request
+github-mine-noAssigned = No open pull request is assigned to you
+github-mine-connectHint = Your pull requests appear here once connected (Settings › GitHub).

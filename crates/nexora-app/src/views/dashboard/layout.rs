@@ -36,6 +36,8 @@ pub enum Kind {
     Terminals,
     /// Last commit of each repository.
     GitActivity,
+    /// Failed workflows, pull requests to review and of the user.
+    GitHub,
     /// Tasks late, due today or in progress.
     Tasks,
     /// The last notifications.
@@ -67,11 +69,12 @@ pub struct Spec {
 
 impl Kind {
     /// Every widget, in the order of the gallery.
-    pub const ALL: [Kind; 13] = [
+    pub const ALL: [Kind; 14] = [
         Kind::RecentProjects,
         Kind::GitAttention,
         Kind::Favorites,
         Kind::GitActivity,
+        Kind::GitHub,
         Kind::Terminals,
         Kind::Tasks,
         Kind::Notifications,
@@ -93,6 +96,7 @@ impl Kind {
             Kind::GitAttention => "gitAttention",
             Kind::Terminals => "terminals",
             Kind::GitActivity => "gitActivity",
+            Kind::GitHub => "gitHub",
             Kind::Tasks => "tasks",
             Kind::Notifications => "notifications",
             Kind::PinnedNotes => "pinnedNotes",
@@ -119,6 +123,7 @@ impl Kind {
             Kind::GitAttention => msg!("views-dashboard-widgets-gitAttention"),
             Kind::Terminals => msg!("views-dashboard-widgets-terminals"),
             Kind::GitActivity => msg!("views-dashboard-widgets-gitActivity"),
+            Kind::GitHub => msg!("views-dashboard-widgets-gitHub"),
             Kind::Tasks => msg!("views-dashboard-widgets-tasks"),
             Kind::Notifications => msg!("views-dashboard-widgets-notifications"),
             Kind::PinnedNotes => msg!("views-dashboard-widgets-pinnedNotes"),
@@ -126,6 +131,27 @@ impl Kind {
             Kind::Discovery => msg!("views-dashboard-widgets-discovery"),
             Kind::GettingStarted => msg!("views-dashboard-widgets-gettingStarted"),
             Kind::Build => msg!("views-dashboard-widgets-build"),
+        }
+    }
+
+    /// What it shows, in a sentence.
+    #[must_use]
+    pub fn about(self) -> Msg {
+        match self {
+            Kind::RecentProjects => msg!("views-dashboard-about-recentProjects"),
+            Kind::Favorites => msg!("views-dashboard-about-favorites"),
+            Kind::RecentlyModified => msg!("views-dashboard-about-recentlyModified"),
+            Kind::GitAttention => msg!("views-dashboard-about-gitAttention"),
+            Kind::Terminals => msg!("views-dashboard-about-terminals"),
+            Kind::GitActivity => msg!("views-dashboard-about-gitActivity"),
+            Kind::GitHub => msg!("views-dashboard-about-gitHub"),
+            Kind::Tasks => msg!("views-dashboard-about-tasks"),
+            Kind::Notifications => msg!("views-dashboard-about-notifications"),
+            Kind::PinnedNotes => msg!("views-dashboard-about-pinnedNotes"),
+            Kind::Shortcuts => msg!("views-dashboard-about-shortcuts"),
+            Kind::Discovery => msg!("views-dashboard-about-discovery"),
+            Kind::GettingStarted => msg!("views-dashboard-about-gettingStarted"),
+            Kind::Build => msg!("views-dashboard-about-build"),
         }
     }
 
@@ -139,6 +165,7 @@ impl Kind {
             Kind::GitAttention => IconName::GitBranch,
             Kind::Terminals => IconName::SquareTerminal,
             Kind::GitActivity => IconName::GitCommitHorizontal,
+            Kind::GitHub => IconName::GitPullRequest,
             Kind::Tasks => IconName::ListTodo,
             Kind::Notifications => IconName::Bell,
             Kind::PinnedNotes => IconName::Pin,
@@ -153,7 +180,7 @@ impl Kind {
     #[must_use]
     pub const fn spec(self) -> Spec {
         let (min_span, max_span, span, rows) = match self {
-            Kind::RecentProjects | Kind::GitAttention => (4, 12, 6, 2),
+            Kind::RecentProjects | Kind::GitAttention | Kind::GitHub => (4, 12, 6, 2),
             Kind::GitActivity => (4, 12, 8, 2),
             Kind::Favorites
             | Kind::Terminals
@@ -263,6 +290,79 @@ impl Default for Layout {
     }
 }
 
+/// A layout made for a way of working.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Preset {
+    /// Coding: projects, repositories, terminals.
+    Code,
+    /// Reviewing on GitHub.
+    Review,
+    /// Following tasks and projects.
+    Planning,
+}
+
+impl Preset {
+    /// Every preset, in the order of the menu.
+    pub const ALL: [Self; 3] = [Self::Code, Self::Review, Self::Planning];
+
+    /// Stable identifier.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Code => "code",
+            Self::Review => "review",
+            Self::Planning => "planning",
+        }
+    }
+
+    /// Its name.
+    #[must_use]
+    pub fn title(self) -> Msg {
+        match self {
+            Self::Code => msg!("views-dashboard-preset-code"),
+            Self::Review => msg!("views-dashboard-preset-review"),
+            Self::Planning => msg!("views-dashboard-preset-planning"),
+        }
+    }
+
+    /// Its icon.
+    #[must_use]
+    pub const fn icon(self) -> IconName {
+        match self {
+            Self::Code => IconName::FileCode2,
+            Self::Review => IconName::GitPullRequest,
+            Self::Planning => IconName::ListTodo,
+        }
+    }
+
+    /// Its widgets, width and height, in full lines of 12 columns.
+    const fn widgets(self) -> &'static [(Kind, u8, u8)] {
+        match self {
+            Self::Code => &[
+                (Kind::RecentProjects, 8, 2),
+                (Kind::Terminals, 4, 2),
+                (Kind::GitAttention, 6, 2),
+                (Kind::GitActivity, 6, 2),
+                (Kind::RecentlyModified, 6, 2),
+                (Kind::Shortcuts, 6, 2),
+            ],
+            Self::Review => &[
+                (Kind::GitHub, 8, 3),
+                (Kind::Notifications, 4, 3),
+                (Kind::GitActivity, 6, 2),
+                (Kind::GitAttention, 6, 2),
+            ],
+            Self::Planning => &[
+                (Kind::Tasks, 6, 3),
+                (Kind::PinnedNotes, 6, 3),
+                (Kind::Favorites, 6, 2),
+                (Kind::RecentProjects, 6, 2),
+                (Kind::Notifications, 12, 1),
+            ],
+        }
+    }
+}
+
 /// The file of the layout.
 #[must_use]
 pub fn file(data: &Path) -> PathBuf {
@@ -355,6 +455,30 @@ impl Layout {
         if !self.contains(kind) {
             self.widgets.push(Placement::new(kind));
         }
+    }
+
+    /// Adds `kind` at the place of `target`, or moves it there.
+    pub fn put_at(&mut self, kind: Kind, target: Kind) {
+        self.add(kind);
+        self.move_to(kind, target);
+    }
+
+    /// Replaces the widgets by those of `preset`; the shortcuts and the
+    /// filter of the user stay with the widgets it has too.
+    pub fn apply(&mut self, preset: Preset) {
+        let old = std::mem::take(&mut self.widgets);
+        self.widgets = preset
+            .widgets()
+            .iter()
+            .map(|(kind, span, rows)| {
+                let known = old.iter().find(|p| p.kind == *kind).cloned();
+                Placement {
+                    span: *span,
+                    rows: *rows,
+                    ..known.unwrap_or_else(|| Placement::new(*kind))
+                }
+            })
+            .collect();
     }
 
     /// Removes `kind`.
@@ -456,9 +580,63 @@ pub fn effective_span(span: u8, width: f32) -> u8 {
     }
 }
 
+/// The lines of the grid: how many widgets each one takes, given their
+/// widths. Counted in columns, not left to the wrapping of the pixels: two
+/// thirds and one third, once rounded, may not fit in a whole.
+#[must_use]
+pub fn lines(spans: &[u8]) -> Vec<usize> {
+    let mut lines = Vec::new();
+    let mut used = 0;
+    for span in spans {
+        match lines.last_mut() {
+            Some(count) if used + span <= COLUMNS => {
+                *count += 1;
+                used += span;
+            }
+            _ => {
+                lines.push(1);
+                used = *span;
+            }
+        }
+    }
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_widgets_fill_the_lines_in_order() {
+        assert_eq!(lines(&[8, 4, 6, 6, 12, 6]), [2, 2, 1, 1]);
+        assert_eq!(lines(&[8, 6, 4, 3]), [1, 2, 1]);
+        assert_eq!(lines(&[3, 3, 3, 3, 3]), [4, 1]);
+        assert_eq!(lines(&[]), [0; 0]);
+    }
+
+    #[test]
+    fn a_preset_fills_its_lines_and_keeps_the_shortcuts() {
+        for preset in Preset::ALL {
+            let mut layout = Layout::default();
+            layout.add_shortcut(Shortcut::Page("projects".into()));
+            layout.apply(preset);
+            assert_eq!(layout.clone().normalized(), layout, "{preset:?}: sizes allowed");
+            let columns: u32 = layout.widgets.iter().map(|p| u32::from(p.span)).sum();
+            assert_eq!(columns % u32::from(COLUMNS), 0, "{preset:?}");
+            if layout.contains(Kind::Shortcuts) {
+                assert_eq!(layout.shortcuts().len(), 1);
+            }
+        }
+    }
+
+    #[test]
+    fn a_widget_of_the_gallery_is_put_where_it_is_dropped() {
+        let mut layout = Layout::default();
+        layout.put_at(Kind::Tasks, Kind::RecentProjects);
+        assert_eq!(layout.widgets[1].kind, Kind::Tasks);
+        layout.put_at(Kind::Tasks, Kind::GettingStarted);
+        assert_eq!(layout.widgets[0].kind, Kind::Tasks);
+    }
 
     #[test]
     fn the_layout_survives_a_restart() {

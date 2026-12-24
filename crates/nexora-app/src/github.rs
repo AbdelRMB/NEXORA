@@ -1131,8 +1131,11 @@ mod code;
 pub use code::{CodeCommit, RepoHome, RepoRefs};
 #[path = "github_issues.rs"]
 mod issues;
+#[path = "github_my_pulls.rs"]
+mod my_pulls;
 #[path = "github_notifications.rs"]
 mod notifications;
+pub use my_pulls::MyPull;
 pub use notifications::{InboxThread, ThreadAction};
 #[path = "github_releases.rs"]
 mod releases;

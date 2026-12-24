@@ -15,6 +15,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use super::create::{CloneDialog, CreateDialog, Done};
 use super::current::{CurrentRepository, OpenTerminal};
+use super::my_pulls::MyPulls;
 use super::notifications::{Inbox, OpenSubject};
 use super::repositories::{OpenHere, OpenProject, RepositoriesTable};
 use crate::git::GitService;
@@ -29,6 +30,7 @@ use crate::startup::Services;
 enum Section {
     Current,
     Repositories,
+    MyPulls,
     Notifications,
 }
 
@@ -37,6 +39,7 @@ impl Section {
         match self {
             Self::Current => "current",
             Self::Repositories => "repositories",
+            Self::MyPulls => "pulls",
             Self::Notifications => "notifications",
         }
     }
@@ -44,6 +47,7 @@ impl Section {
     fn parse(key: &str) -> Self {
         match key {
             "repositories" => Self::Repositories,
+            "pulls" => Self::MyPulls,
             "notifications" => Self::Notifications,
             _ => Self::Current,
         }
@@ -59,6 +63,7 @@ pub struct GitHubPage {
     data: std::path::PathBuf,
     table: Entity<RepositoriesTable>,
     current: Option<Entity<CurrentRepository>>,
+    pulls: Option<Entity<MyPulls>>,
     inbox: Option<Entity<Inbox>>,
     section: Section,
     clone: Option<Entity<CloneDialog>>,
@@ -108,6 +113,7 @@ impl GitHubPage {
             data: services.paths.data.clone(),
             table,
             current: None,
+            pulls: None,
             inbox: None,
             section: Section::Current,
             clone: None,
@@ -132,6 +138,19 @@ impl GitHubPage {
         if let Some(current) = &self.current {
             current.update(cx, |c, cx| c.show_actions(project, window, cx));
         }
+    }
+
+    /// Shows a pull request, an issue… of a project.
+    pub fn show_subject(&mut self, e: &OpenSubject, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_section(Section::Current, window, cx);
+        if let Some(current) = &self.current {
+            current.update(cx, |c, cx| c.show_subject(e.0.clone(), &e.1, window, cx));
+        }
+    }
+
+    /// Shows the pull requests of the account.
+    pub fn show_my_pulls(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_section(Section::MyPulls, window, cx);
     }
 
     fn open_project(&self, id: &str, tab: ProjectTab, window: &mut Window, cx: &mut Context<Self>) {
@@ -202,13 +221,22 @@ impl GitHubPage {
                 &inbox,
                 window,
                 |this, _, e: &OpenSubject, window, cx| {
-                    this.show_section(Section::Current, window, cx);
-                    if let Some(current) = &this.current {
-                        current.update(cx, |c, cx| c.show_subject(e.0.clone(), &e.1, window, cx));
-                    }
+                    this.show_subject(e, window, cx);
                 },
             ));
             self.inbox = Some(inbox);
+        }
+        if section == Section::MyPulls && self.pulls.is_none() {
+            let github = self.github.clone();
+            let pulls = cx.new(|cx| MyPulls::new(github, cx));
+            self.subscriptions.push(cx.subscribe_in(
+                &pulls,
+                window,
+                |this, _, e: &OpenSubject, window, cx| {
+                    this.show_subject(e, window, cx);
+                },
+            ));
+            self.pulls = Some(pulls);
         }
         if section == Section::Current && self.current.is_none() {
             let (github, git, projects, data) = (
@@ -234,6 +262,7 @@ impl GitHubPage {
         let items = vec![
             TabItem::new("current", msg!("github-page-current")),
             TabItem::new("repositories", msg!("github-page-repositories")),
+            TabItem::new("pulls", msg!("github-page-pulls")),
             TabItem::new("notifications", msg!("github-page-notifications")),
         ];
         let this = cx.entity().downgrade();
@@ -252,11 +281,13 @@ impl GitHubPage {
 
 impl Render for GitHubPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body: gpui::AnyElement = match (self.section, &self.current, &self.inbox) {
-            (Section::Current, Some(current), _) => current.clone().into_any_element(),
-            (Section::Notifications, _, Some(inbox)) => inbox.clone().into_any_element(),
-            _ => self.table.clone().into_any_element(),
-        };
+        let body: gpui::AnyElement = match self.section {
+            Section::Current => self.current.clone().map(IntoElement::into_any_element),
+            Section::MyPulls => self.pulls.clone().map(IntoElement::into_any_element),
+            Section::Notifications => self.inbox.clone().map(IntoElement::into_any_element),
+            Section::Repositories => None,
+        }
+        .unwrap_or_else(|| self.table.clone().into_any_element());
         let actions = div()
             .flex()
             .items_center()

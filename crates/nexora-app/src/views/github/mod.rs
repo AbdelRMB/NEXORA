@@ -13,6 +13,7 @@ pub mod external;
 pub mod issues;
 mod menus;
 pub mod meta;
+pub mod my_pulls;
 pub mod new_pull;
 pub mod notifications;
 pub mod page;

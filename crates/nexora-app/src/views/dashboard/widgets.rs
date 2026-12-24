@@ -12,7 +12,7 @@ use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, radius, text};
 use nexora_widgets::data::{RelativeTime, now_millis};
-use nexora_widgets::feedback::{ErrorState, Skeleton, Spinner, StatusText, Tone};
+use nexora_widgets::feedback::{Badge, ErrorState, Skeleton, Spinner, StatusText, Tone};
 use nexora_widgets::icon::{Icon, IconSize};
 use nexora_widgets::kbd::KbdSequence;
 use nexora_widgets::menu::{MenuEntry, MenuItem};
@@ -22,7 +22,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
 use super::data::{self, Attention};
 use super::layout::{Kind, Placement, Shortcut};
-use super::{COMMIT, Dashboard, Snapshot, VERSION, platform};
+use super::{COMMIT, Dashboard, Pulls, Snapshot, VERSION, platform};
 use crate::chrome::keys_of;
 use crate::commands::Action;
 use crate::nav::{Page, ProjectTab, Route};
@@ -149,6 +149,27 @@ pub(super) fn actions(
             row.child(see_all(Route::Page(Page::Projects))).into_any_element()
         }
         Kind::GitAttention => row.child(see_all(Route::Repositories)).into_any_element(),
+        Kind::GitHub => {
+            let shell = view.shell.clone();
+            row.child(
+                IconButton::new("github-reload", IconName::RefreshCw, msg!("github-pulls-refresh"))
+                    .size(ButtonSize::Xs)
+                    .variant(ButtonVariant::Ghost)
+                    .loading(view.asking.is_some())
+                    .on_click(move |_, _, cx| {
+                        let _ = this.update(cx, |this, cx| this.load_pulls(true, cx));
+                    }),
+            )
+            .child(
+                IconButton::new("all-gitHub", IconName::ArrowRight, msg!("views-dashboard-seeAll"))
+                    .size(ButtonSize::Xs)
+                    .variant(ButtonVariant::Ghost)
+                    .on_click(move |_, window, cx| {
+                        let _ = shell.update(cx, |s, cx| s.show_my_pulls(window, cx));
+                    }),
+            )
+            .into_any_element()
+        }
         Kind::Terminals => row
             .child(see_all(Route::Page(Page::Terminals)))
             .into_any_element(),
@@ -303,6 +324,7 @@ pub(super) fn body(
             };
             activity(view, &data::activity(projects, author), placement.mine, cx)
         }
+        Kind::GitHub => github(view, &snapshot.failing, projects, cx),
         Kind::Tasks => tasks(view, &snapshot.tasks, projects, cx),
         Kind::PinnedNotes => pinned_notes(view, &snapshot.notes, cx),
         Kind::Notifications => notifications(view, &snapshot.notifications, cx),
@@ -675,6 +697,101 @@ fn tasks(
                 })
         }))
         .into_any_element()
+}
+
+/// The failed workflows, then the pull requests to review, then those of
+/// the account.
+fn github(
+    view: &Dashboard,
+    failing: &[String],
+    projects: &[Project],
+    cx: &mut Context<Dashboard>,
+) -> AnyElement {
+    use crate::views::github::{external, notifications::OpenSubject, pulls};
+    use nexora_github::{Concern, Subjects};
+    let theme = cx.global::<Theme>().clone();
+    let mut rows: Vec<AnyElement> = projects
+        .iter()
+        .filter(|p| failing.contains(&p.id))
+        .map(|project| {
+            let (shell, id) = (view.shell.clone(), project.id.clone());
+            let what = t(&msg!("views-dashboard-github-failed"), cx).to_string();
+            line(format!("ci-{id}"), project.title().to_string(), &theme)
+                .child(
+                    Icon::new(IconName::CircleX)
+                        .size(IconSize::Sm)
+                        .color(theme.palette.danger),
+                )
+                .child(names(project.title().to_string(), Some(what), &theme))
+                .on_click(move |_, window, cx| {
+                    let target = crate::notifications::Target::Actions(id.clone());
+                    let _ = shell.update(cx, |s, cx| s.open_target(target, window, cx));
+                })
+                .into_any_element()
+        })
+        .collect();
+    let mut list: Vec<&crate::github::MyPull> = match &view.pulls {
+        Pulls::Ready(list) => list.iter().collect(),
+        Pulls::Waiting if rows.is_empty() => return loading(Kind::GitHub),
+        Pulls::Failed(e) if rows.is_empty() => {
+            if e.code() == nexora_core::ErrorCode::GitHubNotConnected {
+                return empty(
+                    &msg!("github-inbox-connect"),
+                    Some(&msg!("github-mine-connectHint")),
+                    cx,
+                );
+            }
+            let this = cx.entity().downgrade();
+            return div()
+                .p(px(12.0))
+                .child(ErrorState::new("error-gitHub", e).on_retry(move |_, _, cx| {
+                    let _ = this.update(cx, |this, cx| this.load_pulls(true, cx));
+                }))
+                .into_any_element();
+        }
+        Pulls::Waiting | Pulls::Failed(_) => Vec::new(),
+    };
+    // The most pressing reason first; each one keeps its order.
+    list.sort_by_key(|m| {
+        m.concerns
+            .first()
+            .and_then(|c| Concern::ALL.iter().position(|o| o == c))
+    });
+    list.truncate(data::MAX_ROWS);
+    rows.extend(list.into_iter().map(|m| {
+        let pull = &m.pull;
+        let review = m.concerns.contains(&Concern::Review);
+        let (icon, color) = pulls::status_look(pull.status(), &theme);
+        let key = format!("{}-{}", pull.repository(), pull.number);
+        let (shell, opened) = (view.shell.clone(), m.clone());
+        line(format!("pull-{key}"), pull.title.clone(), &theme)
+            .child(Icon::new(icon).size(IconSize::Sm).color(color))
+            .child(names(
+                pull.title.clone(),
+                Some(format!("{} #{}", pull.repository(), pull.number)),
+                &theme,
+            ))
+            .when(review, |d| {
+                d.child(Badge::new(msg!("github-mine-review")).tone(Tone::Info))
+            })
+            .child(when(format!("pull-when-{key}"), pull.updated_millis(), &theme))
+            .on_click(move |_, window, cx| match &opened.project {
+                Some(project) => {
+                    let subject = OpenSubject(project.clone(), Subjects::Pull(opened.pull.number));
+                    let _ = shell.update(cx, |s, cx| s.show_subject(&subject, window, cx));
+                }
+                None => external::open(&opened.pull.html_url, cx),
+            })
+            .into_any_element()
+    }));
+    if rows.is_empty() {
+        return empty(
+            &msg!("views-dashboard-empty-gitHub"),
+            Some(&msg!("views-dashboard-empty-gitHubHint")),
+            cx,
+        );
+    }
+    div().flex().flex_col().children(rows).into_any_element()
 }
 
 fn pinned_notes(view: &Dashboard, rows: &[nexora_notes::Note], cx: &mut Context<Dashboard>) -> AnyElement {

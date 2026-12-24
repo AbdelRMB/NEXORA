@@ -3,6 +3,7 @@
 //! mode; the layout is saved in `dashboard.json`.
 
 pub mod data;
+mod gallery;
 pub mod layout;
 mod widgets;
 
@@ -29,9 +30,11 @@ use nexora_widgets::icon::{Icon, IconSize};
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::navigation::ViewHeader;
 use nexora_widgets::scroll::Scrollable as _;
+use nexora_widgets::toast::{ToastAction, ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
-use self::layout::{Kind, Layout};
+use self::layout::{Kind, Layout, Preset};
+use crate::github::MyPull;
 use crate::nav::Page;
 use crate::shell::Shell;
 use crate::startup::Services;
@@ -80,6 +83,7 @@ const RELOAD_ON: &[EventName] = &[
     crate::notes::NOTES_CHANGED,
     crate::notifications::NOTIFIED,
     crate::notifications::CENTER_CHANGED,
+    crate::github::WORKFLOW_COMPLETED,
 ];
 
 /// The events that only change what is drawn.
@@ -108,6 +112,21 @@ pub(crate) struct Snapshot {
     pub notes: Vec<nexora_notes::Note>,
     /// The last notifications.
     pub notifications: Vec<crate::notifications::Stored>,
+    /// Projects whose last runs failed on their current branch.
+    pub failing: Vec<String>,
+}
+
+/// The pull requests of the account, asked to GitHub on their own: the
+/// other widgets never wait for the network.
+#[derive(Debug, Default)]
+pub(crate) enum Pulls {
+    /// Not asked, or the first answer is awaited.
+    #[default]
+    Waiting,
+    /// The last answer.
+    Ready(Vec<MyPull>),
+    /// No answer.
+    Failed(AppError),
 }
 
 /// A widget being dragged.
@@ -125,8 +144,12 @@ pub struct Dashboard {
     error: Option<AppError>,
     loading: Option<Task<()>>,
     pending: Option<Task<()>>,
+    pulls: Pulls,
+    asking: Option<Task<()>>,
+    /// The gallery of widgets is open (edit mode).
+    gallery: bool,
     grips: HashMap<Kind, FocusHandle>,
-    add_menu: Entity<Menu>,
+    preset_menu: Entity<Menu>,
     shortcut_menu: Entity<Menu>,
     _subscriptions: Vec<Subscription>,
 }
@@ -148,16 +171,21 @@ impl Dashboard {
         cx: &mut Context<Self>,
     ) -> Self {
         let file = layout::file_for(&services.paths.data, &services.workspaces.active_id());
-        let add_menu = cx.new(|cx| Menu::new(msg!("views-dashboard-add"), Vec::new(), cx));
+        let preset_menu = cx.new(|cx| Menu::new(msg!("views-dashboard-presets"), preset_entries(), cx));
         let shortcut_menu = cx.new(|cx| Menu::new(msg!("views-dashboard-shortcuts-add"), Vec::new(), cx));
         let subscriptions = vec![
             cx.subscribe_in(
-                &add_menu,
+                &preset_menu,
                 window,
                 |this: &mut Self, _, chosen: &MenuChosen, _, cx| {
-                    if let Some(kind) = Kind::from_id(&chosen.0) {
-                        this.edit(|l| l.add(kind), cx);
-                    }
+                    let preset = Preset::ALL.into_iter().find(|p| p.id() == chosen.0.as_ref());
+                    this.replace(
+                        |l| match preset {
+                            Some(preset) => l.apply(preset),
+                            None => *l = Layout::default(),
+                        },
+                        cx,
+                    );
                 },
             ),
             cx.subscribe_in(
@@ -171,6 +199,11 @@ impl Dashboard {
             ),
         ];
         observe_events(cx, RELOAD_ON, |this: &mut Self, _, cx| this.reload_soon(cx));
+        observe_events(cx, &[nexora_github::ACCOUNT_CHANGED], |this: &mut Self, _, cx| {
+            // Nothing of the previous account stays on screen.
+            this.pulls = Pulls::Waiting;
+            this.load_pulls(false, cx);
+        });
         observe_events(cx, REDRAW_ON, |_: &mut Self, _, cx| cx.notify());
         let mut view = Self {
             shell,
@@ -182,13 +215,40 @@ impl Dashboard {
             error: None,
             loading: None,
             pending: None,
+            pulls: Pulls::Waiting,
+            asking: None,
+            gallery: false,
             grips: HashMap::new(),
-            add_menu,
+            preset_menu,
             shortcut_menu,
             _subscriptions: subscriptions,
         };
         view.load(cx);
+        view.load_pulls(false, cx);
         view
+    }
+
+    /// Asks GitHub for the pull requests of the account, when the widget is
+    /// shown; the previous ones stay meanwhile.
+    fn load_pulls(&mut self, force: bool, cx: &mut Context<Self>) {
+        if !self.layout.contains(Kind::GitHub) {
+            return;
+        }
+        let github = self.services.github.clone();
+        let work = cx.background_spawn(async move { github.my_pulls(force) });
+        // A task replaced is dropped: only the last answer is shown.
+        self.asking = Some(cx.spawn(async move |this, cx| {
+            let result = work.await;
+            let _ = this.update(cx, |this, cx| {
+                this.pulls = match result {
+                    Ok(list) => Pulls::Ready(list),
+                    Err(e) => Pulls::Failed(e),
+                };
+                this.asking = None;
+                cx.notify();
+            });
+        }));
+        cx.notify();
     }
 
     /// Reads what the widgets show, in the background; the widgets keep
@@ -231,6 +291,7 @@ impl Dashboard {
     /// Changes the layout, saves it and redraws.
     fn edit(&mut self, change: impl FnOnce(&mut Layout), cx: &mut Context<Self>) {
         let was_mine = self.layout.get(Kind::GitActivity).is_some_and(|p| p.mine);
+        let had_github = self.layout.contains(Kind::GitHub);
         change(&mut self.layout);
         let layout = self.layout.clone();
         let file = self.file.clone();
@@ -243,7 +304,31 @@ impl Dashboard {
         if self.layout.get(Kind::GitActivity).is_some_and(|p| p.mine) != was_mine {
             self.load(cx);
         }
+        if !had_github {
+            self.load_pulls(false, cx);
+        }
         cx.notify();
+    }
+
+    /// Replaces the whole layout, with a way back.
+    fn replace(&mut self, change: impl FnOnce(&mut Layout), cx: &mut Context<Self>) {
+        let before = self.layout.clone();
+        self.edit(change, cx);
+        if self.layout == before {
+            return;
+        }
+        let this = cx.entity().downgrade();
+        let options = ToastOptions {
+            action: Some(ToastAction {
+                label: msg!("views-dashboard-undo").into(),
+                run: std::rc::Rc::new(move |_, cx| {
+                    let before = before.clone();
+                    let _ = this.update(cx, |this, cx| this.edit(|l| *l = before, cx));
+                }),
+            }),
+            ..ToastOptions::default()
+        };
+        Toasts::success(msg!("views-dashboard-replaced"), options, cx);
     }
 
     fn grip(&mut self, kind: Kind, cx: &mut Context<Self>) -> FocusHandle {
@@ -251,19 +336,6 @@ impl Dashboard {
             .entry(kind)
             .or_insert_with(|| cx.focus_handle())
             .clone()
-    }
-
-    fn open_add_menu(&mut self, keyboard: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let entries = self
-            .layout
-            .missing()
-            .into_iter()
-            .map(|k| MenuEntry::Item(MenuItem::new(k.id(), k.title()).icon(k.icon())))
-            .collect();
-        self.add_menu.update(cx, |m, cx| {
-            m.set_entries(entries, cx);
-            m.open_below(keyboard, window, cx);
-        });
     }
 
     fn open_shortcut_menu(&mut self, keyboard: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -290,33 +362,35 @@ impl Dashboard {
                     }),
             );
         }
-        let (add, reset, done) = (this.clone(), this.clone(), this);
-        let full = self.layout.missing().is_empty();
+        let (add, done, menu) = (this.clone(), this, self.preset_menu.clone());
+        let open = self.gallery;
         div()
             .flex()
             .gap(px(8.0))
             .child(
-                div()
-                    .child(
-                        Button::new("dashboard-add", msg!("views-dashboard-add"))
-                            .size(ButtonSize::Sm)
-                            .icon(IconName::Plus)
-                            .disabled(full)
-                            .on_click(move |event, window, cx| {
-                                let keyboard = event.is_keyboard();
-                                let _ = add.update(cx, |this, cx| this.open_add_menu(keyboard, window, cx));
-                            }),
-                    )
-                    .child(self.add_menu.clone()),
+                Button::new("dashboard-add", msg!("views-dashboard-add"))
+                    .size(ButtonSize::Sm)
+                    .icon(IconName::Plus)
+                    .on_click(move |_, _, cx| {
+                        let _ = add.update(cx, |this, cx| {
+                            this.gallery = !open;
+                            cx.notify();
+                        });
+                    }),
             )
             .child(
-                Button::new("dashboard-reset", msg!("views-dashboard-reset"))
-                    .size(ButtonSize::Sm)
-                    .variant(ButtonVariant::Ghost)
-                    .icon(IconName::RotateCcw)
-                    .on_click(move |_, _, cx| {
-                        let _ = reset.update(cx, |this, cx| this.edit(|l| *l = Layout::default(), cx));
-                    }),
+                div()
+                    .child(
+                        Button::new("dashboard-presets", msg!("views-dashboard-presets"))
+                            .size(ButtonSize::Sm)
+                            .variant(ButtonVariant::Ghost)
+                            .icon(IconName::LayoutDashboard)
+                            .on_click(move |event, window, cx| {
+                                let keyboard = event.is_keyboard();
+                                menu.update(cx, |m, cx| m.open_below(keyboard, window, cx));
+                            }),
+                    )
+                    .child(self.preset_menu.clone()),
             )
             .child(
                 Button::new("dashboard-done", msg!("views-dashboard-done"))
@@ -326,6 +400,7 @@ impl Dashboard {
                     .on_click(move |_, _, cx| {
                         let _ = done.update(cx, |this, cx| {
                             this.editing = false;
+                            this.gallery = false;
                             cx.notify();
                         });
                     }),
@@ -456,6 +531,7 @@ impl Dashboard {
             .flex()
             .flex_col()
             .w(relative(f32::from(span) / f32::from(layout::COLUMNS)))
+            .min_w_0()
             .p(px(GAP / 2.0))
             .child(
                 div()
@@ -490,7 +566,8 @@ impl Dashboard {
                         .drag_over::<DraggedWidget>(move |s, _, _, _| s.border_color(accent))
                         .on_drop(cx.listener(
                             move |this, dragged: &DraggedWidget, _, cx| {
-                                this.edit(|l| l.move_to(dragged.0, kind), cx);
+                                cx.stop_propagation();
+                                this.edit(|l| l.put_at(dragged.0, kind), cx);
                             },
                         ))
                     })
@@ -537,6 +614,20 @@ impl Dashboard {
     }
 }
 
+/// The entries of the menu of layouts: the presets, then the first layout.
+fn preset_entries() -> Vec<MenuEntry> {
+    Preset::ALL
+        .into_iter()
+        .map(|p| MenuEntry::Item(MenuItem::new(p.id(), p.title()).icon(p.icon())))
+        .chain([
+            MenuEntry::Separator,
+            MenuEntry::Item(
+                MenuItem::new("default", msg!("views-dashboard-reset")).icon(IconName::RotateCcw),
+            ),
+        ])
+        .collect()
+}
+
 /// Reads the data of the widgets.
 fn snapshot(services: &Services, mine: bool) -> Result<Snapshot, AppError> {
     let mut projects = services.projects.catalogue()?;
@@ -565,6 +656,17 @@ fn snapshot(services: &Services, mine: bool) -> Result<Snapshot, AppError> {
     } else {
         None
     };
+    let mut failing: Vec<String> = services
+        .github
+        .ci_states()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(id, state)| {
+            *state == nexora_github::RunState::Failure && projects.iter().any(|p| p.id == *id)
+        })
+        .map(|(id, _)| id)
+        .collect();
+    failing.sort();
     let commands = services.terminal.store().commands("").unwrap_or_default();
     Ok(Snapshot {
         projects,
@@ -574,19 +676,39 @@ fn snapshot(services: &Services, mine: bool) -> Result<Snapshot, AppError> {
         tasks,
         notes,
         notifications,
+        failing,
     })
 }
 
 impl Render for Dashboard {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The grid is the window less the sidebar, about.
-        let width = nexora_ui::scale::logical(window.viewport_size().width) - 240.0;
+        let mut width = nexora_ui::scale::logical(window.viewport_size().width) - 240.0;
+        let gallery = (self.editing && self.gallery).then(|| self.gallery(cx).into_any_element());
+        if gallery.is_some() {
+            width -= gallery::WIDTH;
+        }
         let kinds: Vec<Kind> = self.layout.widgets.iter().map(|p| p.kind).collect();
-        let frames: Vec<_> = kinds
+        let spans: Vec<u8> = self
+            .layout
+            .widgets
+            .iter()
+            .map(|p| layout::effective_span(p.span, width))
+            .collect();
+        let empty = kinds.is_empty();
+        let mut frames = kinds
             .into_iter()
             .map(|kind| self.frame(kind, width, window, cx).into_any_element())
+            .collect::<Vec<_>>()
+            .into_iter();
+        let lines: Vec<_> = layout::lines(&spans)
+            .into_iter()
+            .map(|count| {
+                div()
+                    .flex()
+                    .children(frames.by_ref().take(count).collect::<Vec<_>>())
+            })
             .collect();
-        let empty = frames.is_empty();
         let toolbar = self.toolbar(cx);
         let theme = cx.global::<Theme>().clone();
         div()
@@ -610,22 +732,36 @@ impl Render for Dashboard {
             })
             .child(
                 div()
-                    .id("dashboard-grid")
+                    .flex()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .p(px(16.0 - GAP / 2.0))
-                    .when(empty, |d| {
-                        d.child(
-                            nexora_widgets::feedback::EmptyState::new(
-                                IconName::LayoutDashboard,
-                                msg!("views-dashboard-emptyTitle"),
-                            )
-                            .description(msg!("views-dashboard-emptyDescription")),
-                        )
-                    })
-                    .child(div().flex().flex_wrap().children(frames))
-                    .scrollbar(),
+                    .child(
+                        div()
+                            .id("dashboard-grid")
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .overflow_y_scroll()
+                            .p(px(16.0 - GAP / 2.0))
+                            .when(empty, |d| {
+                                d.child(
+                                    nexora_widgets::feedback::EmptyState::new(
+                                        IconName::LayoutDashboard,
+                                        msg!("views-dashboard-emptyTitle"),
+                                    )
+                                    .description(msg!("views-dashboard-emptyDescription")),
+                                )
+                            })
+                            .child(div().flex().flex_col().children(lines))
+                            .when(self.editing, |d| {
+                                // Dropped beside the widgets: at the end.
+                                d.on_drop(cx.listener(|this, dragged: &DraggedWidget, _, cx| {
+                                    this.edit(|l| l.add(dragged.0), cx);
+                                }))
+                            })
+                            .scrollbar(),
+                    )
+                    .children(gallery),
             )
     }
 }

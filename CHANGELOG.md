@@ -24,10 +24,15 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Paramètres › Confidentialité : supprimer d’un coup la connexion GitHub, la clé Gemini et les variables secrètes, par exemple avant de désinstaller.
 - Paramètres › Avancé : fichier de diagnostic à joindre au signalement d’un problème, sans secret.
 - GitHub : effacer les données en cache d’un dépôt depuis son menu.
+- Tableau de bord : une galerie montre les widgets disponibles, à ajouter d’un clic ou à glisser à leur place.
+- Tableau de bord : dispositions toutes faites « Focus code », « Revue GitHub » et « Gestion de projet », avec retour en arrière.
+- Tableau de bord : widget « Activité GitHub » (workflows en échec, pull requests à relire et les vôtres).
+- GitHub : onglet « Mes pull requests », avec celles à relire, créées par vous ou assignées, sur tous vos dépôts.
 
 ### Corrigé
 
 - L’activité des projets expirée est maintenant supprimée de la base ; elle y restait pour toujours.
+- Tableau de bord : deux widgets qui remplissent une ligne restent côte à côte quelle que soit la largeur de la fenêtre.
 
 ## [0.1.0-alpha.19] - 2026-12-23
 

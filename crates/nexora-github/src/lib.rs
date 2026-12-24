@@ -23,6 +23,7 @@ mod releases;
 mod repos;
 mod review;
 mod runs;
+mod search;
 mod slots;
 mod wire;
 mod workflows;
@@ -72,4 +73,5 @@ pub use repos::{
 };
 pub use review::{DraftComment, ReviewEvent, ReviewState, ReviewThread, Side, ThreadComment, suggestion};
 pub use runs::{Job, JobLog, Run, RunFilter, RunRepository, RunState, RunStatusFilter, Step, branch_state};
+pub use search::{Concern, FoundPull};
 pub use workflows::{InputKind, Workflow, WorkflowInput, dispatch_inputs};

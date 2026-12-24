@@ -931,13 +931,42 @@ impl Shell {
 
     /// Opens the workflow runs of a project in the GitHub section.
     fn show_actions(&mut self, project: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.with_github(|p, window, cx| p.show_actions(project, window, cx), window, cx);
+    }
+
+    /// Opens a pull request, an issue… of a project in the GitHub section.
+    pub(crate) fn show_subject(
+        &mut self,
+        subject: &crate::views::github::notifications::OpenSubject,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.with_github(|p, window, cx| p.show_subject(subject, window, cx), window, cx);
+    }
+
+    /// Opens the pull requests of the account in the GitHub section.
+    pub(crate) fn show_my_pulls(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.with_github(crate::views::github::page::GitHubPage::show_my_pulls, window, cx);
+    }
+
+    /// Opens the GitHub section, and acts there.
+    fn with_github(
+        &mut self,
+        act: impl FnOnce(
+            &mut crate::views::github::page::GitHubPage,
+            &mut Window,
+            &mut Context<crate::views::github::page::GitHubPage>,
+        ),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.navigate(Route::of(Page::GitHub), window, cx);
         if let Ok(page) = self
             .view
             .clone()
             .downcast::<crate::views::github::page::GitHubPage>()
         {
-            page.update(cx, |p, cx| p.show_actions(project, window, cx));
+            page.update(cx, |p, cx| act(p, window, cx));
         }
     }
 

@@ -799,3 +799,17 @@ github-edit-pullOpened = Commit fait sur { $branch }, pull request #{ $number } 
 github-edit-pullFailed = Commit fait sur { $branch }, mais la pull request n'a pas pu être ouverte. Ouvrez-la depuis l'onglet des pull requests.
 github-table-clearCache = Effacer les données en cache
 github-table-cacheCleared = Données en cache effacées
+github-page-pulls = Mes pull requests
+github-mine-which = Pull requests affichées
+github-mine-review = À relire
+github-mine-author = Créées par moi
+github-mine-assigned = Assignées à moi
+github-mine-count =
+    { $count ->
+        [one] { $count } pull request
+       *[other] { $count } pull requests
+    }
+github-mine-noReview = Aucune revue ne vous attend
+github-mine-noAuthor = Vous n’avez aucune pull request ouverte
+github-mine-noAssigned = Aucune pull request ouverte ne vous est assignée
+github-mine-connectHint = Vos pull requests s’affichent ici une fois connecté (Paramètres › GitHub).

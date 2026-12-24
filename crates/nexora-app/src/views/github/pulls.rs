@@ -66,7 +66,7 @@ enum Quick {
 }
 
 /// The icon and colour of a pull request's status.
-fn status_look(status: PullStatus, theme: &Theme) -> (IconName, gpui::Hsla) {
+pub(crate) fn status_look(status: PullStatus, theme: &Theme) -> (IconName, gpui::Hsla) {
     match status {
         PullStatus::Open => (IconName::GitPullRequest, theme.palette.success.into()),
         PullStatus::Draft => (IconName::GitPullRequest, theme.palette.text_muted.into()),
@@ -75,7 +75,7 @@ fn status_look(status: PullStatus, theme: &Theme) -> (IconName, gpui::Hsla) {
     }
 }
 
-fn status_label(status: PullStatus) -> Msg {
+pub(crate) fn status_label(status: PullStatus) -> Msg {
     match status {
         PullStatus::Open => msg!("github-pulls-status-open"),
         PullStatus::Draft => msg!("github-pulls-status-draft"),

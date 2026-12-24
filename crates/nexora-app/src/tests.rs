@@ -176,7 +176,18 @@ fn the_dashboard_widgets_are_removed_and_restored(cx: &mut TestAppContext) {
     assert_eq!(widgets(f.cx), ["This build"]);
     let saved = std::fs::read_to_string(&file).unwrap();
     assert!(!saved.contains("favorites"));
-    assert!(testing::click(f.cx, Role::Button, "Reset"));
+    // From the gallery, then from the layouts.
+    assert!(testing::click(f.cx, Role::Button, "Add a widget"));
+    assert!(testing::click(f.cx, Role::Button, "GitHub activity"));
+    assert_eq!(widgets(f.cx), ["This build", "GitHub activity", "Widgets"]);
+    assert!(testing::click(f.cx, Role::Button, "Close the gallery"));
+    assert!(testing::click(f.cx, Role::Button, "Layouts"));
+    assert!(testing::click(f.cx, Role::MenuItem, "Project management"));
+    assert!(widgets(f.cx).contains(&"Pinned notes".to_string()));
+    assert!(testing::click(f.cx, Role::Button, "Undo"));
+    assert_eq!(widgets(f.cx), ["This build", "GitHub activity"]);
+    assert!(testing::click(f.cx, Role::Button, "Layouts"));
+    assert!(testing::click(f.cx, Role::MenuItem, "Default layout"));
     assert!(widgets(f.cx).contains(&"Recent projects".to_string()));
     assert!(testing::click(f.cx, Role::Button, "Done"));
     assert!(Tree::capture(f.cx).find(Role::Button, "Customize").is_some());
