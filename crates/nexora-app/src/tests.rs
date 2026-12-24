@@ -2185,6 +2185,8 @@ fn seed_tools(f: &Fixture<'_>) {
 #[gpui::test]
 fn the_environments_page_lists_the_tools_found(cx: &mut TestAppContext) {
     let f = open(cx);
+    // The buttons are below the tools and the version managers.
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(2000.0)));
     seed_tools(&f);
     assert!(testing::click(f.cx, Role::Link, "Environments"));
     f.cx.run_until_parked();
@@ -2206,6 +2208,11 @@ fn the_environments_page_lists_the_tools_found(cx: &mut TestAppContext) {
             .find(Role::Button, "Hide the PATH folders")
             .is_some()
     );
+    // The PATH of the computer may be longer than any window.
+    assert!(testing::click(f.cx, Role::Button, "Hide the PATH folders"));
+    assert!(testing::click(f.cx, Role::Button, "Show the system variables"));
+    let tree = Tree::capture(f.cx);
+    assert!(tree.find(Role::Button, "Hide the system variables").is_some());
 }
 
 #[gpui::test]

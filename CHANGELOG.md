@@ -29,6 +29,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Tableau de bord : widget « Activité GitHub » (workflows en échec, pull requests à relire et les vôtres).
 - GitHub : onglet « Mes pull requests », avec celles à relire, créées par vous ou assignées, sur tous vos dépôts.
 - Notifications : export dans un fichier CSV, selon les filtres affichés.
+- Environnements : gestionnaires de versions trouvés (nvm-windows, fnm, Volta, pyenv-win, rustup) et versions qu’ils contiennent.
+- Environnements : variables système affichées à la demande, celles qui ressemblent à des secrets restant masquées.
 
 ### Corrigé
 

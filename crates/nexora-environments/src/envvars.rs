@@ -96,6 +96,40 @@ pub fn masked(value: &str) -> String {
     }
 }
 
+/// A variable of the system, for display only.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SystemVar {
+    /// Its name.
+    pub key: String,
+    /// Its value; hidden when it looks like a secret.
+    pub shown: String,
+    /// The value is hidden.
+    pub hidden: bool,
+}
+
+/// The variables of the system by name, without `PATH`. A value whose name
+/// or content looks like a secret never leaves this function, not even its
+/// length.
+#[must_use]
+pub fn system_vars(vars: impl IntoIterator<Item = (String, String)>) -> Vec<SystemVar> {
+    let mut out: Vec<SystemVar> = vars
+        .into_iter()
+        // `=C:` and the like are kept by Windows for itself.
+        .filter(|(key, _)| !key.is_empty() && !key.starts_with('=') && !key.eq_ignore_ascii_case("PATH"))
+        .map(|(key, value)| {
+            let hidden =
+                !value.is_empty() && (looks_secret(&key) || nexora_secrets::redact(&value) != value.as_str());
+            SystemVar {
+                shown: if hidden { "•".repeat(8) } else { value },
+                key,
+                hidden,
+            }
+        })
+        .collect();
+    out.sort_by_cached_key(|v| v.key.to_lowercase());
+    out
+}
+
 /// A folder of `PATH` and what is wrong with it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -171,6 +205,30 @@ mod tests {
         }
         assert_eq!(masked("abc"), "••••");
         assert_eq!(masked(""), "");
+    }
+
+    #[test]
+    fn the_secrets_of_the_system_are_hidden() {
+        let pair = |k: &str, v: &str| (k.to_string(), v.to_string());
+        let vars = system_vars([
+            pair("TEMP", "C:\\Temp"),
+            pair("Path", "C:\\Windows"),
+            pair("=C:", "C:\\"),
+            pair("API_KEY", "abc"),
+            pair("EMPTY_TOKEN", ""),
+            pair("proxy", "http://user:pass@host:80"),
+        ]);
+        let shown: Vec<_> = vars.iter().map(|v| (v.key.as_str(), v.hidden)).collect();
+        assert_eq!(
+            shown,
+            [
+                ("API_KEY", true),
+                ("EMPTY_TOKEN", false),
+                ("proxy", true),
+                ("TEMP", false)
+            ]
+        );
+        assert_eq!(vars[0].shown, vars[2].shown);
     }
 
     #[test]

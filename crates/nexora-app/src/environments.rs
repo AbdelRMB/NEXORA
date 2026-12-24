@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 use nexora_core::{AppError, Bus, EventName, SystemClock};
 use nexora_db::Db;
-use nexora_environments::envvars::{Parsed, PathEntry, parse_dotenv, path_entries};
+use nexora_environments::envvars::{Parsed, PathEntry, SystemVar, parse_dotenv, path_entries, system_vars};
 use nexora_environments::{
-    Detected, Environments as Store, Expected, Fit, Profile, Var, detect_all, expected, fit,
+    Detected, Environments as Store, Expected, Fit, Manager, Profile, Var, detect_all, expected, fit,
+    managers,
 };
 use nexora_process::Runner;
 use nexora_secrets::{Secret, Store as Vault};
@@ -138,6 +139,21 @@ impl EnvService {
     #[must_use]
     pub fn path_entries(&self) -> Vec<PathEntry> {
         path_entries(&path_var())
+    }
+
+    /// The variables of the system but `PATH`, secrets hidden.
+    #[must_use]
+    pub fn system_vars(&self) -> Vec<SystemVar> {
+        system_vars(
+            std::env::vars_os()
+                .map(|(k, v)| (k.to_string_lossy().into_owned(), v.to_string_lossy().into_owned())),
+        )
+    }
+
+    /// The version managers found, and the versions they hold.
+    #[must_use]
+    pub fn managers(&self) -> Vec<Manager> {
+        managers(|name| std::env::var(name).ok())
     }
 
     fn root(&self, project: &str) -> Result<std::path::PathBuf, AppError> {

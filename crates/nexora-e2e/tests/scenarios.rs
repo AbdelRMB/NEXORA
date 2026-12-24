@@ -420,3 +420,74 @@ fn the_storage_is_shown_cleaned_and_reset_after_a_word() {
     app.press(Key::Escape);
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_dashboard_and_the_pull_requests_follow_github() {
+    let world = World::new();
+    world.github.with(|s| {
+        let pull = |number: u32, title: &str, repo: &str, draft: bool| {
+            json!({
+                "number": number, "title": title, "state": "open", "draft": draft, "comments": number % 4,
+                "user": {"login": "ann"}, "labels": [{"name": "bug", "color": "d73a4a"}],
+                "updated_at": "2026-12-20T10:00:00Z",
+                "html_url": format!("https://github.com/{repo}/pull/{number}"),
+                "repository_url": format!("https://api.github.com/repos/{repo}"),
+            })
+        };
+        s.routes.insert(
+            "/search/issues".into(),
+            json!({"items": [
+                pull(12, "Fix the zoom of the preview when the window is very narrow", "octo/demo", false),
+                pull(7, "Draft of the new menu", "octo/elsewhere", true),
+            ]}),
+        );
+    });
+    world.repository("demo");
+    let app = world.start();
+    page(&app, &msg!("shell-nav-github"));
+    app.click(Control::TAB, &msg!("github-page-pulls"));
+    app.see(&app.t(&msg!("github-inbox-connect")));
+    app.shot("pulls-disconnected");
+    app.click(Control::TAB, &msg!("github-page-repositories"));
+    app.click(Control::BUTTON, &msg!("github-settings-connect"));
+    app.click(Control::BUTTON, &msg!("github-connect-start"));
+    app.gone(&app.t(&msg!("github-settings-connect")));
+    app.click(Control::TAB, &msg!("github-page-pulls"));
+    app.find(Control::BUTTON, "Draft of the new menu");
+    app.shot("pulls");
+    page(&app, &msg!("shell-nav-dashboard"));
+    app.click(Control::BUTTON, &msg!("views-dashboard-customize"));
+    app.click(Control::BUTTON, &msg!("views-dashboard-add"));
+    app.find(Control::BUTTON, &app.t(&msg!("views-dashboard-widgets-gitHub")));
+    app.shot("dashboard-gallery");
+    app.click(Control::BUTTON, &msg!("views-dashboard-presets"));
+    app.find(Control::MENU_ITEM, &app.t(&msg!("views-dashboard-preset-review")));
+    app.shot("dashboard-presets");
+    app.click(Control::MENU_ITEM, &msg!("views-dashboard-preset-review"));
+    app.click(Control::BUTTON, &msg!("views-dashboard-done"));
+    app.find(Control::LINK, "Draft of the new menu");
+    app.shot("dashboard-review");
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_system_variables_are_shown_on_demand() {
+    let world = World::new();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-environments"));
+    app.find(Control::BUTTON, &app.t(&msg!("views-environments-showPath")));
+    app.scroll(-60);
+    app.click(Control::BUTTON, &msg!("views-environments-showVars"));
+    app.find(Control::BUTTON, &app.t(&msg!("views-environments-hideVars")));
+    app.shot("environments");
+    app.scroll(-60);
+    app.find(Control::LIST_ITEM, "TEMP");
+    app.shot("environments-variables");
+    let bell = app.t(&msg!("shell-notifications-open", count = 0));
+    app.click_named(Control::BUTTON, &bell);
+    app.find(Control::BUTTON, &app.t(&msg!("notifications-center-export")));
+    app.shot("notifications-export");
+    app.close();
+}

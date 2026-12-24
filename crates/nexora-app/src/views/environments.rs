@@ -1,6 +1,7 @@
 //! The *Environments* page: the development tools found on the computer
 //! (version, path, every installation), a link to install the missing ones
-//! (nothing is installed here), and the folders of `PATH`.
+//! (nothing is installed here), the version managers, and on demand the
+//! folders of `PATH` and the variables of the system.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -10,8 +11,8 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 use nexora_core::{AppError, EventName};
-use nexora_environments::envvars::PathEntry;
-use nexora_environments::{Detected, State};
+use nexora_environments::envvars::{PathEntry, SystemVar};
+use nexora_environments::{Detected, Manager, State};
 use nexora_i18n::{Msg, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
@@ -37,6 +38,8 @@ pub struct EnvironmentsPage {
     /// Tools whose installations are shown.
     open: HashSet<String>,
     path: Option<Vec<PathEntry>>,
+    managers: Vec<Manager>,
+    vars: Option<Vec<SystemVar>>,
 }
 
 impl std::fmt::Debug for EnvironmentsPage {
@@ -77,6 +80,8 @@ impl EnvironmentsPage {
             error: None,
             open: HashSet::new(),
             path: None,
+            managers: Vec::new(),
+            vars: None,
         };
         this.load(false, cx);
         this
@@ -86,12 +91,15 @@ impl EnvironmentsPage {
     fn load(&mut self, again: bool, cx: &mut Context<Self>) {
         self.busy = true;
         let service = self.service.clone();
-        let task =
-            cx.background_spawn(async move { if again { service.refresh() } else { service.tools() } });
+        let task = cx.background_spawn(async move {
+            let tools = if again { service.refresh() } else { service.tools() };
+            (tools, service.managers())
+        });
         cx.spawn(async move |this, cx| {
-            let result = task.await;
+            let (result, managers) = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.busy = false;
+                this.managers = managers;
                 match result {
                     Ok(tools) => {
                         this.tools = Some(tools);
@@ -119,6 +127,155 @@ impl EnvironmentsPage {
             None => Some(self.service.path_entries()),
         };
         cx.notify();
+    }
+
+    fn toggle_vars(&mut self, cx: &mut Context<Self>) {
+        self.vars = match self.vars {
+            Some(_) => None,
+            None => Some(self.service.system_vars()),
+        };
+        cx.notify();
+    }
+
+    /// The version managers: their folder, and the versions of each tool.
+    fn managers_section(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let p = cx.global::<Theme>().palette;
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .px(px(16.0))
+                    .pt(px(16.0))
+                    .pb(px(8.0))
+                    .text_size(text_px(text::SM.size))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(t(&msg!("views-environments-managers"), cx)),
+            )
+            .child(
+                div()
+                    .id("env-managers")
+                    .accessible(Role::List, t(&msg!("views-environments-managers"), cx))
+                    .border_t_1()
+                    .border_color(p.border)
+                    .children(self.managers.iter().map(|m| {
+                        div()
+                            .id(SharedString::from(format!("env-manager-{}", m.id)))
+                            .accessible(Role::ListItem, m.name)
+                            .flex()
+                            .items_start()
+                            .gap(px(12.0))
+                            .pl(px(44.0))
+                            .pr(px(16.0))
+                            .py(px(8.0))
+                            .border_b_1()
+                            .border_color(p.border)
+                            .child(
+                                div()
+                                    .w(px(140.0))
+                                    .flex_none()
+                                    .text_size(text_px(text::SM.size))
+                                    .child(m.name),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap(px(6.0))
+                                    .text_size(text_px(text::XS.size))
+                                    .text_color(p.text_muted)
+                                    .child(div().truncate().child(m.path.to_string_lossy().into_owned()))
+                                    .when(m.held.is_empty(), |d| {
+                                        d.child(t(&msg!("views-environments-noVersions"), cx))
+                                    })
+                                    .children(m.held.iter().map(|h| {
+                                        div()
+                                            .flex()
+                                            .flex_wrap()
+                                            .items_center()
+                                            .gap(px(6.0))
+                                            .child(h.tool)
+                                            .children(
+                                                h.versions
+                                                    .iter()
+                                                    .map(|v| Badge::new(nexora_i18n::Text::data(v.clone()))),
+                                            )
+                                    })),
+                            )
+                    })),
+            )
+    }
+
+    /// The variables of the system, on demand.
+    fn vars_section(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let p = cx.global::<Theme>().palette;
+        let shown = self.vars.is_some();
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(6.0))
+            .px(px(16.0))
+            .pb(px(12.0))
+            .child(
+                Button::new(
+                    "env-vars",
+                    if shown {
+                        msg!("views-environments-hideVars")
+                    } else {
+                        msg!("views-environments-showVars")
+                    },
+                )
+                .size(ButtonSize::Sm)
+                .variant(ButtonVariant::Secondary)
+                .icon(if shown {
+                    IconName::ChevronDown
+                } else {
+                    IconName::ChevronRight
+                })
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_vars(cx))),
+            )
+            .when_some(self.vars.clone(), |d, vars| {
+                d.child(
+                    div()
+                        .px(px(8.0))
+                        .text_size(text_px(text::XS.size))
+                        .text_color(p.text_muted)
+                        .child(t(&msg!("views-environments-varsHint"), cx)),
+                )
+                .children(vars.into_iter().enumerate().map(|(i, v)| {
+                    div()
+                        .id(("env-var", i))
+                        .accessible(Role::ListItem, v.key.clone())
+                        .w_full()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.0))
+                        .px(px(8.0))
+                        .py(px(2.0))
+                        .text_size(text_px(text::XS.size))
+                        .font_family(nexora_ui::fonts::MONO)
+                        .child(div().w(px(260.0)).flex_none().truncate().child(v.key))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_color(p.text_muted)
+                                .child(v.shown),
+                        )
+                        .when(v.hidden, |d| {
+                            d.child(
+                                Icon::new(IconName::Lock)
+                                    .size(IconSize::Xs)
+                                    .color(p.text_faint)
+                                    .label(msg!("views-environments-hidden")),
+                            )
+                        })
+                }))
+            })
     }
 
     #[allow(clippy::too_many_lines, reason = "a row and its installations")]
@@ -266,6 +423,7 @@ impl EnvironmentsPage {
         div()
             .flex()
             .flex_col()
+            .items_start()
             .gap(px(6.0))
             .px(px(16.0))
             .py(px(12.0))
@@ -413,7 +571,9 @@ impl Render for EnvironmentsPage {
                                 .border_color(p.border)
                                 .children(rows),
                         )
+                        .when(!self.managers.is_empty(), |d| d.child(self.managers_section(cx)))
                         .child(self.path_section(cx))
+                        .child(self.vars_section(cx))
                     }),
             )
     }
