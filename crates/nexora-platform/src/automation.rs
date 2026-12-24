@@ -5,6 +5,11 @@
 
 use nexora_core::AppError;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleBitmap, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
+    DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject,
+};
+use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
@@ -15,8 +20,9 @@ use windows::Win32::UI::Accessibility::{
     UIA_IsEnabledPropertyId, UIA_NamePropertyId, UIA_ValueValuePropertyId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetWindowRect, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible,
-    PostMessageW, WM_CHAR, WM_CLOSE, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+    EnumWindows, GetClientRect, GetWindowRect, GetWindowTextLengthW, GetWindowThreadProcessId,
+    IsWindowVisible, PostMessageW, WM_CHAR, WM_CLOSE, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP,
 };
 use windows::core::BOOL;
 
@@ -104,6 +110,17 @@ impl Key {
             Self::Down => 0x28,
         }
     }
+}
+
+/// What a window shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Image {
+    /// Pixels in a line.
+    pub width: u32,
+    /// Lines.
+    pub height: u32,
+    /// Red, green, blue and alpha of each pixel, from the top left.
+    pub pixels: Vec<u8>,
 }
 
 /// The window of a process.
@@ -281,6 +298,76 @@ impl Window {
         self.post(WM_MOUSEMOVE, 0, at);
         self.post(WM_LBUTTONDOWN, 1, at);
         self.post(WM_LBUTTONUP, 0, at);
+    }
+
+    /// Clicks a point of the screen that is in the window with the right
+    /// button.
+    pub fn right_click(self, x: i32, y: i32) {
+        let mut point = windows::Win32::Foundation::POINT { x, y };
+        // SAFETY: a valid place for the point.
+        if !unsafe { windows::Win32::Graphics::Gdi::ScreenToClient(self.0, &raw mut point) }.as_bool() {
+            return;
+        }
+        let at = ((point.y as isize & 0xFFFF) << 16) | (point.x as isize & 0xFFFF);
+        self.post(WM_MOUSEMOVE, 0, at);
+        self.post(WM_RBUTTONDOWN, 2, at);
+        self.post(WM_RBUTTONUP, 0, at);
+    }
+
+    /// What the window shows, even behind others; `None` when it is gone or
+    /// not drawn.
+    #[must_use]
+    pub fn capture(self) -> Option<Image> {
+        let mut area = windows::Win32::Foundation::RECT::default();
+        // SAFETY: a valid place for the rectangle.
+        unsafe { GetClientRect(self.0, &raw mut area) }.ok()?;
+        let (width, height) = (area.right, area.bottom);
+        let (columns, rows) = (usize::try_from(width).ok()?, usize::try_from(height).ok()?);
+        if columns == 0 || rows == 0 {
+            return None;
+        }
+        let mut info = BITMAPINFO::default();
+        info.bmiHeader.biSize = u32::try_from(size_of::<BITMAPINFOHEADER>()).ok()?;
+        info.bmiHeader.biWidth = width;
+        // Negative: from the top.
+        info.bmiHeader.biHeight = -height;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        let mut pixels = vec![0_u8; columns * rows * 4];
+        // SAFETY: the bitmap has the size of the window; the pixels are
+        // copied in a buffer of that size, 4 bytes each, while the bitmap
+        // is not selected; every object made here is freed once.
+        let copied = unsafe {
+            let screen = GetDC(None);
+            let memory = CreateCompatibleDC(Some(screen));
+            let bitmap = CreateCompatibleBitmap(screen, width, height);
+            let before = SelectObject(memory, bitmap.into());
+            // The client area only (1), drawn by the graphics card (2).
+            let drawn = PrintWindow(self.0, memory, PRINT_WINDOW_FLAGS(3)).as_bool();
+            SelectObject(memory, before);
+            let lines = GetDIBits(
+                memory,
+                bitmap,
+                0,
+                height.cast_unsigned(),
+                Some(pixels.as_mut_ptr().cast()),
+                &raw mut info,
+                DIB_RGB_COLORS,
+            );
+            let _ = DeleteObject(bitmap.into());
+            let _ = DeleteDC(memory);
+            ReleaseDC(None, screen);
+            drawn && lines == height
+        };
+        for pixel in pixels.as_chunks_mut::<4>().0 {
+            pixel.swap(0, 2);
+            pixel[3] = 0xFF;
+        }
+        copied.then_some(Image {
+            width: width.cast_unsigned(),
+            height: height.cast_unsigned(),
+            pixels,
+        })
     }
 
     /// Types a text where the focus of the window is.

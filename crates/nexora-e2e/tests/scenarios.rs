@@ -104,6 +104,11 @@ fn a_saved_command_runs_in_a_terminal() {
             .git(&dir, &["branch", "--list", "made-by-nexora"])
             .is_empty()
     });
+    // What a terminal holds can be written in a file.
+    app.menu_of(&app.find(Control::TAB, "Mark"));
+    app.find(Control::MENU_ITEM, &app.t(&msg!("terminal-tabs-exportHtml")));
+    app.shot("terminal-menu");
+    app.press(Key::Escape);
     app.close();
 }
 
@@ -349,5 +354,37 @@ fn no_page_shows_a_raw_key_or_a_cut_text() {
         check(tab.key());
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_snippet_asks_for_its_variables() {
+    let world = World::new();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-snippets"));
+    app.click_last(Control::BUTTON, &app.t(&msg!("snippets-new")));
+    app.fill(&app.t(&msg!("snippets-title")), "Push a branch");
+    app.fill(&app.t(&msg!("snippets-code")), "git push ${2:remote} ${1:branch}");
+    app.click(Control::BUTTON, &msg!("snippets-save"));
+    app.click(Control::BUTTON, &msg!("snippets-copy"));
+    app.see(&app.t(&msg!("snippets-fillTitle", title = "Push a branch")));
+    app.fill("branch", "main");
+    app.shot("snippet-variables");
+    assert_eq!(app.text_problems(), Vec::<String>::new());
+    app.press(Key::Enter);
+    app.see(&app.t(&msg!("snippets-copied", title = "Push a branch")));
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_notes_offer_files() {
+    let world = World::new();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-notes"));
+    app.click_last(Control::BUTTON, &app.t(&msg!("notes-actions")));
+    app.find(Control::MENU_ITEM, &app.t(&msg!("notes-importFiles")));
+    app.shot("notes-menu");
     app.close();
 }

@@ -3441,6 +3441,7 @@ dependencies = [
  "nexora-github",
  "nexora-i18n",
  "nexora-platform",
+ "png",
  "serde_json",
  "tempfile",
 ]

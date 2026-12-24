@@ -48,6 +48,7 @@ windows = { workspace = true, features = [
 # Drives the window of another process: the end-to-end tests only.
 automation = [
     "windows/Win32_Graphics_Gdi",
+    "windows/Win32_Storage_Xps",
     "windows/Win32_System_Ole",
     "windows/Win32_System_Variant",
     "windows/Win32_UI_Accessibility",

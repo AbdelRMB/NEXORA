@@ -333,6 +333,33 @@ impl App {
         std::thread::sleep(LOOK);
     }
 
+    /// Clicks an element with the right button.
+    pub fn menu_of(&self, e: &Element) {
+        let b = e.bounds;
+        self.window()
+            .right_click(i32::midpoint(b.left, b.right), i32::midpoint(b.top, b.bottom));
+        std::thread::sleep(LOOK);
+    }
+
+    /// Writes what the window shows in `<name>.png`, in the folder of
+    /// `NEXORA_E2E_SHOTS`; nothing without it.
+    pub fn shot(&self, name: &str) {
+        let Some(folder) = std::env::var_os("NEXORA_E2E_SHOTS").map(PathBuf::from) else {
+            return;
+        };
+        // The animations and the last reads end.
+        std::thread::sleep(Duration::from_millis(500));
+        let image = self.window().capture().expect("the window is not drawn");
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = std::fs::File::create(folder.join(format!("{name}-{}.png", language().tag()))).unwrap();
+        let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), image.width, image.height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&image.pixels).unwrap();
+        writer.finish().unwrap();
+    }
+
     /// Closes the window, and waits for the process to end by itself.
     pub fn close(mut self) {
         self.window().close();
