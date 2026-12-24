@@ -140,6 +140,21 @@ impl Colours {
         self.bg
     }
 
+    /// The colour of the text.
+    #[must_use]
+    pub fn text(&self) -> Hsla {
+        self.fg
+    }
+
+    /// The colours of a cell, as the program asked for them.
+    pub(super) fn of(
+        &self,
+        cell: &nexora_terminal::alacritty_terminal::term::cell::Cell,
+        overrides: &Colors,
+    ) -> (Hsla, Hsla) {
+        (self.resolve(cell.fg, overrides), self.resolve(cell.bg, overrides))
+    }
+
     /// The colour of the cursor.
     #[must_use]
     pub fn cursor(&self) -> Hsla {

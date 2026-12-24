@@ -885,6 +885,47 @@ impl TerminalWorkspace {
         cx.notify();
     }
 
+    /// Writes the content of a session in a file chosen by the user.
+    pub fn export(&self, session: &str, format: super::export::Format, cx: &mut Context<Self>) {
+        let Ok(session) = self.services.terminals.get(session) else {
+            return;
+        };
+        let title = session.name();
+        let name = format!(
+            "{}.{}",
+            nexora_notes::exchange::file_stem(&title),
+            format.extension()
+        );
+        let folder = PathBuf::from(crate::discovery::home_dir());
+        let chosen = cx.prompt_for_new_path(&folder, Some(&name));
+        let theme = cx.global::<nexora_ui::theme::Theme>();
+        let colours = super::grid::Colours::new(theme.palette, theme.accent.color);
+        cx.spawn(async move |_, cx| {
+            let Ok(Ok(Some(path))) = chosen.await else {
+                return;
+            };
+            let work = async move {
+                let content = {
+                    let term = session.term().lock();
+                    match format {
+                        super::export::Format::Text => super::export::text(&term),
+                        super::export::Format::Html => super::export::html(&term, &colours, &title),
+                    }
+                };
+                std::fs::write(&path, content).map_err(|e| {
+                    tracing::warn!(error = %e, "cannot export a terminal");
+                    AppError::new(nexora_core::ErrorCode::Internal).param("path", path.to_string_lossy())
+                })
+            };
+            let result = cx.background_spawn(work).await;
+            cx.update(|cx| match result {
+                Ok(()) => Toasts::success(msg!("terminal-tabs-exported"), ToastOptions::default(), cx),
+                Err(e) => Toasts::error(Msg::error(&e), ToastOptions::default(), cx),
+            });
+        })
+        .detach();
+    }
+
     /// Closes a session now, and its pane.
     fn remove(&mut self, session: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(index) = self.tabs.iter().position(|t| t.root.contains(session)) else {

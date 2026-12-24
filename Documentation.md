@@ -568,3 +568,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-21 | 0.1.0-alpha.14 | Éditeur (EDIT-003, EDIT-004, EDIT-010, EDIT-011, EDIT-031, EDIT-060) : fichiers texte modifiables dans l’onglet *Files*, `Files::open`, `Files::save`, `.editorconfig`, marge Git, confirmation avant de changer de fichier et de quitter |
 | 2026-12-24 | 0.1.0-alpha.19 | Snippets (SNIP-008 et SNIP-009) : variables demandées avant la copie, snippet depuis une sélection |
 | 2026-12-24 | 0.1.0-alpha.19 | Notes (NOTE-008) : export et import Markdown |
+| 2026-12-24 | 0.1.0-alpha.19 | Terminal (TERMINAL-052) : export du contenu en texte ou en HTML |

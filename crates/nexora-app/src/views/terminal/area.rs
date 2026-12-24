@@ -239,6 +239,8 @@ impl TerminalArea {
                     };
                     w.split(surface, axis, window, cx);
                 }
+                "exportText" => w.export(&active, super::export::Format::Text, cx),
+                "exportHtml" => w.export(&active, super::export::Format::Html, cx),
                 "close" => w.close_tab(&tab, window, cx),
                 _ => {}
             }
@@ -283,6 +285,13 @@ impl TerminalArea {
             ),
             MenuEntry::Item(
                 MenuItem::new("splitDown", msg!("terminal-tabs-splitDown")).icon(IconName::Rows2),
+            ),
+            MenuEntry::Separator,
+            MenuEntry::Item(
+                MenuItem::new("exportText", msg!("terminal-tabs-exportText")).icon(IconName::FileText),
+            ),
+            MenuEntry::Item(
+                MenuItem::new("exportHtml", msg!("terminal-tabs-exportHtml")).icon(IconName::FileCode2),
             ),
             MenuEntry::Separator,
             MenuEntry::Item(

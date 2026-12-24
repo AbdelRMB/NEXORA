@@ -166,3 +166,6 @@ terminal-tabs-splitRight = Split right
 terminal-tabs-unread = New output
 terminal-tabs-zoom = Maximise the pane
 terminal-view-description = Every terminal, grouped by project.
+terminal-tabs-exportText = Export the text…
+terminal-tabs-exportHtml = Export with colors (HTML)…
+terminal-tabs-exported = Terminal exported

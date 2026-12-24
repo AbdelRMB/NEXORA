@@ -19,6 +19,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Snippets : une variable écrite `${1:nom}` est demandée avant la copie, avec l’aperçu du résultat.
 - Snippets : `Ctrl+Alt+S` crée un snippet depuis le texte sélectionné dans un fichier ou un terminal.
 - Notes : exporter une note, un dossier ou toutes les notes en fichiers Markdown, et importer des fichiers ou un dossier `.md`.
+- Terminal : exporter le contenu d’un terminal en texte ou en page HTML avec ses couleurs (menu de l’onglet).
 
 ## [0.1.0-alpha.19] - 2026-12-23
 

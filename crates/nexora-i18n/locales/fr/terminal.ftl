@@ -166,3 +166,6 @@ terminal-tabs-splitRight = Diviser à droite
 terminal-tabs-unread = Nouvelle sortie
 terminal-tabs-zoom = Agrandir le volet
 terminal-view-description = Tous les terminaux, regroupés par projet.
+terminal-tabs-exportText = Exporter le texte…
+terminal-tabs-exportHtml = Exporter avec les couleurs (HTML)…
+terminal-tabs-exported = Terminal exporté
