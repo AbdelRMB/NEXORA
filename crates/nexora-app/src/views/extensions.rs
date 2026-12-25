@@ -54,6 +54,7 @@ fn about(manifest: &Manifest) -> Text {
         Some(Page::Snippets) => msg!("views-extensions-about-snippets").into(),
         Some(Page::Environments) => msg!("views-extensions-about-environments").into(),
         Some(Page::Databases) => msg!("views-extensions-about-databases").into(),
+        Some(Page::Forges) => msg!("views-extensions-about-forges").into(),
         Some(Page::Docker) => msg!("views-extensions-about-docker").into(),
         Some(Page::Kubernetes) => msg!("views-extensions-about-kubernetes").into(),
         Some(Page::Statistics) => msg!("views-extensions-about-statistics").into(),

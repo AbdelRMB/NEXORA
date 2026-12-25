@@ -1,0 +1,53 @@
+forges-about = Read only: NEXORA changes nothing there
+forges-repository = Repository
+forges-parts = Parts of the repository
+forges-mergeRequests = Merge requests
+forges-pullRequests = Pull requests
+forges-issues = Issues
+forges-pipelines = Pipelines
+forges-all = Also those merged or closed
+forges-refresh = Refresh
+forges-again = Try again
+forges-more = Show more
+forges-open = Open on { $name }
+forges-private = Private
+forges-accounts = Accounts
+forges-stage-open = Open
+forges-stage-draft = Draft
+forges-stage-merged = Merged
+forges-stage-closed = Closed
+forges-run-waiting = Waiting
+forges-run-running = Running
+forges-run-passed = Passed
+forges-run-failed = Failed
+forges-run-stopped = Stopped
+forges-noChange = Nothing is open
+forges-noIssue = No issue
+forges-noRun = No pipeline
+forges-comments =
+    { $count ->
+        [one] { $count } comment
+       *[other] { $count } comments
+    }
+forges-commentsTitle = Comments
+forges-noComment = No comment
+forges-noBody = No description
+forges-none = No project on GitLab or Bitbucket
+forges-noneHint = Projects cloned from gitlab.com or bitbucket.org appear here. Only the repositories of GitHub are found on their own: add the others with “Add a folder”, in Projects. For the GitLab server of your company, connect an account to it first.
+forges-accountsHint = A public repository needs no account.
+forges-kind = Service
+forges-host = Server
+forges-app = Application ID
+forges-key = Key
+forges-secret = Secret
+forges-helpGitlab = On this server, create an application: not confidential, with the device authorization grant and the scope read_api. Any redirect address will do.
+forges-helpBitbucket = In the settings of your Bitbucket workspace, create a private OAuth consumer that may read the account, the repositories, the pull requests and the pipelines. The secret is kept in the vault of Windows.
+forges-help = Open the page
+forges-connect = Connect
+forges-disconnect = Disconnect
+forges-close = Close
+forges-connected = Connected to { $name }.
+forges-enterCode = Enter this code in your browser. This window waits for your answer.
+forges-wrongHost = Write the name of a server, like gitlab.example.com.
+forges-wrong = Fill in this field, without spaces.
+forges-copyAndOpen = Copy the code and open GitLab

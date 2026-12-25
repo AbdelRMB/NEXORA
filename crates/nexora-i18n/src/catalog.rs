@@ -12,13 +12,14 @@ use crate::format;
 use crate::{Arg, Lang, Msg, pseudo};
 
 /// The namespaces, one `.ftl` file each, in every language.
-pub const NAMESPACES: [&str; 21] = [
+pub const NAMESPACES: [&str; 22] = [
     "commands",
     "common",
     "databases",
     "dev",
     "discovery",
     "docker",
+    "forges",
     "kubernetes",
     "git",
     "github",
@@ -45,6 +46,7 @@ macro_rules! catalogue {
             include_str!(concat!("../locales/", $lang, "/dev.ftl")),
             include_str!(concat!("../locales/", $lang, "/discovery.ftl")),
             include_str!(concat!("../locales/", $lang, "/docker.ftl")),
+            include_str!(concat!("../locales/", $lang, "/forges.ftl")),
             include_str!(concat!("../locales/", $lang, "/kubernetes.ftl")),
             include_str!(concat!("../locales/", $lang, "/git.ftl")),
             include_str!(concat!("../locales/", $lang, "/github.ftl")),

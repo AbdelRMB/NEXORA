@@ -2810,6 +2810,7 @@ fn the_containers_of_docker_are_managed() {
     open_project(&app, "demo");
     // Off until it is asked for.
     page(&app, &msg!("shell-nav-extensions"));
+    app.scroll(-60);
     app.click(
         Control::BUTTON,
         &msg!("views-extensions-switch", name = "Docker".to_string()),
@@ -2964,4 +2965,57 @@ fn the_pods_of_kubernetes_are_looked_at() {
     app.click_named(Control::LIST_ITEM, "production");
     app.see(&app.t(&msg!("common-errors-KUBERNETES_UNAVAILABLE")));
     app.shot("kubernetes-away");
+}
+
+#[test]
+#[ignore = "drives the application: cargo xtask e2e"]
+fn the_merge_requests_of_gitlab_are_read() {
+    let world = World::new();
+    world.elsewhere("shop", "https://gitlab.com/group/app.git");
+    let app = world.start();
+    page(&app, &msg!("shell-nav-projects"));
+    app.click(Control::BUTTON, &msg!("projects-add-action"));
+    app.row("chosen");
+    page(&app, &msg!("shell-nav-extensions"));
+    app.scroll(-60);
+    app.click(
+        Control::BUTTON,
+        &msg!("views-extensions-switch", name = app.t(&msg!("shell-nav-forges"))),
+    );
+    page(&app, &msg!("shell-nav-forges"));
+    let line = |text: &str, state: Msg| format!("{text} {}", app.t(&state));
+    let cart = line("!12 Load the cart twice as fast", msg!("forges-stage-open"));
+    app.see(&cart);
+    app.see(&line("!11 Try another theme", msg!("forges-stage-draft")));
+    app.click(Control::CHECK_BOX, &msg!("forges-all"));
+    app.see(&line("!9 Fix the total", msg!("forges-stage-merged")));
+    app.click_named(Control::LIST_ITEM, &cart);
+    app.see("Load the cart twice as fast");
+    app.shot("forges");
+    app.click(Control::TAB, &msg!("forges-issues"));
+    app.see(&line(
+        "#4 The total is wrong with two currencies",
+        msg!("forges-stage-open"),
+    ));
+    app.shot("forges-issues");
+    app.click(Control::TAB, &msg!("forges-pipelines"));
+    app.see(&line("#902 theme", msg!("forges-run-failed")));
+    app.shot("forges-pipelines");
+    // An account, approved in the browser.
+    app.click(Control::BUTTON, &msg!("forges-accounts"));
+    app.fill(&app.t(&msg!("forges-app")), "unknown");
+    app.click(Control::BUTTON, &msg!("forges-connect"));
+    app.see(&app.t(&msg!("common-errors-FORGE_APP_REFUSED")));
+    app.shot("forges-refused");
+    app.click(Control::EDIT, &msg!("forges-app"));
+    app.press(Key::End);
+    for _ in "unknown".chars() {
+        app.press(Key::Backspace);
+    }
+    app.fill(&app.t(&msg!("forges-app")), nexora_e2e::forge::APP);
+    app.click(Control::BUTTON, &msg!("forges-connect"));
+    app.see("K3XW-9PLM");
+    app.shot("forges-code");
+    app.see("gitlab.com ann");
+    app.shot("forges-account");
 }

@@ -13,6 +13,7 @@ pub mod discovery_status;
 pub mod environments;
 pub mod extensions;
 pub mod files;
+pub mod forges;
 pub mod git;
 pub mod github;
 mod gitignore_presets;

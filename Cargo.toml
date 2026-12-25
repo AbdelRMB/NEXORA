@@ -40,6 +40,7 @@ nexora-ai = { path = "crates/nexora-ai" }
 nexora-registry = { path = "crates/nexora-registry" }
 nexora-requests = { path = "crates/nexora-requests" }
 nexora-docker = { path = "crates/nexora-docker" }
+nexora-forges = { path = "crates/nexora-forges" }
 nexora-kubernetes = { path = "crates/nexora-kubernetes" }
 nexora-databases = { path = "crates/nexora-databases" }
 nexora-environments = { path = "crates/nexora-environments" }

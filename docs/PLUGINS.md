@@ -1,6 +1,6 @@
 # Extensions
 
-Une extension déclare ce qu'elle est, ce qu'elle peut faire et ce qu'elle ajoute à l'interface dans un **manifest** JSON. Les modules GitHub, Tâches, Notes, Snippets, Environnements, Statistiques, Docker, Kubernetes et Bases de données sont déclarés de cette façon et se désactivent dans la page *Extensions*. Docker, Kubernetes et Bases de données sont désactivés tant que l'utilisateur ne les active pas (`OPTIONAL` dans `registry.rs`). Projets, Git et Terminaux font partie du cœur de l'application et ne se désactivent pas.
+Une extension déclare ce qu'elle est, ce qu'elle peut faire et ce qu'elle ajoute à l'interface dans un **manifest** JSON. Les modules GitHub, Tâches, Notes, Snippets, Environnements, Statistiques, GitLab et Bitbucket, Docker, Kubernetes et Bases de données sont déclarés de cette façon et se désactivent dans la page *Extensions*. GitLab et Bitbucket, Docker, Kubernetes et Bases de données sont désactivés tant que l'utilisateur ne les active pas (`OPTIONAL` dans `registry.rs`). Projets, Git et Terminaux font partie du cœur de l'application et ne se désactivent pas.
 
 L'utilisateur peut aussi installer une extension depuis un fichier `.dwx`. Il n'y a pas de catalogue : chacun se procure les fichiers où il veut.
 

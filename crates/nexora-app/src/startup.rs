@@ -70,6 +70,8 @@ pub const ENV_E2E_GITHUB: &str = "NEXORA_E2E_GITHUB";
 pub const ENV_E2E_REGISTRY: &str = "NEXORA_E2E_REGISTRY";
 /// The port of the simulated Docker engine of one.
 pub const ENV_E2E_DOCKER: &str = "NEXORA_E2E_DOCKER";
+/// The server that answers instead of GitLab and Bitbucket in one.
+pub const ENV_E2E_FORGE: &str = "NEXORA_E2E_FORGE";
 /// The simulated `kubectl` of one.
 pub const ENV_E2E_KUBECTL: &str = "NEXORA_E2E_KUBECTL";
 /// The file "chosen" in one, where the dialog of Windows would open.
@@ -150,6 +152,17 @@ fn docker_place() -> nexora_docker::Place {
         return nexora_docker::Place::Local(port.unwrap_or(1));
     }
     nexora_docker::Place::Pipe
+}
+
+/// The server asked instead of GitLab and Bitbucket; tests never touch the
+/// real ones.
+fn forge_base() -> Option<String> {
+    (cfg!(test) || e2e().is_some()).then(|| {
+        std::env::var(ENV_E2E_FORGE)
+            .ok()
+            .filter(|url| on_this_computer(url))
+            .unwrap_or_else(|| NOWHERE.to_string())
+    })
 }
 
 /// The `kubectl` of the user; tests never run it.
@@ -269,6 +282,8 @@ pub struct Services {
     pub databases: crate::databases::DatabaseService,
     /// The Docker engine of this computer.
     pub docker: nexora_docker::Docker,
+    /// GitLab and Bitbucket.
+    pub forges: crate::forges::ForgeService,
     /// The clusters of the user, through their `kubectl`.
     pub kubectl: nexora_kubernetes::Kubectl,
     /// The snippets.
@@ -375,6 +390,10 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     let projects =
         crate::projects::Projects::new(db.clone(), discovery.clone(), settings.clone(), bus.clone());
     let store = Arc::new(vault());
+    let forges = crate::forges::ForgeService::new(
+        db.clone(),
+        nexora_forges::Forges::new(db.clone(), store.clone(), Arc::new(SystemClock), forge_base()),
+    );
     let databases = crate::databases::DatabaseService::new(db.clone(), store.clone());
     // Tests never touch Google: the fake server of the registry answers.
     let server = (cfg!(test) || e2e().is_some()).then(registry_server);
@@ -467,6 +486,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         ),
         snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
         databases,
+        forges,
         docker: nexora_docker::Docker::new(docker_place()),
         kubectl: kubectl(),
         requests: crate::requests::RequestService::new(

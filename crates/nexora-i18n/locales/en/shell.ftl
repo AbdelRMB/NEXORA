@@ -106,4 +106,5 @@ shell-window-title = { $name } — NEXORA
 shell-nav-statistics = Statistics
 shell-nav-docker = Docker
 shell-nav-kubernetes = Kubernetes
+shell-nav-forges = GitLab and Bitbucket
 shell-nav-databases = Databases

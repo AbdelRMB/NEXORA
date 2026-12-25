@@ -37,6 +37,6 @@ If the database is damaged or was made by a newer version, a message says so. In
 
 **Can I use it at work?** The licence allows noncommercial use. Any other use needs a written agreement of the owner; see the [licence](../../../LICENSE).
 
-**Does it work with GitLab or Bitbucket?** Git works with any remote for a project you added. The online features exist for GitHub only.
+**Does it work with GitLab or Bitbucket?** Git works with any remote for a project you added. The *GitLab and Bitbucket* extension also shows their merge requests, issues and pipelines, without changing anything. The other online features exist for GitHub only.
 
 **Does it run on Linux or macOS?** Not yet.

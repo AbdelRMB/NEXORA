@@ -32,6 +32,15 @@ Elles sont désactivées tant que vous ne les activez pas dans *Statistiques* : 
 
 En bas de la page, *Serveurs locaux* montre les programmes qui écoutent un port, avec leur projet : ouvrez leur adresse, copiez-la ou arrêtez-les.
 
+## GitLab et Bitbucket
+
+Activez *GitLab et Bitbucket* dans la page *Extensions* pour ajouter une page à la barre latérale. Elle montre les merge requests, les issues et les pipelines de vos projets clonés depuis GitLab ou Bitbucket. Elle ne modifie rien.
+
+- Seuls les dépôts GitHub sont trouvés tout seuls : ajoutez les autres avec *Ajouter un dossier*, dans *Projets*.
+- Cliquez sur une ligne pour lire sa description et ses commentaires. Un pipeline s’ouvre dans le navigateur.
+- Un dépôt public ne demande aucun compte. Pour un dépôt privé, ou un serveur GitLab de votre entreprise, ouvrez *Comptes* et suivez les indications.
+- GitLab ne donne les commentaires qu’avec un compte, même ceux d’un dépôt public. Bitbucket ne donne plus accès à ses issues.
+
 ## Docker
 
 Activez *Docker* dans la page *Extensions* pour ajouter une page à la barre latérale. Elle montre les conteneurs, rangés par projet Compose, et les images du moteur Docker de cet ordinateur.

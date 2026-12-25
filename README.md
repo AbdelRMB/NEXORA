@@ -124,7 +124,7 @@ Devenir l'application que le développeur ouvre **en premier le matin**, et qui 
 
 - Remplacer un IDE : pas de débogueur ni d'outils propres à un langage au-delà de ce que donnent les serveurs de langage installés.
 - Collaboration temps réel et synchronisation multi-appareils.
-- Support d'autres forges que GitHub (GitLab, Bitbucket : versions futures).
+- Modification depuis NEXORA sur d'autres forges que GitHub (GitLab et Bitbucket : lecture seule).
 - Catalogue d'extensions tierces : une extension s'installe depuis un fichier signé.
 - Modification des installations système : le gestionnaire d'environnements **observe**, il n'installe rien.
 
@@ -201,11 +201,11 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Extensions tierces | Installation depuis un fichier signé, exécution isolée (WASM), permissions, SDK | ✅ | V1.x | Future |
 | Extensions tierces | Catalogue | 🔭 | V1.x | Future |
 | GitHub | GitHub Enterprise Server et `*.ghe.com`, un serveur à la fois | ✅ | V1.x | Future |
-| Forges | GitLab, Bitbucket | 🔭 | V2 | Future |
 | Git, Terminal | Résumé d'un commit et explication d'une sortie de terminal par Gemini, avec votre clé et votre accord | ✅ | V2+ | Future |
 | Outils | Client API : requêtes HTTP par projet, variables, import OpenAPI | ✅ | V2+ | Future |
 | Outils | Docker : conteneurs par projet Compose, images, journaux | ✅ | V2+ | Future |
 | Outils | Kubernetes : contextes, pods, journaux (lecture seule) | ✅ | V2+ | Future |
+| Forges | GitLab (gitlab.com et serveurs) et Bitbucket Cloud : merge requests, issues, pipelines (lecture seule) | ✅ | V2+ | Future |
 | Outils | Bases de données : SQLite, PostgreSQL, MySQL et MariaDB | ✅ | V2+ | Future |
 | Plateformes | Support officiel Linux et macOS | 🔭 | V1.x | Future |
 
@@ -697,7 +697,7 @@ La roadmap complète (24 phases, identifiants de tâches, priorités, estimation
 | **Beta** | PR, issues, Actions, merge/rebase/conflits, tâches, notes, snippets, environnements, fichiers, recherche globale, workspaces, notifications |
 | **Release Candidate** | Statistiques, extensions internes, paramètres complets, audit de sécurité, performance, tests, packaging, mises à jour |
 | **V1.0** | Version stable, signée, documentée, utilisable au quotidien sous Windows |
-| **Versions futures** | Extensions tierces, scan NTFS accéléré, GitLab, Bitbucket, Linux et macOS |
+| **Versions futures** | Extensions tierces, scan NTFS accéléré, Linux et macOS |
 
 ## 22. Contribution
 

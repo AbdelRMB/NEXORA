@@ -5,6 +5,7 @@ pub mod connections;
 pub mod discovery;
 pub mod environments;
 pub mod files;
+pub mod forges;
 pub mod git;
 pub mod github;
 pub mod models;
@@ -37,6 +38,7 @@ pub(crate) fn all() -> Vec<(&'static str, &'static str)> {
         projects::ALL,
         settings::ALL,
         files::ALL,
+        forges::ALL,
         snippets::ALL,
         stats::ALL,
         plugin_packages::ALL,

@@ -134,6 +134,20 @@ error_codes! {
     DatabasePassword = "DATABASE_PASSWORD",
     DatabaseReadOnly = "DATABASE_READ_ONLY",
     DatabaseRefused = "DATABASE_REFUSED",
+    // GitLab and Bitbucket.
+    ForgeUnavailable = "FORGE_UNAVAILABLE",
+    /// It does not exist, or this account does not see it.
+    ForgeNotFound = "FORGE_NOT_FOUND",
+    ForgeForbidden = "FORGE_FORBIDDEN",
+    /// Only told to those who have an account.
+    ForgeAccountNeeded = "FORGE_ACCOUNT_NEEDED",
+    /// To connect again.
+    ForgeExpired = "FORGE_EXPIRED",
+    ForgeLimited = "FORGE_LIMITED",
+    /// The application of the user is not known there.
+    ForgeAppRefused = "FORGE_APP_REFUSED",
+    ForgeCodeExpired = "FORGE_CODE_EXPIRED",
+    ForgeDenied = "FORGE_DENIED",
     /// No `kubectl` on this computer.
     KubernetesMissing = "KUBERNETES_MISSING",
     KubernetesUnavailable = "KUBERNETES_UNAVAILABLE",

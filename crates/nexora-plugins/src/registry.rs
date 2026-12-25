@@ -21,7 +21,7 @@ const JOURNAL: i64 = 50;
 
 /// The manifests of the modules delivered with the application.
 #[must_use]
-pub fn internal() -> [&'static str; 9] {
+pub fn internal() -> [&'static str; 10] {
     [
         include_str!("../internal/github.json"),
         include_str!("../internal/tasks.json"),
@@ -29,6 +29,7 @@ pub fn internal() -> [&'static str; 9] {
         include_str!("../internal/snippets.json"),
         include_str!("../internal/environments.json"),
         include_str!("../internal/statistics.json"),
+        include_str!("../internal/forges.json"),
         include_str!("../internal/docker.json"),
         include_str!("../internal/kubernetes.json"),
         include_str!("../internal/databases.json"),
@@ -38,6 +39,7 @@ pub fn internal() -> [&'static str; 9] {
 /// The modules that are off until the user turns them on: not everyone has
 /// what they are for.
 const OPTIONAL: &[&str] = &[
+    "com.nexora.forges",
     "com.nexora.docker",
     "com.nexora.kubernetes",
     "com.nexora.databases",

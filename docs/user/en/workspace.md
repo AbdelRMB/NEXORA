@@ -32,6 +32,15 @@ They are off until you turn them on in *Statistics*: commits, time by project, l
 
 At the bottom of the page, *Local servers* shows the programs that listen to a port, with their project: open their address, copy it or stop them.
 
+## GitLab and Bitbucket
+
+Turn *GitLab and Bitbucket* on in the *Extensions* page to add a page to the sidebar. It shows the merge requests, the issues and the pipelines of your projects cloned from GitLab or Bitbucket. It changes nothing.
+
+- Only the repositories of GitHub are found on their own: add the others with *Add a folder*, in *Projects*.
+- Click a line to read its description and its comments. A pipeline opens in the browser.
+- A public repository needs no account. For a private one, or a GitLab server of your company, open *Accounts* and follow the hints.
+- GitLab gives the comments only to an account, even those of a public repository. Bitbucket no longer gives access to its issues.
+
 ## Docker
 
 Turn *Docker* on in the *Extensions* page to add a page to the sidebar. It shows the containers, by Compose project, and the images of the Docker engine of this computer.

@@ -37,6 +37,6 @@ Si la base est abîmée ou vient d’une version plus récente, un message le di
 
 **Puis-je l’utiliser au travail ?** La licence autorise un usage non commercial. Tout autre usage demande l’accord écrit du propriétaire ; voir la [licence](../../../LICENSE).
 
-**Fonctionne-t-il avec GitLab ou Bitbucket ?** Git fonctionne avec n’importe quel remote pour un projet que vous avez ajouté. Les fonctions en ligne n’existent que pour GitHub.
+**Fonctionne-t-il avec GitLab ou Bitbucket ?** Git fonctionne avec n’importe quel remote pour un projet que vous avez ajouté. L’extension *GitLab et Bitbucket* montre en plus leurs merge requests, issues et pipelines, sans rien modifier. Les autres fonctions en ligne n’existent que pour GitHub.
 
 **Fonctionne-t-il sous Linux ou macOS ?** Pas encore.

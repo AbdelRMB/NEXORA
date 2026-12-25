@@ -108,6 +108,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Bases de données : une page à activer dans *Extensions* ouvre des bases SQLite, PostgreSQL, MySQL et MariaDB, montre leurs tables et exécute des requêtes. En lecture seule tant que vous n'autorisez pas les changements.
 - Extensions : installer une extension depuis un fichier signé `.dwx`. Elle s'exécute isolée et n'obtient que les autorisations acceptées ; ses pages et ses commandes s'ajoutent à NEXORA. Un SDK et un exemple sont dans `sdk/`.
 - Kubernetes : page en lecture seule, à activer dans *Extensions*. Pods de vos contextes, ceux qui échouent en premier, et leurs journaux.
+- GitLab et Bitbucket : page en lecture seule, à activer dans *Extensions*. Merge requests, issues et pipelines de vos projets, avec descriptions et commentaires ; serveurs GitLab d'entreprise compris.
 
 ### Corrigé
 

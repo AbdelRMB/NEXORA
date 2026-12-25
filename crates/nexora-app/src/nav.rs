@@ -26,6 +26,8 @@ pub enum Page {
     Search,
     /// Statistics.
     Statistics,
+    /// GitLab and Bitbucket.
+    Forges,
     /// The Docker engine.
     Docker,
     /// The clusters of the user.
@@ -40,7 +42,7 @@ pub enum Page {
 
 impl Page {
     /// Every page, in the default order of the sidebar.
-    pub const ALL: [Page; 15] = [
+    pub const ALL: [Page; 16] = [
         Page::Dashboard,
         Page::Projects,
         Page::GitHub,
@@ -51,6 +53,7 @@ impl Page {
         Page::Environments,
         Page::Search,
         Page::Statistics,
+        Page::Forges,
         Page::Docker,
         Page::Kubernetes,
         Page::Databases,
@@ -72,6 +75,7 @@ impl Page {
             Page::Environments => "environments",
             Page::Search => "search",
             Page::Statistics => "statistics",
+            Page::Forges => "forges",
             Page::Docker => "docker",
             Page::Kubernetes => "kubernetes",
             Page::Databases => "databases",
@@ -100,6 +104,7 @@ impl Page {
             Page::Environments => IconName::FileKey,
             Page::Search => IconName::Search,
             Page::Statistics => IconName::ChartColumn,
+            Page::Forges => IconName::GitFork,
             Page::Docker => IconName::Box,
             Page::Kubernetes => IconName::ShipWheel,
             Page::Databases => IconName::Database,
@@ -122,6 +127,7 @@ impl Page {
             Page::Environments => msg!("shell-nav-environments"),
             Page::Search => msg!("shell-nav-search"),
             Page::Statistics => msg!("shell-nav-statistics"),
+            Page::Forges => msg!("shell-nav-forges"),
             Page::Docker => msg!("shell-nav-docker"),
             Page::Kubernetes => msg!("shell-nav-kubernetes"),
             Page::Databases => msg!("shell-nav-databases"),

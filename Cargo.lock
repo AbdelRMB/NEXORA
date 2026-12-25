@@ -3612,6 +3612,7 @@ dependencies = [
  "nexora-editor",
  "nexora-environments",
  "nexora-files",
+ "nexora-forges",
  "nexora-git",
  "nexora-github",
  "nexora-i18n",
@@ -3768,6 +3769,19 @@ dependencies = [
  "regex",
  "resvg",
  "tempfile",
+]
+
+[[package]]
+name = "nexora-forges"
+version = "0.1.0-alpha.19"
+dependencies = [
+ "nexora-core",
+ "nexora-db",
+ "nexora-secrets",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "ureq",
 ]
 
 [[package]]

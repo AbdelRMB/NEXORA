@@ -17,6 +17,7 @@ Tout : la liste des projets, les tâches, les notes, les snippets, les paramètr
 - deps.dev (Google), seulement si vous avez accepté et appuyez sur *Vérifier les versions* : les noms et versions des dépendances publiques du projet.
 - Google Gemini, seulement si vous avez ajouté une clé et appuyez sur ✨ : les modifications indexées pour rédiger un message, ou un commit ou une sortie de terminal qui vous est montré avant l’envoi.
 - Les domaines demandés par une extension que vous avez installée, si vous l’avez accepté.
+- GitLab, Bitbucket ou le serveur GitLab de vos projets, si vous avez activé ce module.
 - Les clusters Kubernetes dont vous choisissez le contexte, par votre `kubectl`.
 - Les bases de données que vous avez ajoutées, quand vous ouvrez leur page.
 - Les serveurs de vos requêtes HTTP, quand vous appuyez sur *Envoyer*.

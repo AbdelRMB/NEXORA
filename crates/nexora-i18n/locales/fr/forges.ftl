@@ -1,0 +1,53 @@
+forges-about = Lecture seule : NEXORA n’y modifie rien
+forges-repository = Dépôt
+forges-parts = Parties du dépôt
+forges-mergeRequests = Merge requests
+forges-pullRequests = Pull requests
+forges-issues = Issues
+forges-pipelines = Pipelines
+forges-all = Aussi celles fusionnées ou fermées
+forges-refresh = Actualiser
+forges-again = Réessayer
+forges-more = Afficher la suite
+forges-open = Ouvrir sur { $name }
+forges-private = Privé
+forges-accounts = Comptes
+forges-stage-open = Ouverte
+forges-stage-draft = Brouillon
+forges-stage-merged = Fusionnée
+forges-stage-closed = Fermée
+forges-run-waiting = En attente
+forges-run-running = En cours
+forges-run-passed = Réussi
+forges-run-failed = Échoué
+forges-run-stopped = Arrêté
+forges-noChange = Rien n’est ouvert
+forges-noIssue = Aucune issue
+forges-noRun = Aucun pipeline
+forges-comments =
+    { $count ->
+        [one] { $count } commentaire
+       *[other] { $count } commentaires
+    }
+forges-commentsTitle = Commentaires
+forges-noComment = Aucun commentaire
+forges-noBody = Aucune description
+forges-none = Aucun projet sur GitLab ou Bitbucket
+forges-noneHint = Les projets clonés depuis gitlab.com ou bitbucket.org apparaissent ici. Seuls les dépôts GitHub sont trouvés tout seuls : ajoutez les autres avec « Ajouter un dossier », dans Projets. Pour le serveur GitLab de votre entreprise, connectez-y d’abord un compte.
+forges-accountsHint = Un dépôt public ne demande aucun compte.
+forges-kind = Service
+forges-host = Serveur
+forges-app = Identifiant de l’application
+forges-key = Clé
+forges-secret = Secret
+forges-helpGitlab = Sur ce serveur, créez une application : non confidentielle, avec « device authorization grant » et le scope read_api. N’importe quelle adresse de redirection convient.
+forges-helpBitbucket = Dans les paramètres de votre workspace Bitbucket, créez un consumer OAuth privé qui peut lire le compte, les dépôts, les pull requests et les pipelines. Le secret est gardé dans le coffre de Windows.
+forges-help = Ouvrir la page
+forges-connect = Connecter
+forges-disconnect = Déconnecter
+forges-close = Fermer
+forges-connected = Connecté à { $name }.
+forges-enterCode = Entrez ce code dans votre navigateur. Cette fenêtre attend votre réponse.
+forges-wrongHost = Écrivez le nom d’un serveur, comme gitlab.example.com.
+forges-wrong = Remplissez ce champ, sans espace.
+forges-copyAndOpen = Copier le code et ouvrir GitLab

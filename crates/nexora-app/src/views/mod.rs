@@ -9,6 +9,7 @@ pub mod explain;
 pub mod extension_page;
 pub mod extensions;
 pub mod files;
+mod forges;
 pub mod git;
 pub mod github;
 mod kubernetes;
@@ -136,6 +137,7 @@ pub fn build(
         Route::Page(Page::Kubernetes) => cx
             .new(|cx| kubernetes::KubernetesView::new(services, window, cx))
             .into(),
+        Route::Page(Page::Forges) => cx.new(|cx| forges::ForgesView::new(services, cx)).into(),
         Route::Page(Page::Docker) => cx.new(|cx| docker::DockerView::new(services, shell, cx)).into(),
         Route::Page(Page::Statistics) => cx.new(|cx| stats::StatsView::new(services, shell, cx)).into(),
         Route::Page(Page::Search) => cx

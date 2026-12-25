@@ -1,0 +1,24 @@
+{
+  "$schema": "../schema/manifest.schema.json",
+  "id": "com.nexora.forges",
+  "name": "GitLab and Bitbucket",
+  "version": "1.0.0",
+  "engine": "^1.0",
+  "description": "Merge requests, issues and pipelines of the projects on GitLab and Bitbucket.",
+  "author": "NEXORA",
+  "license": "LicenseRef-PolyForm-Strict-1.0.0",
+  "permissions": [
+    "projects:read"
+  ],
+  "contributes": {
+    "views": [
+      "forges"
+    ],
+    "commands": [
+      "nav.forges"
+    ]
+  },
+  "activationEvents": [
+    "onStartup"
+  ]
+}

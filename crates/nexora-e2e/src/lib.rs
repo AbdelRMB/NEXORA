@@ -17,6 +17,7 @@
 )]
 
 mod docker;
+pub mod forge;
 
 pub mod visual;
 
@@ -54,6 +55,7 @@ pub struct World {
     temporary: Option<tempfile::TempDir>,
     /// The simulated GitHub.
     docker: docker::FakeDocker,
+    forge: forge::FakeForge,
     pub github: FakeGitHub,
 }
 
@@ -113,6 +115,7 @@ impl World {
             root,
             temporary,
             docker,
+            forge: forge::FakeForge::start(),
             github: FakeGitHub::start(state),
         }
     }
@@ -120,6 +123,14 @@ impl World {
     /// The folder discovery looks at.
     pub fn projects(&self) -> PathBuf {
         self.root.join("projects")
+    }
+
+    /// A repository of another site than GitHub: the folder the application
+    /// finds chosen.
+    pub fn elsewhere(&self, name: &str, url: &str) {
+        let dir = self.repository(name);
+        self.git(&dir, &["remote", "set-url", "origin", url]);
+        std::fs::rename(dir, self.root.join("chosen")).unwrap();
     }
 
     /// Compiles the example of extension (`sdk/hello`) and signs it: the
@@ -292,6 +303,7 @@ impl World {
                 "NEXORA_E2E_KUBECTL",
                 executable().with_file_name("fake-kubectl.exe"),
             )
+            .env("NEXORA_E2E_FORGE", self.forge.url())
             .env("NEXORA_E2E_PICK", root.join("chosen"))
             .env("NEXORA_E2E_LANGUAGE", language().tag())
             .env("NEXORA_E2E_WSL", "Ubuntu")
