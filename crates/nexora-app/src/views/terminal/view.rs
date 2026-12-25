@@ -52,6 +52,14 @@ const NOTCH: f32 = 3.0;
 const PADDING: f32 = 6.0;
 /// Width of the marks of the commands, on the left.
 const MARKS: f32 = 10.0;
+/// Time in which a notch of the wheel covers two thirds of its way.
+const GLIDE: f32 = 0.045;
+/// Outputs shown as soon as they come, one after the other: a key and its
+/// echo never wait.
+const BURST: u32 = 4;
+/// Time between two frames of an output that goes on: without it, the
+/// window would be drawn hundreds of times a second and do nothing else.
+const PACE: Duration = Duration::from_millis(8);
 /// Half period of the blinking cursor.
 const BLINK: Duration = Duration::from_millis(530);
 
@@ -118,6 +126,54 @@ struct SearchBar {
     _subscriptions: Vec<Subscription>,
 }
 
+/// The history scrolled by pixels: the grid only knows whole lines.
+#[derive(Clone, Copy, Debug, Default)]
+struct Glide {
+    /// Pixels shown of the line above the first one.
+    part: f32,
+    /// Pixels still to go through, up when positive.
+    rest: f32,
+    /// The last step.
+    at: Option<std::time::Instant>,
+}
+
+impl Glide {
+    /// The way to go now, a part of what is left.
+    fn step(&mut self, now: std::time::Instant) -> f32 {
+        let since = self
+            .at
+            .replace(now)
+            .map_or(1.0 / 60.0, |at| now.saturating_duration_since(at).as_secs_f32());
+        let way = self.rest * (1.0 - (-since / GLIDE).exp());
+        // The end is reached at once, not after ever smaller steps.
+        let way = if (self.rest - way).abs() < 1.0 {
+            self.rest
+        } else {
+            way
+        };
+        self.rest -= way;
+        way
+    }
+
+    /// Goes `way` pixels up: the whole lines to scroll by.
+    fn advance(&mut self, way: f32, line_h: f32) -> i32 {
+        let total = self.part + way;
+        // Rounding errors do not leave a line shifted by a hair.
+        let lines = ((total + 0.01) / line_h).floor();
+        self.part = (total - lines * line_h).max(0.0);
+        if self.part < 0.05 {
+            self.part = 0.0;
+        }
+        #[allow(clippy::cast_possible_truncation, reason = "a few lines per frame")]
+        let lines = lines as i32;
+        lines
+    }
+
+    fn stop(&mut self) {
+        *self = Self::default();
+    }
+}
+
 /// One terminal.
 pub struct TerminalView {
     session: Arc<Session>,
@@ -129,6 +185,9 @@ pub struct TerminalView {
     selecting: bool,
     link: Option<(usize, std::ops::Range<usize>, Link)>,
     scroll_rest: f32,
+    glide: Glide,
+    /// It had the focus at the last draw: only then does the cursor blink.
+    focused: bool,
     search: Option<SearchBar>,
     blink_on: bool,
     confirm: Option<Entity<ConfirmDialog>>,
@@ -169,7 +228,13 @@ impl TerminalView {
             })));
         }
         let wake = cx.spawn(async move |this, cx| {
+            let (mut last, mut close) = (std::time::Instant::now(), 0);
             while rx.next().await.is_some() {
+                close = if last.elapsed() < PACE * 4 { close + 1 } else { 0 };
+                if close > BURST {
+                    cx.background_executor().timer(PACE).await;
+                }
+                last = std::time::Instant::now();
                 while rx.try_recv().is_ok() {}
                 if this
                     .update(cx, |this, cx| {
@@ -191,7 +256,7 @@ impl TerminalView {
                 if this
                     .update(cx, |this, cx| {
                         this.blink_on = !this.blink_on;
-                        if this.blinks(cx) {
+                        if this.focused && this.blinks(cx) {
                             cx.notify();
                         }
                     })
@@ -220,6 +285,8 @@ impl TerminalView {
             selecting: false,
             link: None,
             scroll_rest: 0.0,
+            glide: Glide::default(),
+            focused: false,
             search: None,
             blink_on: true,
             confirm: None,
@@ -285,7 +352,7 @@ impl TerminalView {
         let bounds = self.bounds.get()?;
         let m = self.metrics.as_ref()?;
         let x = (f32::from(position.x) - f32::from(bounds.origin.x)).max(0.0);
-        let y = (f32::from(position.y) - f32::from(bounds.origin.y)).max(0.0);
+        let y = (f32::from(position.y) - f32::from(bounds.origin.y) - self.glide.part).max(0.0);
         #[allow(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
@@ -302,7 +369,35 @@ impl TerminalView {
         Some((row, col, side))
     }
 
+    /// Goes on with the scrolling begun, until it is over.
+    fn glide(&mut self, line_h: f32, window: &Window) {
+        if self.glide.rest == 0.0 {
+            self.glide.at = None;
+            return;
+        }
+        let way = self.glide.step(std::time::Instant::now());
+        self.scroll_by(way, line_h);
+        if self.glide.rest != 0.0 {
+            window.request_animation_frame();
+        }
+    }
+
+    /// Scrolls the history by pixels, up when positive; stops at its ends.
+    fn scroll_by(&mut self, way: f32, line_h: f32) {
+        let lines = self.glide.advance(way, line_h);
+        let mut term = self.session.term().lock();
+        let before = term.grid().display_offset();
+        term.scroll_display(Scroll::Delta(lines));
+        let offset = term.grid().display_offset();
+        let moved = i32::try_from(offset).unwrap_or(0) - i32::try_from(before).unwrap_or(0);
+        let at_top = offset >= term.grid().history_size() && self.glide.part > 0.0;
+        if moved != lines || at_top {
+            self.glide.stop();
+        }
+    }
+
     fn write(&mut self, bytes: &[u8], cx: &mut Context<Self>) {
+        self.glide.stop();
         {
             let mut term = self.session.term().lock();
             term.scroll_display(Scroll::Bottom);
@@ -358,6 +453,7 @@ impl TerminalView {
             "pageup" | "pagedown" if m.shift && !m.control => {
                 let page = i32::from(self.size.rows.max(2)) - 1;
                 let delta = if k.key == "pageup" { page } else { -page };
+                self.glide.stop();
                 self.session.term().lock().scroll_display(Scroll::Delta(delta));
                 cx.notify();
                 true
@@ -694,24 +790,20 @@ impl TerminalView {
         let Some(m) = &self.metrics else {
             return;
         };
-        let lines = match event.delta {
-            ScrollDelta::Lines(p) => p.y * NOTCH,
-            ScrollDelta::Pixels(p) => f32::from(p.y) / m.line_h,
-        } + self.scroll_rest;
-        // A program that asked for the mouse (Claude Code, vim…) keeps its own
+        // A program that asked for the mouse (vim, less…) keeps its own
         // history: it receives the notches of the wheel.
         let mode = *self.session.term().lock().mode();
-        let reports = mode.intersects(TermMode::MOUSE_MODE);
-        let step = if reports { NOTCH } else { 1.0 };
-        let whole = (lines / step).trunc();
-        self.scroll_rest = lines - whole * step;
-        #[allow(clippy::cast_possible_truncation, reason = "a few lines per event")]
-        let delta = whole as i32;
-        if delta == 0 {
-            return;
-        }
-        if reports {
-            if let Some((row, col, _)) = self.cell_at(event.position)
+        if mode.intersects(TermMode::MOUSE_MODE) {
+            let lines = match event.delta {
+                ScrollDelta::Lines(p) => p.y * NOTCH,
+                ScrollDelta::Pixels(p) => f32::from(p.y) / m.line_h,
+            } + self.scroll_rest;
+            let whole = (lines / NOTCH).trunc();
+            self.scroll_rest = lines - whole * NOTCH;
+            #[allow(clippy::cast_possible_truncation, reason = "a few lines per event")]
+            let delta = whole as i32;
+            if delta != 0
+                && let Some((row, col, _)) = self.cell_at(event.position)
                 && let Some(bytes) = input::wheel(mode, delta, row, col)
                 && let Err(e) = self.session.write(&bytes)
             {
@@ -721,7 +813,24 @@ impl TerminalView {
         }
         // The wheel only ever scrolls the history kept by the terminal: it never
         // sends arrow keys to the shell, which would recall earlier commands.
-        self.session.term().lock().scroll_display(Scroll::Delta(delta));
+        let line_h = m.line_h;
+        match event.delta {
+            // A notch jumps by lines: the view glides there.
+            ScrollDelta::Lines(p) => {
+                let way = p.y * NOTCH * line_h;
+                if cx.global::<Theme>().reduce_motion {
+                    self.scroll_by(way, line_h);
+                } else {
+                    // The other way: what was left is forgotten.
+                    if self.glide.rest * way < 0.0 {
+                        self.glide.rest = 0.0;
+                    }
+                    self.glide.rest += way;
+                }
+            }
+            // A touchpad already gives small steps.
+            ScrollDelta::Pixels(p) => self.scroll_by(f32::from(p.y), line_h),
+        }
         cx.notify();
     }
 
@@ -836,6 +945,19 @@ impl TerminalView {
         )
     }
 
+    /// The lines of text, shifted by the part of a line scrolled.
+    fn rows(&self, frame: &Frame, line_h: f32) -> impl IntoElement + use<> {
+        let first = self.glide.part - frame.above.as_ref().map_or(0.0, |_| line_h);
+        let rows = frame.above.iter().chain(&frame.rows).map(|row| {
+            let (text, runs) = grid::styled(row);
+            div()
+                .h(px(line_h))
+                .whitespace_nowrap()
+                .child(StyledText::new(text).with_runs(runs))
+        });
+        div().absolute().top(px(first)).left_0().w_full().children(rows)
+    }
+
     fn cursor(
         &self,
         frame: &Frame,
@@ -863,7 +985,7 @@ impl TerminalView {
         let colour: gpui::Hsla = theme.accent.color.into();
         let width = m.cell_w * if cursor.wide { 2.0 } else { 1.0 };
         let x = cells(cursor.col) * m.cell_w;
-        let y = cells(cursor.row) * m.line_h;
+        let y = cells(cursor.row) * m.line_h + self.glide.part;
         let base = div().absolute().left(px(x)).top(px(y));
         Some(match shape {
             _ if !focused => base.w(px(width)).h(px(m.line_h)).border_1().border_color(colour),
@@ -892,6 +1014,7 @@ impl TerminalView {
             matches: &matches,
             current: current.as_ref(),
             link,
+            above: self.glide.part > 0.0,
         };
         grid::frame(&term, colours, font, &marks)
     }
@@ -928,6 +1051,7 @@ pub(super) fn command_text(command: &RunCommand, cx: &App) -> Text {
 impl TerminalView {
     /// Shows the command before, or after, the first line.
     pub fn step_command(&mut self, back: bool, cx: &mut Context<Self>) {
+        self.glide.stop();
         if self.session.step_command(back) {
             cx.notify();
         }
@@ -935,6 +1059,7 @@ impl TerminalView {
 
     /// Shows a command by its number.
     pub fn show_command(&mut self, id: u32, cx: &mut Context<Self>) {
+        self.glide.stop();
         if self.session.show_command(id) {
             cx.notify();
         }
@@ -964,7 +1089,7 @@ impl TerminalView {
                     .id(("terminal-command", *id))
                     .absolute()
                     .left(px(2.0))
-                    .top(px(PADDING + cells(*row) * line_h))
+                    .top(px(PADDING + cells(*row) * line_h + self.glide.part))
                     .w(px(MARKS + 2.0))
                     .h(px(line_h))
                     .flex()
@@ -1043,6 +1168,8 @@ impl Render for TerminalView {
         let m = self.metrics(window);
         self.session.drawn(window.is_window_active());
         self.measure_frame(window, cx);
+        self.glide(m.line_h, window);
+        self.focused = self.focus.is_focused(window) && window.is_window_active();
         let colours = Colours::new(theme.palette, theme.accent.color);
         let frame = self.read_frame(&colours, &m.font);
         let focused =
@@ -1053,13 +1180,7 @@ impl Render for TerminalView {
         let bounds = self.bounds.clone();
         let this = cx.entity().downgrade();
         let line_h = m.line_h;
-        let rows = frame.rows.iter().map(|row| {
-            let (text, runs) = grid::styled(row);
-            div()
-                .h(px(line_h))
-                .whitespace_nowrap()
-                .child(StyledText::new(text).with_runs(runs))
-        });
+        let rows = self.rows(&frame, line_h);
         let search = self.search_bar(&theme, cx);
         let commands = self.command_marks(&frame, line_h, &theme, cx);
         let scrollbar = self.scrollbar(frame.history, frame.display_offset, line_h);
@@ -1119,7 +1240,7 @@ impl Render for TerminalView {
                         .absolute()
                         .size_full(),
                     )
-                    .children(rows)
+                    .child(rows)
                     .when_some(cursor, ParentElement::child),
             )
             .children(commands)
@@ -1138,5 +1259,32 @@ impl Render for TerminalView {
             .when_some(search, ParentElement::child)
             .when_some(self.confirm.clone(), ParentElement::child)
             .children(self.explaining.as_ref().map(|(d, _)| d.clone()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_notch_glides_by_whole_lines() {
+        let mut glide = Glide {
+            rest: 48.0,
+            ..Glide::default()
+        };
+        let start = std::time::Instant::now();
+        let (mut lines, mut frames) = (0, 0);
+        while glide.rest != 0.0 {
+            let way = glide.step(start + Duration::from_millis(16 * frames));
+            lines += glide.advance(way, 16.0);
+            assert!((0.0..16.0).contains(&glide.part));
+            frames += 1;
+        }
+        assert_eq!((lines, glide.part), (3, 0.0));
+        assert!((4..20).contains(&frames), "{frames} frames");
+        // Down again, from the middle of a line.
+        glide.advance(8.0, 16.0);
+        assert_eq!(glide.advance(-8.0, 16.0), 0);
+        assert_eq!(glide.advance(-16.0, 16.0), -1);
     }
 }

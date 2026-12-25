@@ -132,3 +132,7 @@ Session d'une heure, 640 tours : threads et handles stables (76 et 733), mais m�
 cargo run --profile release-fast -p nexora-app --example perf -- <dossier vide> [dossiers]
 cargo test -p nexora-e2e --test endurance -- --ignored --nocapture   # NEXORA_ENDURANCE_MINUTES=60
 ```
+
+## Sortie continue d'un terminal
+
+Relevé du 2026-12-25, build de développement, un programme qui écrit sans arrêt : la fenêtre était redessinée environ 230 fois par seconde et occupait 94 % d'un cœur. Les images sont maintenant espacées d'au moins 8 ms : environ 60 par seconde, 27 % d'un cœur. Latence d'une frappe inchangée (médiane 9,4 puis 9,7 ms).

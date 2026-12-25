@@ -11,7 +11,7 @@ use nexora_terminal::alacritty_terminal::grid::Dimensions;
 use nexora_terminal::alacritty_terminal::index::{Column, Line, Point};
 use nexora_terminal::alacritty_terminal::term::cell::Flags;
 use nexora_terminal::alacritty_terminal::term::color::Colors;
-use nexora_terminal::alacritty_terminal::term::{Term, TermMode};
+use nexora_terminal::alacritty_terminal::term::{RenderableContent, Term, TermMode};
 use nexora_terminal::alacritty_terminal::vte::ansi::{
     Color as AnsiColor, CursorShape, NamedColor, Rgb as AnsiRgb,
 };
@@ -74,6 +74,8 @@ pub struct Cursor {
 pub struct Frame {
     /// The rows, top first.
     pub rows: Vec<Row>,
+    /// The row above them, partly shown while the view glides.
+    pub above: Option<Row>,
     /// The cursor, unless hidden or scrolled out.
     pub cursor: Option<Cursor>,
     /// The shape the program asked for (`None`: the setting).
@@ -97,6 +99,8 @@ pub struct Marks<'a> {
     pub current: Option<&'a std::ops::RangeInclusive<Point>>,
     /// The hovered link: visible row and columns.
     pub link: Option<(usize, Range<usize>)>,
+    /// The row above the visible ones is read too.
+    pub above: bool,
 }
 
 /// Colours of the terminal, from the theme.
@@ -257,21 +261,40 @@ fn in_range(range: &std::ops::RangeInclusive<Point>, p: Point) -> bool {
     *range.start() <= p && p <= *range.end()
 }
 
+/// The cursor, unless it is hidden or out of the `screen` rows shown.
+fn drawn_cursor(term: &Term<Listener>, content: &RenderableContent<'_>, screen: usize) -> Option<Cursor> {
+    let cursor = content.cursor;
+    if !content.mode.contains(TermMode::SHOW_CURSOR) || cursor.shape == CursorShape::Hidden {
+        return None;
+    }
+    let row = cursor.point.line.0 + i32::try_from(content.display_offset).unwrap_or(0);
+    let row = usize::try_from(row).ok().filter(|r| *r < screen)?;
+    Some(Cursor {
+        row,
+        col: cursor.point.column.0,
+        wide: term.grid()[cursor.point].flags.contains(Flags::WIDE_CHAR),
+    })
+}
+
 /// Reads the visible part of `term`.
 #[must_use]
 pub fn frame(term: &Term<Listener>, colours: &Colours, font: &Font, marks: &Marks<'_>) -> Frame {
     let content = term.renderable_content();
     let offset = content.display_offset;
     let screen = term.screen_lines();
-    let mut rows: Vec<Row> = vec![Row::default(); screen];
-    let mut styles: Vec<Vec<(Style, usize)>> = vec![Vec::new(); screen];
-    for cell in content.display_iter {
-        let Some(r) = usize::try_from(cell.point.line.0 + i32::try_from(offset).unwrap_or(0))
-            .ok()
-            .filter(|r| *r < screen)
-        else {
+    let extra = usize::from(marks.above && offset < term.history_size());
+    let mut rows: Vec<Row> = vec![Row::default(); screen + extra];
+    let mut styles: Vec<Vec<(Style, usize)>> = vec![Vec::new(); screen + extra];
+    let shift = i32::try_from(offset + extra).unwrap_or(0);
+    // The iteration starts after the point given.
+    let start = Point::new(Line(-shift - 1), term.last_column());
+    for cell in term.grid().iter_from(start) {
+        let Ok(r) = usize::try_from(cell.point.line.0 + shift) else {
             continue;
         };
+        if r >= screen + extra {
+            break;
+        }
         if cell
             .flags
             .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
@@ -300,7 +323,7 @@ pub fn frame(term: &Term<Listener>, colours: &Colours, font: &Font, marks: &Mark
         let linked = marks
             .link
             .as_ref()
-            .is_some_and(|(row, cols)| *row == r && cols.contains(&col));
+            .is_some_and(|(row, cols)| *row + extra == r && cols.contains(&col));
         let underline = if linked {
             fg = colours.link;
             Some(colours.link)
@@ -341,18 +364,13 @@ pub fn frame(term: &Term<Listener>, colours: &Colours, font: &Font, marks: &Mark
     for (row, runs) in rows.iter_mut().zip(styles) {
         row.runs = runs.into_iter().map(|(s, len)| run(s, len, font)).collect();
     }
-    let cursor = content.cursor;
-    let visible = content.mode.contains(TermMode::SHOW_CURSOR) && cursor.shape != CursorShape::Hidden;
-    let cursor_row = usize::try_from(cursor.point.line.0 + i32::try_from(offset).unwrap_or(0)).ok();
-    let wide = term.grid()[cursor.point].flags.contains(Flags::WIDE_CHAR);
+    let above = (extra > 0).then(|| rows.remove(0));
+    let cursor = drawn_cursor(term, &content, screen);
     Frame {
         rows,
-        cursor: cursor_row.filter(|r| visible && *r < screen).map(|row| Cursor {
-            row,
-            col: cursor.point.column.0,
-            wide,
-        }),
-        shape: (cursor.shape != CursorShape::Block).then_some(cursor.shape),
+        above,
+        cursor,
+        shape: (content.cursor.shape != CursorShape::Block).then_some(content.cursor.shape),
         display_offset: offset,
         history: term.history_size(),
         commands: (0..screen)

@@ -10,7 +10,7 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::{Dimensions, Scroll};
@@ -165,6 +165,8 @@ pub struct Session {
     tells: AtomicBool,
     /// The window that shows it is the one in use.
     watched: AtomicBool,
+    /// An update is waited for ([`Session::end_update`]).
+    ending: AtomicBool,
 }
 
 impl std::fmt::Debug for Session {
@@ -248,6 +250,7 @@ impl Session {
             ended: OnceLock::new(),
             tells: AtomicBool::new(false),
             watched: AtomicBool::new(false),
+            ending: AtomicBool::new(false),
         });
         let reader = output.map(|output| {
             let s = session.clone();
@@ -272,8 +275,44 @@ impl Session {
         session
     }
 
-    fn read(&self, mut output: File) {
-        let mut parser: Processor = Processor::new();
+    /// Shows an update the program never ended (mode 2026): without it, the
+    /// screen would stay still until the next output. One thread at a time.
+    fn end_update(self: &Arc<Self>, parser: &Arc<Mutex<Processor>>) {
+        if self.ending.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let (session, shared) = (self.clone(), parser.clone());
+        let started = std::thread::Builder::new()
+            .name("terminal-update".into())
+            .spawn(move || {
+                loop {
+                    let until = {
+                        let mut parser = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                        let until = match parser.sync_timeout().sync_timeout() {
+                            Some(at) if at <= Instant::now() => {
+                                parser.stop_sync(&mut *session.term.lock());
+                                None
+                            }
+                            at => at,
+                        };
+                        if until.is_none() {
+                            // Under the lock: the next update starts another.
+                            session.ending.store(false, Ordering::Release);
+                        }
+                        until
+                    };
+                    let Some(at) = until else { break };
+                    std::thread::sleep(at.saturating_duration_since(Instant::now()));
+                }
+                session.listener.wake();
+            });
+        if started.is_err() {
+            self.ending.store(false, Ordering::Release);
+        }
+    }
+
+    fn read(self: &Arc<Self>, mut output: File) {
+        let shared: Arc<Mutex<Processor>> = Arc::default();
         let mut scanner = Scanner::default();
         let mut buf = vec![0u8; READ_CHUNK];
         loop {
@@ -288,7 +327,8 @@ impl Session {
                 .write(chunk);
             let marks = scanner.scan(chunk);
             let mut ended = Vec::new();
-            {
+            let updating = {
+                let mut parser = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 let mut term = self.term.lock();
                 let mut from = 0;
                 // Each mark is applied where the cursor is at that point.
@@ -298,6 +338,10 @@ impl Session {
                     ended.extend(self.mark(&mut term, mark));
                 }
                 parser.advance(&mut *term, &chunk[from..]);
+                parser.sync_timeout().sync_timeout().is_some()
+            };
+            if updating {
+                self.end_update(&shared);
             }
             self.listener.wake();
             if let Some(told) = self.ended.get() {
@@ -721,8 +765,8 @@ mod tests {
         assert!(!text.contains("frame"), "{text}");
     }
 
-    #[test]
-    fn a_shell_runs_reads_input_and_ends_with_its_code() {
+    /// A shell, and what tells its exit code.
+    fn started() -> (Arc<Session>, mpsc::Receiver<i32>) {
         let shell = cmd_shell();
         let size = TermSize { cols: 80, rows: 24 };
         let pty = PtyCmd {
@@ -754,6 +798,30 @@ mod tests {
                 let _ = tx.send(code);
             },
         );
+        (session, rx)
+    }
+
+    #[test]
+    fn an_update_never_ended_is_shown() {
+        let (session, _ended) = started();
+        let parser: Arc<Mutex<Processor>> = Arc::default();
+        parser
+            .lock()
+            .unwrap()
+            .advance(&mut *session.term().lock(), b"\x1b[?2026hhalf-a-frame");
+        assert!(!screen(&session).contains("half-a-frame"));
+        session.end_update(&parser);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !screen(&session).contains("half-a-frame") {
+            assert!(Instant::now() < deadline, "never shown");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        session.close();
+    }
+
+    #[test]
+    fn a_shell_runs_reads_input_and_ends_with_its_code() {
+        let (session, rx) = started();
         let (wake_tx, wake_rx) = mpsc::channel();
         session.set_waker(Some(Arc::new(move || {
             let _ = wake_tx.send(());
@@ -763,8 +831,8 @@ mod tests {
             "restored output first"
         );
         session.write(b"echo nexora-session\r\n").unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        while !screen(&session).contains("nexora-session\n") && std::time::Instant::now() < deadline {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !screen(&session).contains("nexora-session\n") && Instant::now() < deadline {
             let _ = wake_rx.recv_timeout(Duration::from_millis(100));
             session.drawn(true);
         }

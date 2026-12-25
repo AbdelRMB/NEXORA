@@ -1144,7 +1144,12 @@ fn the_wheel_scrolls_the_history_or_goes_to_the_program(cx: &mut TestAppContext)
             delta: gpui::ScrollDelta::Lines(gpui::point(0.0, 1.0)),
             ..Default::default()
         });
-        f.cx.run_until_parked();
+        // The view glides there, frame after frame.
+        for _ in 0..40 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            f.cx.update(|window, _| window.refresh());
+            f.cx.run_until_parked();
+        }
         session.term().lock().grid().display_offset()
     };
     assert_eq!(wheel(), 3, "a notch goes three lines back");
