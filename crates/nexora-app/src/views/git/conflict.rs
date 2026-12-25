@@ -419,7 +419,7 @@ impl ConflictView {
                 IconButton::new(
                     "git-conflict-editor",
                     IconName::FileCode2,
-                    msg!("git-changes-openInEditor"),
+                    msg!("git-changes-openInNexora"),
                 )
                 .size(ButtonSize::Sm)
                 .variant(ButtonVariant::Ghost)

@@ -124,9 +124,9 @@ impl UpdateSettings {
         }
     }
 
-    /// Asks first when terminals run a program: the update closes them.
+    /// Asks first when terminals are open: the update closes them.
     fn ask_install(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let busy = crate::shell::busy_terminals(&self.services);
+        let busy = crate::shell::open_terminals(&self.services);
         if busy == 0 {
             self.install(window, cx);
             return;

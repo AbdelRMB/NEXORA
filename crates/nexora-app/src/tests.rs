@@ -1813,7 +1813,7 @@ fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
     let copied =
         |cx: &mut VisualTestContext| cx.update(|_, cx| cx.read_from_clipboard().and_then(|c| c.text()));
     settle(f.cx);
-    assert!(testing::click(f.cx, Role::Tab, "Files"));
+    assert!(testing::click(f.cx, Role::Link, "Editor"));
     settle(f.cx);
     // What git ignores is hidden.
     assert_eq!(rows(f.cx), ["src", ".gitignore", "setup.bat"]);
@@ -1872,7 +1872,7 @@ fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
     assert!(testing::click(f.cx, Role::Button, "Show changes"));
     settle(f.cx);
     assert!(testing::click(f.cx, Role::CheckBox, "Added line 1"));
-    assert!(testing::click(f.cx, Role::Tab, "Files"));
+    assert!(testing::click(f.cx, Role::Link, "Editor"));
     settle(f.cx);
     assert!(rows(f.cx).contains(&"menu.rs".to_string()), "{:?}", rows(f.cx));
     // Gone from the disk: nothing left to copy.

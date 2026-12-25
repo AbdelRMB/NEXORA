@@ -34,7 +34,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 use crate::commands::{Action, Command, rank};
 use crate::deep::{self, Deep};
 use crate::dialogs::{DialogDone, scrim};
-use crate::nav::Route;
+use crate::nav::{ProjectTab, Route};
 use crate::search::{self, Frecency, Hit, Query, Scope, Source};
 use crate::startup::Services;
 use crate::views::projects::catalog::{Criteria, Sort, SortKey, filter_projects, short_path, sort_rows};
@@ -702,7 +702,7 @@ impl Palette {
                     Mode::Open => {
                         crate::views::projects::project::route_of(&self.services, &project.id).map(Action::Go)
                     }
-                    Mode::Editor => Some(Action::ProjectEditor(id)),
+                    Mode::Editor => Some(Action::Go(Route::Project(id, ProjectTab::Files))),
                     Mode::Terminal => Some(Action::ProjectTerminal(id)),
                 };
                 (project_key(project), action)

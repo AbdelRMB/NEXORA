@@ -65,7 +65,7 @@ fn the_main_screens_look_the_same() {
         changed: Vec::new(),
     };
     let app = world.start();
-    let page = |nav: &Msg| app.click(Control::LINK, nav);
+    let page = |nav: &Msg| app.page(nav);
     page(&msg!("shell-nav-projects"));
     app.row("demo");
     // The message about the project found.
@@ -100,7 +100,7 @@ fn the_main_screens_look_the_same() {
             ("project-git", msg!("views-project-tabs-git")),
             ("project-settings", msg!("views-project-tabs-settings")),
         ] {
-            app.click(Control::TAB, &tab);
+            app.click(Control::LINK, &tab);
             screens.check(&app, name);
         }
     }

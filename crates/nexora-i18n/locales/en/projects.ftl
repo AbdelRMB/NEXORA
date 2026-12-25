@@ -130,7 +130,6 @@ projects-moved-yes = Yes, link it
 projects-noResult = No project matches
 projects-noResultDescription = Change the search or the filters.
 projects-notOnGitHub = Not on GitHub
-projects-open-editor = Open in the editor
 projects-move-action = Move to the repositories folder…
 projects-move-close = Close the terminals and programs that use it first: Windows refuses to move a folder in use.
 projects-move-confirm = Move

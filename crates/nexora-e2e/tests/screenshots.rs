@@ -134,7 +134,7 @@ fn the_readme_shows_the_application() {
     let world = World::at(root.clone());
     make(&world);
     let app = world.start();
-    let page = |nav: &Msg| app.click(Control::LINK, nav);
+    let page = |nav: &Msg| app.page(nav);
     page(&msg!("shell-nav-projects"));
     for (name, ..) in DEMOS {
         app.row(name);
@@ -165,14 +165,14 @@ fn the_readme_shows_the_application() {
     page(&msg!("shell-nav-projects"));
     shot(&app, "projects");
     app.open(&app.row("boutique-api"));
-    app.click(Control::TAB, &msg!("views-project-tabs-files"));
+    app.click(Control::LINK, &msg!("views-project-tabs-files"));
     app.click_named(Control::TREE_ITEM, "src");
     app.click_named(Control::TREE_ITEM, "router.rs");
     shot(&app, "files");
-    app.click(Control::TAB, &msg!("views-project-tabs-git"));
+    app.click(Control::LINK, &msg!("views-project-tabs-git"));
     app.click_named(Control::LIST_ITEM, "src/router.rs");
     shot(&app, "git");
-    app.click(Control::TAB, &msg!("views-project-tabs-terminals"));
+    app.click(Control::LINK, &msg!("views-project-tabs-terminals"));
     app.click(Control::BUTTON, &msg!("terminal-new-label"));
     for (name, line) in [("Journal", "git log --oneline"), ("État", "git status")] {
         app.click(Control::RADIO, &msg!("terminal-project-commands"));

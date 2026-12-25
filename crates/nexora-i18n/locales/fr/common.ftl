@@ -9,7 +9,6 @@ common-errors-DB_UNAVAILABLE = La base de données ne peut pas être ouverte. V�
 common-errors-DISCOVERY_ALREADY_RUNNING = Une analyse est déjà en cours.
 common-errors-DISCOVERY_NO_ROOTS = Rien à analyser : choisissez au moins un disque ou un dossier.
 common-errors-DISK_FULL = Le disque est plein : rien n'a été écrit. Libérez de la place, puis réessayez.
-common-errors-EDITOR_NOT_FOUND = Aucun éditeur de code n'a été trouvé. Choisissez-en un, ou une ligne de commande personnalisée, dans Paramètres › Général.
 common-errors-GITHUB_AUTH_EXPIRED = Votre connexion GitHub a expiré ou a été révoquée. Reconnectez-vous.
 common-errors-GITHUB_DEVICE_DENIED = L'autorisation a été refusée sur GitHub.
 common-errors-GITHUB_DEVICE_EXPIRED = Le code a expiré avant d'être approuvé. Recommencez.

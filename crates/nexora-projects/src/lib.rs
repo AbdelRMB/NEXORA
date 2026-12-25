@@ -2,7 +2,6 @@
 //! reveals about itself (markers, monorepo layout, main language).
 
 pub mod dependencies;
-pub mod editors;
 mod glob;
 pub mod language;
 pub mod markers;

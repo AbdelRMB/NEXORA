@@ -333,7 +333,10 @@ fn activity_is_recorded_and_purged() {
     let f = open();
     let id = f.add("alpha");
     let params = BTreeMap::from([("editor".to_string(), "code".to_string())]);
-    f.repo.mark_opened(&id, &params).unwrap();
+    f.repo.mark_opened(&id).unwrap();
+    f.repo
+        .record_activity(&id, ActivityKind::Opened, &params)
+        .unwrap();
     assert!(f.repo.get(&id).unwrap().last_opened_at > 0);
     f.clock.advance(Duration::from_secs(1));
     f.repo

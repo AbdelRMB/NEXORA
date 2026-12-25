@@ -44,7 +44,7 @@ fn values_are_validated() {
         (definitions::TERMINAL_FONT_SIZE, json!(13.5)),
         (definitions::TERMINAL_FONT_FAMILY, json!("x; color: red")),
         (definitions::BACKUP_DAILY, json!("yes")),
-        (definitions::EDITOR_DEFAULT, json!("x".repeat(65))),
+        (definitions::EDITOR_FONT_FAMILY, json!("x".repeat(2000))),
         ("no.such", json!(1)),
     ];
     for (key, value) in refused {

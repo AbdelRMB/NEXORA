@@ -66,12 +66,6 @@ pub fn project_entries(projects: &[Rc<Project>], tags: &[(String, String)], fold
         ));
     }
     if present {
-        let editor = MenuItem::new("editor", msg!("projects-open-editor")).icon(IconName::FileCode2);
-        entries.push(MenuEntry::Item(if single {
-            editor.shortcut("Mod+Enter")
-        } else {
-            editor
-        }));
         entries.push(MenuEntry::Item(
             MenuItem::new("explorer", msg!("projects-open-explorer")).icon(IconName::FolderOpen),
         ));
@@ -463,7 +457,6 @@ mod tests {
             last_opened_at: 0,
             last_modified_at: 0,
             submodules: 0,
-            editor: String::new(),
             color: String::new(),
             icon: String::new(),
             parent_id: String::new(),
@@ -490,7 +483,7 @@ mod tests {
         assert_eq!(
             one,
             [
-                "editor", "explorer", "terminal", "window", "favorite", "new-tag", "archive", "hide", "move",
+                "explorer", "terminal", "window", "favorite", "new-tag", "archive", "hide", "move",
                 "exclude", "remove", "delete"
             ]
         );
@@ -504,7 +497,7 @@ mod tests {
         assert_eq!(
             many,
             [
-                "editor", "explorer", "favorite", "tag:t1", "new-tag", "restore", "hide", "move", "remove"
+                "explorer", "favorite", "tag:t1", "new-tag", "restore", "hide", "move", "remove"
             ]
         );
         assert!(project_entries(&[], &[], folder).is_empty());

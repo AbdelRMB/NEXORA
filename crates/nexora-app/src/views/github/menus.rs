@@ -11,7 +11,6 @@ use nexora_widgets::toast::{ToastOptions, Toasts};
 use super::current::{CurrentRepository, OpenTerminal};
 use super::external::escaped;
 use crate::github::Repo;
-use crate::projects::OpenTarget;
 use crate::views::git::{BranchCommand, SyncStep};
 
 /// The page of a repository on GitHub.
@@ -86,12 +85,6 @@ impl CurrentRepository {
                 "explorer",
                 msg!("projects-open-explorer"),
                 Some(IconName::FolderOpen),
-                true,
-            ),
-            item(
-                "editor",
-                msg!("projects-open-editor"),
-                Some(IconName::FileCode2),
                 true,
             ),
             item(
@@ -292,8 +285,7 @@ impl CurrentRepository {
             }
             "branchOnGitHub" => super::external::open(&format!("{page}/tree/{}", escaped(&branch)), cx),
             "createPull" => self.new_pull_from_menu(window, cx),
-            "explorer" => self.open_in(OpenTarget::Explorer, cx),
-            "editor" => self.open_in(OpenTarget::Editor, cx),
+            "explorer" => self.reveal(cx),
             "terminal" => {
                 if let Some(project) = self.project.clone() {
                     cx.emit(OpenTerminal(project));
@@ -307,11 +299,11 @@ impl CurrentRepository {
         }
     }
 
-    fn open_in(&self, target: OpenTarget, cx: &mut Context<Self>) {
+    fn reveal(&self, cx: &mut Context<Self>) {
         let (Some(project), projects) = (self.project.clone(), self.projects.clone()) else {
             return;
         };
-        let task = cx.background_spawn(async move { projects.open(&project, target) });
+        let task = cx.background_spawn(async move { projects.reveal(&project) });
         cx.spawn(async move |_, cx| {
             let result: Result<(), AppError> = task.await;
             if let Err(e) = result {

@@ -1,7 +1,7 @@
 terminal-close-appBusy =
     { $count ->
-         [one] { $count } terminal exécute encore un programme. Il sera arrêté.
-        *[other] { $count } terminaux exécutent encore un programme. Ils seront arrêtés.
+         [one] { $count } terminal est ouvert. Ce qui y tourne sera arrêté.
+        *[other] { $count } terminaux sont ouverts. Ce qui y tourne sera arrêté.
     }
 terminal-close-appTitle = Quitter NEXORA ?
 terminal-close-confirm = Fermer

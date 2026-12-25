@@ -26,7 +26,6 @@ use super::{COMMIT, Dashboard, Pulls, Snapshot, VERSION, platform};
 use crate::chrome::keys_of;
 use crate::commands::Action;
 use crate::nav::{Page, ProjectTab, Route};
-use crate::projects::OpenTarget;
 use crate::views::projects::catalog::short_path;
 use crate::views::stats;
 
@@ -559,8 +558,6 @@ fn project_list(
         .flex_col()
         .children(rows.iter().map(|p| {
             let id = format!("{}-{}", kind.id(), p.id);
-            let projects = view.services.projects.clone();
-            let project_id = p.id.clone();
             let shell = view.shell.clone();
             let (dir, terminal_project) = (std::path::PathBuf::from(&p.path), p.id.clone());
             line(id.clone(), p.title().to_string(), &theme)
@@ -568,27 +565,6 @@ fn project_list(
                 .child(language(p, &theme))
                 .child(names(p.title().to_string(), Some(short_path(&p.path)), &theme))
                 .child(when(format!("{id}-at"), at(p), &theme))
-                .child(
-                    IconButton::new(
-                        SharedString::from(format!("{id}-editor")),
-                        IconName::FileCode2,
-                        msg!("views-dashboard-openInEditor"),
-                    )
-                    .size(ButtonSize::Xs)
-                    .variant(ButtonVariant::Ghost)
-                    .on_click(move |_, _, cx| {
-                        cx.stop_propagation();
-                        let projects = projects.clone();
-                        let id = project_id.clone();
-                        let task = cx.background_spawn(async move { projects.open(&id, OpenTarget::Editor) });
-                        cx.spawn(async move |cx| {
-                            if let Err(e) = task.await {
-                                cx.update(|cx| Toasts::error(Msg::error(&e), ToastOptions::default(), cx));
-                            }
-                        })
-                        .detach();
-                    }),
-                )
                 .child(
                     IconButton::new(
                         SharedString::from(format!("{id}-terminal")),
@@ -948,6 +924,8 @@ fn terminals(view: &Dashboard, cx: &mut Context<Dashboard>) -> AnyElement {
     }
     let theme = cx.global::<Theme>().clone();
     let titles = view.data.clone();
+    // Read in the background: the list of processes is slow.
+    let programs = crate::views::terminal::workspace::workspace(&view.services, cx);
     div()
         .flex()
         .flex_col()
@@ -957,7 +935,7 @@ fn terminals(view: &Dashboard, cx: &mut Context<Dashboard>) -> AnyElement {
                 .and_then(|d| d.projects.iter().find(|p| p.id == s.origin.project_id))
                 .map(|p| p.title().to_string());
             let place = project.unwrap_or_else(|| s.dir.display().to_string());
-            let (state, tone) = match (s.exit_code(), s.activity()) {
+            let (state, tone) = match (s.exit_code(), programs.read(cx).program(&s.id).map(String::from)) {
                 (Some(code), _) => (
                     msg!("views-dashboard-terminal-exited", code = code),
                     Tone::Neutral,

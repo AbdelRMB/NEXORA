@@ -26,7 +26,6 @@ use nexora_widgets::input::TextField;
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::navigation::{TabItem, Tabs};
 use nexora_widgets::scroll::Scrollable as _;
-use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::tech_icon::{TechIcon, tech_name};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
@@ -38,7 +37,7 @@ use super::state::TabMemory;
 use super::{RELOAD_ON, cells};
 use crate::extensions::ids;
 use crate::nav::{ProjectTab, Route};
-use crate::projects::{OpenTarget, Projects, UserStatus};
+use crate::projects::{Projects, UserStatus};
 use crate::shell::Shell;
 use crate::startup::Services;
 use crate::views::files::{FilesEvent, FilesView};
@@ -83,8 +82,6 @@ pub fn route_of(services: &Services, id: &str) -> Option<Route> {
 
 /// Recent activity shown on the overview.
 const ACTIVITY_SHOWN: usize = 20;
-/// The editor value meaning "the default editor".
-const DEFAULT_EDITOR: &str = "default";
 
 #[derive(Debug)]
 enum Loaded {
@@ -98,8 +95,6 @@ struct Form {
     name: Entity<TextField>,
     description: Entity<TextField>,
     color: Entity<TextField>,
-    editor: Entity<Select>,
-    editor_value: String,
     saving: bool,
 }
 
@@ -434,61 +429,14 @@ impl ProjectView {
             window,
             cx,
         );
-        let editor_value = if project.editor.is_empty() {
-            DEFAULT_EDITOR.to_string()
-        } else {
-            project.editor.clone()
-        };
-        let current = SharedString::from(editor_value.clone());
-        let editor = cx.new(|cx| {
-            Select::new(
-                "project-editor",
-                msg!("views-project-settings-editor"),
-                vec![SelectOption::new(
-                    DEFAULT_EDITOR,
-                    msg!("views-project-settings-editorDefault"),
-                )],
-                Some(current),
-                cx,
-            )
-        });
         for f in [&name, &description, &color] {
             self.subscriptions
                 .push(cx.subscribe(f, |_: &mut Self, _, _: &Changed, cx| cx.notify()));
         }
-        self.subscriptions.push(
-            cx.subscribe(&editor, |this: &mut Self, _, e: &SelectChanged, cx| {
-                if let Some(form) = &mut this.form {
-                    form.editor_value = e.0.to_string();
-                }
-                cx.notify();
-            }),
-        );
-        // The editors are detected in the background (a few folders read).
-        let actions = self.actions.clone();
-        let task = cx.background_spawn(async move { actions.editors().0 });
-        let select = editor.clone();
-        cx.spawn(async move |_, cx| {
-            let list = task.await;
-            select.update(cx, |s, cx| {
-                let mut options = vec![SelectOption::new(
-                    DEFAULT_EDITOR,
-                    msg!("views-project-settings-editorDefault"),
-                )];
-                options.extend(
-                    list.into_iter()
-                        .map(|e| SelectOption::new(e.id, Text::data(e.name))),
-                );
-                s.set_options(options, cx);
-            });
-        })
-        .detach();
         self.form = Some(Form {
             name,
             description,
             color,
-            editor,
-            editor_value,
             saving: false,
         });
     }
@@ -502,11 +450,6 @@ impl ProjectView {
         Some(Metadata {
             display_name: text(&form.name),
             description: text(&form.description),
-            editor: if form.editor_value == DEFAULT_EDITOR {
-                String::new()
-            } else {
-                form.editor_value.clone()
-            },
             color: text(&form.color).to_lowercase(),
             icon: p.icon.clone(),
         })
@@ -519,7 +462,6 @@ impl ProjectView {
         Some(Metadata {
             display_name: p.display_name.clone(),
             description: p.description.clone(),
-            editor: p.editor.clone(),
             color: p.color.clone(),
             icon: p.icon.clone(),
         })
@@ -566,13 +508,6 @@ impl ProjectView {
         ] {
             field.update(cx, |f, cx| f.set_text(value, window, cx));
         }
-        form.editor_value = if saved.editor.is_empty() {
-            DEFAULT_EDITOR.to_string()
-        } else {
-            saved.editor
-        };
-        let value = SharedString::from(form.editor_value.clone());
-        form.editor.update(cx, |s, cx| s.set_value(Some(value), cx));
         cx.notify();
     }
 }
@@ -671,15 +606,6 @@ impl ProjectView {
                     .child(div().flex_1())
                     .when(present, |d| {
                         d.child(
-                            Button::new("project-editor", msg!("projects-open-editor"))
-                                .size(ButtonSize::Xs)
-                                .variant(ButtonVariant::Primary)
-                                .icon(IconName::FileCode2)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    actions::open_in(this, vec![this.id.clone()], OpenTarget::Editor, cx);
-                                })),
-                        )
-                        .child(
                             IconButton::new(
                                 "project-explorer",
                                 IconName::FolderOpen,
@@ -687,7 +613,7 @@ impl ProjectView {
                             )
                             .size(ButtonSize::Xs)
                             .on_click(cx.listener(|this, _, _, cx| {
-                                actions::open_in(this, vec![this.id.clone()], OpenTarget::Explorer, cx);
+                                actions::reveal(this, vec![this.id.clone()], cx);
                             })),
                         )
                     })
@@ -1212,19 +1138,12 @@ impl ProjectView {
                         msg!("views-project-settings-description"),
                         form.description.clone(),
                     ))
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(16.0))
-                            .child(div().w(px(240.0)).child(nexora_widgets::field::Field::new(
-                                msg!("views-project-settings-editor"),
-                                form.editor.clone(),
-                            )))
-                            .child(div().w(px(144.0)).child(nexora_widgets::field::Field::new(
-                                msg!("views-project-settings-color"),
-                                form.color.clone(),
-                            ))),
-                    )
+                    .child(div().flex().gap(px(16.0)).child(div().w(px(144.0)).child(
+                        nexora_widgets::field::Field::new(
+                            msg!("views-project-settings-color"),
+                            form.color.clone(),
+                        ),
+                    )))
                     .child(
                         div()
                             .flex()
@@ -1409,14 +1328,19 @@ impl Render for ProjectView {
             _ => self.coming_soon(cx).into_any_element(),
         };
         let full = self.fills(&project);
+        // The main window has the tabs in its sidebar.
+        let apart = uuid::Uuid::parse_str(&self.id)
+            .is_ok_and(|id| crate::windows::handle_of(crate::windows::Scene::Project(id), cx).is_some());
         div()
             .id("project-view")
             .flex()
             .flex_col()
             .size_full()
             .min_h_0()
-            .child(Self::header(&project, &theme, cx))
-            .child(self.tabs(cx))
+            .when(apart || self.tab == ProjectTab::Overview, |d| {
+                d.child(Self::header(&project, &theme, cx))
+            })
+            .when(apart, |d| d.child(self.tabs(cx)))
             .child(
                 div()
                     .id("project-body")

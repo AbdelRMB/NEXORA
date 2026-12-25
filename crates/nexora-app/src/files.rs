@@ -355,17 +355,6 @@ impl Files {
         self.root(project)?.shown_path(path)
     }
 
-    /// Opens a file in the editor, at `line` (0: none).
-    ///
-    /// # Errors
-    ///
-    /// Those of [`Files::preview`], `EDITOR_NOT_FOUND`.
-    pub fn open_in_editor(&self, project: &str, path: &str, line: u32) -> Result<(), AppError> {
-        let root = self.root(project)?;
-        self.projects
-            .open_file(root.path(), &root.resolve(path)?, line, 0)
-    }
-
     /// Shows a file or a folder in the Explorer of Windows.
     ///
     /// # Errors

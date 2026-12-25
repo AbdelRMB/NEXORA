@@ -253,8 +253,6 @@ pub struct Project {
     pub last_modified_at: i64,
     /// Submodules listed under this repository.
     pub submodules: i64,
-    /// Editor of this project, empty: the default one.
-    pub editor: String,
     /// `#rrggbb`, empty: none.
     pub color: String,
     /// Icon name, empty: the language icon.

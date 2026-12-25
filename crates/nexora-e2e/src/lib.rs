@@ -58,6 +58,8 @@ pub struct World {
     docker: docker::FakeDocker,
     forge: forge::FakeForge,
     pub github: FakeGitHub,
+    /// The catalogue of extensions: its address and its key.
+    catalogue: Option<(String, String)>,
 }
 
 impl std::fmt::Debug for World {
@@ -117,6 +119,7 @@ impl World {
             temporary,
             docker,
             forge: forge::FakeForge::start(),
+            catalogue: None,
             github: FakeGitHub::start(state),
         }
     }
@@ -170,6 +173,35 @@ impl World {
         let code = "sdk/target/wasm32-unknown-unknown/release/hello.wasm";
         let pack = ["pack", "sdk/hello/manifest.json", code, key, file];
         cargo(&[tool.as_slice(), &pack].concat());
+    }
+
+    /// Compiles the extensions of `sdk/extensions` and serves their
+    /// catalogue, signed with a key of the tests.
+    pub fn catalogue(&mut self) {
+        let project = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
+        let (key, folder) = (self.root.join("catalogue.key"), self.root.join("catalogue"));
+        std::fs::write(&key, "07".repeat(32)).unwrap();
+        let made = Command::new("cargo")
+            .args([
+                "run",
+                "--quiet",
+                "--locked",
+                "--package",
+                "xtask",
+                "--",
+                "extensions",
+                "--key",
+            ])
+            .arg(key)
+            .arg("--out")
+            .arg(&folder)
+            .current_dir(project)
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+        let said = String::from_utf8_lossy(&made.stdout).into_owned();
+        let public = said.lines().find_map(|l| l.strip_prefix("public key: ")).unwrap();
+        self.catalogue = Some((serve(folder), public.to_string()));
     }
 
     /// Makes a SQLite file with a few customers and orders.
@@ -321,8 +353,47 @@ impl World {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
+        if let Some((url, key)) = &self.catalogue {
+            command
+                .env("NEXORA_E2E_CATALOGUE", url)
+                .env("NEXORA_E2E_CATALOGUE_KEY", key);
+        }
         command
     }
+}
+
+/// Serves the files of `folder` on a port of this computer: its address.
+fn serve(folder: PathBuf) -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+            let first = lines.next().and_then(Result::ok).unwrap_or_default();
+            for line in lines.map_while(Result::ok) {
+                if line.is_empty() {
+                    break;
+                }
+            }
+            let name = first
+                .split(' ')
+                .nth(1)
+                .unwrap_or_default()
+                .trim_start_matches('/');
+            let (status, body) =
+                std::fs::read(folder.join(name)).map_or((404, Vec::new()), |body| (200, body));
+            let head = format!(
+                "HTTP/1.1 {status} x\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            // An answer cut short is one the application gave up.
+            let _ = stream
+                .write_all(head.as_bytes())
+                .and_then(|()| stream.write_all(&body));
+        }
+    });
+    url
 }
 
 /// The program built by `cargo xtask e2e`.
@@ -382,6 +453,26 @@ impl App {
             assert!(start.elapsed() < PATIENCE, "no other window");
             std::thread::sleep(LOOK);
         }
+    }
+
+    /// Asks the window to close, as its button does.
+    pub fn ask_close(&self) {
+        self.window().close();
+    }
+
+    /// Clicks an entry of the sidebar; from a project, the global view
+    /// comes first.
+    pub fn page(&self, nav: &Msg) {
+        let back = self.t(&nexora_i18n::msg!("shell-project-global"));
+        let inside = self
+            .elements()
+            .into_iter()
+            .find(|e| e.control == Control::BUTTON && e.name == back);
+        if let Some(button) = inside {
+            self.click_on(&button);
+            self.gone(&back);
+        }
+        self.click(Control::LINK, nav);
     }
 
     /// Closes the window driven, and drives the one left.
@@ -579,6 +670,23 @@ impl App {
         std::thread::sleep(LOOK);
     }
 
+    /// Scrolls to the end of the page until the element named by `msg` stays
+    /// on screen: a page can still grow after it is opened.
+    pub fn scroll_to(&self, control: Control, msg: &Msg) -> Element {
+        let (name, window) = (self.t(msg), self.window().bounds());
+        let last = std::cell::Cell::new(None);
+        self.until(&format!("{control:?} {name:?} at the end"), |list| {
+            let shown = list
+                .iter()
+                .find(|e| e.control == control && e.name == name && centre_in(e.bounds, window));
+            if shown.is_none() {
+                self.scroll(-250);
+            }
+            let before = last.replace(shown.map(|e| e.bounds));
+            shown.filter(|e| before == Some(e.bounds)).cloned()
+        })
+    }
+
     /// Writes what the window shows in `<name>.png`, in the folder of
     /// `NEXORA_E2E_SHOTS`; nothing without it.
     pub fn shot(&self, name: &str) {
@@ -614,16 +722,25 @@ impl App {
         }
     }
 
-    /// Closes the window, and waits for the process to end by itself.
+    /// Closes the window, and waits for the process to end by itself; the
+    /// terminals still open are given up.
     pub fn close(mut self) {
         self.window().close();
         let start = Instant::now();
+        let quit = self.t(&nexora_i18n::msg!("terminal-close-quit"));
         loop {
             if let Some(status) = self.child.try_wait().unwrap() {
                 assert!(status.success(), "ended with {status}");
                 return;
             }
             assert!(start.elapsed() < PATIENCE, "the application does not end");
+            let asked = self
+                .elements()
+                .into_iter()
+                .find(|e| e.control == Control::BUTTON && e.name == quit);
+            if let Some(button) = asked {
+                self.click_on(&button);
+            }
             std::thread::sleep(LOOK);
         }
     }

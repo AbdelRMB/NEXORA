@@ -49,8 +49,8 @@ use self::catalog::{
     Criteria, GroupKey, ProjectMatch, SortKey, StatusView, filter_projects, group_of, sort_rows,
 };
 use self::state::{Layout, ListState};
-use crate::nav::Route;
-use crate::projects::{CATALOGUE_CHANGED, OpenTarget, PROJECT_OPENED, Projects};
+use crate::nav::{ProjectTab, Route};
+use crate::projects::{CATALOGUE_CHANGED, PROJECT_OPENED, Projects};
 use crate::shell::Shell;
 use crate::startup::Services;
 
@@ -491,7 +491,10 @@ impl ProjectsView {
                 true
             }
             "enter" if m.control && !m.shift && !m.alt => {
-                actions::open_in(self, vec![item.project.id.clone()], OpenTarget::Editor, cx);
+                if let Ok(id) = uuid::Uuid::parse_str(&item.project.id) {
+                    let route = Route::Project(id, ProjectTab::Files);
+                    let _ = self.shell.update(cx, |s, cx| s.navigate(route, window, cx));
+                }
                 true
             }
             "`" if m.control && !m.shift && !m.alt => {

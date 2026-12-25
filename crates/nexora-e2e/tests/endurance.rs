@@ -53,7 +53,7 @@ fn measure(app: &App) -> Use {
 /// One lap: every page, every tab of a project, a terminal opened and
 /// closed.
 fn lap(app: &App, project: &str) {
-    let link = |msg: &Msg| app.click(Control::LINK, msg);
+    let link = |msg: &Msg| app.page(msg);
     link(&msg!("shell-nav-dashboard"));
     link(&msg!("shell-nav-tasks"));
     link(&msg!("shell-nav-notes"));
@@ -70,7 +70,7 @@ fn lap(app: &App, project: &str) {
         msg!("views-project-tabs-notes"),
         msg!("views-project-tabs-terminals"),
     ] {
-        app.click(Control::TAB, &tab);
+        app.click(Control::LINK, &tab);
     }
     app.click(Control::BUTTON, &msg!("terminal-new-label"));
     app.see("PowerShell");

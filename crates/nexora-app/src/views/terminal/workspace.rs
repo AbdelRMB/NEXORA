@@ -756,6 +756,15 @@ impl TerminalWorkspace {
         cx.notify();
     }
 
+    /// Gives the focus to the terminal in front on `surface`, if there is
+    /// one: what is typed goes there.
+    pub fn focus_front(&self, surface: Surface, window: &mut Window, cx: &mut App) {
+        if let Some(view) = self.active_view(surface) {
+            let handle = view.read(cx).focus_handle(cx);
+            window.focus(&handle, cx);
+        }
+    }
+
     /// Gives the focus to a session (and makes it the active pane).
     pub fn focus(&mut self, session: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.set_active_pane(session, cx);

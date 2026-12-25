@@ -334,6 +334,22 @@ impl ProjectTab {
         Self::ALL.into_iter().find(|t| t.id() == id)
     }
 
+    /// Its icon.
+    #[must_use]
+    pub const fn icon(self) -> IconName {
+        match self {
+            ProjectTab::Overview => IconName::LayoutDashboard,
+            ProjectTab::Files => IconName::Code,
+            ProjectTab::Git => IconName::GitBranch,
+            ProjectTab::Terminals => IconName::SquareTerminal,
+            ProjectTab::Tasks => IconName::ListTodo,
+            ProjectTab::Notes => IconName::NotebookPen,
+            ProjectTab::Dependencies => IconName::Box,
+            ProjectTab::Requests => IconName::Cloud,
+            ProjectTab::Settings => IconName::Settings,
+        }
+    }
+
     /// Its name.
     #[must_use]
     pub fn label(self) -> Msg {
@@ -477,6 +493,16 @@ impl History {
         self.current
     }
 
+    /// The last route out of the projects: where "Global view" goes back.
+    #[must_use]
+    pub fn last_global(&self) -> Route {
+        std::iter::once(&self.current)
+            .chain(self.back.iter().rev())
+            .copied()
+            .find(|route| !matches!(route, Route::Project(..)))
+            .unwrap_or_default()
+    }
+
     /// Goes to `route`; `false` when it is already the current one.
     pub fn go(&mut self, route: Route) -> bool {
         if route == self.current {
@@ -576,6 +602,17 @@ mod tests {
         assert!(!history.forward(), "a new route drops the forward routes");
         assert!(history.back() && history.back());
         assert!(!history.back());
+    }
+
+    #[test]
+    fn the_global_view_is_the_last_page_out_of_the_projects() {
+        let project = |tab| Route::Project(uuid::Uuid::nil(), tab);
+        let mut history = History::new(project(ProjectTab::Git));
+        assert_eq!(history.last_global(), Route::default());
+        history.go(Route::of(Page::Notes));
+        history.go(project(ProjectTab::Git));
+        history.go(project(ProjectTab::Files));
+        assert_eq!(history.last_global(), Route::of(Page::Notes));
     }
 
     #[test]

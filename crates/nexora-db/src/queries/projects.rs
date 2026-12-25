@@ -591,7 +591,6 @@ pub fn set_project_user_status(
 pub struct UpdateProjectMetadataParams {
     pub display_name: Option<String>,
     pub description: Option<String>,
-    pub editor_override: Option<String>,
     pub color: Option<String>,
     pub icon: Option<String>,
     pub updated_at: i64,
@@ -601,7 +600,6 @@ pub struct UpdateProjectMetadataParams {
 const UPDATE_PROJECT_METADATA: &str = r"UPDATE projects SET
     display_name    = ?,
     description     = ?,
-    editor_override = ?,
     color           = ?,
     icon            = ?,
     updated_at      = ?
@@ -620,7 +618,6 @@ pub fn update_project_metadata(
     stmt.execute(rusqlite::params![
         arg.display_name,
         arg.description,
-        arg.editor_override,
         arg.color,
         arg.icon,
         arg.updated_at,

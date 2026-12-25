@@ -22,7 +22,6 @@ pub mod requests;
 pub mod search;
 pub mod servers;
 pub mod settings;
-pub mod settings_editor;
 pub mod settings_gemini;
 pub mod settings_generic;
 pub mod settings_notifications;

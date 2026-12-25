@@ -15,7 +15,7 @@ use nexora_widgets::toast::{ToastOptions, Toasts};
 
 use super::name_dialog::{NameDialog, NameSpec, Named};
 use crate::discovery::MoveReport;
-use crate::projects::{OpenTarget, Projects, UserStatus};
+use crate::projects::{Projects, UserStatus};
 
 /// A view that runs project actions.
 pub(crate) trait ActionHost: Sized + 'static {
@@ -74,11 +74,11 @@ pub(crate) fn run<V: ActionHost>(
     .detach();
 }
 
-/// Opens projects in the editor or the file explorer.
-pub(crate) fn open_in<V: ActionHost>(view: &V, ids: Vec<String>, target: OpenTarget, cx: &mut Context<V>) {
+/// Shows projects in the file explorer.
+pub(crate) fn reveal<V: ActionHost>(view: &V, ids: Vec<String>, cx: &mut Context<V>) {
     run(
         view,
-        move |a| ids.iter().try_for_each(|id| a.open(id, target)),
+        move |a| ids.iter().try_for_each(|id| a.reveal(id)),
         None,
         cx,
     );
@@ -346,8 +346,7 @@ pub(crate) fn choose<V: ActionHost>(
     };
     match id {
         "locate" => locate(&first, cx),
-        "editor" => open_in(view, ids_of(targets), OpenTarget::Editor, cx),
-        "explorer" => open_in(view, ids_of(targets), OpenTarget::Explorer, cx),
+        "explorer" => reveal(view, ids_of(targets), cx),
         "terminal" => open_terminal(view, &first, window, cx),
         "window" => {
             if let (Some(shell), Ok(id)) = (view.shell().upgrade(), uuid::Uuid::parse_str(&first.id)) {

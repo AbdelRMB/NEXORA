@@ -95,7 +95,6 @@ error_codes! {
     TrashFailed = "TRASH_FAILED",
     /// Parameter `name`.
     TagNameTaken = "TAG_NAME_TAKEN",
-    EditorNotFound = "EDITOR_NOT_FOUND",
     // Git.
     /// Parameter `minimum`.
     GitNotInstalled = "GIT_NOT_INSTALLED",

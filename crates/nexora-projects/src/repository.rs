@@ -64,8 +64,6 @@ pub struct Metadata {
     pub display_name: String,
     /// Description.
     pub description: String,
-    /// Editor of this project, empty: the default one.
-    pub editor: String,
     /// `#rrggbb`, empty: none.
     pub color: String,
     /// Icon name, empty: the language icon.
@@ -74,7 +72,6 @@ pub struct Metadata {
 
 const MAX_DISPLAY_NAME: usize = 120;
 const MAX_DESCRIPTION: usize = 2000;
-const MAX_EDITOR: usize = 500;
 const MAX_ICON: usize = 64;
 
 impl Metadata {
@@ -82,7 +79,6 @@ impl Metadata {
         let checks = [
             ("displayName", &self.display_name, MAX_DISPLAY_NAME),
             ("description", &self.description, MAX_DESCRIPTION),
-            ("editor", &self.editor, MAX_EDITOR),
             ("icon", &self.icon, MAX_ICON),
         ];
         for (field, value, max) in checks {
@@ -289,7 +285,6 @@ impl Repository {
         let params = q::UpdateProjectMetadataParams {
             display_name: optional(&metadata.display_name),
             description: optional(&metadata.description),
-            editor_override: optional(&metadata.editor),
             color: optional(&metadata.color.to_lowercase()),
             icon: optional(&metadata.icon),
             updated_at: self.now(),
@@ -544,18 +539,17 @@ impl Repository {
         self.db.write(|tx| q::purge_activity(tx, before).db())
     }
 
-    /// Records that a project was opened (editor, file explorer).
+    /// Records that a project was opened.
     ///
     /// # Errors
     ///
     /// `NOT_FOUND`, database errors.
-    pub fn mark_opened(&self, id: &str, params: &BTreeMap<String, String>) -> Result<(), AppError> {
+    pub fn mark_opened(&self, id: &str) -> Result<(), AppError> {
         let row = q::SetProjectOpenedParams {
             last_opened_at: Some(self.now()),
             id: id.to_string(),
         };
-        self.exec(|tx| q::set_project_opened(tx, &row))?;
-        self.record_activity(id, ActivityKind::Opened, params)
+        self.exec(|tx| q::set_project_opened(tx, &row))
     }
 }
 
@@ -631,7 +625,6 @@ fn from_row(row: q::ListProjectsRow) -> Result<Project, AppError> {
         last_opened_at: row.last_opened_at.unwrap_or_default(),
         last_modified_at: row.last_modified_at.unwrap_or_default(),
         submodules: row.submodules,
-        editor: row.editor_override.unwrap_or_default(),
         color: row.color.unwrap_or_default(),
         icon: row.icon.unwrap_or_default(),
         parent_id: row.parent_project_id.unwrap_or_default(),

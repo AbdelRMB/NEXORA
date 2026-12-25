@@ -63,10 +63,6 @@ pub const DISCOVERY_THROTTLE: &str = "discovery.throttleWhenBusy";
 /// List submodules as projects.
 pub const DISCOVERY_SUBMODULES: &str = "discovery.submodulesAsProjects";
 
-/// Identifier of the default editor (empty: the first detected).
-pub const EDITOR_DEFAULT: &str = "editor.default";
-/// Custom command line with `{path}`, `{file}`, `{line}`, `{column}`.
-pub const EDITOR_CUSTOM: &str = "editor.customCommand";
 /// When the built-in editor writes the files by itself: `off`, `delay`
 /// (once typing pauses) or `focus` (when it loses the focus).
 pub const EDITOR_AUTO_SAVE: &str = "editor.autoSave";
@@ -359,8 +355,6 @@ pub fn all() -> Vec<Definition> {
         boolean(DISCOVERY_THROTTLE, true, "discovery"),
         boolean(DISCOVERY_SUBMODULES, false, "discovery"),
         // Editors.
-        text(EDITOR_DEFAULT, "", 64, "editor"),
-        text(EDITOR_CUSTOM, "", 1024, "editor"),
         text(EDITOR_LANGUAGE_SERVERS, "", 4096, "editor"),
         hidden(text(EDITOR_TRUSTED, "", 65_536, "editor")),
         choice(EDITOR_AUTO_SAVE, "off", &["off", "delay", "focus"], "editor"),

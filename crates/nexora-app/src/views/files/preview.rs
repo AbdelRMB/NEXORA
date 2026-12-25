@@ -24,7 +24,7 @@ use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::{Changed, Submitted};
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::{Choice, SegmentedControl};
-use nexora_widgets::code_view::{CodeView, LineActivated};
+use nexora_widgets::code_view::CodeView;
 use nexora_widgets::data::{RelativeTime, now_millis};
 use nexora_widgets::editor::{Editor, EditorEvent, LineMark};
 use nexora_widgets::feedback::{EmptyState, ErrorState, Spinner};
@@ -44,8 +44,6 @@ use crate::views::github::conversation::Loading;
 /// What is asked from the preview.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum PreviewEvent {
-    /// Open the file in the editor, at a line (0: none).
-    Editor(u32),
     /// Open the file with the application of Windows.
     System,
     /// Open its menu.
@@ -456,9 +454,6 @@ impl FilePreview {
                     }
                 },
             ),
-            cx.subscribe(&code, |_, _, e: &LineActivated, cx| {
-                cx.emit(PreviewEvent::Editor(e.0));
-            }),
             cx.subscribe(&find, |this: &mut Self, _, e: &Changed, cx| {
                 this.code.update(cx, |c, cx| c.find(&e.0, cx));
                 cx.notify();
@@ -1472,15 +1467,6 @@ impl FilePreview {
                     .no_tooltip()
                     .on_click(cx.listener(|_, e: &gpui::ClickEvent, _, cx| {
                         cx.emit(PreviewEvent::Menu(e.position()));
-                    })),
-            )
-            .child(
-                Button::new("file-editor", msg!("files-editor"))
-                    .size(ButtonSize::Sm)
-                    .icon(IconName::ExternalLink)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let line = if this.reads_text() { this.line(cx) } else { 0 };
-                        cx.emit(PreviewEvent::Editor(line));
                     })),
             )
     }

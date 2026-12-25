@@ -46,7 +46,6 @@ impl FilesView {
         entries.push(item("new-folder", msg!("files-newFolder"), IconName::FolderPlus).into());
         entries.push(MenuEntry::Separator);
         if !folder {
-            entries.push(item("editor", msg!("files-openEditor"), IconName::Code).into());
             entries.push(item("system", msg!("files-openSystem"), IconName::ExternalLink).into());
             if file_command(&path).is_some() {
                 let name = split_path(&path).1.to_string();
@@ -180,7 +179,6 @@ impl FilesView {
         let path = self.target.clone();
         let (files, project) = (self.files.clone(), self.project.clone());
         match chosen.0.as_ref() {
-            "editor" => self.edit(path, 0, cx),
             "system" => self.open_system(path, window, cx),
             "reveal" => run(move || files.reveal(&project, &path), cx),
             "path" => {

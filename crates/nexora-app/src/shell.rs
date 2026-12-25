@@ -167,7 +167,7 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
                 return false;
             }
             let quitting = weak.upgrade().is_some_and(|s| s.read(cx).quit.confirmed);
-            let busy = if quitting { 0 } else { busy_terminals(&services) };
+            let busy = if quitting { 0 } else { open_terminals(&services) };
             let unsaved = if quitting {
                 0
             } else {
@@ -220,6 +220,9 @@ const FOCUS_GRACE: std::time::Duration = std::time::Duration::from_millis(50);
 /// Favorites pinned in the sidebar, at most.
 const MAX_PINNED: usize = 15;
 
+/// Projects opened lately offered by the top bar, at most.
+const MAX_RECENT: usize = 9;
+
 /// A favorite project pinned in the sidebar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Pinned {
@@ -228,7 +231,7 @@ pub(crate) struct Pinned {
     pub(crate) language: String,
 }
 
-/// Quitting while terminals run a program.
+/// Quitting while terminals are open.
 #[derive(Default)]
 struct Quit {
     /// The confirmation shown.
@@ -267,6 +270,12 @@ pub struct Shell {
     system_toasts: Option<SystemToasts>,
     nav_menu_page: Option<Page>,
     pub(crate) workspace_menu: Entity<Menu>,
+    /// The projects to switch to, from the top bar.
+    pub(crate) project_menu: Entity<Menu>,
+    /// The projects opened lately, last first.
+    pub(crate) recent: Vec<Pinned>,
+    /// The project the window is in.
+    entered: Option<uuid::Uuid>,
     /// The name dialog of the workspace selector.
     pub(crate) workspace_naming: Option<(
         Entity<crate::views::projects::name_dialog::NameDialog>,
@@ -476,6 +485,8 @@ impl Shell {
         subscriptions.push(cx.subscribe_in(&nav_menu, window, Self::on_nav_menu));
         let workspace_menu = cx.new(|cx| Menu::new(msg!("shell-workspace-title"), Vec::new(), cx));
         subscriptions.push(cx.subscribe_in(&workspace_menu, window, Self::on_workspace_menu));
+        let project_menu = cx.new(|cx| Menu::new(msg!("shell-project-menu"), Vec::new(), cx));
+        subscriptions.push(cx.subscribe_in(&project_menu, window, Self::on_project_menu));
         let commands = offered(&services.extensions, cx);
         let changed = keymap::read(&services.settings.string(definitions::SHORTCUTS));
         keymap::apply(&commands, &changed, cx);
@@ -528,6 +539,9 @@ impl Shell {
             system_toasts: None,
             nav_menu_page: None,
             workspace_menu,
+            project_menu,
+            recent: Vec::new(),
+            entered: None,
             workspace_naming: None,
             workspace_confirm: None,
             workspace_rules: None,
@@ -762,12 +776,56 @@ impl Shell {
         self.show_current(window, cx);
     }
 
+    /// On a page of terminals, what is typed goes to the one in front.
+    fn focus_terminal(&self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::views::terminal::workspace::{Surface, workspace};
+        let surface = match route {
+            Route::Page(Page::Terminals) => Surface::Page,
+            Route::Project(id, ProjectTab::Terminals) => Surface::Project(id),
+            _ => return,
+        };
+        let workspace = workspace(&self.services, cx);
+        window.defer(cx, move |window, cx| {
+            workspace.update(cx, |w, cx| w.focus_front(surface, window, cx));
+        });
+    }
+
     fn show_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let route = self.history.current();
         self.view = crate::views::build(route, cx.entity().downgrade(), &self.services.clone(), window, cx);
+        self.focus_terminal(route, window, cx);
         self.edit_layout(|l| l.route = route.path(), cx);
         self.load_project_title(cx);
+        self.enter_project(cx);
         cx.notify();
+    }
+
+    /// Notes the project the window goes into: it comes first among the
+    /// recent ones.
+    fn enter_project(&mut self, cx: &mut Context<Self>) {
+        let entered = match self.history.current() {
+            Route::Project(id, _) => Some(id),
+            _ => None,
+        };
+        if entered == self.entered {
+            return;
+        }
+        self.entered = entered;
+        if let Some(id) = entered {
+            let projects = self.services.projects.clone();
+            cx.background_spawn(async move {
+                if let Err(e) = projects.opened(&id.to_string()) {
+                    tracing::warn!(error = %e, "the project is not noted as opened");
+                }
+            })
+            .detach();
+        }
+    }
+
+    /// Goes back to the page shown before the projects.
+    pub(crate) fn go_global(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let route = self.history.last_global();
+        self.navigate(route, window, cx);
     }
 
     /// The title of the project shown, once read.
@@ -937,18 +995,6 @@ impl Shell {
             Action::ScanFolder => Self::scan_folder(cx),
             Action::SwitchBranch => self.switch_branch(window, cx),
             Action::GoToFile => self.go_to_file(window, cx),
-            Action::ProjectEditor(id) => {
-                let projects = self.services.projects.clone();
-                let task = cx.background_spawn(async move {
-                    projects.open(&id.to_string(), crate::projects::OpenTarget::Editor)
-                });
-                cx.spawn(async move |_, cx| {
-                    if let Err(e) = task.await {
-                        cx.update(|cx| Toasts::error(Msg::error(&e), ToastOptions::default(), cx));
-                    }
-                })
-                .detach();
-            }
             Action::ProjectTerminal(id) => match self.services.terminal.project_dir(&id.to_string()) {
                 Ok(Some(dir)) => self.open_terminal_in(dir, id.to_string(), window, cx),
                 Ok(None) => {}
@@ -1021,7 +1067,10 @@ impl Shell {
     fn watch_favorites(&mut self, cx: &mut Context<Self>) {
         observe_events(
             cx,
-            &[crate::projects::CATALOGUE_CHANGED],
+            &[
+                crate::projects::CATALOGUE_CHANGED,
+                crate::projects::PROJECT_OPENED,
+            ],
             |this: &mut Self, _, cx| {
                 this.load_favorites(cx);
             },
@@ -1037,6 +1086,7 @@ impl Shell {
             |_: &mut Self, _, cx| cx.notify(),
         );
         self.load_favorites(cx);
+        self.enter_project(cx);
     }
 
     fn load_favorites(&mut self, cx: &mut Context<Self>) {
@@ -1045,22 +1095,23 @@ impl Shell {
         let task = cx.background_spawn(async move { projects.catalogue() });
         cx.spawn(async move |this, cx| {
             let Ok(catalogue) = task.await else { return };
-            let mut pinned: Vec<Pinned> = catalogue
-                .iter()
-                .filter(|p| p.favorite)
-                .filter_map(|p| {
-                    Some(Pinned {
-                        id: uuid::Uuid::parse_str(&p.id).ok()?,
-                        title: p.title().to_string(),
-                        language: p.language.clone(),
-                    })
+            let pin = |p: &nexora_projects::Project| {
+                Some(Pinned {
+                    id: uuid::Uuid::parse_str(&p.id).ok()?,
+                    title: p.title().to_string(),
+                    language: p.language.clone(),
                 })
-                .collect();
+            };
+            let mut pinned: Vec<Pinned> = catalogue.iter().filter(|p| p.favorite).filter_map(pin).collect();
+            let mut opened: Vec<_> = catalogue.iter().filter(|p| p.last_opened_at > 0).collect();
+            opened.sort_by_key(|p| std::cmp::Reverse(p.last_opened_at));
+            let recent: Vec<Pinned> = opened.into_iter().take(MAX_RECENT).filter_map(pin).collect();
             pinned.sort_by(|a, b| nexora_widgets::data::natural_cmp(&a.title, &b.title));
             pinned.truncate(MAX_PINNED);
             let _ = this.update(cx, |this, cx| {
-                if this.favorites != pinned {
+                if this.favorites != pinned || this.recent != recent {
                     this.favorites = pinned;
+                    this.recent = recent;
                     cx.notify();
                 }
             });
@@ -1871,13 +1922,13 @@ fn announce_update(services: &Services, cx: &mut App) {
     }
 }
 
-/// The terminals running a program (closing them stops it).
-pub(crate) fn busy_terminals(services: &Services) -> usize {
+/// The terminals still open (closing NEXORA stops what runs in them).
+pub(crate) fn open_terminals(services: &Services) -> usize {
     services
         .terminals
         .list()
         .iter()
-        .filter(|s| s.exit_code().is_none() && s.activity().is_some())
+        .filter(|s| s.exit_code().is_none())
         .count()
 }
 

@@ -683,12 +683,6 @@ impl FilesView {
         }
     }
 
-    /// Opens a file in the editor.
-    fn edit(&self, path: String, line: u32, cx: &mut Context<Self>) {
-        let (files, project) = (self.files.clone(), self.project.clone());
-        run(move || files.open_in_editor(&project, &path, line), cx);
-    }
-
     fn set_favorite(&self, path: String, cx: &mut Context<Self>) {
         let on = !self.favorites.contains(&path);
         let (files, project) = (self.files.clone(), self.project.clone());
@@ -704,7 +698,6 @@ impl FilesView {
     ) {
         let path = preview.read(cx).path().to_string();
         match event {
-            PreviewEvent::Editor(line) => self.edit(path, *line, cx),
             PreviewEvent::System => self.open_system(path, window, cx),
             PreviewEvent::Menu(at) => self.open_menu(path, *at, window, cx),
             PreviewEvent::Favorite => self.set_favorite(path, cx),

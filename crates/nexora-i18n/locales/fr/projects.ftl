@@ -130,7 +130,6 @@ projects-moved-yes = Oui, le relier
 projects-noResult = Aucun projet ne correspond
 projects-noResultDescription = Modifiez la recherche ou les filtres.
 projects-notOnGitHub = Hors GitHub
-projects-open-editor = Ouvrir dans l'éditeur
 projects-move-action = Déplacer dans le dossier des dépôts…
 projects-move-close = Fermez d'abord les terminaux et les programmes qui l'utilisent : Windows refuse de déplacer un dossier en cours d'utilisation.
 projects-move-confirm = Déplacer

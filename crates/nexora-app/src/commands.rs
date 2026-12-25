@@ -83,8 +83,6 @@ pub enum Action {
     ScanFolder,
     /// Opens the branch picker of the project shown.
     SwitchBranch,
-    /// Opens a project in its editor.
-    ProjectEditor(uuid::Uuid),
     /// Opens a terminal in the folder of a project.
     ProjectTerminal(uuid::Uuid),
     /// Opens a page, or runs a command, of an extension the user added

@@ -43,14 +43,6 @@ settings-backups-restoreRestart = NEXORA restarts on this backup: changes made s
 settings-backups-restoreTitle = Restore the backup of { $date }?
 settings-backups-reveal = Open the backups folder
 settings-backups-title = Backups
-settings-editor-custom = Custom command line
-settings-editor-customDescription = Full path of the program (.exe), then its arguments: {"{"}path{"}"} is the project folder, {"{"}file{"}"}, {"{"}line{"}"} and {"{"}column{"}"} the clicked file. Example: "C:\Program Files\Zed\zed.exe" {"{"}path{"}"}
-settings-editor-default = Default editor
-settings-editor-description = Used by “Open in the editor” and by the file paths clicked in the terminal. A project can choose its own editor.
-settings-editor-firstFound = The first one found
-settings-editor-integrated = NEXORA (built-in editor)
-settings-editor-none = No editor was found on this computer: give a command line below.
-settings-editor-title = Code editor
 settings-gemini-description = With your own key, the ✨ buttons write a commit message, sum up a commit or explain the output of a terminal.
 settings-gemini-get = Get a key
 settings-gemini-key = Gemini API key
@@ -144,8 +136,8 @@ settings-updates-check = Check now
 settings-updates-checkedAt = Last checked { $when }.
 settings-updates-confirm-busy =
     { $count ->
-        [one] { $count } terminal is still running a program. It will be stopped.
-       *[other] { $count } terminals are still running a program. They will be stopped.
+         [one] { $count } terminal is open. What runs in it will be stopped.
+        *[other] { $count } terminals are open. What runs in them will be stopped.
     }
 settings-updates-confirm-title = Install the update now?
 settings-updates-current = NEXORA { $version } is installed.
@@ -195,8 +187,6 @@ settings-keyDescriptions-discovery-submodulesAsProjects = Lists the submodules o
 settings-keyDescriptions-discovery-throttleWhenBusy = Reads fewer folders when the computer is busy.
 settings-keyDescriptions-discovery-verifyInterval = Finds moved or deleted projects; 0 turns it off.
 settings-keyDescriptions-discovery-watchLimit = Repositories whose changes are seen at once.
-settings-keyDescriptions-editor-customCommand = Command line of the editor, with {"{"}path{"}"} for the folder.
-settings-keyDescriptions-editor-default = Editor of Open in editor; empty: the first one found.
 settings-keyDescriptions-general-language = Language of the interface; System follows Windows.
 settings-keyDescriptions-git-autoFetch = Fetches the repositories in the background.
 settings-keyDescriptions-git-autoFetchInterval = Time between two automatic fetches.
@@ -247,8 +237,6 @@ settings-keys-discovery-submodulesAsProjects = Submodules as projects
 settings-keys-discovery-throttleWhenBusy = Slow down when busy
 settings-keys-discovery-verifyInterval = Check the projects every (minutes)
 settings-keys-discovery-watchLimit = Repositories watched
-settings-keys-editor-customCommand = Custom editor command
-settings-keys-editor-default = Code editor
 settings-keys-general-language = Language
 settings-keys-git-autoFetch = Fetch automatically
 settings-keys-git-autoFetchInterval = Fetch every (minutes)

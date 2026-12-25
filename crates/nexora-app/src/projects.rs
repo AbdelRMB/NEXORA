@@ -1,15 +1,13 @@
 //! The actions on projects shared by the views: the catalogue, favorites,
-//! statuses, opening in the editor or the file explorer, removal.
+//! statuses, opening, removal.
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use nexora_core::{AppError, Bus, ErrorCode, EventName, Id, SystemClock, pathguard};
 use nexora_db::Db;
 use nexora_discovery::{FoundMove, Service};
-use nexora_projects::editors::{self, Editor, System, Target};
 use nexora_projects::repository::MAX_BATCH;
 use nexora_projects::{Filter, Metadata, Project, Repository, Status, Tag, TagInfo};
 use nexora_settings::{Registry, definitions as keys};
@@ -17,7 +15,7 @@ use nexora_settings::{Registry, definitions as keys};
 use crate::dependency_check::DependencyCheck;
 use crate::discovery::{Discovery, MoveReport};
 
-/// A project was opened in the editor or the file explorer.
+/// A project was opened.
 pub const PROJECT_OPENED: EventName = EventName::new("projects.opened");
 
 /// The catalogue changed through an action of the interface (favorite,
@@ -29,24 +27,6 @@ pub const CATALOGUE_CHANGED: EventName = EventName::new("projects.catalogueChang
 pub struct ProjectOpened {
     /// The project.
     pub project_id: String,
-}
-
-/// Where a project is opened.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OpenTarget {
-    /// The preferred editor (the project's own, else the default one).
-    Editor,
-    /// The file explorer.
-    Explorer,
-}
-
-impl OpenTarget {
-    const fn as_str(self) -> &'static str {
-        match self {
-            OpenTarget::Editor => "editor",
-            OpenTarget::Explorer => "explorer",
-        }
-    }
 }
 
 /// The statuses the user can give.
@@ -68,40 +48,6 @@ impl UserStatus {
             UserStatus::Hidden => Status::Hidden,
         }
     }
-}
-
-/// The value of `editor.default` that opens files in NEXORA itself.
-pub const INTEGRATED_EDITOR: &str = "nexora";
-
-/// Opens `file` in the default editor (the settings choose it), at a line
-/// and column when given (0: none), `folder` as its workspace.
-///
-/// # Errors
-///
-/// `INVALID_ARGUMENT` (relative paths), `EDITOR_NOT_FOUND`, the errors of
-/// the launch.
-pub(crate) fn open_in_editor(
-    settings: &Registry,
-    folder: &Path,
-    file: &Path,
-    line: u32,
-    column: u32,
-) -> Result<(), AppError> {
-    let list = editors::detect(&System::default(), &settings.string(keys::EDITOR_CUSTOM));
-    let default = settings.string(keys::EDITOR_DEFAULT);
-    let editor = editors::pick(&list, &default).ok_or_else(|| AppError::new(ErrorCode::EditorNotFound))?;
-    let runner = nexora_process::Runner::new();
-    let launch = |program: &Path, args: &[OsString], dir: Option<&str>| runner.launch(program, args, dir);
-    editors::open(
-        &launch,
-        editor,
-        &Target {
-            folder: folder.display().to_string(),
-            file: file.display().to_string(),
-            line,
-            column,
-        },
-    )
 }
 
 /// The folder of the repositories when the user chose none:
@@ -456,68 +402,33 @@ impl Projects {
         Ok(report)
     }
 
-    /// The editors installed on the computer (detected again at each use:
-    /// installing one needs no restart) and the identifier of the default
-    /// one.
-    #[must_use]
-    pub fn editors(&self) -> (Vec<Editor>, String) {
-        (
-            editors::detect(&System::default(), &self.settings.string(keys::EDITOR_CUSTOM)),
-            self.settings.string(keys::EDITOR_DEFAULT),
-        )
-    }
-
-    /// Opens a file in the default editor, at a line and column when
-    /// given (0: none), `folder` as its workspace.
-    ///
-    /// # Errors
-    ///
-    /// `INVALID_ARGUMENT` (relative paths), `EDITOR_NOT_FOUND`, the errors
-    /// of the launch.
-    pub fn open_file(&self, folder: &Path, file: &Path, line: u32, column: u32) -> Result<(), AppError> {
-        open_in_editor(&self.settings, folder, file, line, column)
-    }
-
-    /// Opens a project in the editor or the file explorer, and records it.
+    /// Shows the folder of a project in the file explorer.
     ///
     /// # Errors
     ///
     /// `INVALID_ARGUMENT`, `NOT_FOUND`, `PATH_NOT_FOUND`,
-    /// `EDITOR_NOT_FOUND`, `UNSUPPORTED_PLATFORM`, the errors of the launch.
-    pub fn open(&self, id: &str, target: OpenTarget) -> Result<(), AppError> {
+    /// `UNSUPPORTED_PLATFORM`.
+    pub fn reveal(&self, id: &str) -> Result<(), AppError> {
         Id::parse(id)?;
         let project = self.repo.get(id)?;
         let path = Path::new(&project.path);
         if !path.is_dir() {
             return Err(AppError::new(ErrorCode::PathNotFound).param("path", &project.path));
         }
-        let mut params = BTreeMap::from([("target".to_string(), target.as_str().to_string())]);
-        match target {
-            OpenTarget::Explorer => nexora_platform::shell::reveal(path)?,
-            OpenTarget::Editor => {
-                let (list, default) = self.editors();
-                let preferred = if project.editor.is_empty() {
-                    default
-                } else {
-                    project.editor.clone()
-                };
-                let editor = editors::pick(&list, &preferred)
-                    .ok_or_else(|| AppError::new(ErrorCode::EditorNotFound))?;
-                let runner = nexora_process::Runner::new();
-                let launch =
-                    |program: &Path, args: &[OsString], dir: Option<&str>| runner.launch(program, args, dir);
-                editors::open(
-                    &launch,
-                    editor,
-                    &Target {
-                        folder: project.path.clone(),
-                        ..Target::default()
-                    },
-                )?;
-                params.insert("editor".to_string(), editor.name.clone());
-            }
-        }
-        self.repo.mark_opened(id, &params)?;
+        nexora_platform::shell::reveal(path)?;
+        let params = BTreeMap::from([("target".to_string(), "explorer".to_string())]);
+        self.repo
+            .record_activity(id, nexora_projects::ActivityKind::Opened, &params)?;
+        self.opened(id)
+    }
+
+    /// The user works on a project: it comes first among the recent ones.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, database errors.
+    pub fn opened(&self, id: &str) -> Result<(), AppError> {
+        self.repo.mark_opened(id)?;
         self.bus.publish(
             PROJECT_OPENED,
             ProjectOpened {

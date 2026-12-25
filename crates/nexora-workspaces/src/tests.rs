@@ -27,7 +27,6 @@ fn project(id: &str, path: &str) -> Project {
         last_opened_at: 0,
         last_modified_at: 0,
         submodules: 0,
-        editor: String::new(),
         color: String::new(),
         icon: String::new(),
         parent_id: String::new(),

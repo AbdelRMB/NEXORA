@@ -300,26 +300,6 @@ impl GitService {
             .ignored(&self.dir(project_id)?, paths, &CancelToken::new())
     }
 
-    /// Opens a file of a project's repository (`path`, relative to it) in
-    /// the default editor, the repository as its workspace.
-    ///
-    /// # Errors
-    ///
-    /// `INVALID_ARGUMENT`, `NOT_FOUND`, the errors of `pathguard`
-    /// (`PATH_OUTSIDE_ROOT` for `..`), `EDITOR_NOT_FOUND`.
-    pub fn open_in_editor(&self, project_id: &str, path: &str) -> Result<(), AppError> {
-        let dir = self.dir(project_id)?;
-        let guard = nexora_core::pathguard::Guard::new(&[dir.as_str()])?;
-        let file = guard.join(std::path::Path::new(&dir), path)?;
-        crate::projects::open_in_editor(&self.inner.settings, std::path::Path::new(&dir), &file, 0, 0)
-    }
-
-    /// The files are opened in NEXORA, not in an external editor.
-    #[must_use]
-    pub fn integrated_editor(&self) -> bool {
-        self.inner.settings.string(keys::EDITOR_DEFAULT) == crate::projects::INTEGRATED_EDITOR
-    }
-
     /// The full path of a file of a project's repository.
     ///
     /// # Errors

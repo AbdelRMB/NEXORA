@@ -9,7 +9,6 @@ common-errors-DB_UNAVAILABLE = The database cannot be opened. Check that the dis
 common-errors-DISCOVERY_ALREADY_RUNNING = A scan is already running.
 common-errors-DISCOVERY_NO_ROOTS = Nothing to scan: choose at least one drive or folder.
 common-errors-DISK_FULL = The disk is full: nothing was written. Free some space, then try again.
-common-errors-EDITOR_NOT_FOUND = No code editor was found. Choose one, or a custom command line, in Settings › General.
 common-errors-GITHUB_AUTH_EXPIRED = Your GitHub connection expired or was revoked. Connect again.
 common-errors-GITHUB_DEVICE_DENIED = The authorisation was refused on GitHub.
 common-errors-GITHUB_DEVICE_EXPIRED = The code expired before it was approved. Start again.

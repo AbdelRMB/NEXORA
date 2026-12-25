@@ -17,7 +17,7 @@ use gpui::{
     canvas, div, px,
 };
 use nexora_ai::Topic;
-use nexora_core::{AppError, ErrorCode};
+use nexora_core::AppError;
 use nexora_i18n::{Msg, Text, msg};
 use nexora_settings::definitions as keys;
 use nexora_terminal::alacritty_terminal::grid::{Dimensions, Scroll};
@@ -766,7 +766,7 @@ impl TerminalView {
             Link::Path { path, line, column } => {
                 let services = self.services.clone();
                 let id = self.session.id.clone();
-                let task = cx.background_spawn(async move { open_path(&services, &id, &path, line, column) });
+                let task = cx.background_spawn(async move { open_path(&services, &id, &path) });
                 cx.spawn_in(window, async move |_, cx| {
                     let result = task.await;
                     let _ = cx.update(|window, cx| match result {
@@ -1105,38 +1105,17 @@ impl TerminalView {
     }
 }
 
-/// Opens a path printed in a terminal: a folder in the file explorer, a
-/// file in the editor (at its line). The file of a project opens in NEXORA
-/// when it is the editor chosen, or when no other is installed (`Some`:
-/// the project and the path in it); the explorer shows the others then.
-fn open_path(
-    services: &Services,
-    session: &str,
-    path: &str,
-    line: u32,
-    column: u32,
-) -> Result<Option<(String, String)>, AppError> {
+/// Opens a path printed in a terminal: the file of a project in NEXORA
+/// (`Some`: the project and the path in it); a folder, or a file outside
+/// the projects, in the file explorer.
+fn open_path(services: &Services, session: &str, path: &str) -> Result<Option<(String, String)>, AppError> {
     let target = services.terminals.resolve_path(session, path)?;
-    if target.is_dir {
-        return nexora_platform::shell::reveal(&target.path).map(|()| None);
-    }
-    let integrated = services
-        .settings
-        .string(nexora_settings::definitions::EDITOR_DEFAULT)
-        == crate::projects::INTEGRATED_EDITOR;
-    if integrated && let Some(found) = services.files.locate(&target.path) {
+    if !target.is_dir
+        && let Some(found) = services.files.locate(&target.path)
+    {
         return Ok(Some(found));
     }
-    match services
-        .projects
-        .open_file(&target.folder, &target.path, line, column)
-    {
-        Err(e) if e.code() == ErrorCode::EditorNotFound => match services.files.locate(&target.path) {
-            Some(found) => Ok(Some(found)),
-            None => nexora_platform::shell::reveal(&target.path).map(|()| None),
-        },
-        other => other.map(|()| None),
-    }
+    nexora_platform::shell::reveal(&target.path).map(|()| None)
 }
 
 impl TerminalView {

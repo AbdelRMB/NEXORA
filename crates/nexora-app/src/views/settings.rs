@@ -77,7 +77,6 @@ pub struct SettingsView {
     github: Option<Entity<super::github::settings::GitHubSettings>>,
     gemini: Option<Entity<super::settings_gemini::GeminiSettings>>,
     terminal: Option<Entity<super::settings_terminal::TerminalSettings>>,
-    editor: Option<Entity<super::settings_editor::EditorSettings>>,
     shortcuts: Option<Entity<super::settings_shortcuts::ShortcutSettings>>,
     notifications: Option<Entity<super::settings_notifications::NotificationSettings>>,
     updates: Option<Entity<super::settings_updates::UpdateSettings>>,
@@ -184,9 +183,6 @@ impl SettingsView {
             section,
             projects: (section == SettingsSection::Projects).then(|| {
                 cx.new(|cx| super::settings_projects::ProjectsSettings::new(services.clone(), window, cx))
-            }),
-            editor: (section == SettingsSection::General).then(|| {
-                cx.new(|cx| super::settings_editor::EditorSettings::new(services.clone(), window, cx))
             }),
             terminal: (section == SettingsSection::Terminal).then(|| {
                 cx.new(|cx| super::settings_terminal::TerminalSettings::new(services.clone(), window, cx))
@@ -495,15 +491,11 @@ impl SettingsView {
                 })),
             cx,
         );
-        let editor = self
-            .editor
-            .clone()
-            .map_or_else(|| div().into_any_element(), IntoElement::into_any_element);
         let startup = self.generic.clone().map_or_else(
             || div().into_any_element(),
             |rows| section(&msg!("settings-general-startup"), None, rows, cx),
         );
-        vec![language, startup, editor, about]
+        vec![language, startup, about]
     }
 
     fn generic_section(&self, title: &Msg, cx: &mut Context<Self>) -> Vec<AnyElement> {

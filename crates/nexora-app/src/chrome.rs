@@ -23,7 +23,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
 use crate::commands::Action;
 use crate::extensions;
-use crate::nav::{Page, ProjectTab, Route};
+use crate::nav::{Page, Route};
 use crate::shell::{AppShortcuts, Shell};
 
 /// The keys of a command's shortcut, as registered.
@@ -33,7 +33,7 @@ pub(crate) fn keys_of(id: &str, cx: &gpui::App) -> Option<String> {
         .map(|s| s.keys.clone())
 }
 
-fn separator(theme: &Theme) -> impl IntoElement {
+pub(crate) fn separator(theme: &Theme) -> impl IntoElement {
     div().w(px(1.0)).h(px(16.0)).mx(px(4.0)).bg(theme.palette.border)
 }
 
@@ -66,21 +66,7 @@ impl Shell {
                     .min_w_0()
                     .items_center()
                     .gap(px(8.0))
-                    .child(
-                        div()
-                            .child(
-                                Button::new("workspace", self.workspace_title())
-                                    .variant(ButtonVariant::Ghost)
-                                    .size(ButtonSize::Sm)
-                                    .icon(IconName::Layers)
-                                    .on_click(cx.listener(|this, e: &gpui::ClickEvent, window, cx| {
-                                        this.open_workspaces(e.is_keyboard(), window, cx);
-                                    })),
-                            )
-                            .child(self.workspace_menu.clone()),
-                    )
-                    .child(separator(&theme))
-                    .child(self.breadcrumb(cx)),
+                    .child(self.place(cx)),
             )
             .child(Self::palette_trigger(cx))
             .child(
@@ -122,6 +108,36 @@ impl Shell {
             )
     }
 
+    /// Where the window is: the workspace and the page, or the project.
+    fn place(&self, cx: &mut Context<Self>) -> AnyElement {
+        if let Route::Project(id, tab) = self.route() {
+            return self.project_place(id, tab, cx).into_any_element();
+        }
+        let theme = cx.global::<Theme>().clone();
+        div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .child(
+                        Button::new("workspace", self.workspace_title())
+                            .variant(ButtonVariant::Ghost)
+                            .size(ButtonSize::Sm)
+                            .icon(IconName::Layers)
+                            .on_click(cx.listener(|this, e: &gpui::ClickEvent, window, cx| {
+                                this.open_workspaces(e.is_keyboard(), window, cx);
+                            })),
+                    )
+                    .child(self.workspace_menu.clone()),
+            )
+            .child(separator(&theme))
+            .child(self.breadcrumb(cx))
+            .into_any_element()
+    }
+
     #[allow(clippy::too_many_arguments, reason = "one call per toggle, all fields differ")]
     fn panel_toggle(
         id: &'static str,
@@ -144,17 +160,12 @@ impl Shell {
 
     fn breadcrumb(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
-        let mut crumbs: Vec<(gpui::SharedString, Option<Route>)> = self
+        let crumbs: Vec<(gpui::SharedString, Option<Route>)> = self
             .route()
             .crumbs()
             .into_iter()
             .map(|(label, target)| (t(&label, cx), target))
             .collect();
-        if let (Route::Project(id, _), Some(title)) = (self.route(), self.project_title())
-            && let Some(at) = crumbs.len().checked_sub(1)
-        {
-            crumbs.insert(at, (title, Some(Route::Project(id, ProjectTab::Overview))));
-        }
         let count = crumbs.len();
         div()
             .id("breadcrumb")
@@ -310,6 +321,9 @@ impl Shell {
     }
 
     fn sidebar(&self, collapsed: bool, cx: &mut Context<Self>) -> AnyElement {
+        if let Route::Project(id, tab) = self.route() {
+            return self.project_sidebar((id, tab), collapsed, cx);
+        }
         let theme = cx.global::<Theme>().clone();
         let mut visible = self.layout().visible();
         visible.retain(|p| extensions::has_page(*p, cx));
@@ -358,65 +372,23 @@ impl Shell {
             return None;
         }
         let theme = cx.global::<Theme>().clone();
-        let current = match self.route() {
-            Route::Project(id, _) => Some(id),
-            _ => None,
-        };
         let links = self.favorites.clone().into_iter().enumerate().map(|(i, p)| {
-            let active = current == Some(p.id);
-            let glyph = if p.language.is_empty() {
-                Icon::new(IconName::FolderGit2)
-                    .size(IconSize::Md)
-                    .into_any_element()
-            } else {
-                TechIcon::new(p.language.clone())
-                    .size(IconSize::Md)
-                    .into_any_element()
-            };
+            let glyph = project_glyph(&p.language);
             let id = p.id.to_string();
             let services = self.services().clone();
-            div()
-                .id(("favorite", i))
-                .accessible(Role::Link, p.title.clone())
-                .aria_selected(active)
-                .tab_index(0)
-                .flex()
-                .items_center()
-                .gap(px(8.0))
-                .h(px(32.0))
-                .rounded(px(radius::MD))
-                .cursor_pointer()
-                .text_size(text_px(text::SM.size))
-                .map(|d| {
-                    if collapsed {
-                        d.justify_center()
-                    } else {
-                        d.px(px(8.0))
-                    }
-                })
-                .map(|d| {
-                    if active {
-                        d.bg(theme.palette.surface)
-                            .text_color(theme.palette.text)
-                            .font_weight(FontWeight::MEDIUM)
-                    } else {
-                        d.text_color(theme.palette.text_muted)
-                    }
-                })
-                .hover(|s| s.bg(theme.palette.surface_hover).text_color(theme.palette.text))
-                .focus_visible(|s| s.border_1().border_color(theme.accent.color))
-                .child(glyph)
-                .when(!collapsed, |d| {
-                    d.child(div().flex_1().truncate().child(p.title.clone()))
-                })
-                .when(collapsed, |d| {
-                    d.tooltip(tooltip(Text::data(p.title.clone()), None))
-                })
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    if let Some(route) = crate::views::projects::project::route_of(&services, &id) {
-                        this.navigate(route, window, cx);
-                    }
-                }))
+            sidebar_entry(
+                ("favorite", i),
+                glyph,
+                (p.title.clone().into(), None),
+                false,
+                collapsed,
+                &theme,
+            )
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if let Some(route) = crate::views::projects::project::route_of(&services, &id) {
+                    this.navigate(route, window, cx);
+                }
+            }))
         });
         let links: Vec<AnyElement> = links.map(IntoElement::into_any_element).collect();
         Some(sidebar_group(
@@ -434,60 +406,31 @@ impl Shell {
         let label = t(&page.label(), cx);
         let active = self.route().page() == page;
         let shortcut = keys_of(&format!("nav.{}", page.id()), cx);
-        div()
-            .id(("nav", page as usize))
-            .accessible(Role::Link, label.clone())
-            .aria_selected(active)
-            .tab_index(0)
-            .flex()
-            .items_center()
-            .gap(px(8.0))
-            .h(px(32.0))
-            .rounded(px(radius::MD))
-            .cursor_pointer()
-            .text_size(text_px(text::SM.size))
-            .map(|d| {
-                if collapsed {
-                    d.justify_center()
-                } else {
-                    d.px(px(8.0))
-                }
-            })
-            .map(|d| {
-                if active {
-                    d.bg(theme.palette.surface)
-                        .text_color(theme.palette.text)
-                        .font_weight(FontWeight::MEDIUM)
-                } else {
-                    d.text_color(theme.palette.text_muted)
-                }
-            })
-            .hover(|s| s.bg(theme.palette.surface_hover).text_color(theme.palette.text))
-            .focus_visible(|s| s.border_1().border_color(theme.accent.color))
-            .child(Icon::new(page.icon()).size(IconSize::Md))
-            .when(!collapsed, |d| {
-                d.child(div().flex_1().truncate().child(label.clone()))
-            })
-            .when(collapsed, |d| {
-                d.tooltip(tooltip(page.label(), shortcut.as_deref()))
-            })
-            .on_click(Self::listener_run(Action::Go(Route::of(page)), cx))
-            .on_mouse_down(
-                MouseButton::Right,
-                cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    this.open_nav_menu(page, e.position, window, cx);
-                }),
-            )
-            .on_key_down(cx.listener(move |this, e: &KeyDownEvent, window, cx| {
-                let k = &e.keystroke;
-                if k.key == "menu" || (k.key == "f10" && k.modifiers.shift) {
-                    cx.stop_propagation();
-                    let position = window.mouse_position();
-                    this.open_nav_menu(page, position, window, cx);
-                }
-            }))
-            .into_any_element()
+        sidebar_entry(
+            ("nav", page as usize),
+            Icon::new(page.icon()).size(IconSize::Md).into_any_element(),
+            (label, shortcut),
+            active,
+            collapsed,
+            &theme,
+        )
+        .on_click(Self::listener_run(Action::Go(Route::of(page)), cx))
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                this.open_nav_menu(page, e.position, window, cx);
+            }),
+        )
+        .on_key_down(cx.listener(move |this, e: &KeyDownEvent, window, cx| {
+            let k = &e.keystroke;
+            if k.key == "menu" || (k.key == "f10" && k.modifiers.shift) {
+                cx.stop_propagation();
+                let position = window.mouse_position();
+                this.open_nav_menu(page, position, window, cx);
+            }
+        }))
+        .into_any_element()
     }
 
     #[allow(clippy::too_many_arguments, reason = "one call per panel, all fields differ")]
@@ -555,6 +498,8 @@ impl Shell {
             .try_global::<AppShortcuts>()
             .map(|s| s.0.pending_keys().join(" "))
             .filter(|keys| !keys.is_empty());
+        let project = self.project_title();
+        let inside = project.is_some();
         let running = self
             .services()
             .terminals
@@ -574,9 +519,12 @@ impl Shell {
             .bg(theme.palette.bg_subtle)
             .text_size(text_px(text::XS2.size))
             .child(status_item(
-                IconName::GitBranch,
-                &msg!("shell-statusBar-noProject").into(),
-                true,
+                IconName::FolderGit2,
+                &project.map_or_else(
+                    || msg!("shell-statusBar-noProject").into(),
+                    |title| Text::data(title.to_string()),
+                ),
+                !inside,
                 &theme,
                 cx,
             ))
@@ -601,6 +549,75 @@ impl Shell {
                 d.child(self.resource_status.clone())
             })
     }
+}
+
+/// The icon of a project: its main language, when it is known.
+pub(crate) fn project_glyph(language: &str) -> AnyElement {
+    if language.is_empty() {
+        Icon::new(IconName::FolderGit2)
+            .size(IconSize::Md)
+            .into_any_element()
+    } else {
+        TechIcon::new(language.to_string())
+            .size(IconSize::Md)
+            .into_any_element()
+    }
+}
+
+/// An entry of the sidebar: its name, or a tooltip when it is collapsed
+/// (with its shortcut).
+pub(crate) fn sidebar_entry(
+    id: impl Into<gpui::ElementId>,
+    glyph: AnyElement,
+    (label, shortcut): (gpui::SharedString, Option<String>),
+    active: bool,
+    collapsed: bool,
+    theme: &Theme,
+) -> gpui::Stateful<gpui::Div> {
+    let (hover, hover_text, ring) = (
+        theme.palette.surface_hover,
+        theme.palette.text,
+        theme.accent.color,
+    );
+    div()
+        .id(id)
+        .accessible(Role::Link, label.clone())
+        .aria_selected(active)
+        .tab_index(0)
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(8.0))
+        .h(px(32.0))
+        .rounded(px(radius::MD))
+        .cursor_pointer()
+        .text_size(text_px(text::SM.size))
+        .map(|d| {
+            if collapsed {
+                d.justify_center()
+            } else {
+                d.px(px(8.0))
+            }
+        })
+        .map(|d| {
+            if active {
+                d.bg(theme.palette.surface)
+                    .text_color(theme.palette.text)
+                    .font_weight(FontWeight::MEDIUM)
+            } else {
+                d.text_color(theme.palette.text_muted)
+            }
+        })
+        .hover(move |s| s.bg(hover).text_color(hover_text))
+        .focus_visible(move |s| s.border_1().border_color(ring))
+        .child(glyph)
+        .map(|d| {
+            if collapsed {
+                d.tooltip(tooltip(Text::data(label.to_string()), shortcut.as_deref()))
+            } else {
+                d.child(div().flex_1().truncate().child(label))
+            }
+        })
 }
 
 /// A titled group of sidebar entries, set apart from the ones above it.

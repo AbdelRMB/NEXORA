@@ -14,7 +14,7 @@ use serde_json::json;
 
 /// Opens the page `nav` of the sidebar.
 fn page(app: &App, nav: &Msg) {
-    app.click(Control::LINK, nav);
+    app.page(nav);
 }
 
 /// Waits for something outside the window (a file, a commit).
@@ -30,7 +30,7 @@ fn wait_for(what: &str, test: impl Fn() -> bool) {
 fn open_project(app: &App, name: &str) {
     page(app, &msg!("shell-nav-projects"));
     app.open(&app.row(name));
-    app.find(Control::TAB, &app.t(&msg!("views-project-tabs-overview")));
+    app.find(Control::LINK, &app.t(&msg!("views-project-tabs-overview")));
 }
 
 #[test]
@@ -88,7 +88,7 @@ fn a_saved_command_runs_in_a_terminal() {
     let dir = world.repository("demo");
     let app = world.start();
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-terminals"));
+    app.click(Control::LINK, &msg!("views-project-tabs-terminals"));
     app.click(Control::RADIO, &msg!("terminal-project-commands"));
     app.click(Control::BUTTON, &msg!("terminal-commands-new"));
     app.fill(&app.t(&msg!("terminal-commands-name")), "Mark");
@@ -353,7 +353,7 @@ fn no_page_shows_a_raw_key_or_a_cut_text() {
         msg!("views-project-tabs-terminals"),
         msg!("views-project-tabs-settings"),
     ] {
-        app.click(Control::TAB, &tab);
+        app.click(Control::LINK, &tab);
         check(tab.key());
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
@@ -399,6 +399,7 @@ fn the_storage_is_shown_cleaned_and_reset_after_a_word() {
     let app = world.start();
     page(&app, &msg!("shell-nav-settings"));
     page(&app, &msg!("settings-sections-privacy"));
+    app.scroll(-20);
     app.find(Control::BUTTON, &app.t(&msg!("settings-privacy-clear")));
     app.shot("settings-privacy");
     page(&app, &msg!("settings-sections-advanced"));
@@ -542,7 +543,7 @@ fn a_project_shows_what_its_manifests_declare() {
     });
     let app = world.start();
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-dependencies"));
+    app.click(Control::LINK, &msg!("views-project-tabs-dependencies"));
     app.find(Control::LIST_ITEM, "react ^19.1.0");
     app.shot("dependencies");
 
@@ -573,7 +574,8 @@ fn a_project_moved_by_hand_is_linked_again() {
     app.row("demo");
     let moved = world.projects().join("clients").join("demo-2");
     std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
-    std::fs::rename(&demo, &moved).unwrap();
+    // Its first reading may still hold the folder.
+    wait_for("the folder is moved", || std::fs::rename(&demo, &moved).is_ok());
     app.click(Control::BUTTON, &msg!("projects-refresh"));
     app.see(&app.t(&msg!("projects-moved-title", name = "demo")));
     app.shot("project-moved");
@@ -631,7 +633,7 @@ fn a_task_made_from_a_commit_is_linked_to_a_note() {
     app.click_named(Control::EDIT, &app.t(&msg!("notes-text")));
     app.type_text("See [[project:demo]] ");
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-git"));
+    app.click(Control::LINK, &msg!("views-project-tabs-git"));
     app.click(Control::TAB, &msg!("git-view-history"));
     let hash = world.git(&demo, &["rev-parse", "HEAD"]);
     let hash = hash.trim().get(..7).unwrap().to_string();
@@ -2032,7 +2034,7 @@ fn the_lines_of_a_file_lead_to_their_commit() {
     let app = world.start();
     page(&app, &msg!("shell-nav-projects"));
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-files"));
+    app.click(Control::LINK, &msg!("views-project-tabs-files"));
     app.click_named(Control::TREE_ITEM, "main.rs");
     app.click(Control::BUTTON, &msg!("files-blame-title"));
     app.find(Control::BUTTON, "fix: greet the world");
@@ -2075,7 +2077,7 @@ fn the_symbols_of_a_file_are_listed_and_reached() {
     let app = world.start();
     page(&app, &msg!("shell-nav-projects"));
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-files"));
+    app.click(Control::LINK, &msg!("views-project-tabs-files"));
     app.click_named(Control::TREE_ITEM, "main.rs");
     app.click(Control::BUTTON, &msg!("files-outline-toggle"));
     app.click_named(Control::BUTTON, "far");
@@ -2126,7 +2128,7 @@ fn two_files_are_shown_at_once() {
     let app = world.start();
     page(&app, &msg!("shell-nav-projects"));
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-files"));
+    app.click(Control::LINK, &msg!("views-project-tabs-files"));
     for name in ["one.rs", "two.rs"] {
         app.open(&app.find(Control::TREE_ITEM, name));
         app.find(Control::TAB, name);
@@ -2146,7 +2148,7 @@ fn two_files_are_shown_at_once() {
     let app = world.start();
     page(&app, &msg!("shell-nav-projects"));
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-files"));
+    app.click(Control::LINK, &msg!("views-project-tabs-files"));
     app.find(Control::BUTTON, &app.t(&msg!("files-split-beside")));
     for name in ["one.rs", "README.md", "two.rs"] {
         app.find(Control::TAB, name);
@@ -2167,7 +2169,7 @@ fn a_terminal_marks_its_commands() {
     app.click(Control::BUTTON, &msg!("settings-terminal-integration"));
     app.shot("terminal-integration-setting");
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-terminals"));
+    app.click(Control::LINK, &msg!("views-project-tabs-terminals"));
     app.click(Control::BUTTON, &msg!("terminal-new-label"));
     app.find(Control::BUTTON, &app.t(&msg!("terminal-history-label")));
     std::thread::sleep(Duration::from_secs(4));
@@ -2306,7 +2308,7 @@ fn a_line_tells_who_changed_it() {
     app.shot("editor-options");
     page(&app, &msg!("shell-nav-projects"));
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-files"));
+    app.click(Control::LINK, &msg!("views-project-tabs-files"));
     app.open(&app.find(Control::TREE_ITEM, "main.rs"));
     app.find(Control::TAB, "main.rs");
     std::thread::sleep(Duration::from_millis(1500));
@@ -2345,7 +2347,7 @@ fn a_language_server_checks_the_code() {
     app.shot("server-settings");
     page(&app, &msg!("shell-nav-projects"));
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-files"));
+    app.click(Control::LINK, &msg!("views-project-tabs-files"));
     app.open(&app.find(Control::TREE_ITEM, "src"));
     app.open(&app.find(Control::TREE_ITEM, "main.rs"));
     app.find(Control::BUTTON, &app.t(&msg!("files-help-yes")));
@@ -2483,26 +2485,20 @@ fn a_module_is_turned_off_and_on() {
     let app = world.start();
     page(&app, &msg!("shell-nav-extensions"));
     app.shot("extensions");
-    app.click(Control::BUTTON, &msg!("views-extensions-details"));
-    app.shot("extensions-details");
     let tasks = app.t(&msg!("shell-nav-tasks"));
-    let switch = msg!("views-extensions-switch", name = tasks.clone());
-    app.click(Control::BUTTON, &switch);
+    app.click_named(Control::LIST_ITEM, &tasks);
+    app.shot("extensions-details");
+    app.click(Control::BUTTON, &msg!("views-extensions-remove"));
     app.shot("extensions-ask");
-    app.click(Control::BUTTON, &msg!("views-extensions-offConfirm"));
-    // The description of the page says "Turn off" too.
-    let confirm = app.t(&msg!("views-extensions-offConfirm"));
-    app.until("the question closed", |list| {
-        (!list
-            .iter()
-            .any(|e| e.control == Control::BUTTON && e.name == confirm))
-        .then_some(())
-    });
+    app.click_last(Control::BUTTON, &app.t(&msg!("views-extensions-remove")));
+    // It is not installed any more, and can be again.
+    let install = msg!("views-extensions-installName", name = tasks.clone());
+    app.find(Control::BUTTON, &app.t(&install));
     app.shot("extensions-off");
     open_project(&app, "demo");
     app.shot("extensions-project");
     page(&app, &msg!("shell-nav-extensions"));
-    app.click(Control::BUTTON, &switch);
+    app.click(Control::BUTTON, &install);
     app.find(Control::LINK, &tasks);
     app.shot("extensions-on");
     page(&app, &msg!("shell-nav-settings"));
@@ -2544,7 +2540,7 @@ fn a_branch_is_opened_in_its_own_folder() {
     world.git(&dir, &["submodule", "--quiet", "deinit", "--force", "--all"]);
     let app = world.start();
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-git"));
+    app.click(Control::LINK, &msg!("views-project-tabs-git"));
     app.click(Control::TAB, &msg!("git-view-worktrees"));
 
     app.see(&app.t(&msg!("git-submodules-missing")));
@@ -2561,7 +2557,8 @@ fn a_branch_is_opened_in_its_own_folder() {
     app.click(Control::BUTTON, &msg!("git-worktrees-add"));
     app.see("fix/login");
     let made = world.projects().join("demo-fix-login");
-    assert!(made.join("README.md").is_file());
+    // The branch shows as soon as Git names it, before its files are there.
+    wait_for("the files of the branch", || made.join("README.md").is_file());
     app.shot("worktrees");
 
     // Removing asks first.
@@ -2607,13 +2604,21 @@ fn the_local_servers_are_listed_and_stopped() {
     page(&app, &msg!("shell-nav-statistics"));
     let row = format!("{port} powershell demo");
     app.see(&row);
-    app.scroll(-60);
+    let every = msg!("views-servers-every");
+    app.scroll_to(Control::CHECK_BOX, &every);
     app.shot("servers");
-    app.click(Control::CHECK_BOX, &msg!("views-servers-every"));
-    std::thread::sleep(Duration::from_secs(1));
-    app.scroll(-60);
+    // Programs of Windows listen too: the list grows, then is short again.
+    let system = |list: &[nexora_e2e::Element]| {
+        list.iter()
+            .any(|e| e.control == Control::LIST_ITEM && e.name.ends_with(" svchost"))
+    };
+    app.click_on(&app.scroll_to(Control::CHECK_BOX, &every));
+    app.until("the programs of Windows", |l| system(l).then_some(()));
+    app.scroll_to(Control::CHECK_BOX, &every);
     app.shot("servers-every");
-    app.click(Control::CHECK_BOX, &msg!("views-servers-every"));
+    app.click_on(&app.scroll_to(Control::CHECK_BOX, &every));
+    app.until("the servers only", |l| (!system(l)).then_some(()));
+    app.scroll_to(Control::CHECK_BOX, &every);
     let stop = app.t(&msg!("views-servers-stop"));
     app.click_beside(&row, &stop);
     app.shot("servers-stop");
@@ -2650,7 +2655,7 @@ fn the_graph_shows_the_branches_chosen() {
     }
     let app = world.start();
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-git"));
+    app.click(Control::LINK, &msg!("views-project-tabs-git"));
     app.click(Control::TAB, &msg!("git-view-history"));
     app.click(Control::RADIO, &msg!("git-history-allBranches"));
     app.click_named(Control::LIST_ITEM, "Finish theme");
@@ -2686,7 +2691,7 @@ fn the_assistant_shows_what_it_sends_first() {
     });
     let app = world.start();
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-git"));
+    app.click(Control::LINK, &msg!("views-project-tabs-git"));
     app.click(Control::TAB, &msg!("git-view-history"));
     app.click_named(Control::LIST_ITEM, "Say hello");
     // Without a key, nothing is read.
@@ -2703,7 +2708,7 @@ fn the_assistant_shows_what_it_sends_first() {
     app.see(&app.t(&msg!("settings-gemini-works")));
     app.shot("assistant-settings");
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-git"));
+    app.click(Control::LINK, &msg!("views-project-tabs-git"));
     app.click(Control::TAB, &msg!("git-view-history"));
     app.click_named(Control::LIST_ITEM, "Say hello");
     app.click(Control::BUTTON, &msg!("git-history-explain"));
@@ -2720,7 +2725,7 @@ fn the_assistant_shows_what_it_sends_first() {
     app.scroll(-30);
     app.click(Control::BUTTON, &msg!("settings-terminal-integration"));
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-terminals"));
+    app.click(Control::LINK, &msg!("views-project-tabs-terminals"));
     app.click(Control::BUTTON, &msg!("terminal-new-label"));
     app.find(Control::BUTTON, &app.t(&msg!("terminal-history-label")));
     std::thread::sleep(Duration::from_secs(4));
@@ -2783,7 +2788,7 @@ fn a_request_is_imported_and_sent() {
     });
     let app = world.start();
     open_project(&app, "demo");
-    app.click(Control::TAB, &msg!("views-project-tabs-requests"));
+    app.click(Control::LINK, &msg!("views-project-tabs-requests"));
     app.see(&app.t(&msg!("requests-empty")));
     app.shot("requests-empty");
     app.click(Control::BUTTON, &msg!("requests-import"));
@@ -2811,10 +2816,9 @@ fn the_containers_of_docker_are_managed() {
     open_project(&app, "demo");
     // Off until it is asked for.
     page(&app, &msg!("shell-nav-extensions"));
-    app.scroll(-60);
     app.click(
         Control::BUTTON,
-        &msg!("views-extensions-switch", name = "Docker".to_string()),
+        &msg!("views-extensions-installName", name = "Docker".to_string()),
     );
     app.shot("docker-off");
     page(&app, &msg!("shell-nav-docker"));
@@ -2856,8 +2860,10 @@ fn a_database_is_added_and_read() {
     let app = world.start();
     page(&app, &msg!("shell-nav-extensions"));
     let name = app.t(&msg!("shell-nav-databases"));
-    app.scroll(-60);
-    app.click(Control::BUTTON, &msg!("views-extensions-switch", name = name));
+    app.click(
+        Control::BUTTON,
+        &msg!("views-extensions-installName", name = name),
+    );
     page(&app, &msg!("shell-nav-databases"));
     app.shot("databases-empty");
     app.click(Control::BUTTON, &msg!("databases-new"));
@@ -2903,9 +2909,6 @@ fn an_extension_is_installed_used_and_removed() {
     app.shot("extension-consent");
     app.click(Control::BUTTON, &msg!("views-extensions-installConfirm"));
     app.see(&app.t(&msg!("views-extensions-installed")));
-    for _ in 0..4 {
-        app.scroll(-60);
-    }
     app.shot("extension-card");
     let french = nexora_e2e::language().tag() == "fr";
     let hello = if french { "Bonjour" } else { "Hello" };
@@ -2921,9 +2924,6 @@ fn an_extension_is_installed_used_and_removed() {
     });
     app.shot("extension-answer");
     app.click(Control::BUTTON, &msg!("views-extensions-back"));
-    for _ in 0..4 {
-        app.scroll(-60);
-    }
     app.click(Control::BUTTON, &msg!("views-extensions-remove"));
     app.shot("extension-remove");
     app.click_last(Control::BUTTON, &app.t(&msg!("views-extensions-remove")));
@@ -2936,10 +2936,9 @@ fn the_pods_of_kubernetes_are_looked_at() {
     let world = World::new();
     let app = world.start();
     page(&app, &msg!("shell-nav-extensions"));
-    app.scroll(-60);
     app.click(
         Control::BUTTON,
-        &msg!("views-extensions-switch", name = "Kubernetes".to_string()),
+        &msg!("views-extensions-installName", name = "Kubernetes".to_string()),
     );
     page(&app, &msg!("shell-nav-kubernetes"));
     app.see(&app.t(&msg!("kubernetes-chooseHint")));
@@ -2978,10 +2977,12 @@ fn the_merge_requests_of_gitlab_are_read() {
     app.click(Control::BUTTON, &msg!("projects-add-action"));
     app.row("chosen");
     page(&app, &msg!("shell-nav-extensions"));
-    app.scroll(-60);
     app.click(
         Control::BUTTON,
-        &msg!("views-extensions-switch", name = app.t(&msg!("shell-nav-forges"))),
+        &msg!(
+            "views-extensions-installName",
+            name = app.t(&msg!("shell-nav-forges"))
+        ),
     );
     page(&app, &msg!("shell-nav-forges"));
     let line = |text: &str, state: Msg| format!("{text} {}", app.t(&state));
@@ -3095,4 +3096,145 @@ fn two_computers_and_a_team_share_a_folder() {
     settings();
     app.see("Support");
     app.shot("sync-team");
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn what_another_program_does_to_a_repository_shows_at_once() {
+    let world = World::new();
+    let dir = world.repository("demo");
+    let remote = world.shared().join("demo.git");
+    world.git(&dir, &["init", "-q", "--bare", &remote.display().to_string()]);
+    world.git(
+        &dir,
+        &["config", "remote.origin.pushurl", &remote.display().to_string()],
+    );
+    world.git(&dir, &["push", "-q", "-u", "origin", "main"]);
+    let app = world.start();
+    open_project(&app, "demo");
+    app.click(Control::LINK, &msg!("views-project-tabs-git"));
+    // Nothing is clicked from here on: the view follows by itself.
+    let stage = |path: &str| app.t(&msg!("git-changes-stageFile", path = path.to_string()));
+    let unstage = |path: &str| app.t(&msg!("git-changes-unstageFile", path = path.to_string()));
+    std::fs::write(dir.join("outside.txt"), "one\n").unwrap();
+    app.find(Control::BUTTON, &stage("outside.txt"));
+    world.git(&dir, &["add", "outside.txt"]);
+    app.find(Control::BUTTON, &unstage("outside.txt"));
+    app.shot("git-follows-stage");
+    world.git(&dir, &["commit", "-q", "-m", "Made in another terminal"]);
+    app.gone(&unstage("outside.txt"));
+    app.click(Control::TAB, &msg!("git-view-history"));
+    app.see("Made in another terminal");
+    world.git(&dir, &["commit", "-q", "--allow-empty", "-m", "And a second one"]);
+    app.see("And a second one");
+    world.git(&dir, &["push", "-q"]);
+    world.git(&dir, &["switch", "-q", "-c", "elsewhere"]);
+    app.see("elsewhere");
+    app.shot("git-follows-history");
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_window_goes_into_a_project_and_its_terminals_go_on() {
+    let world = World::new();
+    world.repository("demo");
+    world.repository("other");
+    let app = world.start();
+    app.shot("global-sidebar");
+    open_project(&app, "other");
+    open_project(&app, "demo");
+    app.shot("project-sidebar");
+    app.click(Control::LINK, &msg!("views-project-tabs-files"));
+    app.shot("project-editor");
+    app.click(Control::LINK, &msg!("views-project-tabs-git"));
+    app.shot("project-git");
+    app.click(Control::LINK, &msg!("views-project-tabs-terminals"));
+    app.click(Control::BUTTON, &msg!("terminal-new-label"));
+    app.find(Control::BUTTON, &app.t(&msg!("terminal-tabs-splitRight")));
+    std::thread::sleep(Duration::from_secs(2));
+    app.shot("project-terminals");
+    // Another project, from the top bar: the terminal of the first goes on.
+    app.click(Control::BUTTON, &msg!("shell-project-switch", name = "demo"));
+    app.shot("project-switcher");
+    app.click_named(Control::MENU_ITEM, "other");
+    app.find(
+        Control::BUTTON,
+        &app.t(&msg!("shell-project-switch", name = "other")),
+    );
+    page(&app, &msg!("shell-nav-terminals"));
+    app.find(Control::BUTTON, &app.t(&msg!("terminal-tabs-splitRight")));
+    app.shot("global-terminals");
+    // Closing asks first, and may be given up.
+    app.ask_close();
+    app.see(&app.t(&msg!("terminal-close-appTitle")));
+    app.shot("quit-with-a-terminal");
+    app.press(Key::Escape);
+    app.gone(&app.t(&msg!("terminal-close-appTitle")));
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn an_extension_of_the_catalogue_is_installed() {
+    let mut world = World::new();
+    let demo = world.repository("demo");
+    World::write(&demo, "main.rs", "fn main() {} // TODO: say hello\n");
+    world.git(&demo, &["add", "."]);
+    world.git(&demo, &["commit", "-q", "-m", "Start"]);
+    World::write(
+        &demo,
+        "main.rs",
+        "fn main() {} // TODO: say hello\n// FIXME: end\n",
+    );
+    world.catalogue();
+    let french = nexora_e2e::language().tag() == "fr";
+    let (finder, work) = if french {
+        ("Chercheur de TODO", "Travail en attente")
+    } else {
+        ("To-do finder", "Unfinished work")
+    };
+    let app = world.start();
+    page(&app, &msg!("shell-nav-extensions"));
+    app.find(Control::LIST_ITEM, finder);
+    app.shot("catalogue");
+    app.fill(&app.t(&msg!("views-extensions-search")), "todo");
+    app.gone(work);
+    app.click_named(Control::LIST_ITEM, finder);
+    app.shot("catalogue-detail");
+    let install = |name: &str| {
+        app.click(
+            Control::BUTTON,
+            &msg!("views-extensions-installName", name = name.to_string()),
+        );
+        app.see(&app.t(&msg!("views-extensions-installTitle", name = name.to_string())));
+        app.shot("catalogue-consent");
+        app.click(Control::BUTTON, &msg!("views-extensions-installConfirm"));
+        app.find(Control::BUTTON, &app.t(&msg!("views-extensions-offConfirm")));
+    };
+    install(finder);
+    app.shot("catalogue-installed");
+    app.click_named(
+        Control::BUTTON,
+        if french { "Trouver les TODO" } else { "Find to-dos" },
+    );
+    app.click_named(Control::BUTTON, "demo");
+    app.see("say hello");
+    app.see("main.rs:2");
+    app.shot("catalogue-todos");
+    app.click(Control::BUTTON, &msg!("views-extensions-back"));
+    app.click(Control::BUTTON, &msg!("ui-searchInput-clear"));
+    app.click_named(Control::LIST_ITEM, work);
+    install(work);
+    app.click_named(
+        Control::BUTTON,
+        if french {
+            "Voir ce qui reste"
+        } else {
+            "See what is left"
+        },
+    );
+    app.see("main");
+    app.shot("catalogue-pending");
+    app.close();
 }

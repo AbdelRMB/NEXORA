@@ -43,14 +43,6 @@ settings-backups-restoreRestart = NEXORA redémarre sur cette sauvegarde : les c
 settings-backups-restoreTitle = Restaurer la sauvegarde du { $date } ?
 settings-backups-reveal = Ouvrir le dossier des sauvegardes
 settings-backups-title = Sauvegardes
-settings-editor-custom = Ligne de commande personnalisée
-settings-editor-customDescription = Chemin complet du programme (.exe), puis ses arguments : {"{"}path{"}"} est le dossier du projet, {"{"}file{"}"}, {"{"}line{"}"} et {"{"}column{"}"} le fichier cliqué. Exemple : "C:\Program Files\Zed\zed.exe" {"{"}path{"}"}
-settings-editor-default = Éditeur par défaut
-settings-editor-description = Utilisé par « Ouvrir dans l'éditeur » et par les chemins de fichiers cliqués dans le terminal. Un projet peut choisir son propre éditeur.
-settings-editor-firstFound = Le premier trouvé
-settings-editor-integrated = NEXORA (éditeur intégré)
-settings-editor-none = Aucun éditeur n'a été trouvé sur cet ordinateur : indiquez une ligne de commande ci-dessous.
-settings-editor-title = Éditeur de code
 settings-gemini-description = Avec votre propre clé, les boutons ✨ rédigent un message de commit, résument un commit ou expliquent la sortie d’un terminal.
 settings-gemini-get = Obtenir une clé
 settings-gemini-key = Clé API Gemini
@@ -144,8 +136,8 @@ settings-updates-check = Vérifier maintenant
 settings-updates-checkedAt = Dernière vérification { $when }.
 settings-updates-confirm-busy =
     { $count ->
-         [one] { $count } terminal exécute encore un programme. Il sera arrêté.
-        *[other] { $count } terminaux exécutent encore un programme. Ils seront arrêtés.
+         [one] { $count } terminal est ouvert. Ce qui y tourne sera arrêté.
+        *[other] { $count } terminaux sont ouverts. Ce qui y tourne sera arrêté.
     }
 settings-updates-confirm-title = Installer la mise à jour maintenant ?
 settings-updates-current = NEXORA { $version } est installé.
@@ -195,8 +187,6 @@ settings-keyDescriptions-discovery-submodulesAsProjects = Liste les sous-modules
 settings-keyDescriptions-discovery-throttleWhenBusy = Lit moins de dossiers quand l'ordinateur est occupé.
 settings-keyDescriptions-discovery-verifyInterval = Repère les projets déplacés ou supprimés ; 0 désactive.
 settings-keyDescriptions-discovery-watchLimit = Dépôts dont les changements sont vus immédiatement.
-settings-keyDescriptions-editor-customCommand = Ligne de commande de l'éditeur, avec {"{"}path{"}"} pour le dossier.
-settings-keyDescriptions-editor-default = Éditeur de « Ouvrir dans l'éditeur » ; vide : le premier trouvé.
 settings-keyDescriptions-general-language = Langue de l'interface ; Système suit Windows.
 settings-keyDescriptions-git-autoFetch = Fait un fetch des dépôts en arrière-plan.
 settings-keyDescriptions-git-autoFetchInterval = Temps entre deux fetch automatiques.
@@ -247,8 +237,6 @@ settings-keys-discovery-submodulesAsProjects = Sous-modules comme projets
 settings-keys-discovery-throttleWhenBusy = Ralentir quand l'ordinateur est occupé
 settings-keys-discovery-verifyInterval = Vérifier les projets toutes les (minutes)
 settings-keys-discovery-watchLimit = Dépôts surveillés
-settings-keys-editor-customCommand = Commande d'éditeur personnalisée
-settings-keys-editor-default = Éditeur de code
 settings-keys-general-language = Langue
 settings-keys-git-autoFetch = Fetch automatique
 settings-keys-git-autoFetchInterval = Fetch toutes les (minutes)
