@@ -6,16 +6,19 @@ export interface DemoFile {
   path: string
   lines: DiffLine[]
 }
-export interface DemoCommit {
-  subject: string
-  author: string
-}
 export interface DemoRepo {
   name: string
   owner: string
-  branches: string[]
+  /** Its folder, and the cable of the picture it comes by. */
+  place: string
+  drive: number
+  branch: string
+  /** The commit suggested in the terminal. */
+  subject: string
+  /** Its second terminal. */
+  server: string
+  log: string[]
   files: DemoFile[]
-  history: DemoCommit[]
 }
 
 const diff = (text: string): DiffLine[] =>
@@ -28,7 +31,12 @@ export const repos: DemoRepo[] = [
   {
     name: 'boutique-web',
     owner: 'atelier-nord',
-    branches: ['feat/panier', 'main'],
+    place: 'C:\\travail',
+    drive: 1,
+    branch: 'feat/panier',
+    subject: 'feat(cart): keep the cart',
+    server: 'npm run dev',
+    log: ['[vite] hmr update /src/cart/store.ts', '[vite] hmr update /src/cart/CartButton.tsx', '[vite] page reload /cart'],
     files: [
       {
         path: 'src/cart/store.ts',
@@ -79,16 +87,16 @@ export const repos: DemoRepo[] = [
    it('adds an item', () => {`),
       },
     ],
-    history: [
-      { subject: 'feat(cart): show the total', author: 'Camille Roux' },
-      { subject: 'fix(checkout): round to the cent', author: 'Noah Petit' },
-      { subject: 'chore: update dependencies', author: 'Camille Roux' },
-    ],
   },
   {
     name: 'api-commandes',
     owner: 'atelier-nord',
-    branches: ['main', 'fix/timeouts'],
+    place: 'C:\\travail',
+    drive: 1,
+    branch: 'main',
+    subject: 'perf(orders): read by page',
+    server: 'cargo watch',
+    log: ['GET /orders?page=2 200 in 3 ms', 'POST /orders 201 in 11 ms', 'GET /orders/4182 200 in 2 ms'],
     files: [
       {
         path: 'src/routes/orders.rs',
@@ -111,15 +119,16 @@ export const repos: DemoRepo[] = [
  serde = { version = "1", features = ["derive"] }`),
       },
     ],
-    history: [
-      { subject: 'feat(orders): filter by status', author: 'Noah Petit' },
-      { subject: 'perf(db): index the customer column', author: 'Inès Moreau' },
-    ],
   },
   {
     name: 'carnet-mobile',
     owner: 'ines-moreau',
-    branches: ['main'],
+    place: 'D:\\perso',
+    drive: 0,
+    branch: 'main',
+    subject: 'fix(sync): send notes together',
+    server: 'flutter run',
+    log: ['sync: 4 notes in 212 ms', 'sync: 1 note in 87 ms', 'sync: nothing to send'],
     files: [
       {
         path: 'lib/sync/queue.dart',
@@ -133,9 +142,17 @@ export const repos: DemoRepo[] = [
  }`),
       },
     ],
-    history: [
-      { subject: 'feat(editor): keep the cursor position', author: 'Inès Moreau' },
-      { subject: 'fix(sync): retry when offline', author: 'Inès Moreau' },
-    ],
   },
 ]
+
+/** The last `count` lines written by the server of a project, one every three seconds of its clock. */
+export function serverLines(repo: number, tick: number, count: number): string[] {
+  const { log } = repos[repo]
+  const last = tick * 3 + repo
+  return Array.from({ length: Math.min(count, tick) }, (_, i) => {
+    const n = tick - Math.min(count, tick) + 1 + i
+    const seconds = last - (tick - n) * 3
+    const two = (v: number) => String(v).padStart(2, '0')
+    return `10:${two((42 + Math.floor(seconds / 60)) % 60)}:${two(seconds % 60)}  ${log[(n + repo) % log.length]}`
+  })
+}

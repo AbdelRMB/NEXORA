@@ -1,56 +1,40 @@
-import { type ReactNode, useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
 
-/** The page read as a branch: a line that fills as the sections go by. */
-export function Rail({ children }: { children: ReactNode }) {
-  const root = useRef<HTMLDivElement>(null)
-  const fill = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    let frame = 0
-    const draw = () => {
-      frame = 0
-      if (!root.current || !fill.current) return
-      const box = root.current.getBoundingClientRect()
-      const done = (window.innerHeight * 0.5 - box.top) / box.height
-      fill.current.style.transform = `scaleY(${Math.min(1, Math.max(0, done))})`
-    }
-    const ask = () => {
-      frame ||= requestAnimationFrame(draw)
-    }
-    draw()
-    window.addEventListener('scroll', ask, { passive: true })
-    window.addEventListener('resize', ask)
-    return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener('scroll', ask)
-      window.removeEventListener('resize', ask)
-    }
-  }, [])
-  return (
-    <div ref={root} className="relative lg:pl-16">
-      <div className="absolute top-0 bottom-0 left-[7px] hidden w-0.5 bg-line lg:block" aria-hidden>
-        <div ref={fill} className="h-full w-full origin-top bg-accent" style={{ transform: 'scaleY(0)' }} />
-      </div>
-      {children}
-    </div>
-  )
+/** The cable that leaves the window: one wire per section, which ends at its title. */
+const colors = ['violet', 'amber', 'cyan', 'green', 'coral', 'violet', 'amber', 'fg']
+const GAP = 9
+const lane = (i: number) => (colors.length - 1 - i) * GAP + 3
+const color = (i: number) => (colors[i] === 'fg' ? 'var(--color-fg)' : `var(--color-wire-${colors[i]})`)
+const END = 92
+const TITLE = 151
+
+interface Props {
+  id: string
+  index: number
+  title: string
+  body?: string
+  children: ReactNode
 }
 
-export function Section({ id, title, body, children }: { id: string; title: string; body?: string; children: ReactNode }) {
+export function Section({ id, index, title, body, children }: Props) {
+  const x = lane(index)
+  const r = 22
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="relative pt-24 lg:pt-32">
-      <Node />
-      <h2 id={`${id}-title`} className="max-w-[22ch] text-3xl leading-[1.15] font-medium tracking-[-0.02em] text-balance md:text-[40px]">
+    <section id={id} aria-labelledby={`${id}-title`} className="relative pt-24 lg:pt-32 lg:pl-[124px]">
+      <div className="absolute inset-y-0 left-0 hidden w-[104px] lg:block" aria-hidden>
+        {colors.map((_, i) =>
+          i > index ? <span key={i} className="absolute inset-y-0 w-[5px]" style={{ left: lane(i) - 2.5, background: color(i) }} /> : null,
+        )}
+        <svg width={104} height={TITLE + 12} className="absolute top-0 left-0" fill="none">
+          <path d={`M${x} 0V${TITLE - r}A${r} ${r} 0 0 0 ${x + r} ${TITLE}H${END}`} stroke={color(index)} strokeWidth={5} />
+          <circle cx={END} cy={TITLE} r={7} fill="var(--color-page)" stroke={color(index)} strokeWidth={5} />
+        </svg>
+      </div>
+      <h2 id={`${id}-title`} className="display max-w-[24ch] text-3xl leading-[1.15] text-balance md:text-[40px]">
         {title}
       </h2>
-      {body && <p className="mt-4 max-w-[62ch] text-base leading-7 text-muted md:text-lg">{body}</p>}
+      {body && <p className="mt-4 max-w-[62ch] text-base leading-7 text-muted md:text-lg md:leading-8">{body}</p>}
       {children}
     </section>
   )
 }
-
-export const Node = () => (
-  <span
-    aria-hidden
-    className="absolute -left-16 mt-3.5 hidden size-4 rounded-full border-2 border-fg bg-page lg:block"
-  />
-)

@@ -12,9 +12,10 @@ OUT=$BOX/out     # written by this script only (root)
 WEB=/srv/sites/nexora.abdelrahimriche.com
 HOST=nexora.abdelrahimriche.com
 STATE=/var/lib/nexora-site-deploy
+API=/usr/local/lib/nexora-site-api # code of the accounts, read-only for its container
 IMAGE=node:24-bookworm-slim
 MAX_BYTES=$((20 * 1024 * 1024))
-ALLOWED=" index.html package.json package-lock.json vite.config.ts tsconfig.json src public deploy Jenkinsfile .gitignore "
+ALLOWED=" index.html package.json package-lock.json vite.config.ts tsconfig.json src server public deploy Jenkinsfile .gitignore "
 
 exec 9>/run/nexora-site-deploy.lock
 flock -n 9 || exit 0
@@ -63,7 +64,7 @@ done
 chown -R 1000:1000 "$work/src"
 docker run --rm --user 1000:1000 -e HOME=/tmp --cap-drop ALL --security-opt no-new-privileges \
   --memory 1500m --cpus 2 --pids-limit 256 -v "$work/src:/app" -w /app "$IMAGE" \
-  sh -c 'npm ci --no-audit --no-fund && npm run build' || fail "build"
+  sh -c 'npm ci --no-audit --no-fund && npm test && npm run build' || fail "build"
 
 dist=$work/src/dist
 [[ -d $dist && ! -L $dist && -s $dist/index.html && -d $dist/assets ]] || fail "incomplete build"
@@ -71,7 +72,18 @@ dist=$work/src/dist
 script=$(grep -oE '/assets/[A-Za-z0-9_-]+\.js' "$dist/index.html" | head -1)
 [[ -n $script && -f $dist$script ]] || fail "no script in the page"
 
-# 3. Publication: the new assets first, the page last. Old assets stay a month for the pages already open.
+# 3. The accounts, before the pages that call them.
+[[ -s $work/src/server/main.ts && -z $(find "$work/src/server" ! -type f ! -type d) ]] || fail "no server"
+api() { systemctl restart nexora-site-api && for _ in {1..20}; do curl -fsS --max-time 2 http://127.0.0.1:4180/api/me >/dev/null 2>&1 && return; sleep 1; done; return 1; }
+rsync -a "$API/" "$work/api-previous/"
+rsync -rt --delete --chmod=D755,F644 --chown=root:root --exclude='*.test.ts' "$work/src/server/" "$API/"
+if ! api; then
+  rsync -a --delete "$work/api-previous/" "$API/"
+  api || true
+  fail "the accounts do not start: previous version restored"
+fi
+
+# 4. Publication: the new assets first, the page last. Old assets stay a month for the pages already open.
 prev=$work/previous
 rsync -a "$WEB/" "$prev/"
 copy() { rsync -rt --chmod=D755,F644 --chown=abdel:abdel "$@"; }

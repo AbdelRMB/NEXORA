@@ -1,0 +1,20 @@
+[Unit]
+Description=NEXORA site: accounts and submissions
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Environment=DOCKER_CONFIG=/var/lib/nexora-site-deploy/docker
+ExecStartPre=-/usr/bin/docker rm -f nexora-site-api
+ExecStart=/usr/bin/docker run --rm --name nexora-site-api --init --user 1000:1000 --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --memory 512m --cpus 1 --pids-limit 64 -p 127.0.0.1:4180:4180 \
+  -v /usr/local/lib/nexora-site-api:/app:ro -v /var/lib/nexora-site-api:/data \
+  -e DATA=/data -e HOST=0.0.0.0 -e PORT=4180 -e ORIGIN=https://nexora.abdelrahimriche.com \
+  -e "CATALOGUES=https://updatenexora.abdelrahimriche.com/extensions.json https://updatenexora.abdelrahimriche.com/community.json" \
+  node:24-bookworm-slim node --disable-warning=ExperimentalWarning /app/main.ts
+ExecStop=/usr/bin/docker stop -t 10 nexora-site-api
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

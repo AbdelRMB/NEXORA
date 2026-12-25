@@ -1,0 +1,15 @@
+{
+  "id": "com.example.hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "engine": "^1.1",
+  "description": "Counts your projects.",
+  "author": "Example",
+  "license": "MIT",
+  "permissions": ["projects:read"],
+  "contributes": { "views": ["com.example.hello.page"] },
+  "titles": {
+    "com.example.hello": { "en": "Hello", "fr": "Bonjour" },
+    "com.example.hello.page": { "en": "Open", "fr": "Ouvrir" }
+  }
+}

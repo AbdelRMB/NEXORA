@@ -1,144 +1,95 @@
-import { Download, Languages } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Download } from 'lucide-react'
+import { useState } from 'react'
 
-import { AppDemo } from './components/AppDemo'
-import { Graph } from './components/Graph'
+import { Cables } from './components/Cables'
+import { Demo } from './components/Demo'
+import { Extensions } from './components/Extensions'
+import { Header } from './components/Header'
 import { Notes } from './components/Notes'
 import { PullRequest } from './components/PullRequest'
-import { Rail, Section } from './components/Rail'
+import { Section } from './components/Rail'
 import { Repositories } from './components/Repositories'
 import { Terminals } from './components/Terminals'
+import { Tour } from './components/Tour'
 import { copies, type Lang } from './copy'
-import { installer, useRelease } from './release'
+import { useLang } from './lang'
+import { installer, isBeta, useRelease } from './release'
 
-const KEY = 'nexora-lang'
-
-function firstLang(): Lang {
-  try {
-    const saved = localStorage.getItem(KEY)
-    if (saved === 'fr' || saved === 'en') return saved
-  } catch {
-    // Storage can be blocked: the language of the browser decides.
-  }
-  return navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en'
-}
+const title = (lang: Lang) => copies[lang].title
 
 const primary =
   'inline-flex items-center justify-center gap-2 rounded-lg bg-accent font-medium text-white transition-colors duration-150 hover:bg-accent-hover'
 
 export function App() {
-  const [lang, setLang] = useState(firstLang)
+  const [lang, change] = useLang(title)
   const t = copies[lang]
   const release = useRelease()
-  useEffect(() => {
-    document.documentElement.lang = lang
-    document.title = t.title
-  }, [lang, t])
-  const switchLang = () => {
-    const next = lang === 'fr' ? 'en' : 'fr'
-    setLang(next)
-    try {
-      localStorage.setItem(KEY, next)
-    } catch {
-      // The choice then lasts as long as the page.
-    }
-  }
-  const links = ['repositories', 'github', 'terminals', 'news'] as const
+  const [push, setPush] = useState({ drive: 0, count: 0 })
 
   return (
     <>
-      <header className="sticky top-0 z-20 border-b border-line bg-page">
-        <nav aria-label={t.nav.label} className="mx-auto flex h-16 max-w-[1248px] items-center gap-8 px-6">
-          <a href="#top" className="flex items-center gap-2.5 text-[17px] font-semibold">
-            <img src="/icon.svg" alt="" width={28} height={28} />
-            NEXORA
-          </a>
-          <div className="hidden gap-6 text-sm text-muted md:flex">
-            {links.map((id) => (
-              <a key={id} href={`#${id}`} className="transition-colors duration-150 hover:text-fg">
-                {t.nav[id]}
-              </a>
-            ))}
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <button
-              type="button"
-              onClick={switchLang}
-              title={t.nav.language}
-              aria-label={t.nav.language}
-              className="flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-muted transition-colors duration-150 hover:bg-raised hover:text-fg"
-            >
-              <Languages size={16} strokeWidth={1.5} />
-              {lang === 'fr' ? 'EN' : 'FR'}
-            </button>
-            <a
-              href="#download"
-              className="flex h-9 items-center rounded-lg bg-fg px-4 text-sm font-medium text-page transition-colors duration-150 hover:bg-white"
-            >
-              {t.nav.download}
-            </a>
-          </div>
-        </nav>
-      </header>
+      <Header lang={lang} onLang={change} home />
 
-      <main id="top" className="mx-auto max-w-[1248px] px-6">
-        <div className="relative lg:flex lg:h-[496px] lg:items-center">
-          <div className="rise pt-16 pb-12 lg:w-[720px] lg:py-0">
-            <h1 className="text-[40px] leading-[1.05] font-medium tracking-[-0.03em] text-balance md:text-[64px]">{t.hero.title}</h1>
-            <p className="mt-6 max-w-[34rem] text-lg leading-7 text-muted">{t.hero.body}</p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <a href={installer(release.version, 'user')} className={`${primary} h-12 px-5`}>
-                <Download size={18} strokeWidth={1.5} />
-                {t.hero.download}
-              </a>
-              <a
-                href="#repositories"
-                className="inline-flex h-12 items-center rounded-lg border border-line-strong bg-raised px-5 font-medium transition-colors duration-150 hover:bg-active"
-              >
-                {t.hero.details}
-              </a>
+      <main id="top" className="overflow-x-clip">
+        <div className="mx-auto max-w-[1248px] px-6">
+          <div className="relative lg:flex lg:h-[600px] lg:items-center">
+            <div className="rise relative z-10 pt-16 lg:w-[700px] lg:pt-0 lg:pb-8">
+              <h1 className="display text-[36px] leading-[1.08] text-balance md:text-[60px]">{t.hero.title}</h1>
+              <p className="mt-6 max-w-[34rem] text-lg leading-8 text-muted">{t.hero.body}</p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <a href={installer(release.version, 'user')} className={`${primary} h-12 px-5`}>
+                  <Download size={18} strokeWidth={1.5} />
+                  {t.hero.download}
+                </a>
+                <a
+                  href="#repositories"
+                  className="inline-flex h-12 items-center rounded-lg border border-line-strong bg-raised px-5 font-medium transition-colors duration-150 hover:bg-active"
+                >
+                  {t.hero.details}
+                </a>
+              </div>
+              <p className="mt-4 text-sm text-faint">{t.hero.meta(release.version, isBeta(release.version))}</p>
             </div>
-            <p className="mt-4 text-sm text-faint">{t.hero.meta(release.version)}</p>
+            <Cables label={t.hero.graph} viewBox="0 0 1600 604" className="absolute top-0 left-1/2 hidden h-[604px] w-[1600px] max-w-none lg:block" push={push} />
+            <Cables label={t.hero.graph} viewBox="140 330 490 274" className="mt-8 -mb-1 ml-auto w-full max-w-[490px] lg:hidden" push={push} />
           </div>
-          <div className="absolute top-0 right-0 hidden h-[496px] w-[440px] lg:block">
-            <Graph label={t.hero.graph} />
+          <div className="relative">
+            <Demo t={t.demo} onPush={(drive) => setPush((p) => ({ drive, count: p.count + 1 }))} />
           </div>
-        </div>
-        <div className="rise" style={{ animationDelay: '120ms' }}>
-          <AppDemo t={t.demo} />
-        </div>
-        <p className="mt-4 text-center text-sm text-muted">{t.hero.demo}</p>
+          <p className="mt-4 text-sm leading-6 text-muted lg:pl-[124px]">{t.hero.demo}</p>
 
-        <Rail>
-          <Section id="repositories" title={t.repositories.title} body={t.repositories.body}>
+          <Section index={0} id="repositories" title={t.repositories.title} body={t.repositories.body}>
             <Repositories t={t.repositories} />
           </Section>
 
-          <section id="github" aria-labelledby="github-title" className="relative grid gap-12 pt-24 lg:grid-cols-[5fr_6fr] lg:items-center lg:gap-16 lg:pt-32">
-            <div className="relative">
-              <span aria-hidden className="absolute top-3.5 -left-16 hidden size-4 rounded-full border-2 border-fg bg-page lg:block" />
-              <h2 id="github-title" className="text-3xl leading-[1.15] font-medium tracking-[-0.02em] text-balance md:text-[40px]">
-                {t.github.title}
-              </h2>
-              <p className="mt-4 text-base leading-7 text-muted md:text-lg">{t.github.body}</p>
-              <ul className="mt-8 divide-y divide-line border-y border-line">
+          <Section index={1} id="github" title={t.github.title} body={t.github.body}>
+            <div className="mt-10 grid gap-10 lg:grid-cols-[5fr_6fr] lg:gap-16">
+              <ul className="self-start divide-y divide-line border-y border-line">
                 {t.github.points.map((p) => (
-                  <li key={p} className="py-3 leading-6">
+                  <li key={p} className="py-4 leading-7">
                     {p}
                   </li>
                 ))}
               </ul>
+              <PullRequest t={t.github.pr} />
             </div>
-            <PullRequest t={t.github.pr} />
-          </section>
+          </Section>
 
-          <Section id="terminals" title={t.terminals.title} body={t.terminals.body}>
+          <Section index={2} id="terminals" title={t.terminals.title} body={t.terminals.body}>
             <div className="mt-10">
               <Terminals />
             </div>
           </Section>
 
-          <Section id="trust" title={t.trust.title}>
+          <Section index={3} id="tour" title={t.tour.title} body={t.tour.body}>
+            <Tour t={t.tour} lang={lang} />
+          </Section>
+
+          <Section index={4} id="extensions" title={t.extensions.title} body={t.extensions.body}>
+            <Extensions t={t.extensions} lang={lang} />
+          </Section>
+
+          <Section index={5} id="trust" title={t.trust.title}>
             <dl className="mt-10 grid gap-x-16 gap-y-10 md:grid-cols-2">
               {t.trust.items.map(([name, text]) => (
                 <div key={name}>
@@ -150,7 +101,7 @@ export function App() {
             <p className="mt-10 max-w-[80ch] text-sm leading-6 text-faint">{t.trust.note}</p>
           </Section>
 
-          <Section id="news" title={t.news.title(release.version)} body={t.news.body}>
+          <Section index={6} id="news" title={t.news.title(release.version)} body={t.news.body}>
             <div className="mt-10 max-w-[880px]">
               {release.notes?.[lang] ? (
                 <Notes text={release.notes[lang]} />
@@ -160,7 +111,7 @@ export function App() {
             </div>
           </Section>
 
-          <Section id="download" title={t.download.title} body={t.download.body}>
+          <Section index={7} id="download" title={t.download.title} body={t.download.body(release.size)}>
             <div className="mt-10 grid gap-12 lg:grid-cols-[5fr_6fr] lg:gap-16">
               <div>
                 <a href={installer(release.version, 'user')} className={`${primary} h-12 px-5`}>
@@ -183,9 +134,8 @@ export function App() {
                 ))}
               </dl>
             </div>
-            <p className="mt-12 text-sm text-faint">{t.download.next}</p>
           </Section>
-        </Rail>
+        </div>
       </main>
 
       <footer className="mt-24 border-t border-line">
