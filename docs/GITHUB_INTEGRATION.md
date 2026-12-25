@@ -111,7 +111,7 @@ Le rafraîchissement est manuel (« Rafraîchir », « Tout rafraîchir ») ou p
   - Fichier : code coloré (2 Mio au plus), Markdown sans HTML, images (20 Mio au plus) ; *blame* (GraphQL) ; historique (100 commits) ; copie ; téléchargement (100 Mio au plus) vers un emplacement choisi. Le contenu n'est pas gardé en cache.
   - Accueil : description, topics, étoiles, forks, abonnés, licence, langages, dernières releases, contributeurs et README.
 - **Étoiles** : dépôts étoilés (1 000 au plus), filtrés par nom, description, langage ou liste d’étoiles ; les classer dans une liste, les cloner, les ouvrir sur GitHub ou retirer l’étoile. L’accueil du code permet de donner une étoile et de choisir le niveau de notification.
-- **Notifications** : boîte de réception filtrée par dépôt, raison et non lues ; marquer lue ou terminée, se désabonner, tout marquer comme lu (confirmé). Une PR, une issue, un run ou une release s'ouvre dans NEXORA si le dépôt est sur cet ordinateur, sinon sur GitHub après confirmation (les discussions aussi).
+- **Notifications** : boîte de réception filtrée par dépôt, raison et non lues ; marquer lue ou terminée, se désabonner, tout marquer comme lu (confirmé). Une PR, une issue, un run ou une release s'ouvre dans NEXORA si le dépôt est sur cet ordinateur, sinon sur GitHub après confirmation ; une discussion ouvre l’onglet *Discussions* du dépôt.
 - **Cloner** : depuis les dépôts du compte et des organisations (recherche), ou depuis une URL HTTPS ou SSH. Le dossier proposé est le **dossier des dépôts** (`C:\Nexora\Github` par défaut, créé au premier clone, modifiable dans Paramètres › GitHub) ; un autre dossier peut être choisi. Le dépôt rejoint *Projects*. « Nouveau dépôt » propose le même dossier.
 - **Déplacer dans le dossier des dépôts…** : au clic droit sur un dépôt qui n'y est pas ([détails](./DISCOVERY.md#déplacement-dans-le-dossier-des-dépôts)).
 - **Nouveau dépôt** :
@@ -173,6 +173,7 @@ La liste des projets et la page des dépôts montrent une icône pour le dernier
 | Profil, statut, adresses e-mail, clés SSH et GPG | Fait |
 | Chercher sur GitHub, consulter, étoiler, forker et cloner un dépôt quelconque, voir un profil | Fait |
 | Organisations : membres, équipes, dépôts, invitations | Fait |
+| Discussions : catégories, lecture, création, réponses, réponse retenue | Fait |
 | Alertes de sécurité, avis, statistiques et paquets d’un dépôt | Fait |
 | Facturation, sécurité du compte (2FA, mot de passe, sessions) | Impossible par l'API : lien vers github.com |
 

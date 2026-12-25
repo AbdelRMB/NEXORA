@@ -84,6 +84,12 @@ impl GitView {
         cx.notify();
     }
 
+    /// Shows the discussions in their tab, laid out the same way.
+    pub fn with_discussions(&mut self, list: gpui::AnyView, detail: gpui::AnyView, cx: &mut Context<Self>) {
+        self.discussions = Some((list, detail));
+        cx.notify();
+    }
+
     /// Shows the releases in their tab: `list` on the left, `detail`
     /// on the right.
     pub fn with_releases(&mut self, list: gpui::AnyView, detail: gpui::AnyView, cx: &mut Context<Self>) {
@@ -221,6 +227,15 @@ impl GitView {
             .when(self.releases.is_some(), |d| {
                 d.child(self.desktop_tab(Tab::Releases, &msg!("git-desktop-releases"), None, theme, cx))
             })
+            .when(self.discussions.is_some(), |d| {
+                d.child(self.desktop_tab(
+                    Tab::Discussions,
+                    &msg!("git-desktop-discussions"),
+                    None,
+                    theme,
+                    cx,
+                ))
+            })
             .into_any_element()
     }
 
@@ -283,6 +298,7 @@ impl GitView {
             Tab::Issues => self.issues.clone(),
             Tab::Actions => self.actions.clone(),
             Tab::Releases => self.releases.clone(),
+            Tab::Discussions => self.discussions.clone(),
             Tab::Code => self.code.clone(),
             Tab::Commits => self.commits.clone(),
             _ => None,

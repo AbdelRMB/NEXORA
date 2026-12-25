@@ -73,6 +73,8 @@ pub enum Tab {
     Actions,
     /// Releases (same layout, when given).
     Releases,
+    /// Discussions (same layout, when given).
+    Discussions,
     /// The code on GitHub (same layout, when given).
     Code,
     /// The commits of this computer and of GitHub (same layout, when
@@ -94,6 +96,7 @@ impl Tab {
             Tab::Issues => "issues",
             Tab::Actions => "actions",
             Tab::Releases => "releases",
+            Tab::Discussions => "discussions",
             Tab::Code => "code",
             Tab::Commits => "commits",
         }
@@ -161,6 +164,8 @@ pub struct GitView {
     commits: Option<(gpui::AnyView, gpui::AnyView)>,
     /// The same for the releases.
     releases: Option<(gpui::AnyView, gpui::AnyView)>,
+    /// The same for the discussions.
+    discussions: Option<(gpui::AnyView, gpui::AnyView)>,
     /// The same for the code on GitHub.
     code: Option<(gpui::AnyView, gpui::AnyView)>,
     extras: Option<coauthors::Extras>,
@@ -277,6 +282,7 @@ impl GitView {
             actions: None,
             commits: None,
             releases: None,
+            discussions: None,
             code: None,
             extras: None,
             push_menu,
@@ -323,6 +329,7 @@ impl GitView {
             | Tab::PullRequests
             | Tab::Issues
             | Tab::Actions
+            | Tab::Discussions
             | Tab::Releases
             | Tab::Code
             | Tab::Commits => {}
@@ -930,6 +937,7 @@ impl GitView {
                     | Tab::PullRequests
                     | Tab::Issues
                     | Tab::Actions
+                    | Tab::Discussions
                     | Tab::Releases
                     | Tab::Commits
                     | Tab::Code => {
@@ -1024,6 +1032,7 @@ impl Render for GitView {
                 | Tab::PullRequests
                 | Tab::Issues
                 | Tab::Actions
+                | Tab::Discussions
                 | Tab::Releases
                 | Tab::Code
                 | Tab::Commits => self.render_stashes(&theme, window, cx),

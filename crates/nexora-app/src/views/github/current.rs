@@ -33,6 +33,9 @@ use super::admin::{AdminClosed, AdminDialog};
 use super::code::page::{BrowseCommit, CodePage, Committed};
 use super::code::{CodeOpened, CodeTree, NewFileRequested};
 use super::commits::{CommitChosen, CommitList, CommitView, CompareAsked};
+use super::discussions::{
+    DiscussionChanged, DiscussionList, DiscussionSelected, DiscussionView, NewDiscussionRequested,
+};
 use super::insights::{InsightsClosed, InsightsDialog};
 use super::issues::form::{IssueDialog, IssueFormClosed};
 use super::issues::view::{IssueChanged, IssueView};
@@ -322,6 +325,7 @@ impl CurrentRepository {
         let (issues, issue) = self.issue_views(&id, window, cx);
         let (runs, run) = self.action_views(&id, window, cx);
         let (releases, release) = self.release_views(&id, window, cx);
+        let (discussions, discussion) = self.discussion_views(&id, window, cx);
         let (code, page) = self.code_views(&id, window, cx);
         let commit_list = cx.new(|cx| CommitList::new(github.clone(), id.clone(), cx));
         self.project = Some(project);
@@ -340,6 +344,7 @@ impl CurrentRepository {
             view.with_issues(issues.into(), issue.into(), cx);
             view.with_actions(runs.into(), run.into(), cx);
             view.with_releases(releases.into(), release.into(), cx);
+            view.with_discussions(discussions.into(), discussion.into(), cx);
             view.with_code(code.into(), page.into(), cx);
             view.with_commits(commit_list.into(), commit.into(), cx);
             view
@@ -455,6 +460,33 @@ impl CurrentRepository {
         (list, detail)
     }
 
+    /// The list and the detail of the discussions of `project`.
+    fn discussion_views(
+        &mut self,
+        project: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<DiscussionList>, Entity<DiscussionView>) {
+        let (github, id) = (self.github.clone(), project.to_string());
+        let list = cx.new(|cx| DiscussionList::new(github.clone(), id.clone(), cx));
+        let detail = cx.new(|cx| DiscussionView::new(github, id, window, cx));
+        self.pulls.push(cx.subscribe(&list, {
+            let detail = detail.clone();
+            move |_, _, picked: &DiscussionSelected, cx| detail.update(cx, |d, cx| d.show(picked.0, cx))
+        }));
+        self.pulls.push(cx.subscribe_in(&list, window, {
+            let detail = detail.clone();
+            move |_, _, asked: &NewDiscussionRequested, window, cx| {
+                detail.update(cx, |d, cx| d.write(asked.0.clone(), window, cx));
+            }
+        }));
+        self.pulls.push(cx.subscribe(&detail, {
+            let list = list.clone();
+            move |_, _, e: &DiscussionChanged, cx| list.update(cx, |l, cx| l.changed(e.0, cx))
+        }));
+        (list, detail)
+    }
+
     /// The files of `project` on GitHub, and what is chosen there.
     fn code_views(
         &mut self,
@@ -536,7 +568,8 @@ impl CurrentRepository {
                 Tab::Releases
             }
             Subjects::Runs => Tab::Actions,
-            Subjects::Commit(_) | Subjects::Discussions | Subjects::Repository => return,
+            Subjects::Discussions => Tab::Discussions,
+            Subjects::Commit(_) | Subjects::Repository => return,
         };
         if let Some(view) = &self.view {
             view.update(cx, |v, cx| v.show(tab, window, cx));

@@ -1465,3 +1465,31 @@ github-package-versions =
         [one] { $count } version
        *[other] { $count } versions
     }
+github-discussions-category = Catégorie
+github-discussions-every = Toutes les catégories
+github-discussions-new = Nouvelle
+github-discussions-newTitle = Nouvelle discussion
+github-discussions-answered = Résolue
+github-discussions-off = Les discussions sont désactivées pour ce dépôt. Activez-les dans Dépôt › Réglages sur GitHub.
+github-discussions-none = Aucune discussion ici.
+github-discussions-pick = Choisissez une discussion pour la lire.
+github-discussions-title = Titre
+github-discussions-body = Message
+github-discussions-bodyHint = Le Markdown est pris en charge
+github-discussions-comment = Votre commentaire
+github-discussions-commentHint = Écrivez un commentaire
+github-discussions-create = Lancer la discussion
+github-discussions-created = Discussion lancée
+github-discussions-send = Commenter
+github-discussions-reply = Répondre
+github-discussions-replyTo = Réponse à { $name }
+github-discussions-replyCancel = Ne pas répondre à ce commentaire
+github-discussions-answer = Réponse retenue
+github-discussions-mark = Retenir comme réponse
+github-discussions-unmark = Ne plus retenir comme réponse
+github-discussions-locked = Cette discussion est verrouillée : plus personne ne peut la commenter.
+github-discussions-comments =
+    { $count ->
+        [one] { $count } commentaire
+       *[other] { $count } commentaires
+    }

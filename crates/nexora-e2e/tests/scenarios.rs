@@ -1696,3 +1696,59 @@ fn the_security_and_the_statistics_are_shown() {
     app.shot("insights-package");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn discussions_are_read_and_written() {
+    let world = World::new();
+    world.repository("demo");
+    administered(&world);
+    world.github.with(|s| {
+        let questions = json!({"id": "C1", "name": "Questions", "isAnswerable": true});
+        let ideas = json!({"id": "C2", "name": "Idées", "isAnswerable": false});
+        s.graphql.push(("hasDiscussionsEnabled".into(), json!({"data": {"repository": {
+            "id": "R1", "hasDiscussionsEnabled": true,
+            "discussionCategories": {"nodes": [questions, ideas]},
+            "discussions": {"nodes": [
+                {"number": 12, "title": "How do I change the port?", "author": {"login": "ana"},
+                 "category": questions, "isAnswered": true, "updatedAt": "2026-12-20T10:00:00Z",
+                 "comments": {"totalCount": 2}},
+                {"number": 9, "title": "A dark theme for the documentation", "author": {"login": "octo"},
+                 "category": ideas, "updatedAt": "2026-12-12T10:00:00Z", "comments": {"totalCount": 0}}]}}}})));
+        s.graphql.push(("discussion(number".into(), json!({"data": {"repository": {"discussion": {
+            "id": "D12", "number": 12, "title": "How do I change the port?", "url": "https://github.com/octo/demo/discussions/12",
+            "body": "It always listens on `8080`.", "createdAt": "2026-12-19T10:00:00Z", "isAnswered": true,
+            "author": {"login": "ana"}, "category": questions,
+            "comments": {"totalCount": 2, "nodes": [
+                {"id": "M1", "body": "Set `PORT` before starting it.", "createdAt": "2026-12-19T12:00:00Z",
+                 "isAnswer": true, "viewerCanUnmarkAsAnswer": true, "author": {"login": "octo"},
+                 "replies": {"nodes": [{"id": "M2", "body": "It works, **thank you**.",
+                    "createdAt": "2026-12-20T10:00:00Z", "author": {"login": "ana"}}]}},
+                {"id": "M3", "body": "It is also in the documentation.", "createdAt": "2026-12-20T09:00:00Z",
+                 "viewerCanMarkAsAnswer": true, "author": {"login": "bob"}, "replies": {"nodes": []}}]}}}}})));
+        s.graphql.push(("addDiscussionComment".into(), json!({"data": {}})));
+        s.graphql.push(("createDiscussion".into(), json!({"data": {"createDiscussion": {"discussion": {"number": 12}}}})));
+    });
+    let app = world.start();
+    administration(&app);
+    app.press(Key::Escape);
+    app.click(Control::TAB, &msg!("git-desktop-discussions"));
+    app.click_named(Control::LIST_ITEM, "How do I change the port?");
+    app.find(Control::BUTTON, &app.t(&msg!("github-discussions-unmark")));
+    app.shot("discussion");
+    app.click(Control::BUTTON, &msg!("github-discussions-reply"));
+    app.fill(&app.t(&msg!("github-discussions-comment")), "Glad it works");
+    app.click(Control::BUTTON, &msg!("github-discussions-send"));
+    wait_for("the answer is sent", || {
+        world.github.with(|s| {
+            s.writes
+                .iter()
+                .any(|w| w.2["variables"]["input"]["replyToId"] == "M1")
+        })
+    });
+    app.click(Control::BUTTON, &msg!("github-discussions-new"));
+    app.fill(&app.t(&msg!("github-discussions-title")), "Another port");
+    app.fill(&app.t(&msg!("github-discussions-body")), "Can it have two?");
+    app.shot("discussion-new");
+    app.close();
+}

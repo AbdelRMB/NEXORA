@@ -35,7 +35,11 @@ pub struct OpenSubject(pub String, pub Subjects);
 fn shown_here(subject: &Subjects) -> bool {
     matches!(
         subject,
-        Subjects::Pull(_) | Subjects::Issue(_) | Subjects::Release(_) | Subjects::Runs
+        Subjects::Pull(_)
+            | Subjects::Issue(_)
+            | Subjects::Release(_)
+            | Subjects::Runs
+            | Subjects::Discussions
     )
 }
 

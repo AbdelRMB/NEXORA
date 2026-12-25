@@ -1950,3 +1950,47 @@ fn alerts_statistics_and_packages_are_read() {
     assert_eq!(c.traffic_views("octo", "repo-1").unwrap().unique, 2);
     assert_eq!(c.packages("octo", "repo-1", false).unwrap(), []);
 }
+
+#[test]
+fn discussions_are_read_and_written() {
+    use serde_json::json;
+    let gh = github(1);
+    gh.with(|s| {
+        s.graphql.push((
+            "hasDiscussionsEnabled".into(),
+            json!({"data": {"repository": {"id": "R1", "hasDiscussionsEnabled": true,
+                "discussionCategories": {"nodes": [{"id": "C1", "name": "Q&A", "isAnswerable": true}]},
+                "discussions": {"nodes": [{"number": 3, "title": "How?", "author": null,
+                    "category": {"id": "C1", "name": "Q&A"}, "isAnswered": true,
+                    "comments": {"totalCount": 2}}]}}}}),
+        ));
+        s.graphql.push((
+            "discussion(number".into(),
+            json!({"data": {"repository": {"discussion": {"id": "D3", "number": 3, "title": "How?",
+                "body": "Like this?", "comments": {"nodes": [{"id": "M1", "body": "Yes",
+                    "isAnswer": true, "replies": {"nodes": [{"id": "M2", "body": "Thanks"}]}}]}}}}}),
+        ));
+        s.graphql.push((
+            "createDiscussion".into(),
+            json!({"data": {"createDiscussion": {"discussion": {"number": 4}}}}),
+        ));
+        s.graphql
+            .push(("addDiscussionComment".into(), json!({"data": {}})));
+        s.graphql
+            .push(("unmarkDiscussionCommentAsAnswer".into(), json!({"data": {}})));
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let c = &f.client;
+    let found = c.discussions("octo", "repo-1", None).unwrap();
+    assert!(found.enabled && found.categories[0].answerable && found.list[0].answered);
+    assert_eq!(found.list[0].author, "");
+    let thread = c.discussion("octo", "repo-1", 3).unwrap();
+    assert_eq!(thread.said.id, "D3");
+    assert_eq!(thread.comments[0].replies[0].body, "Thanks");
+    assert_eq!(c.create_discussion("R1", "C1", "New", "Text").unwrap(), 4);
+    assert!(c.create_discussion("R1", "C1", " ", "Text").is_err());
+    c.comment_discussion("D3", Some("M1"), "Welcome").unwrap();
+    assert!(c.comment_discussion("D3", None, "  ").is_err());
+    c.mark_answer("M1", false).unwrap();
+}

@@ -17,6 +17,7 @@ mod auth;
 mod client;
 mod code;
 mod commits;
+mod discussions;
 mod explore;
 mod gists;
 mod history;
@@ -78,6 +79,7 @@ pub use client::{
 };
 pub use code::{BlameRange, Contributor, EntryKind, FileTree, GitRef, MAX_FILE, Readme, TreeEntry};
 pub use commits::{FileChange, FileCommit};
+pub use discussions::{Category, Discussion, DiscussionComment, DiscussionThread, Discussions, Said};
 pub use explore::{
     CodeHit, Hit, Hits, MAX_HITS, Membership, OrgInvitation, OrgMember, Person, PersonHit, SearchKind,
 };

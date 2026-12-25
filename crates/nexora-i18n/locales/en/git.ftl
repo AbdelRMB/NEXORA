@@ -596,3 +596,4 @@ git-reset-filesMixed = Files left modified ({ $count })
 git-reset-filesHard = Files put back ({ $count })
 git-reset-uncommitted = uncommitted
 git-desktop-commits = Commits
+git-desktop-discussions = Discussions

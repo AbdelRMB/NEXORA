@@ -1461,3 +1461,31 @@ github-package-versions =
         [one] { $count } version
        *[other] { $count } versions
     }
+github-discussions-category = Category
+github-discussions-every = Every category
+github-discussions-new = New
+github-discussions-newTitle = New discussion
+github-discussions-answered = Answered
+github-discussions-off = Discussions are turned off for this repository. Turn them on in Repository › Settings on GitHub.
+github-discussions-none = No discussion here.
+github-discussions-pick = Choose a discussion to read it.
+github-discussions-title = Title
+github-discussions-body = Message
+github-discussions-bodyHint = Markdown is supported
+github-discussions-comment = Your comment
+github-discussions-commentHint = Write a comment
+github-discussions-create = Start the discussion
+github-discussions-created = Discussion started
+github-discussions-send = Comment
+github-discussions-reply = Reply
+github-discussions-replyTo = Reply to { $name }
+github-discussions-replyCancel = Do not reply to this comment
+github-discussions-answer = Answer
+github-discussions-mark = Mark as answer
+github-discussions-unmark = Unmark as answer
+github-discussions-locked = This discussion is locked: nobody can comment any more.
+github-discussions-comments =
+    { $count ->
+        [one] { $count } comment
+       *[other] { $count } comments
+    }
