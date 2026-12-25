@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.22] - 2026-12-25
+
 ### Ajouté
 
 - Extensions : chacun peut créer un compte sur le site, y fabriquer son fichier signé et le proposer au catalogue. L’administrateur accepte ou refuse ; une extension acceptée apparaît dans la page *Extensions* quelques minutes plus tard.
