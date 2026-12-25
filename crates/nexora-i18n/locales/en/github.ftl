@@ -814,3 +814,32 @@ github-mine-noAuthor = You have no open pull request
 github-mine-noAssigned = No open pull request is assigned to you
 github-mine-connectHint = Your pull requests appear here once connected (Settings › GitHub).
 github-external-web = This address opens in your default browser:
+github-commits-anyAuthor = All authors
+github-commits-author = Author
+github-commits-compare = Compare…
+github-commits-head = Compared branch
+github-commits-local = Not pushed
+github-commits-remote = Not fetched
+github-commits-fork = The two histories split above this commit
+github-commits-empty = No commits
+github-commits-offline = GitHub does not answer: compared with the last fetch.
+github-commits-unpublished = This branch is not on GitHub.
+github-commits-notHere = This branch is not on this computer.
+github-commits-none = No commit selected
+github-commits-noneHint = Choose a commit to see what it changes, or compare two branches.
+github-commits-cut = Too many changes: some of them are not shown.
+github-commits-noFiles = No changes to show.
+github-commits-verified = Verified
+github-commits-copy = Copy the full hash
+github-commits-copied = Hash copied
+github-commits-same = Choose two different branches
+github-commits-range =
+    { $ahead ->
+        [0] No commit to add
+        [one] { $ahead } commit to add
+       *[other] { $ahead } commits to add
+    }{ $behind ->
+        [0] {""}
+        [one] , { $behind } commit behind
+       *[other] , { $behind } commits behind
+    }

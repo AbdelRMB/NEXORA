@@ -50,6 +50,8 @@ impl Control {
     pub const CHECK_BOX: Self = Self(50002);
     /// A field.
     pub const EDIT: Self = Self(50004);
+    /// A list of choices that opens.
+    pub const COMBO_BOX: Self = Self(50003);
     /// A link.
     pub const LINK: Self = Self(50005);
     /// An item of a list.

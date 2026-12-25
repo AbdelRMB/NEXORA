@@ -91,6 +91,12 @@ impl GitView {
         cx.notify();
     }
 
+    /// Adds the Commits tab, laid out the same way.
+    pub fn with_commits(&mut self, list: gpui::AnyView, detail: gpui::AnyView, cx: &mut Context<Self>) {
+        self.commits = Some((list, detail));
+        cx.notify();
+    }
+
     /// Adds the Code tab, laid out the same way.
     pub fn with_code(&mut self, list: gpui::AnyView, detail: gpui::AnyView, cx: &mut Context<Self>) {
         self.code = Some((list, detail));
@@ -137,12 +143,12 @@ impl GitView {
             .aria_selected(selected)
             .tab_index(0)
             .focus_visible(|s| s.bg(theme.palette.surface_hover))
-            .flex_auto()
+            .flex_none()
             .flex()
             .items_center()
             .justify_center()
             .gap(px(6.0))
-            .px(px(6.0))
+            .px(px(9.0))
             .h(px(36.0))
             .border_b_2()
             .border_color(if selected {
@@ -193,6 +199,9 @@ impl GitView {
             .child(self.desktop_tab(Tab::History, &msg!("git-desktop-history"), None, theme, cx))
             .when(self.code.is_some(), |d| {
                 d.child(self.desktop_tab(Tab::Code, &msg!("git-desktop-code"), None, theme, cx))
+            })
+            .when(self.commits.is_some(), |d| {
+                d.child(self.desktop_tab(Tab::Commits, &msg!("git-desktop-commits"), None, theme, cx))
             })
             .when(self.pull_requests.is_some(), |d| {
                 d.child(self.desktop_tab(
@@ -275,6 +284,7 @@ impl GitView {
             Tab::Actions => self.actions.clone(),
             Tab::Releases => self.releases.clone(),
             Tab::Code => self.code.clone(),
+            Tab::Commits => self.commits.clone(),
             _ => None,
         };
         let main = if let Some((list, detail)) = given {

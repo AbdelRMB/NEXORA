@@ -1210,3 +1210,47 @@ fn the_pull_requests_of_the_account_are_searched() {
     );
     assert_eq!(gh.paths().len(), before);
 }
+
+#[test]
+fn the_history_is_read_by_pages_and_two_branches_are_compared() {
+    use serde_json::json;
+    let gh = github(1);
+    let base = "/repos/octo/repo-1";
+    let sha = "a".repeat(40);
+    let commit = json!({
+        "sha": sha, "author": {"login": "octo"},
+        "commit": {"message": "Fix it\n\nBecause.", "verification": {"verified": true, "reason": "valid"},
+            "author": {"name": "Octo", "date": "2026-12-01T10:00:00Z"}},
+    });
+    let file = json!({"filename": "a.rs", "status": "modified", "additions": 2, "deletions": 1, "patch": "@@ -1 +1,2 @@\n-a\n+b\n+c"});
+    let mut detail = commit.clone();
+    detail["stats"] = json!({"additions": 2, "deletions": 1, "total": 3});
+    detail["files"] = json!([file]);
+    gh.with(|s| {
+        s.routes.insert(format!("{base}/commits"), json!([commit]));
+        s.routes.insert(format!("{base}/commits/{sha}"), detail);
+        s.routes.insert(
+            format!("{base}/compare/main...feat%2Fa"),
+            json!({"status": "diverged", "ahead_by": 1, "behind_by": 2, "commits": [commit], "files": [file]}),
+        );
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let c = &f.client;
+    let page = c.branch_commits("octo", "repo-1", "main", 1, false).unwrap();
+    assert!(!page.more && page.commits[0].commit.verification.verified);
+    let read = c.commit_with_files("octo", "repo-1", &sha).unwrap();
+    assert_eq!((read.commit.title(), read.stats.additions), ("Fix it", 2));
+    assert_eq!(read.files[0].filename, "a.rs");
+    let range = c.compare_refs("octo", "repo-1", "main", "feat/a").unwrap();
+    assert_eq!((range.ahead_by, range.behind_by, range.files.len()), (1, 2, 1));
+    // Nothing that is not a name reaches the address.
+    for bad in ["", "a..b", "-x", "a b"] {
+        assert!(
+            c.branch_commits("octo", "repo-1", bad, 1, false).is_err(),
+            "{bad}"
+        );
+        assert!(c.compare_refs("octo", "repo-1", "main", bad).is_err(), "{bad}");
+    }
+    assert!(c.commit_with_files("octo", "repo-1", "main").is_err());
+}

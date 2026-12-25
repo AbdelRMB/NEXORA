@@ -127,7 +127,8 @@ impl Notification {
 }
 
 /// `millis` as GitHub writes a time.
-fn rfc3339(millis: i64) -> String {
+#[must_use]
+pub fn rfc3339(millis: i64) -> String {
     let secs = millis.div_euclid(1000);
     let (y, m, d) = civil_from_days(secs.div_euclid(86_400));
     let s = secs.rem_euclid(86_400);

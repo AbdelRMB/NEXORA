@@ -334,6 +334,14 @@ pub struct GitAuthor {
     pub date: String,
 }
 
+/// What GitHub says of the signature of a commit.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct Verification {
+    /// The signature is good, and of its author.
+    #[serde(default)]
+    pub verified: bool,
+}
+
 /// The Git part of a commit.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub struct GitCommit {
@@ -343,6 +351,9 @@ pub struct GitCommit {
     /// Author.
     #[serde(default)]
     pub author: GitAuthor,
+    /// Its signature.
+    #[serde(default)]
+    pub verification: Verification,
 }
 
 /// A commit of a pull request.

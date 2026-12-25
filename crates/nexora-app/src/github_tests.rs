@@ -725,3 +725,116 @@ fn the_code_and_the_inbox_of_github_are_shown(cx: &mut gpui::TestAppContext) {
     let names = Tree::capture(cx).names(gpui::Role::Button);
     assert!(names.iter().any(|n| n.contains("Zoom is broken")), "{names:?}");
 }
+
+#[gpui::test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one repository, from the list to the comparison"
+)]
+fn the_commits_of_this_computer_and_of_github_are_one_history(cx: &mut gpui::TestAppContext) {
+    use crate::views::github::commits::{CommitChosen, CommitList, CommitView, CompareAsked};
+    use gpui::Role;
+    use nexora_ui::testing::{self, Tree};
+    use serde_json::json;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    if Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let (data, repo) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    git(repo.path(), &["config", "user.name", "Ada"]);
+    git(repo.path(), &["config", "user.email", "ada@example.com"]);
+    for (name, title) in [("a.txt", "Shared"), ("b.txt", "Mine only")] {
+        std::fs::write(repo.path().join(name), "one\n").unwrap();
+        git(repo.path(), &["add", "."]);
+        git(repo.path(), &["commit", "-q", "-m", title]);
+    }
+    // What the branch was before the last commit.
+    git(repo.path(), &["branch", "before", "HEAD~1"]);
+    let shared = std::fs::read_to_string(repo.path().join(".git/refs/heads/before")).unwrap();
+    let shared = shared.trim().to_string();
+    let theirs = "c".repeat(40);
+    let commit = |sha: &str, title: &str, date: &str| {
+        json!({"sha": sha, "author": {"login": "zoe"}, "commit": {"message": title,
+            "verification": {"verified": true}, "author": {"name": "Zoe", "date": date}}})
+    };
+    let file = json!({"filename": "z.txt", "status": "added", "additions": 1, "deletions": 0, "patch": "@@ -0,0 +1 @@\n+z"});
+    let mut detail = commit(&theirs, "Theirs only\n\nThe reason.", "2026-12-01T10:00:00Z");
+    detail["files"] = json!([file]);
+    let r = |path: &str, v| (format!("/repos/octo/demo{path}"), v);
+    let url = fixed_api(vec![
+        ("/user".into(), json!({"id": 1, "login": "octo"})),
+        r(
+            "",
+            json!({"id": 1, "name": "demo", "full_name": "octo/demo", "owner": {"login": "octo"},
+                "default_branch": "main", "visibility": "public"}),
+        ),
+        r(
+            "/branches",
+            json!([{"name": "main", "commit": {"sha": theirs}}, {"name": "next", "commit": {"sha": theirs}}]),
+        ),
+        r("/tags", json!([])),
+        r(
+            "/commits",
+            json!([
+                commit(&theirs, "Theirs only", "2026-12-01T10:00:00Z"),
+                commit(&shared, "Shared", "2026-11-01T10:00:00Z"),
+            ]),
+        ),
+        r(&format!("/commits/{theirs}"), detail),
+        r(
+            "/compare/main...next",
+            json!({"ahead_by": 1, "behind_by": 0, "files": [file],
+                "commits": [commit(&theirs, "Theirs only", "2026-12-01T10:00:00Z")]}),
+        ),
+    ]);
+    let (gh, id) = connected_to(url, data.path(), repo.path());
+    let timeline = gh.timeline(&id, "main", 1, false).unwrap();
+    assert_eq!(timeline.fork.as_deref(), Some(shared.as_str()));
+    assert_eq!(timeline.commits.len(), 3);
+
+    cx.update(|cx| {
+        cx.set_global(nexora_ui::theme::Theme::default());
+        nexora_ui::i18n::set_language(nexora_i18n::Lang::En, cx);
+    });
+    let chosen = Rc::new(RefCell::new(Vec::new()));
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let (list, cx) = cx.add_window_view({
+        let (gh, id) = (gh.clone(), id.clone());
+        move |_, cx| CommitList::new(gh, id, cx)
+    });
+    cx.update(|_, cx| {
+        let (chosen, asked) = (chosen.clone(), asked.clone());
+        cx.subscribe(&list, move |_, e: &CommitChosen, _| {
+            chosen.borrow_mut().push(e.clone());
+        })
+        .detach();
+        cx.subscribe(&list, move |_, e: &CompareAsked, _| {
+            asked.borrow_mut().push(e.clone());
+        })
+        .detach();
+    });
+    cx.run_until_parked();
+    for title in ["Mine only", "Theirs only"] {
+        assert!(testing::click(cx, Role::ListItem, title), "{title}");
+    }
+    assert!(testing::click(cx, Role::Button, "Compare…"));
+
+    let (view, cx) = cx
+        .cx
+        .add_window_view(move |_, cx| CommitView::new(gh, id, None, cx));
+    let list = std::mem::take(&mut *chosen.borrow_mut());
+    for commit in list {
+        view.update(cx, |v, cx| v.show(commit.0, cx));
+        cx.run_until_parked();
+        let names = Tree::capture(cx).names(Role::Button);
+        assert!(names.iter().any(|n| n == "Copy the full hash"), "{names:?}");
+        view.update(cx, |v, _| assert!(v.is_ready()));
+    }
+    let asked = asked.borrow_mut().remove(0);
+    view.update(cx, |v, cx| v.compare(&asked.refs, "next", cx));
+    cx.run_until_parked();
+    view.update(cx, |v, _| assert!(v.is_ready()));
+}

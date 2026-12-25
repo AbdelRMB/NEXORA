@@ -498,7 +498,7 @@ fn quote_path(path: &str) -> String {
 
 /// The files of a pull request as parsed diffs, and the paths of those
 /// GitHub sends without a diff.
-fn file_diffs(files: &[nexora_github::PullFile]) -> (Vec<FileDiff>, Vec<String>) {
+pub(super) fn file_diffs(files: &[nexora_github::PullFile]) -> (Vec<FileDiff>, Vec<String>) {
     use std::fmt::Write as _;
     // `a/` or `b/` before a path, inside its quotes when it has some.
     let side = |prefix: &str, p: &str| match p.strip_prefix('"') {

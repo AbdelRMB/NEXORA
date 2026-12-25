@@ -13,6 +13,7 @@ mod auth;
 mod client;
 mod code;
 mod commits;
+mod history;
 mod issue_admin;
 mod issues;
 mod joblog;
@@ -56,11 +57,12 @@ pub use client::{
 };
 pub use code::{BlameRange, Contributor, EntryKind, FileTree, GitRef, MAX_FILE, Readme, TreeEntry};
 pub use commits::{FileChange, FileCommit};
+pub use history::{COMMIT_PAGE, CommitFiles, CommitPage, CommitStats, Range, files_cut};
 pub use issue_admin::{IssueFlags, IssueType, LockReason, SubIssues};
 pub use issues::{CloseReason, Issue, IssueEdit, IssueEvent, IssueFilter, IssueStatus, NewIssue, Rename};
 pub use joblog::{LogKind, LogLine, LogStyle, log_lines};
 pub use merging::{AutoMerge, Blocker, MergeRequest, Rerun, blockers, job_of};
-pub use notifications::{Notification, Subject, Subjects, ThreadRepository};
+pub use notifications::{Notification, Subject, Subjects, ThreadRepository, rfc3339};
 pub use pulls::{
     Actor, Check, CheckState, Checks, Comment, GitAuthor, GitCommit, Label, MergeMethod, Milestone, NewPull,
     PullCommit, PullEdit, PullFile, PullFilter, PullMeta, PullRef, PullRequest, PullState, PullStatus,

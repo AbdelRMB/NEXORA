@@ -649,3 +649,78 @@ fn the_workspaces_are_managed_in_the_settings() {
     app.click(Control::BUTTON, &msg!("ui-confirm-cancel"));
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_commits_of_github_and_of_this_computer_are_compared() {
+    let world = World::new();
+    let dir = world.repository("demo");
+    let shared = world.git(&dir, &["rev-parse", "HEAD"]).trim().to_string();
+    for (name, title) in [("mine.txt", "Add my notes"), ("more.txt", "Complete them")] {
+        std::fs::write(dir.join(name), "one\ntwo\n").unwrap();
+        world.git(&dir, &["add", "."]);
+        world.git(&dir, &["commit", "-q", "-m", title]);
+    }
+    let theirs = "c".repeat(40);
+    let commit = |sha: &str, title: &str, date: &str| {
+        json!({"sha": sha, "author": {"login": "zoe"}, "commit": {"message": title,
+            "verification": {"verified": true}, "author": {"name": "Zoe Martin", "date": date}}})
+    };
+    let file = json!({"filename": "src/zoom.rs", "status": "modified", "additions": 2, "deletions": 1,
+        "patch": "@@ -1,3 +1,4 @@\n fn zoom() {\n-    old();\n+    new();\n+    again();\n }"});
+    let their = commit(
+        &theirs,
+        "Fix the zoom\n\nIt was lost on the second screen.",
+        "2026-12-01T10:00:00Z",
+    );
+    let mut detail = their.clone();
+    detail["stats"] = json!({"additions": 2, "deletions": 1});
+    detail["files"] = json!([file]);
+    let repo = |path: &str| format!("/repos/octo/demo{path}");
+    world.github.with(|s| {
+        s.routes.extend([
+            (
+                repo("/branches"),
+                json!([{"name": "main", "commit": {"sha": theirs}}, {"name": "next", "commit": {"sha": theirs}}]),
+            ),
+            (repo("/tags"), json!([{"name": "v1", "commit": {"sha": shared}}])),
+            (
+                repo("/commits"),
+                json!([their, commit(&shared, "First commit", "2026-11-01T10:00:00Z")]),
+            ),
+            (repo(&format!("/commits/{theirs}")), detail),
+            (
+                repo("/compare/main...next"),
+                json!({"ahead_by": 1, "behind_by": 2, "files": [file], "commits": [their]}),
+            ),
+        ]);
+    });
+    let app = world.start();
+    page(&app, &msg!("shell-nav-github"));
+    app.click(Control::TAB, &msg!("github-page-repositories"));
+    app.row("octo/demo");
+    app.click(Control::BUTTON, &msg!("github-settings-connect"));
+    app.click(Control::BUTTON, &msg!("github-connect-start"));
+    app.gone(&app.t(&msg!("github-settings-connect")));
+    app.click(Control::TAB, &msg!("github-page-current"));
+    app.click(Control::TAB, &msg!("git-desktop-commits"));
+    app.find(Control::LIST_ITEM, "Add my notes");
+    app.shot("commits-list");
+    app.click_named(Control::LIST_ITEM, "Fix the zoom");
+    app.find(Control::BUTTON, &app.t(&msg!("github-commits-copy")));
+    std::thread::sleep(Duration::from_millis(700));
+    app.shot("commits-remote");
+    app.click_named(Control::LIST_ITEM, "Complete them");
+    std::thread::sleep(Duration::from_millis(700));
+    app.shot("commits-local");
+    app.click(Control::BUTTON, &msg!("github-commits-compare"));
+    // From the default branch to another.
+    app.click(Control::COMBO_BOX, &msg!("github-commits-head"));
+    app.click_named(Control::LIST_ITEM, "next");
+    wait_for("the comparison is asked for", || {
+        world.github.count("/repos/octo/demo/compare/main...next") > 0
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    app.shot("commits-compare");
+    app.close();
+}

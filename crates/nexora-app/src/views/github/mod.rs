@@ -4,6 +4,7 @@
 pub mod actions;
 pub mod badges;
 pub mod code;
+pub mod commits;
 pub mod connect;
 mod conversation;
 pub mod create;

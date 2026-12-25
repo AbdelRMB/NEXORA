@@ -596,3 +596,4 @@ git-reset-filesSoft = Fichiers à nouveau indexés ({ $count })
 git-reset-filesMixed = Fichiers laissés modifiés ({ $count })
 git-reset-filesHard = Fichiers remis en état ({ $count })
 git-reset-uncommitted = non commité
+git-desktop-commits = Commits

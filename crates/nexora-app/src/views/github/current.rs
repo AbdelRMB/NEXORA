@@ -31,6 +31,7 @@ use super::actions::view::{RunChanged, RunView};
 use super::actions::{RunList, RunSelected};
 use super::code::page::{BrowseCommit, CodePage, Committed};
 use super::code::{CodeOpened, CodeTree, NewFileRequested};
+use super::commits::{CommitChosen, CommitList, CommitView, CompareAsked};
 use super::issues::form::{IssueDialog, IssueFormClosed};
 use super::issues::view::{IssueChanged, IssueView};
 use super::issues::{IssueList, IssueSelected, NewIssueRequested};
@@ -310,12 +311,14 @@ impl CurrentRepository {
         let (runs, run) = self.action_views(&id, window, cx);
         let (releases, release) = self.release_views(&id, window, cx);
         let (code, page) = self.code_views(&id, window, cx);
+        let commit_list = cx.new(|cx| CommitList::new(github.clone(), id.clone(), cx));
         self.project = Some(project);
         // A repository just cloned or created is not in the list yet.
         if self.current_repo().is_none() {
             self.reload(cx);
         }
         let web_page = self.web_page();
+        let commit = self.commit_view(&commit_list, web_page.clone(), cx);
         let view = cx.new(|cx| {
             let mut view = GitView::new(id, git, &data, window, cx);
             view.with_github(github, cx);
@@ -326,6 +329,7 @@ impl CurrentRepository {
             view.with_actions(runs.into(), run.into(), cx);
             view.with_releases(releases.into(), release.into(), cx);
             view.with_code(code.into(), page.into(), cx);
+            view.with_commits(commit_list.into(), commit.into(), cx);
             view
         });
         // The toolbar follows the status and the operations of the view.
@@ -384,6 +388,28 @@ impl CurrentRepository {
             move |_, _, _: &RunChanged, cx| list.update(cx, |l, cx| l.load(true, cx))
         }));
         (list, detail)
+    }
+
+    /// What is chosen in `list`: a commit, or a comparison.
+    fn commit_view(
+        &mut self,
+        list: &Entity<CommitList>,
+        page: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Entity<CommitView> {
+        let project = self.project.clone().unwrap_or_default();
+        let detail = cx.new(|cx| CommitView::new(self.github.clone(), project, page, cx));
+        self.pulls.push(cx.subscribe(list, {
+            let detail = detail.clone();
+            move |_, _, chosen: &CommitChosen, cx| detail.update(cx, |d, cx| d.show(chosen.0.clone(), cx))
+        }));
+        self.pulls.push(cx.subscribe(list, {
+            let detail = detail.clone();
+            move |_, _, asked: &CompareAsked, cx| {
+                detail.update(cx, |d, cx| d.compare(&asked.refs, &asked.branch, cx));
+            }
+        }));
+        detail
     }
 
     /// The list and the detail of the releases of `project`.

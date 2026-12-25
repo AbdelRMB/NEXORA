@@ -595,3 +595,4 @@ git-reset-filesSoft = Files staged again ({ $count })
 git-reset-filesMixed = Files left modified ({ $count })
 git-reset-filesHard = Files put back ({ $count })
 git-reset-uncommitted = uncommitted
+git-desktop-commits = Commits

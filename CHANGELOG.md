@@ -39,6 +39,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Paramètres › Espaces de travail : les voir tous avec leur nombre de projets, les activer, renommer, ordonner, dupliquer ou supprimer.
 - Espaces de travail : exporter un espace dans un fichier et l’importer sur un autre ordinateur. Les projets sont retrouvés par leur dossier ou leur dépôt distant ; les variables des profils de terminal ne sont jamais exportées.
 - Tableau de bord : des raccourcis vers une note ou une adresse web. Dupliquer un espace de travail copie aussi son tableau de bord et ses raccourcis.
+- GitHub : onglet « Commits » du dépôt, qui réunit l’historique de l’ordinateur et celui de GitHub : commits non poussés, non récupérés, et l’endroit où les deux se séparent. Un clic montre le message, la signature vérifiée et les modifications.
+- GitHub : comparer deux branches ou tags, avec leurs commits et leurs fichiers.
 
 ### Corrigé
 

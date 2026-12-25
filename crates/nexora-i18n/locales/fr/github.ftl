@@ -814,3 +814,32 @@ github-mine-noAuthor = Vous n’avez aucune pull request ouverte
 github-mine-noAssigned = Aucune pull request ouverte ne vous est assignée
 github-mine-connectHint = Vos pull requests s’affichent ici une fois connecté (Paramètres › GitHub).
 github-external-web = Cette adresse s’ouvre dans votre navigateur par défaut :
+github-commits-anyAuthor = Tous les auteurs
+github-commits-author = Auteur
+github-commits-compare = Comparer…
+github-commits-head = Branche comparée
+github-commits-local = Non poussé
+github-commits-remote = Non récupéré
+github-commits-fork = Les deux historiques se séparent au-dessus de ce commit
+github-commits-empty = Aucun commit
+github-commits-offline = GitHub ne répond pas : comparaison avec le dernier fetch.
+github-commits-unpublished = Cette branche n’est pas sur GitHub.
+github-commits-notHere = Cette branche n’est pas sur cet ordinateur.
+github-commits-none = Aucun commit sélectionné
+github-commits-noneHint = Choisissez un commit pour voir ce qu’il change, ou comparez deux branches.
+github-commits-cut = Trop de modifications : certaines ne sont pas affichées.
+github-commits-noFiles = Aucune modification à afficher.
+github-commits-verified = Vérifié
+github-commits-copy = Copier le hash complet
+github-commits-copied = Hash copié
+github-commits-same = Choisissez deux branches différentes
+github-commits-range =
+    { $ahead ->
+        [0] Aucun commit à ajouter
+        [one] { $ahead } commit à ajouter
+       *[other] { $ahead } commits à ajouter
+    }{ $behind ->
+        [0] {""}
+        [one] , { $behind } commit de retard
+       *[other] , { $behind } commits de retard
+    }

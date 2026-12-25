@@ -93,6 +93,7 @@ icons! {
     GitBranch = "git-branch",
     GitBranchPlus = "git-branch-plus",
     GitCommitHorizontal = "git-commit-horizontal",
+    GitCompare = "git-compare",
     GitFork = "git-fork",
     GitPullRequest = "git-pull-request",
     GripVertical = "grip-vertical",
