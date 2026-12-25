@@ -146,6 +146,7 @@ impl GitHubService {
             item.default_branch
         };
         let bases = self.bases(project_id, &item.remote, &base)?;
+        let body = self.closing(&item.owner, &item.name, &head, template(Path::new(&item.path)));
         Ok(PullDraft {
             repository: format!("{}/{}", item.owner, item.name),
             remote: item.remote,
@@ -155,7 +156,7 @@ impl GitHubService {
             title: details
                 .last_commit
                 .map_or_else(String::new, |c| c.subject.chars().take(MAX_TITLE).collect()),
-            body: template(Path::new(&item.path)),
+            body,
             push,
         })
     }
@@ -366,6 +367,15 @@ impl GitHubService {
     /// `INVALID_ARGUMENT`, `GITHUB_VALIDATION`, `GITHUB_*`.
     pub fn enqueue_pull(&self, node_id: &str) -> Result<(), AppError> {
         self.inner.client.enqueue_pull(node_id)
+    }
+
+    /// The same with a rebase, from the commit `sha`.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GITHUB_VALIDATION` (conflicts), `GITHUB_*`.
+    pub fn rebase_pull_branch(&self, node_id: &str, sha: &str) -> Result<(), AppError> {
+        self.inner.client.rebase_branch(node_id, sha)
     }
 
     /// Brings the branch of a pull request up to date with its base.

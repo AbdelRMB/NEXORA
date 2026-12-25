@@ -25,4 +25,5 @@ pub mod repo_settings;
 pub mod repositories;
 pub mod repository;
 pub mod settings;
+pub mod sorting;
 pub mod status;

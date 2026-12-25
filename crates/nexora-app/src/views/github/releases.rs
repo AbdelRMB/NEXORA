@@ -5,12 +5,13 @@
 
 use gpui::{
     AnyElement, AnyView, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    IntoElement, ParentElement, Render, Role, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_github::{ACCOUNT_CHANGED, Release};
 use nexora_i18n::{Msg, format, msg};
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{language, t};
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
@@ -153,6 +154,10 @@ impl ReleaseList {
         let id = release.id;
         div()
             .id(("github-release", i))
+            .accessible(Role::ListItem, release.title().to_string())
+            .aria_selected(self.selected == Some(id))
+            .tab_index(0)
+            .focus_visible(|s| s.bg(theme.palette.surface_hover))
             .flex()
             .flex_col()
             .gap(px(2.0))

@@ -267,7 +267,9 @@ fn base(
     div()
         .id(id)
         .accessible(Role::Button, label)
-        .when_some(focus.filter(|_| !inert), InteractiveElement::track_focus)
+        .when_some(focus.filter(|_| !inert), |d, focus| {
+            d.track_focus(&focus.clone().tab_stop(true))
+        })
         .when(focus.is_none() && !inert, |d| d.tab_index(0))
         .flex()
         .flex_none()

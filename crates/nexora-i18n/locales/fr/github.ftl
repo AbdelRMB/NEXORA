@@ -843,3 +843,42 @@ github-commits-range =
         [one] , { $behind } commit de retard
        *[other] , { $behind } commits de retard
     }
+github-pulls-updateRebase = Rebase au lieu d’un merge : ses commits sont réécrits au-dessus de la base
+github-pulls-codeOwner = Propriétaire du code
+github-pulls-suggested = Proposé
+github-pulls-ownersOf = Propriétaires du code :
+github-pulls-resolveHere = Résoudre sur cet ordinateur
+github-sorting-title = Labels et jalons
+github-sorting-milestones = Jalons
+github-sorting-name = Nom
+github-sorting-milestoneTitle = Titre
+github-sorting-color = Couleur
+github-sorting-badColor = Six chiffres de 0 à f, comme 0075ca
+github-sorting-description = Description
+github-sorting-due = Échéance
+github-sorting-dueOn = pour le { $day }
+github-sorting-late = En retard
+github-sorting-progress =
+    { $total ->
+        [0] Vide
+        [one] { $done } sur { $total } terminée
+       *[other] { $done } sur { $total } terminées
+    }
+github-sorting-noMilestones = Aucun jalon
+github-sorting-newLabel = Nouveau label
+github-sorting-editLabel = Modifier le label
+github-sorting-newMilestone = Nouveau jalon
+github-sorting-editMilestone = Modifier le jalon
+github-sorting-editOf = Modifier « { $name } »
+github-sorting-deleteOf = Supprimer « { $name } »
+github-sorting-deleteTitle = Supprimer « { $name } » ?
+github-sorting-delete = Supprimer
+github-sorting-deleteLabelWhat = Le label est aussi retiré des issues et pull requests qui l’ont. Cette action est irréversible.
+github-sorting-deleteMilestoneWhat = Ses issues et pull requests restent, sans jalon. Cette action est irréversible.
+github-issues-branch = Créer une branche…
+github-issues-branchTitle = Créer une branche pour l’issue #{ $number }
+github-issues-branchHelp = Elle part de la branche par défaut et devient la branche courante. La pull request ouverte depuis elle fermera l’issue.
+github-issues-branchName = Nom de la branche
+github-issues-branchCreate = Créer la branche
+github-issues-branchDone = Branche { $branch } créée et devenue courante
+github-sorting-closed = Fermé

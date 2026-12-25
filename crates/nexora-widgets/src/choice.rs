@@ -93,7 +93,7 @@ impl RenderOnce for Checkbox {
                 .accessible(Role::CheckBox, label.clone())
                 .aria_toggled(if checked { Toggled::True } else { Toggled::False })
                 .when(!self.disabled, |d| match self.focus.as_ref() {
-                    Some(focus) => d.track_focus(focus).cursor_pointer(),
+                    Some(focus) => d.track_focus(&focus.clone().tab_stop(true)).cursor_pointer(),
                     None => d.tab_index(0).cursor_pointer(),
                 })
                 .when(self.disabled, |d| d.opacity(0.5))
@@ -211,7 +211,7 @@ impl RenderOnce for Switch {
             .accessible(Role::Switch, label.clone())
             .aria_toggled(if on { Toggled::True } else { Toggled::False })
             .when(!self.disabled, |d| match self.focus.as_ref() {
-                Some(focus) => d.track_focus(focus).cursor_pointer(),
+                Some(focus) => d.track_focus(&focus.clone().tab_stop(true)).cursor_pointer(),
                 None => d.tab_index(0).cursor_pointer(),
             })
             .when(self.disabled, |d| d.opacity(0.5))

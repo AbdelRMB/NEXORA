@@ -103,6 +103,8 @@ pub struct IssueView {
     /// The types an issue may have.
     types: Entity<Menu>,
     dialog: Option<(AnyView, Subscription)>,
+    /// The line of text being asked for.
+    prompting: Option<Entity<PromptDialog>>,
     sending: bool,
     _subscriptions: Vec<Subscription>,
 }
@@ -253,6 +255,7 @@ impl IssueView {
             more,
             types,
             dialog: None,
+            prompting: None,
             sending: false,
             _subscriptions: subscriptions,
         }
@@ -550,6 +553,7 @@ impl IssueView {
             MenuEntry::Item(MenuItem::new(value, label).icon(icon))
         };
         let mut entries = vec![
+            item("branch", msg!("github-issues-branch"), IconName::GitBranch),
             item("task", msg!("tasks-fromThis"), IconName::ListTodo),
             MenuEntry::Separator,
             if shown.issue.locked {
@@ -590,6 +594,7 @@ impl IssueView {
                 };
                 crate::shell::task_about(link, cx);
             }
+            "branch" => self.ask_branch(&issue, window, cx),
             "lock" => self.ask(Action::Lock(true), window, cx),
             "unlock" => self.ask(Action::Lock(false), window, cx),
             "pin" => self.ask(Action::Pin(true, node), window, cx),
@@ -639,6 +644,43 @@ impl IssueView {
         }
     }
 
+    /// Asks for the name of the branch that answers the issue, then creates
+    /// it here. The pull request opened from it will close the issue.
+    fn ask_branch(&mut self, issue: &Issue, window: &mut Window, cx: &mut Context<Self>) {
+        let proposed = crate::github::branch_for_issue(issue.number, &issue.title);
+        self.prompt(
+            Prompt {
+                title: msg!("github-issues-branchTitle", number = issue.number).into(),
+                description: Some(msg!("github-issues-branchHelp").into()),
+                label: msg!("github-issues-branchName").into(),
+                hint: Text::data(proposed.clone()),
+                confirm: msg!("github-issues-branchCreate").into(),
+            },
+            |this, name, _, cx| {
+                let (github, project, branch) = (this.github.clone(), this.project.clone(), name.clone());
+                let task = cx.background_spawn(async move { github.start_branch(&project, &branch) });
+                cx.spawn(async move |_, cx| {
+                    let result = task.await;
+                    cx.update(|cx| match result {
+                        Ok(()) => {
+                            let done = msg!("github-issues-branchDone", branch = name);
+                            Toasts::success(done, ToastOptions::default(), cx);
+                        }
+                        Err(e) => {
+                            Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                        }
+                    });
+                })
+                .detach();
+            },
+            window,
+            cx,
+        );
+        if let Some(dialog) = self.prompting.as_ref() {
+            dialog.update(cx, |d, cx| d.fill(&proposed, window, cx));
+        }
+    }
+
     /// Asks for a line of text, then gives it to `then`.
     fn prompt(
         &mut self,
@@ -656,12 +698,14 @@ impl IssueView {
             window,
             move |this: &mut Self, _, answer: &PromptAnswer, window, cx| {
                 this.dialog = None;
+                this.prompting = None;
                 if let Some(text) = answer.0.clone() {
                     then(this, text, window, cx);
                 }
                 cx.notify();
             },
         );
+        self.prompting = Some(dialog.clone());
         self.dialog = Some((dialog.into(), done));
         cx.notify();
     }

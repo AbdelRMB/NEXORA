@@ -11,8 +11,8 @@ use std::rc::Rc;
 use crate::scroll::Scrollable as _;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
-    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder,
+    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Render, RenderOnce, Role,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
@@ -48,10 +48,23 @@ impl DialogSize {
     }
 }
 
+/// Where the pointer was when the last dialog opened.
+struct OpenedUnder(Option<gpui::Point<gpui::Pixels>>);
+
+impl gpui::Global for OpenedUnder {}
+
+/// Whether a dialog opened and the pointer did not move since: what it was
+/// over is now behind the dialog.
+pub(crate) fn covers_pointer(window: &Window, cx: &App) -> bool {
+    cx.try_global::<OpenedUnder>()
+        .is_some_and(|o| o.0 == Some(window.mouse_position()))
+}
+
 /// Registers an opened dialog: its focusable elements, in Tab order, the
 /// first of which gets the focus. The focused element when it opened gets
 /// the focus back on [`close`].
 pub fn open(handles: Vec<FocusHandle>, window: &mut Window, cx: &mut App) {
+    cx.set_global(OpenedUnder(Some(window.mouse_position())));
     let restore = window.focused(cx);
     Modals::push(FocusTrap::new(handles, restore), window, cx);
 }
@@ -63,6 +76,7 @@ pub fn set_focus_order(handles: Vec<FocusHandle>, cx: &mut App) {
 
 /// Closes the topmost dialog and gives the focus back.
 pub fn close(window: &mut Window, cx: &mut App) {
+    cx.set_global(OpenedUnder(None));
     Modals::pop(window, cx);
 }
 
@@ -165,8 +179,15 @@ impl RenderOnce for Dialog {
                 .track_focus(&focus)
                 .on_click(move |_, window, cx| handler(window, cx))
         });
+        let focus = window.use_keyed_state("dialog-focus", cx, |_, cx| cx.focus_handle());
+        let focus = focus.read(cx).clone();
+        Modals::draw(&focus, window, cx);
         let panel = div()
             .id("dialog")
+            .track_focus(&focus)
+            // It only bounds Tab: a click beside its elements leaves them the
+            // focus.
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .accessible(Role::Dialog, title.clone())
             .occlude()
             .flex()

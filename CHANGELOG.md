@@ -41,6 +41,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Tableau de bord : des raccourcis vers une note ou une adresse web. Dupliquer un espace de travail copie aussi son tableau de bord et ses raccourcis.
 - GitHub : onglet « Commits » du dépôt, qui réunit l’historique de l’ordinateur et celui de GitHub : commits non poussés, non récupérés, et l’endroit où les deux se séparent. Un clic montre le message, la signature vérifiée et les modifications.
 - GitHub : comparer deux branches ou tags, avec leurs commits et leurs fichiers.
+- GitHub : créer, modifier et supprimer les labels et les jalons d’un dépôt, avec l’échéance et la progression des jalons.
+- GitHub : créer une branche depuis une issue ; la pull request ouverte depuis cette branche fermera l’issue.
+- GitHub : les propriétaires du code (`CODEOWNERS`) et les relecteurs proposés par GitHub apparaissent en premier dans le choix des relecteurs.
+- GitHub : mettre à jour la branche d’une pull request par rebase.
 
 ### Corrigé
 
@@ -49,6 +53,9 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Raccourcis clavier : ils continuent de marcher quand l'élément actif disparaît, par exemple après l'ouverture d'un résultat ; `Alt+←` et `Alt+→` marchent aussi dans un champ de texte.
 - L’infobulle d’un bouton ne recouvre plus le menu qu’il vient d’ouvrir.
 - Supprimer un espace de travail qui n’est pas actif ne change plus la disposition de la fenêtre.
+- Dialogues : la touche Tab atteint tous les éléments, y compris les cases à cocher et les listes.
+- GitHub : les listes d’issues, de pull requests, d’exécutions et de releases s’utilisent au clavier et avec un lecteur d’écran.
+- Une infobulle ne recouvre plus un dialogue qui vient de s’ouvrir.
 
 ## [0.1.0-alpha.19] - 2026-12-23
 

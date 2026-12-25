@@ -7,12 +7,13 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder,
 };
 use nexora_git::{FileDiff, parse_patch};
 use nexora_github::{ACCOUNT_CHANGED, Blocker, CheckState, PullFilter, PullRequest, PullState, PullStatus};
 use nexora_i18n::{Msg, msg};
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
@@ -219,6 +220,10 @@ impl PullList {
         );
         div()
             .id(("github-pull", usize::try_from(number).unwrap_or(usize::MAX)))
+            .accessible(Role::ListItem, pull.title.clone())
+            .aria_selected(selected)
+            .tab_index(0)
+            .focus_visible(|s| s.bg(theme.palette.surface_hover))
             .flex()
             .gap(px(10.0))
             .px(px(12.0))
@@ -677,8 +682,14 @@ impl PullView {
             base: base.full_name.clone(),
             head: head.full_name.clone(),
         };
+        // Conflicts are resolved here, once the branch is checked out.
+        let label = if pull.status() == PullStatus::Open && pull.mergeable == Some(false) {
+            msg!("github-pulls-resolveHere")
+        } else {
+            msg!("github-pulls-checkout")
+        };
         Some(
-            Button::new("github-pull-checkout", msg!("github-pulls-checkout"))
+            Button::new("github-pull-checkout", label)
                 .icon(IconName::GitBranch)
                 .size(ButtonSize::Sm)
                 .variant(ButtonVariant::Secondary)
@@ -778,13 +789,15 @@ impl PullView {
                     })
                     .when(!counted, |d| d.child(pull.head.label.clone())),
             )
-            .child(Self::meta_line(pull, ready, theme, cx))
+            .child(Self::meta_line(&shown.detail, ready, theme, cx))
             .into_any_element()
     }
 
     /// Reviewers, assignees, milestone and labels, and the button that
     /// changes them.
-    fn meta_line(pull: &PullRequest, ready: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn meta_line(detail: &PullDetail, ready: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let pull = &detail.pull;
+        let owners = detail.code_owners();
         let names = |list: &[nexora_github::Actor]| {
             list.iter()
                 .map(|a| a.login.as_str())
@@ -816,6 +829,9 @@ impl PullView {
                 Some(names(&pull.requested_reviewers)),
                 cx,
             ))
+            .when(!owners.is_empty(), |d| {
+                d.child(item(msg!("github-pulls-ownersOf"), Some(owners.join(", ")), cx))
+            })
             .child(item(
                 msg!("github-pulls-assigneesOf"),
                 Some(names(&pull.assignees)),

@@ -8,7 +8,7 @@ use gpui::{
     prelude::FluentBuilder, rgb,
 };
 use nexora_core::AppError;
-use nexora_github::{Issue, PullMeta, PullRequest};
+use nexora_github::{Issue, PullMeta};
 use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
@@ -23,7 +23,7 @@ use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::{Button, ButtonVariant};
 
 use super::conversation::colour;
-use crate::github::{GitHubService, PullChoices};
+use crate::github::{GitHubService, PullChoices, PullDetail};
 
 /// Height of the list: the same for every part, so the dialog does not jump.
 const LIST_HEIGHT: f32 = 288.0;
@@ -47,13 +47,29 @@ pub struct MetaTarget {
     was: PullMeta,
     /// An issue: it has no reviewers.
     issue: bool,
+    /// Who could review it, and why.
+    hints: Vec<(String, Msg)>,
 }
 
 impl MetaTarget {
     /// A pull request.
     #[must_use]
-    pub fn pull(pull: &PullRequest) -> Self {
+    pub fn pull(detail: &PullDetail) -> Self {
+        let pull = &detail.pull;
+        let mut hints: Vec<(String, Msg)> = detail
+            .code_owners()
+            .into_iter()
+            // A team (`org/team`) and an address are not people to ask.
+            .filter(|o| !o.contains(['/', '@']))
+            .map(|o| (o, msg!("github-pulls-codeOwner")))
+            .collect();
+        for login in &detail.hints.suggested {
+            if !hints.iter().any(|(l, _)| l.eq_ignore_ascii_case(login)) {
+                hints.push((login.clone(), msg!("github-pulls-suggested")));
+            }
+        }
         Self {
+            hints,
             number: pull.number,
             author: pull.user.login.clone(),
             was: PullMeta::of(pull),
@@ -69,6 +85,7 @@ impl MetaTarget {
             author: issue.user.login.clone(),
             was: issue.meta(),
             issue: true,
+            hints: Vec::new(),
         }
     }
 }
@@ -99,6 +116,8 @@ pub struct MetaPicker {
     now: PullMeta,
     /// Who cannot be a reviewer; `None`: an issue, without reviewers.
     author: Option<String>,
+    /// Who could review it, and why.
+    hints: Vec<(String, Msg)>,
     /// Height of the list.
     height: f32,
     choices: Option<PullChoices>,
@@ -158,12 +177,27 @@ impl MetaPicker {
                 Part::Assignees
             },
             author,
+            hints: Vec::new(),
             height: LIST_HEIGHT,
             choices: None,
             filter,
             error: None,
             _subscription: subscription,
         }
+    }
+
+    /// The people proposed first as reviewers, and why.
+    #[must_use]
+    fn hinted(mut self, hints: Vec<(String, Msg)>) -> Self {
+        self.hints = hints;
+        self
+    }
+
+    fn hint(&self, part: Part, login: &str) -> Option<&Msg> {
+        let mut hints = self.hints.iter().filter(|_| part == Part::Reviewers);
+        hints
+            .find(|(l, _)| l.eq_ignore_ascii_case(login))
+            .map(|(_, why)| why)
     }
 
     /// Another height for the list.
@@ -226,11 +260,17 @@ impl MetaPicker {
             .iter()
             .flat_map(|c| c.people.iter())
             .chain(chosen)
+            .chain(
+                self.hints
+                    .iter()
+                    .filter(|_| part == Part::Reviewers)
+                    .map(|(l, _)| l),
+            )
             .filter(|l| part != Part::Reviewers || Some(*l) != self.author.as_ref())
             .cloned()
             .collect();
-        people.sort_by_key(|l| l.to_lowercase());
-        people.dedup();
+        people.sort_by_key(|l| (self.hint(part, l).is_none(), l.to_lowercase()));
+        people.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
         people
     }
 
@@ -268,6 +308,7 @@ impl MetaPicker {
                 let on = chosen.contains(&name);
                 let this = this.clone();
                 let value = name.clone();
+                let why = self.hint(part, &name).map(|why| t(why, cx));
                 div()
                     .flex()
                     .items_center()
@@ -290,6 +331,15 @@ impl MetaPicker {
                             },
                         ),
                     )
+                    .when_some(why, |d, why| {
+                        d.child(
+                            div()
+                                .flex_none()
+                                .text_size(text_px(text::XS.size))
+                                .text_color(theme.palette.text_muted)
+                                .child(why),
+                        )
+                    })
                     .when_some(dot, |d, dot| {
                         d.child(
                             div()
@@ -483,6 +533,7 @@ impl MetaDialog {
                 window,
                 cx,
             )
+            .hinted(target.hints.clone())
         });
         let subscription = cx.subscribe(&picker, |_, _, _: &MetaChanged, cx| cx.notify());
         let this = Self {

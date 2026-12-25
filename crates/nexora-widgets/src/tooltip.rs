@@ -21,8 +21,8 @@ pub struct Tooltip {
 }
 
 impl Render for Tooltip {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if crate::menu::any_open(cx) {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if crate::menu::any_open(cx) || crate::dialog::covers_pointer(window, cx) {
             return div();
         }
         let theme = theme(cx);

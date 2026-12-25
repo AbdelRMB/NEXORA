@@ -32,8 +32,9 @@ pub(super) enum Action {
     Merge(Box<nexora_github::PullRequest>, MergePlan),
     /// The automatic merge asked no more (GraphQL identifier).
     CancelAuto(String),
-    /// The branch brought up to date (from the commit seen).
-    UpdateBranch(String),
+    /// The branch brought up to date (from the commit seen), by a rebase
+    /// (GraphQL identifier) when `true`.
+    UpdateBranch(String, String, bool),
     Rerun(nexora_github::Rerun),
     /// An answer under a review comment.
     Reply(u64, String),
@@ -121,11 +122,14 @@ impl PullView {
         self.actions.subscriptions.push(cx.subscribe_in(
             &dialog,
             window,
-            move |this: &mut Self, _, outcome: &ConfirmOutcome, window, cx| {
+            move |this: &mut Self, dialog, outcome: &ConfirmOutcome, window, cx| {
                 this.actions.confirm = None;
                 if *outcome == ConfirmOutcome::Confirmed
-                    && let Some(action) = action.take()
+                    && let Some(mut action) = action.take()
                 {
+                    if let Action::UpdateBranch(_, _, rebase) = &mut action {
+                        *rebase = dialog.read(cx).option_checked();
+                    }
                     this.send(action, window, cx);
                 }
                 cx.notify();
@@ -208,7 +212,8 @@ impl PullView {
             )
             .into(),
         ];
-        let action = Action::UpdateBranch(pull.head.sha.clone());
+        spec.option = Some((msg!("github-pulls-updateRebase").into(), false));
+        let action = Action::UpdateBranch(pull.head.sha.clone(), pull.node_id.clone(), false);
         self.ask(spec, action, window, cx);
     }
 
@@ -325,8 +330,12 @@ impl PullView {
         if self.actions.meta.is_some() || self.actions.sending {
             return;
         }
+        let target = match &self.shown {
+            Loading::Ready(shown) => MetaTarget::pull(&shown.detail),
+            _ => return,
+        };
         let (github, project) = (self.github.clone(), self.project.clone());
-        let dialog = cx.new(|cx| MetaDialog::new(github, project, MetaTarget::pull(&pull), window, cx));
+        let dialog = cx.new(|cx| MetaDialog::new(github, project, target, window, cx));
         let number = pull.number;
         self.actions.subscriptions.push(cx.subscribe(
             &dialog,
@@ -376,7 +385,7 @@ impl PullView {
                 When::Queue => (msg!("github-pulls-queued", number = number), false),
             },
             Action::CancelAuto(_) => (msg!("github-pulls-autoCancelled", number = number), false),
-            Action::UpdateBranch(_) => (msg!("github-pulls-updated", number = number), false),
+            Action::UpdateBranch(..) => (msg!("github-pulls-updated", number = number), false),
             Action::Rerun(_) => (msg!("github-pulls-rerunAsked"), false),
             Action::Reply(..) => (msg!("github-review-replied"), false),
             Action::Resolve(_, true) => (msg!("github-review-resolvedDone"), false),
@@ -413,7 +422,8 @@ impl PullView {
                     When::Queue => github.enqueue_pull(&pull.node_id),
                 },
                 Action::CancelAuto(node) => github.set_auto_merge(&node, None),
-                Action::UpdateBranch(sha) => github.update_pull_branch(&project, number, &sha),
+                Action::UpdateBranch(sha, node, true) => github.rebase_pull_branch(&node, &sha),
+                Action::UpdateBranch(sha, _, false) => github.update_pull_branch(&project, number, &sha),
                 Action::Rerun(rerun) => github.rerun_check(&project, rerun),
                 Action::Reply(comment, body) => github.reply_thread(&project, number, comment, &body),
                 Action::Resolve(thread, resolved) => github.resolve_thread(&thread, resolved),

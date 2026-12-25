@@ -79,6 +79,8 @@ pub fn dropdown_priority(cx: &App) -> usize {
 #[derive(Debug, Default)]
 pub struct Modals {
     open: Vec<FocusTrap>,
+    /// The panels of the dialogs drawn: what they hold can be focused.
+    panels: Vec<FocusHandle>,
 }
 
 impl Global for Modals {}
@@ -110,6 +112,16 @@ impl Modals {
     pub fn set_top_handles(handles: Vec<FocusHandle>, cx: &mut App) {
         if let Some(top) = cx.default_global::<Modals>().open.last_mut() {
             top.handles = handles;
+        }
+    }
+
+    /// Registers the panel of a dialog being drawn, whose elements Tab
+    /// goes through.
+    pub fn draw(panel: &FocusHandle, window: &Window, cx: &mut App) {
+        let panels = &mut cx.default_global::<Modals>().panels;
+        if !panels.contains(panel) {
+            panels.retain(|p| p.is_rendered(window));
+            panels.push(panel.clone());
         }
     }
 
@@ -156,9 +168,46 @@ impl FocusTrap {
     }
 }
 
+/// Most elements Tab goes over before it gives up finding the dialog again.
+const MAX_STOPS: usize = 2000;
+
+/// Moves the focus to the next element that can have it in the dialog that
+/// has it now; `false` when it is in none.
+fn next_in_panel(forward: bool, window: &mut Window, cx: &mut App) -> bool {
+    let Some(start) = window.focused(cx) else {
+        return false;
+    };
+    let panel = cx.try_global::<Modals>().and_then(|m| {
+        let mut panels = m.panels.iter().rev();
+        panels.find(|p| p.contains(&start, window)).cloned()
+    });
+    let Some(panel) = panel else {
+        return false;
+    };
+    for _ in 0..MAX_STOPS {
+        if forward {
+            window.focus_next(cx);
+        } else {
+            window.focus_prev(cx);
+        }
+        match window.focused(cx) {
+            // Around, without anything else to focus.
+            Some(now) if now == start => return false,
+            Some(now) if panel.contains(&now, window) => return true,
+            Some(_) => {}
+            None => break,
+        }
+    }
+    window.focus(&start, cx);
+    false
+}
+
 /// Moves the focus inside the topmost dialog; returns `false` when no dialog
 /// is open (the key then follows the normal Tab order).
 pub fn cycle_focus(forward: bool, window: &mut Window, cx: &mut App) -> bool {
+    if cx.try_global::<Modals>().is_some_and(Modals::any_open) && next_in_panel(forward, window, cx) {
+        return true;
+    }
     let next = cx
         .try_global::<Modals>()
         .and_then(|m| m.top())

@@ -1254,3 +1254,78 @@ fn the_history_is_read_by_pages_and_two_branches_are_compared() {
     }
     assert!(c.commit_with_files("octo", "repo-1", "main").is_err());
 }
+
+#[test]
+fn labels_and_milestones_are_created_changed_and_deleted() {
+    use crate::{LabelDraft, MilestoneDraft};
+    use serde_json::json;
+    let gh = github(1);
+    let base = "/repos/octo/repo-1";
+    gh.with(|s| {
+        for route in [
+            "POST labels",
+            "PATCH labels/help%20wanted",
+            "DELETE labels/help%20wanted",
+            "POST milestones",
+            "PATCH milestones/3",
+            "DELETE milestones/3",
+        ] {
+            let (method, path) = route.split_once(' ').unwrap();
+            s.write_routes
+                .insert(format!("{method} {base}/{path}"), (200, json!({})));
+        }
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let c = &f.client;
+    let label = LabelDraft {
+        name: " bug ".into(),
+        color: "d73a4a".into(),
+        description: "Broken".into(),
+    };
+    c.create_label("octo", "repo-1", &label).unwrap();
+    c.edit_label("octo", "repo-1", "help wanted", &label).unwrap();
+    c.delete_label("octo", "repo-1", "help wanted").unwrap();
+    let milestone = MilestoneDraft {
+        title: "v1".into(),
+        due: Some(20_088),
+        ..MilestoneDraft::default()
+    };
+    c.save_milestone("octo", "repo-1", None, &milestone).unwrap();
+    c.save_milestone("octo", "repo-1", Some(3), &milestone).unwrap();
+    c.set_milestone_open("octo", "repo-1", 3, false).unwrap();
+    c.delete_milestone("octo", "repo-1", 3).unwrap();
+    assert_eq!(gh.with(|s| s.writes.len()), 7);
+    // Nothing is sent for what GitHub would refuse.
+    let red = LabelDraft {
+        color: "red".into(),
+        ..label
+    };
+    assert!(c.create_label("octo", "repo-1", &red).is_err());
+    assert!(c.delete_label("octo", "repo-1", "..").is_err());
+    assert!(c.delete_milestone("octo", "repo-1", 0).is_err());
+    assert_eq!(gh.with(|s| s.writes.len()), 7);
+}
+
+#[test]
+fn reviewers_are_suggested_and_the_owners_of_the_code_known() {
+    use serde_json::json;
+    let gh = github(1);
+    gh.with(|s| {
+        s.graphql.push((
+            "suggestedReviewers".into(),
+            json!({"data": {"repository": {
+                "pullRequest": {"suggestedReviewers": [{"reviewer": {"login": "zoe"}}]},
+                "a": null, "b": {"text": "* @octo\n*.md @ada"}, "c": {"text": "* @nobody"},
+            }}}),
+        ));
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let hints = f.client.review_hints("octo", "repo-1", 2, "main").unwrap();
+    assert_eq!(hints.suggested, ["zoe"]);
+    // The first file found is the one GitHub uses.
+    let owners = hints.owners.unwrap();
+    assert_eq!(owners.of_all(["a.rs", "b.md"]), ["octo", "ada"]);
+    assert!(f.client.review_hints("octo", "repo-1", 2, "a..b").is_err());
+}

@@ -6,11 +6,12 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
+    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Subscription, Task, Window, div,
     prelude::FluentBuilder,
 };
 use nexora_github::{ACCOUNT_CHANGED, Run, RunFilter, RunState, RunStatusFilter};
 use nexora_i18n::{Msg, Text, format, msg};
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{language, t};
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
@@ -321,6 +322,10 @@ impl RunList {
         let picked = run.clone();
         div()
             .id(("github-run", index))
+            .accessible(Role::ListItem, name.clone())
+            .aria_selected(self.selected == Some(run.id))
+            .tab_index(0)
+            .focus_visible(|s| s.bg(theme.palette.surface_hover))
             .flex()
             .gap(px(10.0))
             .px(px(12.0))

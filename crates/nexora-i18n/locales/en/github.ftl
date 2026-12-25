@@ -843,3 +843,41 @@ github-commits-range =
         [one] , { $behind } commit behind
        *[other] , { $behind } commits behind
     }
+github-pulls-updateRebase = Rebase instead of merging: its commits are rewritten on top of the base
+github-pulls-codeOwner = Code owner
+github-pulls-suggested = Suggested
+github-pulls-ownersOf = Code owners:
+github-pulls-resolveHere = Resolve on this computer
+github-sorting-title = Labels and milestones
+github-sorting-milestones = Milestones
+github-sorting-name = Name
+github-sorting-milestoneTitle = Title
+github-sorting-color = Color
+github-sorting-badColor = Six digits from 0 to f, such as 0075ca
+github-sorting-description = Description
+github-sorting-due = Due date
+github-sorting-dueOn = due { $day }
+github-sorting-late = Overdue
+github-sorting-progress =
+    { $total ->
+        [0] Empty
+       *[other] { $done } of { $total } closed
+    }
+github-sorting-noMilestones = No milestone
+github-sorting-newLabel = New label
+github-sorting-editLabel = Edit the label
+github-sorting-newMilestone = New milestone
+github-sorting-editMilestone = Edit the milestone
+github-sorting-editOf = Edit “{ $name }”
+github-sorting-deleteOf = Delete “{ $name }”
+github-sorting-deleteTitle = Delete “{ $name }”?
+github-sorting-delete = Delete
+github-sorting-deleteLabelWhat = The label is also removed from the issues and pull requests that have it. This cannot be undone.
+github-sorting-deleteMilestoneWhat = Its issues and pull requests stay, without a milestone. This cannot be undone.
+github-issues-branch = Create a branch…
+github-issues-branchTitle = Create a branch for issue #{ $number }
+github-issues-branchHelp = It starts from the default branch and is checked out. The pull request you open from it will close the issue.
+github-issues-branchName = Branch name
+github-issues-branchCreate = Create the branch
+github-issues-branchDone = Branch { $branch } created and checked out
+github-sorting-closed = Closed

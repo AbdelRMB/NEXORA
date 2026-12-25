@@ -64,6 +64,11 @@ impl PromptDialog {
         }
     }
 
+    /// Starts from `text`, to be changed.
+    pub fn fill(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.field.update(cx, |f, cx| f.set_text(text, window, cx));
+    }
+
     fn answer(&mut self, ok: bool, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.field.read(cx).text(cx).trim().to_string();
         if self.answered || (ok && text.is_empty()) {

@@ -724,3 +724,157 @@ fn the_commits_of_github_and_of_this_computer_are_compared() {
     app.shot("commits-compare");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_issues_are_sorted_and_answered_by_a_branch() {
+    let world = World::new();
+    let dir = world.repository("demo");
+    let repo = |path: &str| format!("/repos/octo/demo{path}");
+    let labels = json!([
+        {"name": "bug", "color": "d73a4a", "description": "Something is broken"},
+        {"name": "help wanted", "color": "0e8a16", "description": "Anyone may take it"},
+    ]);
+    let issue = json!({"number": 7, "id": 70, "node_id": "I_7", "title": "Fix the zoom", "state": "open",
+        "body": "It is lost on the second screen.", "user": {"login": "zoe"}, "labels": labels,
+        "html_url": "https://github.com/octo/demo/issues/7",
+        "created_at": "2026-12-01T10:00:00Z", "updated_at": "2026-12-01T10:00:00Z"});
+    world.github.with(|s| {
+        s.routes.extend([
+            (repo("/labels"), labels.clone()),
+            (
+                repo("/milestones"),
+                json!([
+                    {"number": 1, "title": "First version", "state": "open", "due_on": "2026-01-31T08:00:00Z",
+                        "open_issues": 2, "closed_issues": 6},
+                    {"number": 2, "title": "Later", "state": "closed", "open_issues": 0, "closed_issues": 1},
+                ]),
+            ),
+            (repo("/issues"), json!([issue])),
+            (repo("/issues/7"), issue.clone()),
+            (repo("/issues/7/comments"), json!([])),
+            (repo("/issues/7/events"), json!([])),
+        ]);
+        s.write_routes
+            .insert(format!("POST {}", repo("/labels")), (201, json!({"name": "ui"})));
+    });
+    let app = world.start();
+    page(&app, &msg!("shell-nav-github"));
+    app.click(Control::TAB, &msg!("github-page-repositories"));
+    app.row("octo/demo");
+    app.click(Control::BUTTON, &msg!("github-settings-connect"));
+    app.click(Control::BUTTON, &msg!("github-connect-start"));
+    app.gone(&app.t(&msg!("github-settings-connect")));
+    app.click(Control::TAB, &msg!("github-page-current"));
+    app.click(Control::TAB, &msg!("git-desktop-issues"));
+    app.click(Control::BUTTON, &msg!("github-sorting-title"));
+    app.find(
+        Control::BUTTON,
+        &app.t(&msg!("github-sorting-editOf", name = "help wanted")),
+    );
+    app.shot("sorting-labels");
+    app.click(Control::BUTTON, &msg!("github-sorting-newLabel"));
+    app.fill(&app.t(&msg!("github-sorting-name")), "ui");
+    app.shot("sorting-label");
+    app.click(Control::BUTTON, &msg!("github-pulls-editSave"));
+    wait_for("the label is created", || {
+        world
+            .github
+            .with(|s| s.writes.iter().any(|w| w.1.ends_with("/labels")))
+    });
+    app.click(Control::RADIO, &msg!("github-sorting-milestones"));
+    app.find(
+        Control::BUTTON,
+        &app.t(&msg!("github-sorting-editOf", name = "First version")),
+    );
+    app.shot("sorting-milestones");
+    app.click(
+        Control::BUTTON,
+        &msg!("github-sorting-editOf", name = "First version"),
+    );
+    std::thread::sleep(Duration::from_millis(400));
+    app.shot("sorting-milestone");
+    app.click(Control::BUTTON, &msg!("ui-confirm-cancel"));
+    app.click_last(Control::BUTTON, &app.t(&msg!("ui-dialog-close")));
+    // A branch of its own.
+    app.click_named(Control::LIST_ITEM, "Fix the zoom");
+    app.click(Control::BUTTON, &msg!("github-issues-more"));
+    app.click(Control::MENU_ITEM, &msg!("github-issues-branch"));
+    std::thread::sleep(Duration::from_millis(400));
+    app.shot("issue-branch");
+    app.click(Control::BUTTON, &msg!("github-issues-branchCreate"));
+    wait_for("the branch is checked out", || {
+        world.git(&dir, &["branch", "--show-current"]) == "7-fix-the-zoom"
+    });
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_pull_request_names_who_could_review_it() {
+    let world = World::new();
+    world.repository("demo");
+    let repo = |path: &str| format!("/repos/octo/demo{path}");
+    let head = "a".repeat(40);
+    let owner = json!({"full_name": "octo/demo", "owner": {"login": "octo"}, "name": "demo"});
+    let pull = json!({"number": 2, "node_id": "PR_2", "title": "Zoom again", "state": "open",
+        "user": {"login": "octo"}, "body": "Closes #7", "mergeable": true, "mergeable_state": "behind",
+        "commits": 1, "additions": 2, "deletions": 1,
+        "head": {"ref": "7-zoom", "sha": head, "label": "octo:7-zoom", "repo": owner},
+        "base": {"ref": "main", "sha": "b".repeat(40), "label": "octo:main", "repo": owner},
+        "html_url": "https://github.com/octo/demo/pull/2",
+        "created_at": "2026-12-01T10:00:00Z", "updated_at": "2026-12-01T10:00:00Z"});
+    world.github.with(|s| {
+        s.routes.extend([
+            (repo("/pulls"), json!([pull])),
+            (repo("/pulls/2"), pull.clone()),
+            (
+                repo("/pulls/2/files"),
+                json!([{"filename": "src/zoom.rs", "status": "modified"}]),
+            ),
+            (repo("/pulls/2/commits"), json!([])),
+            (
+                repo("/collaborators"),
+                json!([{"login": "bob", "id": 3}, {"login": "ada", "id": 4}]),
+            ),
+            (repo("/labels"), json!([])),
+            (repo("/milestones"), json!([])),
+        ]);
+        s.graphql.push((
+            "suggestedReviewers".into(),
+            json!({"data": {"repository": {
+                "pullRequest": {"suggestedReviewers": [{"reviewer": {"login": "zoe"}}]},
+                "a": {"text": "* @ada\n"},
+            }}}),
+        ));
+    });
+    let app = world.start();
+    page(&app, &msg!("shell-nav-github"));
+    app.click(Control::TAB, &msg!("github-page-repositories"));
+    app.row("octo/demo");
+    app.click(Control::BUTTON, &msg!("github-settings-connect"));
+    app.click(Control::BUTTON, &msg!("github-connect-start"));
+    app.gone(&app.t(&msg!("github-settings-connect")));
+    app.click(Control::TAB, &msg!("github-page-current"));
+    app.click(Control::TAB, &msg!("git-desktop-pullRequests"));
+    app.click_named(Control::LIST_ITEM, "Zoom again");
+    app.find(Control::BUTTON, &app.t(&msg!("github-pulls-update")));
+    app.shot("pull-owners");
+    app.click(Control::BUTTON, &msg!("github-pulls-metaOpen"));
+    app.find(Control::CHECK_BOX, "zoe");
+    app.shot("pull-reviewers");
+    // Tab reaches what the dialog holds.
+    for _ in 0..3 {
+        app.press(Key::Tab);
+    }
+    app.press(Key::Space);
+    std::thread::sleep(Duration::from_millis(300));
+    app.shot("pull-keyboard");
+    app.click(Control::BUTTON, &msg!("ui-confirm-cancel"));
+    // The message over the button goes away.
+    std::thread::sleep(Duration::from_secs(5));
+    app.click(Control::BUTTON, &msg!("github-pulls-update"));
+    app.click(Control::CHECK_BOX, &msg!("github-pulls-updateRebase"));
+    app.shot("pull-update");
+    app.close();
+}

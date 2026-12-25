@@ -124,6 +124,22 @@ pub struct PullDetail {
     pub repo: Option<nexora_github::Repository>,
     /// Its base branch merges through a merge queue.
     pub queue: bool,
+    /// Who could review it (an open one only).
+    pub hints: nexora_github::ReviewHints,
+}
+
+impl PullDetail {
+    /// The owners of the files it changes (`CODEOWNERS`), without its
+    /// author.
+    #[must_use]
+    pub fn code_owners(&self) -> Vec<String> {
+        let Some(owners) = &self.hints.owners else {
+            return Vec::new();
+        };
+        let mut list = owners.of_all(self.files.iter().map(|f| f.filename.as_str()));
+        list.retain(|o| !o.eq_ignore_ascii_case(&self.pull.user.login));
+        list
+    }
 }
 
 /// A local repository linked to GitHub.
@@ -881,9 +897,19 @@ impl GitHubService {
                 // Commits were pushed since.
                 _ => checks_of(&pull.head.sha),
             };
-            // Only an open pull request may join a queue.
-            let queue =
-                pull.state == "open" && c.merge_queue(owner, name, &pull.base.branch).unwrap_or(false);
+            // Only an open pull request may join a queue, or be reviewed.
+            let open = pull.state == "open";
+            let base = pull.base.branch.clone();
+            let queue = s.spawn({
+                let base = base.clone();
+                move || open && c.merge_queue(owner, name, &base).unwrap_or(false)
+            });
+            let hints = if open {
+                c.review_hints(owner, name, number, &base).unwrap_or_default()
+            } else {
+                nexora_github::ReviewHints::default()
+            };
+            let queue = joined(queue);
             Ok(PullDetail {
                 pull,
                 commits: joined(commits)?,
@@ -893,6 +919,7 @@ impl GitHubService {
                 checks,
                 repo: joined(repo),
                 queue,
+                hints,
             })
         })
     }
@@ -1129,6 +1156,9 @@ pub use actions::{FOLLOW_EVERY, LogView, RunDetail, WORKFLOW_COMPLETED, Workflow
 #[path = "github_code.rs"]
 mod code;
 pub use code::{CodeCommit, RepoHome, RepoRefs};
+#[path = "github_sorting.rs"]
+mod sorting;
+pub use sorting::{Sorting, SortingChange, branch_for_issue};
 #[path = "github_history.rs"]
 mod history;
 pub use history::{BranchAt, Presence, Timeline, TimelineCommit, TimelineRefs};

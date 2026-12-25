@@ -34,13 +34,14 @@ use super::code::{CodeOpened, CodeTree, NewFileRequested};
 use super::commits::{CommitChosen, CommitList, CommitView, CompareAsked};
 use super::issues::form::{IssueDialog, IssueFormClosed};
 use super::issues::view::{IssueChanged, IssueView};
-use super::issues::{IssueList, IssueSelected, NewIssueRequested};
+use super::issues::{IssueList, IssueSelected, NewIssueRequested, SortingRequested};
 use super::new_pull::{NewPullClosed, NewPullDialog};
 use super::pulls::{CheckoutPullRequested, NewPullRequested, PullChanged, PullList, PullSelected, PullView};
 use super::releases::{NewReleaseRequested, ReleaseChanged, ReleaseList, ReleaseSelected, ReleaseView};
 use super::repo_picker::{RepoPicked, RepoPicker};
 use super::repo_settings::{RepoSettingsClosed, RepoSettingsDialog};
 use super::repository::{CloseInfo, RepositoryInfo};
+use super::sorting::{SortingClosed, SortingDialog};
 use crate::git::{Details, GitService};
 use crate::github::{GitHubService, REPOSITORIES_CHANGED, Repo};
 use crate::projects::{CATALOGUE_CHANGED, Projects};
@@ -79,6 +80,8 @@ pub struct CurrentRepository {
     codes: HashMap<String, (Entity<CodeTree>, Entity<CodePage>)>,
     new_pull: Option<(Entity<NewPullDialog>, Subscription)>,
     new_issue: Option<(Entity<IssueDialog>, Subscription)>,
+    /// The labels and milestones.
+    sorting: Option<(Entity<SortingDialog>, Subscription)>,
     settings: Option<(Entity<RepoSettingsDialog>, Subscription)>,
     drafting: bool,
     /// The window it is in, to show a repository found later.
@@ -177,6 +180,7 @@ impl CurrentRepository {
             codes: HashMap::new(),
             new_pull: None,
             new_issue: None,
+            sorting: None,
             settings: None,
             drafting: false,
             window: window.window_handle(),
@@ -361,6 +365,11 @@ impl CurrentRepository {
                 this.open_new_issue(window, cx);
             }),
         );
+        self.pulls.push(
+            cx.subscribe_in(&list, window, |this, _, _: &SortingRequested, window, cx| {
+                this.open_sorting(window, cx);
+            }),
+        );
         self.pulls.push(cx.subscribe(&detail, {
             let list = list.clone();
             move |_, _, _: &IssueChanged, cx| list.update(cx, |l, cx| l.load(true, cx))
@@ -524,6 +533,27 @@ impl CurrentRepository {
         if let Some(view) = &self.view {
             view.update(cx, |v, cx| v.show(tab, window, cx));
         }
+    }
+
+    /// Opens the labels and milestones of the repository.
+    fn open_sorting(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(project), Some(list)) = (self.project.clone(), self.issues.clone()) else {
+            return;
+        };
+        if self.sorting.is_some() {
+            return;
+        }
+        let github = self.github.clone();
+        let dialog = cx.new(|cx| SortingDialog::new(github, project, window, cx));
+        let done = cx.subscribe(&dialog, move |this: &mut Self, _, closed: &SortingClosed, cx| {
+            this.sorting = None;
+            if closed.0 {
+                list.update(cx, |l, cx| l.load(true, cx));
+            }
+            cx.notify();
+        });
+        self.sorting = Some((dialog, done));
+        cx.notify();
     }
 
     /// Reads the templates of the repository, then opens the form of a new
@@ -1056,6 +1086,10 @@ impl Render for CurrentRepository {
             )
             .when_some(
                 self.new_issue.as_ref().map(|(d, _)| d.clone()),
+                ParentElement::child,
+            )
+            .when_some(
+                self.sorting.as_ref().map(|(d, _)| d.clone()),
                 ParentElement::child,
             )
             .when_some(

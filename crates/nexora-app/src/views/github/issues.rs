@@ -4,11 +4,12 @@
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    ParentElement, Render, Role, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder,
 };
 use nexora_github::{ACCOUNT_CHANGED, Issue, IssueFilter, IssueStatus, PullState};
 use nexora_i18n::{Msg, Text, msg};
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
@@ -43,6 +44,10 @@ pub struct IssueSelected {
 /// The button that opens a new issue was pressed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NewIssueRequested;
+
+/// The button that shows the labels and milestones was pressed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SortingRequested;
 
 /// Which issues of the list are shown, beyond their state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,6 +102,7 @@ impl std::fmt::Debug for IssueList {
 
 impl EventEmitter<IssueSelected> for IssueList {}
 impl EventEmitter<NewIssueRequested> for IssueList {}
+impl EventEmitter<SortingRequested> for IssueList {}
 
 /// Every label, then those of `issues`, by name.
 fn label_options(issues: &[Issue]) -> Vec<SelectOption> {
@@ -269,6 +275,10 @@ impl IssueList {
         );
         div()
             .id(("github-issue", index))
+            .accessible(Role::ListItem, issue.title.clone())
+            .aria_selected(self.selected == Some(number))
+            .tab_index(0)
+            .focus_visible(|s| s.bg(theme.palette.surface_hover))
             .flex()
             .gap(px(10.0))
             .px(px(12.0))
@@ -496,7 +506,23 @@ impl Render for IssueList {
                     )
                     .child(self.state_control(cx))
                     .child(self.quick_control(cx))
-                    .child(self.labels.clone())
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .child(div().flex_1().min_w_0().child(self.labels.clone()))
+                            .child(
+                                IconButton::new(
+                                    "github-issues-sorting",
+                                    IconName::Tag,
+                                    msg!("github-sorting-title"),
+                                )
+                                .size(ButtonSize::Sm)
+                                .variant(ButtonVariant::Ghost)
+                                .on_click(cx.listener(|_, _, _, cx| cx.emit(SortingRequested))),
+                            ),
+                    )
                     .child(
                         Button::new("github-issues-new", msg!("github-newIssue-button"))
                             .icon(IconName::Plus)

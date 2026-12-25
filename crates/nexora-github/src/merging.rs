@@ -240,6 +240,24 @@ impl Client {
             .map(drop)
     }
 
+    /// The same with a rebase: the commits of the branch are written again
+    /// on top of its base.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GITHUB_VALIDATION` (conflicts), `GITHUB_*`.
+    pub fn rebase_branch(&self, node_id: &str, sha: &str) -> Result<(), AppError> {
+        if !is_sha(sha) {
+            return Err(bad("sha"));
+        }
+        self.graphql(
+            "mutation($id: ID!, $sha: GitObjectID!) { updatePullRequestBranch(input: {pullRequestId: $id, \
+             expectedHeadOid: $sha, updateMethod: REBASE}) { clientMutationId } }",
+            &json!({ "id": node(node_id)?, "sha": sha }),
+        )
+        .map(drop)
+    }
+
     /// Asks GitHub to merge the pull request once its checks and rules are
     /// met (`Some`), or not any more (`None`).
     ///

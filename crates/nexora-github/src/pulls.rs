@@ -70,6 +70,9 @@ pub struct Label {
     /// Colour, `rrggbb` without `#`.
     #[serde(default)]
     pub color: String,
+    /// What it is for.
+    #[serde(default)]
+    pub description: Option<String>,
 }
 
 /// A milestone of a repository.

@@ -17,8 +17,10 @@ mod history;
 mod issue_admin;
 mod issues;
 mod joblog;
+mod labels;
 mod merging;
 mod notifications;
+mod owners;
 mod pulls;
 mod releases;
 mod repos;
@@ -61,8 +63,10 @@ pub use history::{COMMIT_PAGE, CommitFiles, CommitPage, CommitStats, Range, file
 pub use issue_admin::{IssueFlags, IssueType, LockReason, SubIssues};
 pub use issues::{CloseReason, Issue, IssueEdit, IssueEvent, IssueFilter, IssueStatus, NewIssue, Rename};
 pub use joblog::{LogKind, LogLine, LogStyle, log_lines};
+pub use labels::{LabelDraft, MilestoneDraft, MilestoneInfo};
 pub use merging::{AutoMerge, Blocker, MergeRequest, Rerun, blockers, job_of};
 pub use notifications::{Notification, Subject, Subjects, ThreadRepository, rfc3339};
+pub use owners::{Owners, ReviewHints};
 pub use pulls::{
     Actor, Check, CheckState, Checks, Comment, GitAuthor, GitCommit, Label, MergeMethod, Milestone, NewPull,
     PullCommit, PullEdit, PullFile, PullFilter, PullMeta, PullRef, PullRequest, PullState, PullStatus,
