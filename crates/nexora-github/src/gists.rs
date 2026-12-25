@@ -184,6 +184,17 @@ impl Client {
         Ok((gist, starred))
     }
 
+    /// A gist with the text of its files, when only that is needed.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn gist_text(&self, id: &str) -> Result<Gist, AppError> {
+        let path = format!("/gists/{}", id_of(id)?);
+        self.get(Priority::View, &path, TTL_LIST, false)
+            .map(|(gist, _)| gist)
+    }
+
     /// Creates a gist, or changes `was`.
     ///
     /// # Errors

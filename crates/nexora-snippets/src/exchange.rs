@@ -123,6 +123,38 @@ impl Library {
         Ok(library)
     }
 
+    /// Snippets that come from elsewhere. Those that cannot be kept (no
+    /// text, too long…) are left out; the second value counts them.
+    #[must_use]
+    pub fn of(drafts: Vec<Draft>) -> (Self, usize) {
+        let asked = drafts.len();
+        let snippets: Vec<Entry> = drafts
+            .into_iter()
+            .take(MAX_SNIPPETS)
+            .filter_map(|draft| {
+                let mut entry = Entry {
+                    title: draft.title,
+                    language: draft.language,
+                    description: draft.description,
+                    code: draft.code,
+                    // Now, once written: no date is later.
+                    created_at: i64::MAX,
+                    updated_at: i64::MAX,
+                    ..Entry::default()
+                };
+                entry.check().ok().map(|()| entry)
+            })
+            .collect();
+        let left_out = asked - snippets.len();
+        let library = Self {
+            format: FORMAT.to_string(),
+            version: VERSION,
+            categories: Vec::new(),
+            snippets,
+        };
+        (library, left_out)
+    }
+
     /// How many snippets it has.
     #[must_use]
     pub fn len(&self) -> usize {

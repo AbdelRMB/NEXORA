@@ -1467,6 +1467,47 @@ fn connected(app: &App) {
 
 #[test]
 #[ignore = "opens a window: cargo xtask e2e"]
+fn gists_become_snippets() {
+    let world = World::new();
+    let gist = |id: &str, name: &str, text: serde_json::Value| {
+        json!({"id": id, "description": "From a gist", "public": true, "owner": {"login": "octo"},
+            "updated_at": "2026-12-20T10:00:00Z",
+            "files": {name: {"filename": name, "language": "Rust", "size": 12, "content": text}}})
+    };
+    world.github.with(|s| {
+        let listed = json!([
+            gist("ab12", "retry.rs", json!(null)),
+            gist("cd34", "empty.rs", json!(null))
+        ]);
+        s.routes.insert("/gists".into(), listed);
+        s.routes.insert(
+            "/gists/ab12".into(),
+            gist("ab12", "retry.rs", json!("fn retry() {}")),
+        );
+        s.routes
+            .insert("/gists/cd34".into(), gist("cd34", "empty.rs", json!("")));
+    });
+    let app = world.start();
+    page(&app, &msg!("shell-nav-snippets"));
+    // Without an account, the entry does nothing.
+    app.click_last(Control::BUTTON, &app.t(&msg!("snippets-actions")));
+    app.click(Control::MENU_ITEM, &msg!("snippets-importGists"));
+    app.press(Key::Escape);
+    connected(&app);
+    page(&app, &msg!("shell-nav-snippets"));
+    app.click_last(Control::BUTTON, &app.t(&msg!("snippets-actions")));
+    app.shot("snippets-menu");
+    app.click(Control::MENU_ITEM, &msg!("snippets-importGists"));
+    app.find(Control::BUTTON, &app.t(&msg!("snippets-importRun")));
+    app.shot("snippets-gists");
+    app.click(Control::BUTTON, &msg!("snippets-importRun"));
+    app.see("retry.rs");
+    app.shot("snippets-from-gists");
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
 fn gists_are_read_and_written() {
     let world = World::new();
     world.repository("demo");

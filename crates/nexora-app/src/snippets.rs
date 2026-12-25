@@ -205,6 +205,18 @@ impl Snippets {
         Ok((library, plan))
     }
 
+    /// Snippets that come from elsewhere: what they would bring, and how
+    /// many cannot be kept.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn propose(&self, drafts: Vec<Draft>) -> Result<(Library, Plan, usize), AppError> {
+        let (library, left_out) = Library::of(drafts);
+        let plan = library.plan(&self.repo.list()?);
+        Ok((library, plan, left_out))
+    }
+
     /// Writes the snippets of a file read before.
     ///
     /// # Errors

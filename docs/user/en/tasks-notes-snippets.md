@@ -19,6 +19,7 @@
 
 - `Ctrl+Alt+S` makes a snippet from the text selected in a file or a terminal.
 - In the palette, `s:` finds a snippet and copies it.
+- *Import from GitHub Gists…*, in the menu of the page, brings the files of your gists once your account is connected.
 - A variable written `${1:name}` is asked for before the copy.
 
 Deleted tasks and notes go to a trash inside NEXORA first, where you can restore them.

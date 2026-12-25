@@ -159,6 +159,9 @@ pub struct SnippetsView {
     dialog: Option<(Entity<ConfirmDialog>, Subscription)>,
     naming: Option<(Entity<NameDialog>, Subscription)>,
     importing: Option<(Entity<ImportDialog>, Subscription)>,
+    github: crate::github::GitHubService,
+    /// The gists of the account are being read.
+    reading_gists: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -199,6 +202,8 @@ impl SnippetsView {
         let mut view = Self {
             window: window.window_handle(),
             snippets: services.snippets.clone(),
+            github: services.github.clone(),
+            reading_gists: false,
             state: SnippetsState::load(&state_file),
             state_file,
             filters: Filters::default(),

@@ -14,6 +14,7 @@ use super::import::{ImportDialog, Imported};
 use super::state::Sort;
 use super::{Next, Pick, SnippetsView, copy, failed, language_name, run};
 use crate::views::projects::name_dialog::{NameDialog, NameSpec, Named};
+use nexora_snippets::{Library, Plan};
 
 /// Longest name of a category, in characters.
 const MAX_CATEGORY: usize = nexora_snippets::repository::MAX_CATEGORY;
@@ -297,6 +298,11 @@ impl SnippetsView {
         entries.push(MenuEntry::Separator);
         entries.push(item("import", msg!("snippets-import"), IconName::FolderOpen).into());
         entries.push(
+            item("gists", msg!("snippets-importGists"), IconName::Download)
+                .disabled(self.reading_gists || !self.github.connected())
+                .into(),
+        );
+        entries.push(
             item("export", msg!("snippets-export"), IconName::Upload)
                 .disabled(self.catalogue.snippets.is_empty())
                 .into(),
@@ -313,6 +319,7 @@ impl SnippetsView {
     ) {
         match chosen.0.as_ref() {
             "import" => Self::choose_import(cx),
+            "gists" => self.read_gists(cx),
             "export" => self.export(cx),
             sort => {
                 if let Some(sort) = Sort::parse(sort) {
@@ -374,22 +381,61 @@ impl SnippetsView {
                 Ok((library, _)) if library.is_empty() => {
                     Toasts::info(msg!("snippets-importEmpty"), ToastOptions::default(), cx);
                 }
-                Ok((library, plan)) => this.later(
-                    move |this, window, cx| {
-                        let snippets = this.snippets.clone();
-                        let dialog =
-                            cx.new(|cx| ImportDialog::new(snippets, name, library, plan, window, cx));
-                        let done = cx.subscribe(&dialog, |this: &mut Self, _, _: &Imported, cx| {
-                            this.importing = None;
-                            cx.notify();
-                        });
-                        this.importing = Some((dialog, done));
-                        cx.notify();
-                    },
-                    cx,
-                ),
+                Ok((library, plan)) => this.ask_import(Text::data(name), library, plan, cx),
                 Err(e) => {
                     Toasts::error(import_error(&e), ToastOptions::default(), cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Shows what `library` would bring.
+    fn ask_import(&self, from: Text, library: Library, plan: Plan, cx: &mut Context<Self>) {
+        self.later(
+            move |this, window, cx| {
+                let snippets = this.snippets.clone();
+                let dialog = cx.new(|cx| ImportDialog::new(snippets, from, library, plan, window, cx));
+                let done = cx.subscribe(&dialog, |this: &mut Self, _, _: &Imported, cx| {
+                    this.importing = None;
+                    cx.notify();
+                });
+                this.importing = Some((dialog, done));
+                cx.notify();
+            },
+            cx,
+        );
+    }
+
+    /// Reads the gists of the account, then shows what they would bring.
+    fn read_gists(&mut self, cx: &mut Context<Self>) {
+        self.reading_gists = true;
+        Toasts::info(msg!("snippets-gistsReading"), ToastOptions::default(), cx);
+        let (github, snippets) = (self.github.clone(), self.snippets.clone());
+        let task = cx.background_spawn(async move {
+            github
+                .gists_as_snippets()
+                .and_then(|drafts| snippets.propose(drafts))
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.reading_gists = false;
+                match result {
+                    Ok((library, plan, left_out)) => {
+                        if left_out > 0 {
+                            let some = msg!("snippets-gistsLeftOut", count = left_out);
+                            Toasts::info(some, ToastOptions::default(), cx);
+                        }
+                        if library.is_empty() {
+                            Toasts::info(msg!("snippets-gistsEmpty"), ToastOptions::default(), cx);
+                        } else {
+                            this.ask_import(msg!("snippets-gistsFrom").into(), library, plan, cx);
+                        }
+                    }
+                    Err(e) => {
+                        Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                    }
                 }
             });
         })

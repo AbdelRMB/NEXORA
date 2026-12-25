@@ -23,7 +23,7 @@ pub(super) struct Imported;
 /// The dialog.
 pub(super) struct ImportDialog {
     snippets: Snippets,
-    file: String,
+    from: Text,
     library: Library,
     plan: Plan,
     duplicates: Duplicates,
@@ -53,7 +53,7 @@ fn code(duplicates: Duplicates) -> &'static str {
 impl ImportDialog {
     pub(super) fn new(
         snippets: Snippets,
-        file: String,
+        from: Text,
         library: Library,
         plan: Plan,
         window: &mut Window,
@@ -63,7 +63,7 @@ impl ImportDialog {
         dialog::open(vec![import.clone(), cancel.clone()], window, cx);
         Self {
             snippets,
-            file,
+            from,
             library,
             plan,
             duplicates: Duplicates::default(),
@@ -169,7 +169,12 @@ impl Render for ImportDialog {
                     .flex_col()
                     .gap(px(12.0))
                     .text_size(text_px(text::SM.size))
-                    .child(div().truncate().text_color(muted).child(self.file.clone()))
+                    .child(
+                        div()
+                            .truncate()
+                            .text_color(muted)
+                            .child(nexora_ui::i18n::text(&self.from, cx)),
+                    )
                     .child(t(&msg!("snippets-importNew", count = self.plan.new), cx))
                     .children(choices),
             )

@@ -1273,7 +1273,7 @@ mod insights;
 pub use insights::{CloseAlert, DeleteVersion, RepoPackages, RepoSecurity, RepoStats};
 #[path = "github_gists.rs"]
 mod gists;
-pub use gists::GistList;
+pub use gists::{GistList, gist_drafts};
 #[path = "github_mentions.rs"]
 mod mentions;
 #[path = "github_sorting.rs"]

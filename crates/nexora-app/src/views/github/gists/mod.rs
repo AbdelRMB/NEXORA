@@ -12,7 +12,6 @@ use gpui::{
 use nexora_core::{AppError, ErrorCode};
 use nexora_github::{ACCOUNT_CHANGED, Gist, GistFile};
 use nexora_i18n::{Msg, format, msg};
-use nexora_snippets::{Draft, language::known};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{language, t};
 use nexora_ui::scale::{px, text_px};
@@ -341,19 +340,7 @@ impl GistsView {
     fn keep(&self, cx: &mut Context<Self>) {
         let Some((gist, _)) = self.shown() else { return };
         let count = gist.files().count();
-        let drafts: Vec<Draft> = gist
-            .files()
-            .map(|f| Draft {
-                title: f.filename.clone(),
-                language: known(f.language.as_deref().unwrap_or_default())
-                    .or_else(|| known(extension(&f.filename)))
-                    .unwrap_or_default()
-                    .to_string(),
-                description: gist.description.clone().unwrap_or_default(),
-                code: f.content.clone().unwrap_or_default(),
-                ..Draft::default()
-            })
-            .collect();
+        let drafts = crate::github::gist_drafts(gist);
         let snippets = self.snippets.clone();
         let task = cx.background_spawn(async move {
             drafts

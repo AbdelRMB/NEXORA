@@ -2,6 +2,7 @@
 
 use nexora_core::AppError;
 use nexora_github::{Gist, GistDraft};
+use nexora_snippets::{Draft, language::known};
 
 use super::GitHubService;
 
@@ -16,7 +17,51 @@ pub struct GistList {
     pub can_write: bool,
 }
 
+/// The files of a gist, as snippets to keep.
+#[must_use]
+pub fn gist_drafts(gist: &Gist) -> Vec<Draft> {
+    let extension = |name: &str| name.rsplit_once('.').map_or("", |(_, e)| e).to_string();
+    gist.files()
+        .map(|f| Draft {
+            title: f.filename.clone(),
+            language: known(f.language.as_deref().unwrap_or_default())
+                .or_else(|| known(&extension(&f.filename)))
+                .unwrap_or_default()
+                .to_string(),
+            description: gist.description.clone().unwrap_or_default(),
+            code: f.content.clone().unwrap_or_default(),
+            ..Draft::default()
+        })
+        .collect()
+}
+
 impl GitHubService {
+    /// Every file of the gists of the account (the 300 last changed), as
+    /// snippets to keep. A file too big for GitHub to send it whole has no
+    /// text: half of it would be worse than nothing.
+    ///
+    /// # Errors
+    ///
+    /// `GITHUB_*`.
+    pub fn gists_as_snippets(&self) -> Result<Vec<Draft>, AppError> {
+        let mut drafts = Vec::new();
+        for gist in self.inner.client.gists(false, true)? {
+            let gist = self.inner.client.gist_text(&gist.id)?;
+            let whole: Vec<bool> = gist.files().map(|f| !f.truncated).collect();
+            drafts.extend(gist_drafts(&gist).into_iter().zip(whole).map(|(draft, whole)| {
+                if whole {
+                    draft
+                } else {
+                    Draft {
+                        code: String::new(),
+                        ..draft
+                    }
+                }
+            }));
+        }
+        Ok(drafts)
+    }
+
     /// The gists of the account, or those it starred.
     ///
     /// # Errors

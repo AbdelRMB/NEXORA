@@ -299,6 +299,34 @@ fn languages_are_guessed() {
     }
 }
 
+#[test]
+fn snippets_from_elsewhere_are_checked() {
+    let draft = |title: &str, language: &str, code: &str| Draft {
+        title: title.into(),
+        language: language.into(),
+        code: code.into(),
+        ..Draft::default()
+    };
+    let f = open();
+    f.repo.create(&draft("retry.rs", "rust", "old")).unwrap();
+    let (library, left_out) = Library::of(vec![
+        draft("retry.rs", "rust", "fn retry() {}"),
+        draft("notes.xyz", "no such language", "text"),
+        draft("empty.txt", "text", ""),
+    ]);
+    assert_eq!((library.len(), left_out), (2, 1));
+    let plan = library.plan(&f.repo.list().unwrap());
+    assert_eq!((plan.new, plan.duplicates), (1, 1));
+    let done = f
+        .repo
+        .import(&library, Duplicates::Replace, &HashMap::new())
+        .unwrap();
+    assert_eq!((done.added, done.replaced), (1, 1));
+    let list = f.repo.list().unwrap();
+    assert_eq!(list.iter().filter(|s| s.code == "fn retry() {}").count(), 1);
+    assert!(list.iter().all(|s| s.created_at > 0 && s.created_at < i64::MAX));
+}
+
 proptest! {
     #[test]
     fn any_text_has_a_known_language(code in "(?s).{0,300}") {

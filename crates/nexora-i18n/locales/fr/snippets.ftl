@@ -127,3 +127,12 @@ snippets-fillTitle = Compléter « { $title } »
 snippets-fillDescription = Un champ laissé vide garde son nom dans le code.
 snippets-fillPreview = Ce qui sera copié
 snippets-noSelection = Sélectionnez d’abord du texte dans un fichier ou un terminal.
+snippets-importGists = Importer depuis GitHub Gists…
+snippets-gistsReading = Lecture de vos gists…
+snippets-gistsFrom = Vos GitHub Gists
+snippets-gistsEmpty = Vos gists ne contiennent aucun fichier à importer.
+snippets-gistsLeftOut =
+    { $count ->
+        [one] Un fichier ne peut pas être importé : il est vide ou trop gros.
+       *[other] { $count } fichiers ne peuvent pas être importés : ils sont vides ou trop gros.
+    }
