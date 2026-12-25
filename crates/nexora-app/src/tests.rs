@@ -3003,3 +3003,110 @@ fn the_workspaces_are_managed_in_the_settings(cx: &mut TestAppContext) {
     settle(f.cx);
     assert_eq!(workspaces.active_id(), alpha);
 }
+
+/// The windows open, but the main one of `f`.
+fn others(f: &mut Fixture<'_>) -> Vec<gpui::WindowHandle<Shell>> {
+    f.cx.run_until_parked();
+    f.cx.update(|window, cx| {
+        let main = window.window_handle().window_id();
+        cx.windows()
+            .into_iter()
+            .filter(|w| w.window_id() != main)
+            .filter_map(|w| w.downcast())
+            .collect()
+    })
+}
+
+#[gpui::test]
+fn a_project_has_one_window_of_its_own(cx: &mut TestAppContext) {
+    let mut f = open(cx);
+    let dir = tempfile::tempdir().unwrap();
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.path().display().to_string())
+        .unwrap();
+    let id = uuid::Uuid::parse_str(&id).unwrap();
+    let project = |tab| Route::Project(id, tab);
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(project(crate::nav::ProjectTab::Files), window, cx);
+    });
+    for _ in 0..2 {
+        let services = f.services.clone();
+        f.cx.update(|_, cx| crate::windows::open_project(services, id, cx));
+        assert_eq!(others(&mut f).len(), 1, "asked again, the same window comes");
+    }
+    let apart = others(&mut f)[0];
+    // The main window lets it go, and sends its links there.
+    f.shell
+        .update_in(f.cx, |s, _, _| assert_eq!(s.route(), Route::of(Page::Projects)));
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(project(crate::nav::ProjectTab::Git), window, cx);
+    });
+    f.cx.run_until_parked();
+    let route =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| apart.read_with(cx, |s, _| s.route()).unwrap());
+    assert_eq!(route(f.cx), project(crate::nav::ProjectTab::Git));
+    f.shell
+        .update_in(f.cx, |s, _, _| assert_eq!(s.route(), Route::of(Page::Projects)));
+    // Going back in the history does not take the project from its window.
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.run(crate::commands::Action::Back, window, cx);
+    });
+    f.cx.run_until_parked();
+    f.shell
+        .update_in(f.cx, |s, _, _| assert_eq!(s.route(), Route::of(Page::Projects)));
+    // Another page asked there opens in the main window.
+    f.cx.update(|_, cx| {
+        apart
+            .update(cx, |s, window, cx| s.navigate(Route::of(Page::Tasks), window, cx))
+            .unwrap();
+    });
+    f.cx.run_until_parked();
+    assert!(matches!(route(f.cx), Route::Project(shown, _) if shown == id));
+    f.shell
+        .update_in(f.cx, |s, _, _| assert_eq!(s.route(), Route::of(Page::Tasks)));
+    // Closed, the project is shown by the main window again.
+    f.cx.update(|_, cx| apart.update(cx, |_, window, _| window.remove_window()).unwrap());
+    assert_eq!(others(&mut f).len(), 0);
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(project(crate::nav::ProjectTab::Git), window, cx);
+        assert_eq!(s.route(), project(crate::nav::ProjectTab::Git));
+    });
+}
+
+#[cfg(windows)]
+#[gpui::test]
+fn a_terminal_tab_moves_to_its_own_window_and_back(cx: &mut TestAppContext) {
+    use crate::views::terminal::Surface;
+    let mut f = open(cx);
+    testing::keys(f.cx, "ctrl-j");
+    let ws = terminals(f.cx);
+    let tab =
+        f.cx.update(|_, cx| ws.read(cx).active_tab(Surface::Bottom).unwrap().id.clone());
+    let move_out = |f: &mut Fixture<'_>| {
+        let (services, tab) = (f.services.clone(), tab.clone());
+        f.cx.update(|_, cx| crate::windows::open_terminals(services, tab, cx));
+        others(f)[0]
+    };
+    let shown = |cx: &mut VisualTestContext| cx.update(|_, cx| ws.read(cx).tabs(Surface::Bottom).len());
+    let apart = move_out(&mut f);
+    assert_eq!(shown(f.cx), 0);
+    f.cx.update(|_, cx| apart.update(cx, |_, window, _| window.remove_window()).unwrap());
+    assert_eq!(others(&mut f).len(), 0);
+    assert_eq!(shown(f.cx), 1, "it runs on in the main window");
+    assert_eq!(f.services.terminals.list().len(), 1);
+    // The window of a terminal that is closed closes.
+    let apart = move_out(&mut f);
+    let session = f.services.terminals.list()[0].id.clone();
+    f.cx.update(|_, cx| {
+        apart
+            .update(cx, |_, window, cx| {
+                ws.update(cx, |w, cx| w.close(&session, window, cx));
+            })
+            .unwrap();
+    });
+    assert_eq!(others(&mut f).len(), 0);
+    assert!(f.services.terminals.list().is_empty());
+}

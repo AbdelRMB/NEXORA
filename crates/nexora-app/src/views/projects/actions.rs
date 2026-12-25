@@ -341,6 +341,12 @@ pub(crate) fn choose<V: ActionHost>(
         "editor" => open_in(view, ids_of(targets), OpenTarget::Editor, cx),
         "explorer" => open_in(view, ids_of(targets), OpenTarget::Explorer, cx),
         "terminal" => open_terminal(view, &first, window, cx),
+        "window" => {
+            if let (Some(shell), Ok(id)) = (view.shell().upgrade(), uuid::Uuid::parse_str(&first.id)) {
+                let services = shell.read(cx).services().clone();
+                crate::windows::open_project(services, id, cx);
+            }
+        }
         "favorite" => {
             let all = targets.iter().all(|p| p.favorite);
             set_favorites(view, targets, !all, cx);

@@ -676,11 +676,16 @@ impl ProjectView {
                                     .iter()
                                     .map(|t| (t.tag.id.clone(), t.tag.name.clone()))
                                     .collect();
-                                let entries = project_entries(
+                                let mut entries = project_entries(
                                     std::slice::from_ref(p),
                                     &tags,
                                     &this.projects().repositories_folder(),
                                 );
+                                if this.shell.upgrade().is_some_and(|s| s.read(cx).is_apart()) {
+                                    entries.retain(
+                                        |e| !matches!(e, MenuEntry::Item(i) if i.id.as_ref() == "window"),
+                                    );
+                                }
                                 let position = e.position();
                                 this.menu.update(cx, |m, cx| {
                                     m.set_entries(entries, cx);

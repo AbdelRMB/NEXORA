@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 use nexora_github::fake::{self, FakeGitHub};
 use nexora_i18n::{Catalog, Lang, Msg};
-use nexora_platform::automation::{Automation, Window, window_of};
+use nexora_platform::automation::{Automation, Window, windows_of};
 pub use nexora_platform::automation::{Bounds, Control, Element, Key};
 
 /// Longest wait for something to appear.
@@ -163,7 +163,7 @@ impl World {
             if let Some(status) = app.child.try_wait().unwrap() {
                 panic!("nexora.exe ended at once: {status}");
             }
-            app.window = window_of(app.child.id());
+            app.window = windows_of(app.child.id()).first().copied();
             std::thread::sleep(LOOK);
         }
         app
@@ -205,6 +205,33 @@ impl Drop for App {
 impl App {
     fn window(&self) -> Window {
         self.window.expect("started")
+    }
+
+    /// Drives the other window, once there are two.
+    pub fn switch_window(&mut self) {
+        let start = Instant::now();
+        loop {
+            let current = self.window();
+            let other = windows_of(self.child.id()).into_iter().find(|w| *w != current);
+            if other.is_some() {
+                self.window = other;
+                return;
+            }
+            assert!(start.elapsed() < PATIENCE, "no other window");
+            std::thread::sleep(LOOK);
+        }
+    }
+
+    /// Closes the window driven, and drives the one left.
+    pub fn close_window(&mut self) {
+        let closing = self.window();
+        self.switch_window();
+        closing.close();
+        let start = Instant::now();
+        while windows_of(self.child.id()).contains(&closing) {
+            assert!(start.elapsed() < PATIENCE, "the window does not close");
+            std::thread::sleep(LOOK);
+        }
     }
 
     /// The text of a message in the language of the run.

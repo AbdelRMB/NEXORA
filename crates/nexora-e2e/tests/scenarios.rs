@@ -2091,3 +2091,48 @@ fn a_shortcut_is_changed() {
     app.press(Key::Escape);
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_project_and_a_terminal_have_their_own_window() {
+    let world = World::new();
+    world.repository("demo");
+    let mut app = world.start();
+    open_project(&app, "demo");
+    app.click(Control::BUTTON, &msg!("projects-actions", name = "demo"));
+    app.shot("window-project-menu");
+    app.click(Control::MENU_ITEM, &msg!("projects-window-action"));
+    app.switch_window();
+    app.find(Control::TAB, &app.t(&msg!("views-project-tabs-overview")));
+    app.shot("window-project");
+    app.click(Control::TAB, &msg!("views-project-tabs-files"));
+    app.shot("window-project-files");
+    app.click(Control::TAB, &msg!("views-project-tabs-terminals"));
+    app.click(Control::BUTTON, &msg!("terminal-new-label"));
+    app.find(Control::BUTTON, &app.t(&msg!("terminal-tabs-splitRight")));
+    app.shot("window-project-terminals");
+    app.close_window();
+    // The terminal goes on in the main window, then in its own.
+    app.shot("window-main");
+    page(&app, &msg!("shell-nav-terminals"));
+    let tab = app.until("the tab of the terminal", |list| {
+        list.iter().find(|e| e.control == Control::TAB).cloned()
+    });
+    app.menu_of(&tab);
+    app.shot("window-terminal-menu");
+    app.click(Control::MENU_ITEM, &msg!("terminal-tabs-newWindow"));
+    app.shot("window-terminal-gone");
+    app.switch_window();
+    let tab = app.until("the tab of the terminal", |list| {
+        list.iter().find(|e| e.control == Control::TAB).cloned()
+    });
+    app.shot("window-terminal");
+    app.menu_of(&tab);
+    app.shot("window-terminal-back");
+    app.press(Key::Escape);
+    app.close_window();
+    app.until("the terminal back in the main window", |list| {
+        list.iter().any(|e| e.control == Control::TAB).then_some(())
+    });
+    app.close();
+}

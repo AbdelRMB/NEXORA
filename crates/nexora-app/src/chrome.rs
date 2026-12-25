@@ -292,7 +292,7 @@ impl Shell {
         )
     }
 
-    fn content(&self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn content(&self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let route = self.route();
         div()

@@ -127,6 +127,8 @@ pub struct FilesView {
     dialog: Option<(Entity<ConfirmDialog>, Subscription)>,
     /// Where the tabs and the changes not saved are kept.
     store: Option<session::Store>,
+    /// What was kept is open again.
+    restored: bool,
     persisting: Option<gpui::Task<()>>,
     /// The name asked for a new item or a new name.
     naming: Option<(Entity<NameDialog>, Subscription)>,
@@ -307,6 +309,7 @@ impl FilesView {
             clip: None,
             dialog: None,
             naming: None,
+            restored: false,
             store,
             persisting: None,
             _watcher: None,

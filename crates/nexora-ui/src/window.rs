@@ -128,7 +128,9 @@ impl CloseGuard {
 }
 
 /// Size of a secondary window (a project or a terminal opened apart).
-pub const SECONDARY_SIZE: (i32, i32) = (960, 640);
+pub const SECONDARY_SIZE: (i32, i32) = (1100, 720);
+/// Its smallest size.
+pub const SECONDARY_MIN: (i32, i32) = (640, 400);
 
 /// Opens a secondary window showing the view `build` makes. It shares the
 /// globals of the application (theme, shortcuts, event bridge): a domain
@@ -136,14 +138,19 @@ pub const SECONDARY_SIZE: (i32, i32) = (960, 640);
 /// the application running.
 pub fn open_secondary<V: gpui::Render + 'static>(
     title: impl Into<gpui::SharedString>,
+    focus: bool,
     cx: &mut gpui::App,
     build: impl FnOnce(&mut gpui::Window, &mut gpui::App) -> gpui::Entity<V> + 'static,
 ) -> gpui::Task<Option<gpui::WindowHandle<V>>> {
     let (w, h) = SECONDARY_SIZE;
     #[allow(clippy::cast_precision_loss)]
     let bounds = gpui::Bounds::centered(None, gpui::size(gpui::px(w as f32), gpui::px(h as f32)), cx);
+    let (min_w, min_h) = SECONDARY_MIN;
+    #[allow(clippy::cast_precision_loss)]
     let options = gpui::WindowOptions {
+        focus,
         window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
+        window_min_size: Some(gpui::size(gpui::px(min_w as f32), gpui::px(min_h as f32))),
         titlebar: Some(gpui::TitlebarOptions {
             title: Some(title.into()),
             ..Default::default()
@@ -215,7 +222,7 @@ mod tests {
         let bus = nexora_core::Bus::default();
         cx.update(|cx| crate::state::BusBridge::install(&bus, cx));
         let main = cx.add_window(|_, cx| pane(cx));
-        let opening = cx.update(|cx| open_secondary("Project", cx, |_, cx| cx.new(pane)));
+        let opening = cx.update(|cx| open_secondary("Project", true, cx, |_, cx| cx.new(pane)));
         cx.run_until_parked();
         let second = cx.foreground_executor().block_test(opening).unwrap();
         assert_eq!(cx.update(|cx| cx.windows().len()), 2);

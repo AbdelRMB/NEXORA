@@ -104,6 +104,7 @@ impl Render for NoPreview {
 pub struct TerminalArea {
     workspace: Entity<TerminalWorkspace>,
     surface: Surface,
+    window: gpui::WindowId,
     project_dir: Option<PathBuf>,
     tab_menu: Entity<Menu>,
     menu_tab: Option<String>,
@@ -137,18 +138,25 @@ impl TerminalArea {
         let new_menu = cx.new(|cx| Menu::new(msg!("terminal-new-label"), Vec::new(), cx));
         let history_menu = cx.new(|cx| Menu::new(msg!("terminal-history-label"), Vec::new(), cx));
         let subscriptions = vec![
-            cx.observe(&workspace, |_, _, cx| cx.notify()),
+            cx.observe_in(&workspace, window, |this, workspace, window, cx| {
+                // Its last terminal closed.
+                if this.surface.window().is_some() && workspace.read(cx).tabs(this.surface).is_empty() {
+                    window.remove_window();
+                }
+                cx.notify();
+            }),
             cx.subscribe_in(&tab_menu, window, Self::on_tab_menu),
             cx.subscribe_in(&new_menu, window, Self::on_new_menu),
             cx.subscribe_in(&history_menu, window, Self::on_history_menu),
         ];
-        if surface != Surface::Bottom {
+        if !matches!(surface, Surface::Bottom | Surface::Window(_)) {
             let me = cx.entity().downgrade();
             workspace.update(cx, |w, cx| w.claim(surface, me, cx));
         }
         Self {
             workspace,
             surface,
+            window: window.window_handle().window_id(),
             project_dir: None,
             tab_menu,
             menu_tab: None,
@@ -171,8 +179,17 @@ impl TerminalArea {
         self.surface
     }
 
+    /// The window it is in.
+    #[must_use]
+    pub fn window(&self) -> gpui::WindowId {
+        self.window
+    }
+
     /// Shows the terminals here.
     pub fn claim(&mut self, cx: &mut Context<Self>) {
+        if self.surface.window().is_some() {
+            return;
+        }
         let me = cx.entity().downgrade();
         let surface = self.surface;
         self.workspace.update(cx, |w, cx| w.claim(surface, me, cx));
@@ -236,6 +253,18 @@ impl TerminalArea {
     ) {
         let Some(tab) = self.menu_tab.take() else { return };
         let surface = self.surface;
+        match chosen.0.as_ref() {
+            "newWindow" => {
+                let services = self.workspace.read(cx).services().clone();
+                crate::windows::open_terminals(services, tab, cx);
+                return;
+            }
+            "mainWindow" => {
+                window.remove_window();
+                return;
+            }
+            _ => {}
+        }
         self.workspace.update(cx, |w, cx| {
             let Some(active) = w
                 .all_tabs()
@@ -304,6 +333,12 @@ impl TerminalArea {
             MenuEntry::Item(
                 MenuItem::new("splitDown", msg!("terminal-tabs-splitDown")).icon(IconName::Rows2),
             ),
+            MenuEntry::Separator,
+            MenuEntry::Item(if self.surface.window().is_some() {
+                MenuItem::new("mainWindow", msg!("terminal-tabs-mainWindow")).icon(IconName::SquareTerminal)
+            } else {
+                MenuItem::new("newWindow", msg!("terminal-tabs-newWindow")).icon(IconName::ExternalLink)
+            }),
             MenuEntry::Separator,
             MenuEntry::Item(
                 MenuItem::new("exportText", msg!("terminal-tabs-exportText")).icon(IconName::FileText),
@@ -832,7 +867,7 @@ impl Render for TerminalArea {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let w = self.workspace.read(cx);
-        if w.owner() != self.surface {
+        if self.surface.window().is_none() && w.owner() != self.surface {
             let this = cx.entity().downgrade();
             return div()
                 .flex()
@@ -869,7 +904,7 @@ impl Render for TerminalArea {
                     }
                 },
             );
-            let dialog = w.dialog().cloned();
+            let dialog = w.dialog(window).cloned();
             return Self::empty(title, dialog, cx);
         }
         self.started = true;
@@ -877,7 +912,7 @@ impl Render for TerminalArea {
         let tabs = w.tabs(self.surface);
         let items: Vec<_> = tabs.iter().map(|t| Self::tab_item(w, t, cx)).collect();
         let front = w.active_tab(self.surface).cloned();
-        let dialog = w.dialog().cloned();
+        let dialog = w.dialog(window).cloned();
         let ws = self.workspace.clone();
         let (select, close, reorder, rename) = (ws.clone(), ws.clone(), ws.clone(), ws.clone());
         let this = cx.entity().downgrade();
@@ -927,6 +962,7 @@ impl Render for TerminalArea {
                 Surface::Bottom => "terminal-area-bottom",
                 Surface::Page => "terminal-area-page",
                 Surface::Project(_) => "terminal-area-project",
+                Surface::Window(_) => "terminal-area-window",
             })
             .accessible(Role::Group, t(&msg!("terminal-tabs-label"), cx))
             .flex()

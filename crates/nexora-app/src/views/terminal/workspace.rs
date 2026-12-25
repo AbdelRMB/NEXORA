@@ -46,6 +46,8 @@ pub enum Surface {
     Page,
     /// The Terminals tab of a project: its terminals only.
     Project(uuid::Uuid),
+    /// A window of their own: the tabs moved there.
+    Window(u64),
 }
 
 impl Surface {
@@ -54,7 +56,16 @@ impl Surface {
     pub fn project(self) -> Option<String> {
         match self {
             Surface::Project(id) => Some(id.to_string()),
-            Surface::Bottom | Surface::Page => None,
+            Surface::Bottom | Surface::Page | Surface::Window(_) => None,
+        }
+    }
+
+    /// The window of its own it shows, if any.
+    #[must_use]
+    pub fn window(self) -> Option<u64> {
+        match self {
+            Surface::Window(id) => Some(id),
+            _ => None,
         }
     }
 }
@@ -72,6 +83,8 @@ pub struct Tab {
     pub zoomed: bool,
     /// Its project; empty without one.
     pub project_id: String,
+    /// Its own window; `None`: the main one.
+    pub window: Option<u64>,
 }
 
 /// Where a new terminal goes.
@@ -100,11 +113,16 @@ pub enum Dialog {
 pub struct TerminalWorkspace {
     services: Arc<Services>,
     tabs: Vec<Tab>,
-    active: Option<String>,
+    /// The front tab of each window (`None`: the main one).
+    fronts: HashMap<Option<u64>, String>,
+    /// The last window of its own made.
+    last_window: u64,
     views: HashMap<String, Entity<TerminalView>>,
     unread: HashSet<String>,
     owner: Option<(Surface, WeakEntity<TerminalArea>)>,
     dialog: Option<Dialog>,
+    /// The window the dialog was asked from.
+    dialog_in: Option<gpui::WindowId>,
     error: Option<AppError>,
     subscriptions: HashMap<String, Subscription>,
     dialog_subscription: Option<Subscription>,
@@ -163,11 +181,13 @@ impl TerminalWorkspace {
         Self {
             services,
             tabs: Vec::new(),
-            active: None,
+            fronts: HashMap::new(),
+            last_window: 0,
             views: HashMap::new(),
             unread: HashSet::new(),
             owner: None,
             dialog: None,
+            dialog_in: None,
             error: None,
             subscriptions: HashMap::new(),
             saved_key: String::new(),
@@ -221,7 +241,7 @@ impl TerminalWorkspace {
         let project = surface.project();
         self.tabs
             .iter()
-            .filter(|t| project.as_ref().is_none_or(|p| *p == t.project_id))
+            .filter(|t| t.window == surface.window() && project.as_ref().is_none_or(|p| *p == t.project_id))
             .collect()
     }
 
@@ -236,9 +256,41 @@ impl TerminalWorkspace {
     pub fn active_tab(&self, surface: Surface) -> Option<&Tab> {
         let tabs = self.tabs(surface);
         tabs.iter()
-            .find(|t| self.active.as_deref() == Some(t.id.as_str()))
+            .find(|t| self.is_front(t))
             .or_else(|| tabs.first())
             .copied()
+    }
+
+    fn is_front(&self, tab: &Tab) -> bool {
+        self.fronts.get(&tab.window) == Some(&tab.id)
+    }
+
+    fn bring_front(&mut self, tab: &str) {
+        if let Some(window) = self.tabs.iter().find(|t| t.id == tab).map(|t| t.window) {
+            self.fronts.insert(window, tab.to_string());
+        }
+    }
+
+    /// Moves `tab` to a window of its own: its number, and the name of the
+    /// tab.
+    pub(crate) fn move_out(&mut self, tab: &str, cx: &mut Context<Self>) -> Option<(u64, String)> {
+        let index = self.tabs.iter().position(|t| t.id == tab)?;
+        let session = self.services.terminals.get(&self.tabs[index].active).ok()?;
+        self.last_window += 1;
+        let id = self.last_window;
+        self.tabs[index].window = Some(id);
+        self.fronts.insert(Some(id), tab.to_string());
+        cx.notify();
+        Some((id, super::area::tab_title(&session, cx)))
+    }
+
+    /// The window `id` closed: its tabs come back to the main one.
+    pub(crate) fn bring_back(&mut self, id: u64, cx: &mut Context<Self>) {
+        for tab in self.tabs.iter_mut().filter(|t| t.window == Some(id)) {
+            tab.window = None;
+        }
+        self.fronts.remove(&Some(id));
+        cx.notify();
     }
 
     /// The view of a session.
@@ -259,10 +311,12 @@ impl TerminalWorkspace {
         self.unread.contains(session)
     }
 
-    /// The dialog open, if any.
+    /// The dialog open in a window, if any.
     #[must_use]
-    pub fn dialog(&self) -> Option<&Dialog> {
-        self.dialog.as_ref()
+    pub fn dialog(&self, window: &Window) -> Option<&Dialog> {
+        self.dialog
+            .as_ref()
+            .filter(|_| self.dialog_in == Some(window.window_handle().window_id()))
     }
 
     /// The error of the last terminal that did not start.
@@ -338,11 +392,10 @@ impl TerminalWorkspace {
                 self.push_tab(Node::Leaf(id.clone()), id.clone(), id);
             }
         }
-        self.active = self
-            .tabs
-            .get(saved_layout.active)
-            .or_else(|| self.tabs.first())
-            .map(|t| t.id.clone());
+        let front = self.tabs.get(saved_layout.active).or_else(|| self.tabs.first());
+        if let Some(front) = front.map(|t| t.id.clone()) {
+            self.bring_front(&front);
+        }
     }
 
     fn push_tab(&mut self, root: Node, active: String, first: &str) {
@@ -357,6 +410,7 @@ impl TerminalWorkspace {
             active,
             zoomed: false,
             project_id,
+            window: None,
         });
     }
 
@@ -433,7 +487,7 @@ impl TerminalWorkspace {
             let Some(root) = layout::to_pane(&tab.root, &keep) else {
                 continue;
             };
-            if self.active.as_ref() == Some(&tab.id) {
+            if tab.window.is_none() && self.is_front(tab) {
                 saved.active = saved.tabs.len();
             }
             for id in layout::leaf_ids(&root) {
@@ -528,13 +582,13 @@ impl TerminalWorkspace {
                     active: id.clone(),
                     zoomed: false,
                     project_id: options.origin.project_id.clone(),
+                    window: surface.window(),
                 };
-                self.active = Some(tab.id.clone());
                 self.tabs.push(tab);
             }
         }
-        if let Some(tab) = self.tab_of(&id) {
-            self.active = Some(tab.id.clone());
+        if let Some(tab) = self.tab_of(&id).map(|t| t.id.clone()) {
+            self.bring_front(&tab);
         }
         self.focus(&id, window, cx);
         cx.notify();
@@ -594,9 +648,8 @@ impl TerminalWorkspace {
     /// Whether `session` is on screen: in the front tab, not hidden by a
     /// zoomed pane.
     fn is_shown(&self, session: &str) -> bool {
-        self.tab_of(session).is_some_and(|t| {
-            self.active.as_deref() == Some(t.id.as_str()) && (!t.zoomed || t.active == session)
-        })
+        self.tab_of(session)
+            .is_some_and(|t| self.is_front(t) && (!t.zoomed || t.active == session))
     }
 
     /// The tab of a session.
@@ -653,7 +706,7 @@ impl TerminalWorkspace {
         let Some(active) = self.tabs.iter().find(|t| t.id == tab).map(|t| t.active.clone()) else {
             return;
         };
-        self.active = Some(tab.to_string());
+        self.bring_front(tab);
         self.focus(&active, window, cx);
         cx.notify();
     }
@@ -715,9 +768,9 @@ impl TerminalWorkspace {
         let Some(tab) = self.tabs.iter_mut().find(|t| t.root.contains(session)) else {
             return;
         };
-        let changed = tab.active != session || self.active.as_deref() != Some(tab.id.as_str());
+        let changed = tab.active != session || self.fronts.get(&tab.window) != Some(&tab.id);
         tab.active = session.to_string();
-        self.active = Some(tab.id.clone());
+        self.fronts.insert(tab.window, tab.id.clone());
         self.unread.remove(session);
         if changed {
             cx.notify();
@@ -845,6 +898,7 @@ impl TerminalWorkspace {
             },
         ));
         self.dialog = Some(Dialog::Confirm(dialog));
+        self.dialog_in = Some(window.window_handle().window_id());
         cx.notify();
     }
 
@@ -882,6 +936,7 @@ impl TerminalWorkspace {
             },
         ));
         self.dialog = Some(Dialog::Rename(dialog));
+        self.dialog_in = Some(window.window_handle().window_id());
         cx.notify();
     }
 
@@ -933,7 +988,8 @@ impl TerminalWorkspace {
             return;
         };
         let tab = self.tabs.remove(index);
-        let was_front = self.active.as_deref() == Some(tab.id.as_str());
+        let was_front = self.is_front(&tab);
+        let place = tab.window;
         let mut next_focus = None;
         if let Some(root) = tab.root.clone().remove(session) {
             let active = if tab.active == session {
@@ -953,12 +1009,23 @@ impl TerminalWorkspace {
                 },
             );
         } else if was_front {
+            // The next tab of the same window, else the one before.
             let next = self
                 .tabs
-                .get(index)
-                .or_else(|| self.tabs.get(index.wrapping_sub(1)));
-            self.active = next.map(|t| t.id.clone());
-            next_focus = next.map(|t| t.active.clone());
+                .iter()
+                .skip(index)
+                .find(|t| t.window == place)
+                .or_else(|| self.tabs.iter().take(index).rev().find(|t| t.window == place))
+                .map(|t| (t.id.clone(), t.active.clone()));
+            match next {
+                Some((id, session)) => {
+                    self.fronts.insert(place, id);
+                    next_focus = Some(session);
+                }
+                None => {
+                    self.fronts.remove(&place);
+                }
+            }
         }
         self.drop_session(session);
         self.programs.remove(session);
@@ -1092,6 +1159,7 @@ impl TerminalWorkspace {
             },
         ));
         self.dialog = Some(Dialog::Consent(dialog));
+        self.dialog_in = Some(window.window_handle().window_id());
         cx.notify();
     }
 

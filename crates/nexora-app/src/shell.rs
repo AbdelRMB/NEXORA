@@ -38,6 +38,9 @@ use crate::placement;
 use crate::startup::Services;
 use crate::terminals::Runnable;
 use crate::views::snippets::SnippetsView;
+use crate::views::terminal::TerminalArea;
+pub use crate::windows::activate_main;
+use crate::windows::{self, Scene};
 
 /// The shortcut registry of the application.
 #[derive(Debug, Default)]
@@ -238,6 +241,8 @@ pub(crate) struct Panels {
 
 /// The root view.
 pub struct Shell {
+    /// What its window shows.
+    scene: Scene,
     services: Arc<Services>,
     settings: Arc<Registry>,
     files: ShellFiles,
@@ -265,7 +270,7 @@ pub struct Shell {
     pub(crate) workspace_confirm: Option<(Entity<ConfirmDialog>, Subscription)>,
     /// The rules dialog of the workspace selector.
     pub(crate) workspace_rules: Option<(Entity<crate::views::workspace_rules::RulesDialog>, Subscription)>,
-    pub(crate) terminal_panel: Entity<crate::views::terminal::TerminalArea>,
+    pub(crate) terminal_panel: Entity<TerminalArea>,
     overlay: Option<Overlay>,
     quit: Quit,
     /// The confirmation before a GitHub link opens in the browser.
@@ -308,11 +313,8 @@ fn panel(
 }
 
 impl Shell {
-    /// The root view, its layout read from `files.layout`.
-    #[allow(
-        clippy::too_many_lines,
-        reason = "the panels, menus and subscriptions of the window"
-    )]
+    /// The root view of the main window, its layout read from
+    /// `files.layout`.
     pub fn new(
         services: Arc<Services>,
         files: ShellFiles,
@@ -321,13 +323,7 @@ impl Shell {
     ) -> Self {
         let me = ShellRef(cx.entity().downgrade());
         cx.set_global(me);
-        observe_events(cx, &[SETTINGS_CHANGED], |this: &mut Self, _, cx| {
-            nexora_ui::i18n::set_language(language_from(&this.settings), cx);
-            this.refresh_theme(None, cx);
-            this.refresh_editors(cx);
-            let changed = keymap::read(&this.settings.string(definitions::SHORTCUTS));
-            keymap::apply(&this.commands, &changed, cx);
-        });
+        // Told once, in the main window.
         observe_events(
             cx,
             &[crate::notifications::NOTIFIED],
@@ -348,11 +344,48 @@ impl Shell {
                 }
             },
         );
+        announce_update(&services, cx);
+        let system_toasts = SystemToasts::new(&services, window, cx);
+        let mut shell = Self::apart(services, files, Scene::Main, window, cx);
+        shell.system_toasts = system_toasts;
+        shell
+    }
+
+    /// The root view of a window that shows `scene`.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the panels, menus and subscriptions of the window"
+    )]
+    pub(crate) fn apart(
+        services: Arc<Services>,
+        files: ShellFiles,
+        scene: Scene,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        if let Some(handle) = window.window_handle().downcast::<Self>() {
+            windows::register(scene, handle, cx);
+        }
+        let kept = services.clone();
+        cx.on_release(move |_, cx| windows::closed(scene, &kept, cx))
+            .detach();
+        observe_events(cx, &[SETTINGS_CHANGED], |this: &mut Self, _, cx| {
+            nexora_ui::i18n::set_language(language_from(&this.settings), cx);
+            this.refresh_theme(None, cx);
+            this.refresh_editors(cx);
+            let changed = keymap::read(&this.settings.string(definitions::SHORTCUTS));
+            keymap::apply(&this.commands, &changed, cx);
+        });
         let appearance = cx.observe_window_appearance(window, |this, window, cx| {
             this.refresh_theme(Some(window.appearance()), cx);
         });
         let layout = Layout::load(&files.layout);
-        let history = History::new(start_route(&services.settings, &layout));
+        let history = History::new(match scene {
+            Scene::Main => start_route(&services.settings, &layout),
+            Scene::Project(id) => crate::views::projects::project::route_of(&services, &id.to_string())
+                .unwrap_or(Route::of(Page::Projects)),
+            Scene::Terminals(_) => Route::of(Page::Terminals),
+        });
         let panels = Panels {
             sidebar: panel(layout::SIDEBAR, layout.sidebar, layout::SIDEBAR_COLLAPSED, cx),
             bottom: panel(layout::BOTTOM, layout.bottom, 0.0, cx),
@@ -396,12 +429,10 @@ impl Shell {
         let shell = cx.entity().downgrade();
         let update_status =
             cx.new(|cx| crate::views::update_status::UpdateStatusItem::new(updates, shell, cx));
-        announce_update(&services, cx);
         let shell = cx.entity().downgrade();
         let center = services.clone();
         let notifications =
             cx.new(|cx| crate::views::notifications::NotificationCenter::new(center, shell, cx));
-        let system_toasts = SystemToasts::new(&services, window, cx);
         subscriptions.push(cx.subscribe_in(&nav_menu, window, Self::on_nav_menu));
         let workspace_menu = cx.new(|cx| Menu::new(msg!("shell-workspace-title"), Vec::new(), cx));
         subscriptions.push(cx.subscribe_in(&workspace_menu, window, Self::on_workspace_menu));
@@ -424,9 +455,19 @@ impl Shell {
             })
             .detach();
         }));
-        let view = crate::views::build(history.current(), cx.entity().downgrade(), &services, window, cx);
+        let view = match scene {
+            Scene::Terminals(id) => {
+                let workspace = crate::views::terminal::workspace::workspace(&services, cx);
+                cx.new(|cx| {
+                    TerminalArea::new(workspace, crate::views::terminal::Surface::Window(id), window, cx)
+                })
+                .into()
+            }
+            _ => crate::views::build(history.current(), cx.entity().downgrade(), &services, window, cx),
+        };
         let terminal_panel = crate::views::terminal::bottom_panel(&services, window, cx);
         Self {
+            scene,
             backdrop: WindowBackgroundAppearance::Opaque,
             settings: services.settings.clone(),
             services,
@@ -443,7 +484,7 @@ impl Shell {
             github_status,
             update_status,
             notifications,
-            system_toasts,
+            system_toasts: None,
             nav_menu_page: None,
             workspace_menu,
             workspace_naming: None,
@@ -463,7 +504,7 @@ impl Shell {
 
     /// Announces a notification the ways the user chose.
     fn announce(&self, n: &crate::notifications::Notification, cx: &mut Context<Self>) {
-        toast(n, cx.entity().downgrade(), cx);
+        toast(n, cx);
         let Some(system) = &self.system_toasts else {
             return;
         };
@@ -574,7 +615,7 @@ impl Shell {
     pub fn edit_layout(&mut self, change: impl FnOnce(&mut Layout), cx: &mut Context<Self>) {
         let before = self.layout.clone();
         change(&mut self.layout);
-        if self.layout == before {
+        if self.layout == before || self.is_apart() {
             return;
         }
         let (layout, path) = (self.layout.clone(), self.files.layout.clone());
@@ -622,11 +663,44 @@ impl Shell {
         }
     }
 
+    /// Its window is not the main one.
+    #[must_use]
+    pub(crate) fn is_apart(&self) -> bool {
+        self.scene != Scene::Main
+    }
+
+    /// The other window that shows `route`, if it is not this one.
+    fn elsewhere(&self, route: Route, cx: &App) -> Option<gpui::WindowHandle<Self>> {
+        let scene = windows::scene_of(route, cx);
+        (scene != self.scene)
+            .then(|| windows::handle_of(scene, cx))
+            .flatten()
+    }
+
     /// Opens `route` in the main area.
     pub fn navigate(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(other) = self.elsewhere(route, cx) {
+            windows::act(other, cx, move |s, window, cx| s.navigate(route, window, cx));
+            return;
+        }
         if self.history.go(route) {
             self.show_current(window, cx);
         }
+    }
+
+    /// Shows the page the history moved to, unless another window has it.
+    fn show_or_leave(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let route = self.history.current();
+        let Some(other) = self.elsewhere(route, cx) else {
+            self.show_current(window, cx);
+            return;
+        };
+        if forward {
+            self.history.back();
+        } else {
+            self.history.forward();
+        }
+        windows::act(other, cx, move |s, window, cx| s.navigate(route, window, cx));
     }
 
     fn show_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -671,6 +745,12 @@ impl Shell {
     /// Runs a command.
     #[allow(clippy::too_many_lines, reason = "one arm per command")]
     pub fn run(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_apart() && for_main(action) {
+            if let Some(main) = windows::handle_of(Scene::Main, cx) {
+                windows::act(main, cx, move |s, window, cx| s.run(action, window, cx));
+            }
+            return;
+        }
         match action {
             Action::GoToSymbol if self.shown_file(cx).is_none() => {
                 Toasts::info(msg!("files-outline-noFile"), ToastOptions::default(), cx);
@@ -721,6 +801,7 @@ impl Shell {
                 .clone()
                 .update(cx, |n, cx| n.toggle(window, cx)),
             Action::DoNotDisturb => self.toggle_do_not_disturb(cx),
+            Action::ToggleSidebar | Action::ToggleBottom | Action::ToggleRight if self.is_apart() => {}
             Action::ToggleSidebar => self.panels.sidebar.update(cx, PanelState::toggle),
             Action::ToggleBottom => self.panels.bottom.update(cx, PanelState::toggle),
             Action::ToggleRight => self.panels.right.update(cx, PanelState::toggle),
@@ -811,12 +892,12 @@ impl Shell {
             },
             Action::Back => {
                 if self.history.back() {
-                    self.show_current(window, cx);
+                    self.show_or_leave(false, window, cx);
                 }
             }
             Action::Forward => {
                 if self.history.forward() {
-                    self.show_current(window, cx);
+                    self.show_or_leave(true, window, cx);
                 }
             }
         }
@@ -951,7 +1032,15 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.navigate(Route::Project(project, crate::nav::ProjectTab::Files), window, cx);
+        let route = Route::Project(project, crate::nav::ProjectTab::Files);
+        if let Some(other) = self.elsewhere(route, cx) {
+            let path = path.to_string();
+            windows::act(other, cx, move |s, window, cx| {
+                s.open_in_files(project, &path, at, window, cx);
+            });
+            return;
+        }
+        self.navigate(route, window, cx);
         let files = self
             .view
             .clone()
@@ -967,11 +1056,27 @@ impl Shell {
     fn with_git(
         &mut self,
         project: uuid::Uuid,
+        act: impl FnOnce(&mut crate::views::git::GitView, &mut Window, &mut Context<crate::views::git::GitView>)
+        + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let route = Route::Project(project, crate::nav::ProjectTab::Git);
+        if let Some(other) = self.elsewhere(route, cx) {
+            windows::act(other, cx, move |s, window, cx| s.navigate(route, window, cx));
+            windows::act(other, cx, move |s, window, cx| s.in_git(act, window, cx));
+            return;
+        }
+        self.navigate(route, window, cx);
+        self.in_git(act, window, cx);
+    }
+
+    fn in_git(
+        &mut self,
         act: impl FnOnce(&mut crate::views::git::GitView, &mut Window, &mut Context<crate::views::git::GitView>),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.navigate(Route::Project(project, crate::nav::ProjectTab::Git), window, cx);
         let git = self
             .view
             .clone()
@@ -1023,7 +1128,11 @@ impl Shell {
 
     /// Opens the workflow runs of a project in the GitHub section.
     fn show_actions(&mut self, project: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.with_github(|p, window, cx| p.show_actions(project, window, cx), window, cx);
+        self.with_github(
+            move |p, window, cx| p.show_actions(project, window, cx),
+            window,
+            cx,
+        );
     }
 
     /// Opens a pull request, an issue… of a project in the GitHub section.
@@ -1033,7 +1142,12 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.with_github(|p, window, cx| p.show_subject(subject, window, cx), window, cx);
+        let subject = subject.clone();
+        self.with_github(
+            move |p, window, cx| p.show_subject(&subject, window, cx),
+            window,
+            cx,
+        );
     }
 
     /// Opens the pull requests of the account in the GitHub section.
@@ -1048,11 +1162,30 @@ impl Shell {
             &mut crate::views::github::page::GitHubPage,
             &mut Window,
             &mut Context<crate::views::github::page::GitHubPage>,
+        ) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let route = Route::of(Page::GitHub);
+        if let Some(other) = self.elsewhere(route, cx) {
+            windows::act(other, cx, move |s, window, cx| s.navigate(route, window, cx));
+            windows::act(other, cx, move |s, window, cx| s.in_github(act, window, cx));
+            return;
+        }
+        self.navigate(route, window, cx);
+        self.in_github(act, window, cx);
+    }
+
+    fn in_github(
+        &mut self,
+        act: impl FnOnce(
+            &mut crate::views::github::page::GitHubPage,
+            &mut Window,
+            &mut Context<crate::views::github::page::GitHubPage>,
         ),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.navigate(Route::of(Page::GitHub), window, cx);
         if let Ok(page) = self
             .view
             .clone()
@@ -1142,11 +1275,14 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.navigate(
-            Route::Project(project, crate::nav::ProjectTab::Terminals),
-            window,
-            cx,
-        );
+        let route = Route::Project(project, crate::nav::ProjectTab::Terminals);
+        if let Some(other) = self.elsewhere(route, cx) {
+            windows::act(other, cx, move |s, window, cx| {
+                s.run_saved_command(project, command, window, cx);
+            });
+            return;
+        }
+        self.navigate(route, window, cx);
         let terminals = self
             .view
             .clone()
@@ -1175,18 +1311,49 @@ impl Shell {
         });
     }
 
+    /// Where the terminals of this window are shown; opened when needed.
+    /// `None`: another window has them.
+    fn terminals_here(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<Entity<TerminalArea>> {
+        if let Scene::Terminals(_) = self.scene {
+            return self.view.clone().downcast::<TerminalArea>().ok();
+        }
+        let workspace = crate::views::terminal::workspace::workspace(&self.services, cx);
+        let owner = workspace.read(cx).owner_area();
+        let here = window.window_handle().window_id();
+        if let Some(area) = owner.clone().filter(|a| a.read(cx).window() == here)
+            && area != self.terminal_panel
+        {
+            return Some(area);
+        }
+        if self.is_apart() {
+            return None;
+        }
+        if owner.is_some() {
+            self.terminal_panel.update(cx, TerminalArea::claim);
+        }
+        if self.panels.bottom.read(cx).is_collapsed() {
+            self.panels.bottom.update(cx, |p, cx| p.set_collapsed(false, cx));
+        }
+        Some(self.terminal_panel.clone())
+    }
+
+    /// Runs `act` in the main window.
+    fn in_main(
+        cx: &mut Context<Self>,
+        act: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        if let Some(main) = windows::handle_of(Scene::Main, cx) {
+            windows::act(main, cx, act);
+        }
+    }
+
     /// Runs a terminal command in the place that shows the terminals; the
     /// bottom panel opens when it is that place.
     fn run_terminal(&mut self, command: TerminalCommand, window: &mut Window, cx: &mut Context<Self>) {
-        let workspace = crate::views::terminal::workspace::workspace(&self.services, cx);
-        let area = workspace
-            .read(cx)
-            .owner_area()
-            .unwrap_or_else(|| self.terminal_panel.clone());
-        if area == self.terminal_panel && self.panels.bottom.read(cx).is_collapsed() {
-            self.panels.bottom.update(cx, |p, cx| p.set_collapsed(false, cx));
+        match self.terminals_here(window, cx) {
+            Some(area) => area.update(cx, |a, cx| a.run(command, window, cx)),
+            None => Self::in_main(cx, move |s, window, cx| s.run_terminal(command, window, cx)),
         }
-        area.update(cx, |a, cx| a.run(command, window, cx));
     }
 
     /// The project shown; empty: none.
@@ -1224,14 +1391,11 @@ impl Shell {
     /// Runs a command of `project` where the terminals are shown, after
     /// asking when it is not approved.
     fn run_command(&mut self, what: Runnable, project: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(area) = self.terminals_here(window, cx) else {
+            Self::in_main(cx, move |s, window, cx| s.run_command(what, project, window, cx));
+            return;
+        };
         let workspace = crate::views::terminal::workspace::workspace(&self.services, cx);
-        let area = workspace
-            .read(cx)
-            .owner_area()
-            .unwrap_or_else(|| self.terminal_panel.clone());
-        if area == self.terminal_panel && self.panels.bottom.read(cx).is_collapsed() {
-            self.panels.bottom.update(cx, |p, cx| p.set_collapsed(false, cx));
-        }
         let surface = area.read(cx).surface();
         workspace.update(cx, |w, cx| w.ask_run(surface, what, project, window, cx));
     }
@@ -1244,14 +1408,13 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(area) = self.terminals_here(window, cx) else {
+            Self::in_main(cx, move |s, window, cx| {
+                s.open_terminal_in(dir, project_id, window, cx);
+            });
+            return;
+        };
         let workspace = crate::views::terminal::workspace::workspace(&self.services, cx);
-        let area = workspace
-            .read(cx)
-            .owner_area()
-            .unwrap_or_else(|| self.terminal_panel.clone());
-        if area == self.terminal_panel && self.panels.bottom.read(cx).is_collapsed() {
-            self.panels.bottom.update(cx, |p, cx| p.set_collapsed(false, cx));
-        }
         let surface = area.read(cx).surface();
         workspace.update(cx, |w, cx| w.open_in(surface, dir, project_id, window, cx));
     }
@@ -1260,8 +1423,17 @@ impl Shell {
     /// panel, opened if needed) and gives it the focus.
     pub(crate) fn show_terminal(&mut self, session: &str, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = crate::views::terminal::workspace::workspace(&self.services, cx);
-        if workspace.read(cx).owner_area().is_none() && self.panels.bottom.read(cx).is_collapsed() {
-            self.panels.bottom.update(cx, |p, cx| p.set_collapsed(false, cx));
+        let apart = workspace.read(cx).tab_of(session).and_then(|t| t.window);
+        if let Some(id) = apart
+            && self.scene != Scene::Terminals(id)
+        {
+            windows::show_session(id, session.to_string(), cx);
+            return;
+        }
+        if self.terminals_here(window, cx).is_none() {
+            let session = session.to_string();
+            Self::in_main(cx, move |s, window, cx| s.show_terminal(&session, window, cx));
+            return;
         }
         workspace.update(cx, |w, cx| w.focus(session, window, cx));
     }
@@ -1504,16 +1676,21 @@ fn start_route(settings: &Registry, layout: &Layout) -> Route {
 
 /// Shows a notification as a toast, with a button that opens what it is
 /// about.
-fn toast(n: &crate::notifications::Notification, shell: gpui::WeakEntity<Shell>, cx: &mut App) {
+fn toast(n: &crate::notifications::Notification, cx: &mut App) {
     use crate::notifications::Severity;
     if !n.toast {
         return;
     }
     let action = n.draft.target.clone().map(|target| {
         let label = target.label();
-        let run: nexora_widgets::toast::ToastRun = Rc::new(move |window, cx| {
+        let run: nexora_widgets::toast::ToastRun = Rc::new(move |_, cx| {
             let target = target.clone();
-            let _ = shell.update(cx, |shell, cx| shell.open_target(target, window, cx));
+            // The toast may be in another window than its shell.
+            if let Some(main) = windows::handle_of(Scene::Main, cx) {
+                windows::act(main, cx, move |shell, window, cx| {
+                    shell.open_target(target, window, cx);
+                });
+            }
         });
         ToastAction {
             label: label.into(),
@@ -1626,6 +1803,7 @@ impl Render for Shell {
         } else {
             theme.palette.bg.alpha(0.78).into()
         };
+        let apart = self.is_apart();
         let overlay = self.overlay.as_ref().map(|o| o.view.clone());
         let quit = self.quit.dialog.as_ref().map(|(d, _)| d.clone());
         let external = self.external.as_ref().map(|(d, _)| d.clone());
@@ -1643,9 +1821,15 @@ impl Render for Shell {
             .text_color(theme.palette.text)
             .font(nexora_ui::fonts::sans())
             .text_size(text_px(nexora_ui::theme::text::SM.size))
-            .child(self.topbar(window, cx))
-            .child(div().flex_1().min_h_0().child(self.workspace(window, cx)))
-            .child(self.status_bar(cx))
+            .map(|d| {
+                if apart {
+                    d.child(div().flex_1().min_h_0().child(self.content(window, cx)))
+                } else {
+                    d.child(self.topbar(window, cx))
+                        .child(div().flex_1().min_h_0().child(self.workspace(window, cx)))
+                        .child(self.status_bar(cx))
+                }
+            })
             .child(self.nav_menu.clone())
             .when_some(overlay, ParentElement::child)
             .when_some(quit, ParentElement::child)
@@ -1653,11 +1837,39 @@ impl Render for Shell {
             .when_some(naming, ParentElement::child)
             .when_some(confirm, ParentElement::child)
             .when_some(rules, ParentElement::child)
-            .child(self.toaster.clone())
+            .when(!apart || window.is_window_active(), |d| {
+                d.child(self.toaster.clone())
+            })
     }
 }
 
-/// The shell of the window, for the views that have no handle on it.
+/// Whether a window apart leaves `action` to the main window.
+fn for_main(action: Action) -> bool {
+    matches!(
+        action,
+        Action::Notifications
+            | Action::Workspaces
+            | Action::SwitchWorkspace(_)
+            | Action::CustomizeSidebar
+            | Action::NewNote
+            | Action::NewSnippet
+            | Action::SnippetFromSelection
+            | Action::ShowSnippet(_)
+            | Action::ShowTask(_)
+            | Action::ShowNote(_)
+            | Action::TodayNote
+    )
+}
+
+/// The shell of `window`; the main one for a window without.
+fn shell_of(window: &Window, cx: &App) -> Option<Entity<Shell>> {
+    window
+        .root::<Shell>()
+        .flatten()
+        .or_else(|| cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()))
+}
+
+/// The main shell, for the views that have no handle on it.
 pub(crate) struct ShellRef(gpui::WeakEntity<Shell>);
 
 impl gpui::Global for ShellRef {}
@@ -1674,7 +1886,7 @@ pub(crate) fn open_in_files(
     let Ok(project) = uuid::Uuid::parse_str(project) else {
         return;
     };
-    let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+    let Some(shell) = shell_of(window, cx) else {
         return;
     };
     window.defer(cx, move |window, cx| {
@@ -1708,7 +1920,7 @@ pub(crate) fn open_found(found: &crate::deep::Found, window: &mut Window, cx: &m
                 nexora_github::Subjects::Issue(*number)
             };
             let subject = crate::views::github::notifications::OpenSubject(found.place.id.clone(), subject);
-            let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+            let Some(shell) = shell_of(window, cx) else {
                 return;
             };
             window.defer(cx, move |window, cx| {
@@ -1727,7 +1939,7 @@ pub(crate) fn open_in_git(project: &str, target: crate::deep::Target, window: &m
     let Ok(project) = uuid::Uuid::parse_str(project) else {
         return;
     };
-    let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+    let Some(shell) = shell_of(window, cx) else {
         return;
     };
     window.defer(cx, move |window, cx| {
@@ -1813,7 +2025,7 @@ pub(crate) fn task_about(link: nexora_tasks::Link, cx: &mut App) {
 
 /// Runs a command, once the view asking is done.
 pub(crate) fn run_action(action: Action, window: &mut Window, cx: &mut App) {
-    let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+    let Some(shell) = shell_of(window, cx) else {
         return;
     };
     window.defer(cx, move |window, cx| {
@@ -1823,7 +2035,7 @@ pub(crate) fn run_action(action: Action, window: &mut Window, cx: &mut App) {
 
 /// Asks for the variables of a snippet, once the view asking is done.
 pub(crate) fn fill_snippet(snippet: nexora_snippets::Snippet, window: &mut Window, cx: &mut App) {
-    let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+    let Some(shell) = shell_of(window, cx) else {
         return;
     };
     window.defer(cx, move |window, cx| {
@@ -1833,7 +2045,7 @@ pub(crate) fn fill_snippet(snippet: nexora_snippets::Snippet, window: &mut Windo
 
 /// Opens a terminal of NEXORA in the folder `dir` of `project`.
 pub(crate) fn open_terminal_at(project: &str, dir: PathBuf, window: &mut Window, cx: &mut App) {
-    let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+    let Some(shell) = shell_of(window, cx) else {
         return;
     };
     let project = project.to_string();
@@ -1845,7 +2057,7 @@ pub(crate) fn open_terminal_at(project: &str, dir: PathBuf, window: &mut Window,
 /// Runs a command of `project` in a terminal of NEXORA, after asking when
 /// it is not approved.
 pub(crate) fn run_in_terminal(project: &str, what: Runnable, window: &mut Window, cx: &mut App) {
-    let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {
+    let Some(shell) = shell_of(window, cx) else {
         return;
     };
     let project = project.to_string();

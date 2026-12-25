@@ -103,3 +103,4 @@ shell-workspace-rulesFolders = Dossiers ou disques
 shell-workspace-rulesFoldersHint = D:\travail
 shell-workspace-rulesNoTags = Aucun tag n’existe encore.
 shell-workspace-rulesKnownTags = Tags existants : { $tags }
+shell-window-title = { $name } — NEXORA

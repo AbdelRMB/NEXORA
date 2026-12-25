@@ -99,9 +99,7 @@ fn main() {
             cx.spawn(async move |cx| {
                 while activate_rx.next().await.is_some() {
                     cx.update(|cx| {
-                        if let Some(window) = cx.windows().first() {
-                            let _ = window.update(cx, |_, window, _| window.activate_window());
-                        }
+                        shell::activate_main(cx);
                     });
                 }
             })

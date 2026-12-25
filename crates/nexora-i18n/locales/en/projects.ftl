@@ -238,3 +238,4 @@ projects-workspace =
 projects-workspaces-menu = Workspaces
 projects-workspaces-showAll = Show all
 projects-workspaces-onlyWorkspace = Only this workspace
+projects-window-action = Open in a new window

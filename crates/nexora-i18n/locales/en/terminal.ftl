@@ -176,3 +176,5 @@ terminal-history-done = { $command } ({ $time })
 terminal-history-failed = { $command } (code { $code }, { $time })
 terminal-shortcuts-previousCommand = Go to the previous command
 terminal-shortcuts-nextCommand = Go to the next command
+terminal-tabs-newWindow = Move to a new window
+terminal-tabs-mainWindow = Put back in the main window

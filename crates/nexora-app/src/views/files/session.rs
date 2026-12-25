@@ -142,6 +142,24 @@ impl FilesView {
         }));
     }
 
+    /// The project goes to another window: what is open and not saved is
+    /// written now, for the view made there.
+    pub(crate) fn release(project: &str, cx: &mut gpui::App) {
+        let Some(view) = cx.default_global::<super::Kept>().0.remove(project) else {
+            return;
+        };
+        view.update(cx, |this, cx| {
+            this.persisting = None;
+            let Some(store) = this.store.take().filter(|_| this.restored) else {
+                return;
+            };
+            let (session, unsaved) = this.snapshot(cx);
+            if let Err(e) = store.save(&session, &unsaved) {
+                tracing::warn!(error = %e, "cannot keep the files open");
+            }
+        });
+    }
+
     fn snapshot(&self, cx: &gpui::App) -> (Session, Vec<Unsaved>) {
         let mut unsaved = Vec::new();
         let tabs = self
@@ -217,6 +235,7 @@ impl FilesView {
                 if !this.tabs.is_empty() {
                     this.activate(active, cx);
                 }
+                this.restored = true;
             });
         })
         .detach();

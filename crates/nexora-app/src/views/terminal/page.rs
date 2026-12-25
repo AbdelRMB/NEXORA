@@ -145,6 +145,11 @@ impl TerminalsPage {
             .when(active, |d| d.bg(theme.palette.surface))
             .hover(|s| s.bg(theme.palette.surface_hover))
             .on_click(move |_, window, cx| {
+                let apart = ws.read(cx).tab_of(&session).and_then(|t| t.window);
+                if let Some(apart) = apart {
+                    crate::windows::show_session(apart, session.clone(), cx);
+                    return;
+                }
                 area.update(cx, TerminalArea::claim);
                 ws.update(cx, |w, cx| {
                     w.select_tab(&tab, window, cx);

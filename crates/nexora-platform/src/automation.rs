@@ -132,7 +132,7 @@ pub struct Image {
 }
 
 /// The window of a process.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Window(HWND);
 
 /// UI Automation, for the thread that created it.
@@ -142,12 +142,12 @@ pub struct Automation {
     cache: IUIAutomationCacheRequest,
 }
 
-/// The visible window with a title of the process `pid`.
+/// The visible windows with a title of the process `pid`, front to back.
 #[must_use]
-pub fn window_of(pid: u32) -> Option<Window> {
+pub fn windows_of(pid: u32) -> Vec<Window> {
     struct Search {
         pid: u32,
-        found: Option<HWND>,
+        found: Vec<Window>,
     }
     unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
         // SAFETY: `data` is the address of the `Search` below, alive and
@@ -159,16 +159,18 @@ pub fn window_of(pid: u32) -> Option<Window> {
         // SAFETY: both calls only read the state of the window.
         let shown = unsafe { IsWindowVisible(hwnd).as_bool() && GetWindowTextLengthW(hwnd) > 0 };
         if pid == search.pid && shown {
-            search.found = Some(hwnd);
-            return false.into();
+            search.found.push(Window(hwnd));
         }
         true.into()
     }
-    let mut search = Search { pid, found: None };
+    let mut search = Search {
+        pid,
+        found: Vec::new(),
+    };
     // SAFETY: `visit` has the expected signature and `search` outlives the
-    // call. The error only says that the enumeration was stopped.
+    // call. An error leaves the windows found so far.
     let _ = unsafe { EnumWindows(Some(visit), LPARAM(&raw mut search as isize)) };
-    search.found.map(Window)
+    search.found
 }
 
 /// Two threads that load UI Automation at the same moment make one fail.

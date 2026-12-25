@@ -42,13 +42,18 @@ pub(crate) fn move_entry() -> MenuEntry {
     MenuEntry::Item(MenuItem::new("move", msg!("projects-move-action")).icon(IconName::FolderGit2))
 }
 
+/// "Open in a new window" (`window`).
+fn window_entry() -> MenuEntry {
+    MenuEntry::Item(MenuItem::new("window", msg!("projects-window-action")).icon(IconName::ExternalLink))
+}
+
 /// The menu of `projects`: only the actions that apply to all of them.
 /// `folder` is the folder of the repositories.
 #[must_use]
 pub fn project_entries(projects: &[Rc<Project>], tags: &[(String, String)], folder: &Path) -> Vec<MenuEntry> {
-    let Some(first) = projects.first() else {
+    if projects.is_empty() {
         return Vec::new();
-    };
+    }
     let single = projects.len() == 1;
     let present = projects
         .iter()
@@ -76,6 +81,7 @@ pub fn project_entries(projects: &[Rc<Project>], tags: &[(String, String)], fold
                     .icon(IconName::SquareTerminal)
                     .shortcut("Mod+`"),
             ));
+            entries.push(window_entry());
         }
         entries.push(MenuEntry::Separator);
     }
@@ -144,7 +150,6 @@ pub fn project_entries(projects: &[Rc<Project>], tags: &[(String, String)], fold
         let delete = MenuItem::new("delete", msg!("projects-delete-action"));
         entries.push(MenuEntry::Item(delete.icon(IconName::Trash2).danger()));
     }
-    let _ = first;
     entries
 }
 
@@ -485,7 +490,7 @@ mod tests {
         assert_eq!(
             one,
             [
-                "editor", "explorer", "terminal", "favorite", "new-tag", "archive", "hide", "move",
+                "editor", "explorer", "terminal", "window", "favorite", "new-tag", "archive", "hide", "move",
                 "exclude", "remove", "delete"
             ]
         );

@@ -20,6 +20,7 @@ Décision technique : [ADR-0010](./adr/0010-pty-et-transport-du-terminal.md).
 - Quand le shell se termine, son code de sortie s'affiche ; « Restart » ouvre un nouveau terminal à la même place (même shell, profil, projet et titre).
 - **Recherche dans la sortie** : `Ctrl+F` ou la loupe ; `Entrée` et `Maj+Entrée` passent aux occurrences suivante et précédente ; options de casse et d'expression régulière ; `Échap` ferme.
 - **Dans un projet** : « Open in terminal » dans le menu d'un projet (vue *Projects*, ou `Ctrl+`` `) ouvre le panneau inférieur et un nouveau terminal dans le dossier du projet.
+- **Dans sa fenêtre** : « Move to a new window » dans le menu d'un onglet. Fermer cette fenêtre, ou « Put back in the main window », remet l'onglet dans la fenêtre principale sans arrêter ses programmes ; au démarrage suivant, il est restauré dans la fenêtre principale.
 - Sélection à la souris (mot au double-clic, ligne au triple-clic, extension avec `Maj`). Copier : `Ctrl+Shift+C`, ou `Ctrl+C` avec une sélection (ou la copie automatique de la sélection, si l'option est activée). Coller : `Ctrl+V` ou `Maj+Inser`. Clic droit : copie la sélection, sinon colle (réglable).
 - Coller plusieurs lignes demande une confirmation (option activée par défaut) : chaque ligne peut s'exécuter comme une commande.
 - `Ctrl`+survol souligne les liens et les chemins ; `Ctrl`+clic ouvre un lien `http` ou `https` dans le navigateur ; les autres schémas sont ignorés.
