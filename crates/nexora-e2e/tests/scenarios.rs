@@ -68,9 +68,16 @@ fn a_file_is_staged_and_committed() {
         &app.t(&msg!("git-changes-unstageFile", path = "new.txt")),
     );
     app.fill(&app.t(&msg!("git-commit-title")), "feat: new file");
-    app.click(Control::BUTTON, &msg!("git-commit-button", branch = "main"));
-    // The default branch asks first.
-    app.see(&app.t(&msg!("git-commit-confirmTitle")));
+    // The default branch asks first. The button waits for Git to confirm
+    // what is staged.
+    let asked = app.t(&msg!("git-commit-confirmTitle"));
+    wait_for("the confirmation", || {
+        let open = app.elements().iter().any(|e| e.name == asked);
+        if !open {
+            app.click(Control::BUTTON, &msg!("git-commit-button", branch = "main"));
+        }
+        open
+    });
     app.click(Control::BUTTON, &msg!("git-commit-confirm"));
     wait_for("the commit", || {
         world.git(&dir, &["log", "-1", "--format=%s"]) == "feat: new file"
@@ -838,7 +845,15 @@ fn the_issues_are_sorted_and_answered_by_a_branch() {
     std::thread::sleep(Duration::from_millis(400));
     app.shot("sorting-milestone");
     app.click(Control::BUTTON, &msg!("ui-confirm-cancel"));
-    app.click_last(Control::BUTTON, &app.t(&msg!("ui-dialog-close")));
+    // That of the dialog: a notification has a button of the same name.
+    let edit = app.t(&msg!("github-sorting-editOf", name = "Later"));
+    let row = app.find(Control::BUTTON, &edit).bounds;
+    let name = app.t(&msg!("ui-dialog-close"));
+    let close = app.elements().into_iter().find(|e| {
+        let below = e.bounds.top > row.bottom && e.bounds.left < row.right;
+        e.control == Control::BUTTON && e.name == name && below
+    });
+    app.click_on(&close.expect("the dialog can be closed"));
     // A branch of its own.
     app.click_named(Control::LIST_ITEM, "Fix the zoom");
     app.click(Control::BUTTON, &msg!("github-issues-more"));
@@ -2570,6 +2585,8 @@ fn a_branch_is_opened_in_its_own_folder() {
 
     // It is a project like another.
     app.click(Control::BUTTON, &msg!("git-worktrees-open"));
+    // The page left also shows its name.
+    app.gone(&remove);
     app.see("demo-fix-login");
     app.click(Control::TAB, &msg!("git-view-worktrees"));
     app.see(&app.t(&msg!("git-worktrees-main")));

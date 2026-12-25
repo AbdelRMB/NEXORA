@@ -181,17 +181,10 @@ impl World {
         let project = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
         let (key, folder) = (self.root.join("catalogue.key"), self.root.join("catalogue"));
         std::fs::write(&key, "07".repeat(32)).unwrap();
-        let made = Command::new("cargo")
-            .args([
-                "run",
-                "--quiet",
-                "--locked",
-                "--package",
-                "xtask",
-                "--",
-                "extensions",
-                "--key",
-            ])
+        // The one that runs these tests: `cargo run` would build it again,
+        // and Windows refuses to replace a program that runs.
+        let made = Command::new(executable().with_file_name("xtask.exe"))
+            .args(["extensions", "--key"])
             .arg(key)
             .arg("--out")
             .arg(&folder)
