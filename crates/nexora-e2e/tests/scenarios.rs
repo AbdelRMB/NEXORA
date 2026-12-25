@@ -1991,3 +1991,40 @@ fn the_look_of_the_editor_is_shared() {
     app.shot("editor-snippet");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn two_files_are_shown_at_once() {
+    let world = World::new();
+    let dir = world.repository("demo");
+    std::fs::write(dir.join("one.rs"), "fn one() {}\n").unwrap();
+    std::fs::write(dir.join("two.rs"), "fn two() {}\n").unwrap();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-projects"));
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-files"));
+    for name in ["one.rs", "two.rs"] {
+        app.open(&app.find(Control::TREE_ITEM, name));
+        app.find(Control::TAB, name);
+    }
+    app.click(Control::BUTTON, &msg!("files-split-right"));
+    app.find(Control::BUTTON, &app.t(&msg!("files-split-below")));
+    app.shot("split-right");
+    app.click(Control::BUTTON, &msg!("files-split-below"));
+    app.click_named(Control::TREE_ITEM, "README.md");
+    app.shot("split-down");
+    // The tabs are written once nothing changes for a second.
+    std::thread::sleep(Duration::from_millis(1500));
+    app.close();
+    // The panes come back.
+    let app = world.start();
+    page(&app, &msg!("shell-nav-projects"));
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-files"));
+    app.find(Control::BUTTON, &app.t(&msg!("files-split-beside")));
+    for name in ["one.rs", "README.md", "two.rs"] {
+        app.find(Control::TAB, name);
+    }
+    app.shot("split-again");
+    app.close();
+}

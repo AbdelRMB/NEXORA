@@ -11,6 +11,7 @@ pub(crate) mod outline;
 mod preview;
 mod run;
 pub(crate) mod session;
+mod split;
 mod state;
 mod tabs;
 mod workflow;
@@ -105,8 +106,10 @@ pub struct FilesView {
     panel: Entity<PanelState>,
     /// The files open.
     tabs: Vec<tabs::Tab>,
-    /// The tab on screen.
+    /// The tab on screen, in the active pane.
     active: usize,
+    /// The second pane, when there is one.
+    split: Option<split::Split>,
     /// The tabs are on screen (a narrow window shows the tree or them).
     shown: bool,
     menu: Entity<Menu>,
@@ -292,6 +295,7 @@ impl FilesView {
             panel,
             tabs: Vec::new(),
             active: 0,
+            split: None,
             shown: false,
             menu,
             options,
@@ -810,16 +814,7 @@ impl Render for FilesView {
         for tab in &self.tabs {
             tab.preview.update(cx, |p, _| p.alone = narrow);
         }
-        let open = self.active_preview().cloned().map(|preview| {
-            div()
-                .flex()
-                .flex_col()
-                .size_full()
-                .min_h_0()
-                .child(self.tab_bar(cx))
-                .child(div().flex_1().min_h_0().child(preview))
-                .into_any_element()
-        });
+        let open = self.panes(narrow, cx);
         let tree = div()
             .flex()
             .flex_col()

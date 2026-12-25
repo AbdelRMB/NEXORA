@@ -21,6 +21,9 @@ pub(super) struct SavedTab {
     /// The cursor, from 1.
     pub(super) line: usize,
     pub(super) column: usize,
+    /// In the second pane.
+    #[serde(default)]
+    pub(super) second: bool,
 }
 
 /// The tabs of a project.
@@ -28,6 +31,12 @@ pub(super) struct SavedTab {
 pub(super) struct Session {
     pub(super) tabs: Vec<SavedTab>,
     pub(super) active: usize,
+    /// Two panes; true: one above the other.
+    #[serde(default)]
+    pub(super) down: Option<bool>,
+    /// The tab shown in the pane that is not active.
+    #[serde(default)]
+    pub(super) beside: Option<usize>,
 }
 
 /// The changes not saved of a file.
@@ -153,6 +162,7 @@ impl FilesView {
                     pinned: tab.pinned,
                     line,
                     column,
+                    second: tab.second,
                 }
             })
             .collect();
@@ -160,6 +170,8 @@ impl FilesView {
             Session {
                 tabs,
                 active: self.active,
+                down: self.split.as_ref().map(|s| s.down),
+                beside: self.split.as_ref().and_then(|_| self.shown_in(!self.side())),
             },
             unsaved,
         )
@@ -176,7 +188,19 @@ impl FilesView {
             let _ = this.update_in(cx, |this, window, cx| {
                 for tab in &session.tabs {
                     let at = Some((tab.line.max(1), tab.column.max(1)));
-                    this.open(&tab.path, tab.pinned, at, window, cx);
+                    // Pinned until all are open: the next one would replace it.
+                    this.open(&tab.path, true, at, window, cx);
+                }
+                for tab in &session.tabs {
+                    if let Some(index) = this.tab_of(&tab.path, cx) {
+                        this.tabs[index].second = tab.second;
+                        this.tabs[index].pinned = tab.pinned;
+                    }
+                }
+                let active = session.active.min(this.tabs.len().saturating_sub(1));
+                if let Some(down) = session.down {
+                    this.active = active;
+                    this.restore_split(down, session.beside, cx);
                 }
                 for change in unsaved {
                     let index = if let Some(index) = this.tab_of(&change.path, cx) {
@@ -191,7 +215,6 @@ impl FilesView {
                         .update(cx, |p, _| p.restore_later(change.text));
                 }
                 if !this.tabs.is_empty() {
-                    let active = session.active.min(this.tabs.len() - 1);
                     this.activate(active, cx);
                 }
             });
@@ -217,8 +240,11 @@ mod tests {
                 pinned: true,
                 line: 3,
                 column: 2,
+                second: true,
             }],
             active: 0,
+            down: Some(true),
+            beside: Some(0),
         };
         let changes = |paths: &[&str]| -> Vec<Unsaved> {
             paths
@@ -234,5 +260,9 @@ mod tests {
         store.save(&session, &changes(&["b.rs"])).unwrap();
         assert_eq!(store.load().1, changes(&["b.rs"]));
         assert_ne!(name_of("a.rs"), name_of("b.rs"));
+        // Written before the panes.
+        let old = r#"{"tabs":[{"path":"a","pinned":false,"line":1,"column":1}],"active":0}"#;
+        let old: Session = serde_json::from_str(old).unwrap();
+        assert!(old.down.is_none() && !old.tabs[0].second);
     }
 }

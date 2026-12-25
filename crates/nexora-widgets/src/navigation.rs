@@ -311,6 +311,14 @@ pub struct DraggedTab {
     id: SharedString,
 }
 
+impl DraggedTab {
+    /// The identifier of the tab.
+    #[must_use]
+    pub fn id(&self) -> &SharedString {
+        &self.id
+    }
+}
+
 /// A new order of tabs.
 pub type OnReorder = Rc<dyn Fn(Vec<SharedString>, &mut Window, &mut App)>;
 
@@ -330,6 +338,7 @@ pub struct TabBar {
     on_reorder: Option<OnReorder>,
     on_rename: Option<OnSelect>,
     on_menu: Option<OnTabMenu>,
+    on_receive: Option<OnSelect>,
     end: Vec<AnyElement>,
 }
 
@@ -355,6 +364,7 @@ impl TabBar {
             on_reorder: None,
             on_rename: None,
             on_menu: None,
+            on_receive: None,
             end: Vec::new(),
         }
     }
@@ -373,6 +383,13 @@ impl TabBar {
         handler: impl Fn(&SharedString, Point<Pixels>, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_menu = Some(Rc::new(handler));
+        self
+    }
+
+    /// A tab dragged from another strip is dropped on this one.
+    #[must_use]
+    pub fn on_receive(mut self, handler: impl Fn(&SharedString, &mut Window, &mut App) + 'static) -> Self {
+        self.on_receive = Some(Rc::new(handler));
         self
     }
 
@@ -539,6 +556,7 @@ impl RenderOnce for TabBar {
                             let reorder = self.on_reorder.clone();
                             let (ids, target) = (ids.clone(), id.clone());
                             let bar_id = bar.clone();
+                            let receive = self.on_receive.clone();
                             d.on_drag(
                                 DraggedTab {
                                     bar: bar.clone(),
@@ -552,6 +570,9 @@ impl RenderOnce for TabBar {
                             .drag_over::<DraggedTab>(move |s, _, _, _| s.bg(theme.palette.surface_hover))
                             .on_drop(move |dragged: &DraggedTab, window, cx| {
                                 if dragged.bar != bar_id {
+                                    if let Some(receive) = &receive {
+                                        receive(&dragged.id, window, cx);
+                                    }
                                     return;
                                 }
                                 if let (Some(reorder), Some(order)) =
@@ -588,7 +609,7 @@ impl RenderOnce for TabBar {
             })
             .collect();
         div()
-            .id(self.id)
+            .id(self.id.clone())
             .accessible(Role::TabList, tr(&self.label, cx))
             .flex()
             .flex_shrink_0()
@@ -604,6 +625,14 @@ impl RenderOnce for TabBar {
                     .min_w_0()
                     .h_full()
                     .items_center()
+                    .when_some(self.on_receive, |d, receive| {
+                        let bar = self.id.clone();
+                        d.on_drop(move |dragged: &DraggedTab, window, cx| {
+                            if dragged.bar != bar {
+                                receive(&dragged.id, window, cx);
+                            }
+                        })
+                    })
                     .children(tabs),
             )
             .when(!self.end.is_empty(), |d| {
