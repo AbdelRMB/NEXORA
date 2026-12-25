@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.20] - 2026-12-25
+
 ### Ajouté
 
 - Notifications : une cloche dans la barre du haut, avec le nombre de non lues, ouvre le centre de notifications. Il garde les 30 derniers jours, classés par jour, se filtre par catégorie ou sur les non lues ; une notification se marque lue, se retire, ou ouvre ce dont elle parle.
