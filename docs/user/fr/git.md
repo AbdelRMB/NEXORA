@@ -8,7 +8,7 @@ NEXORA utilise le Git installé sur votre ordinateur, avec votre configuration, 
 2. Indexez un fichier avec sa case, ou seulement certaines lignes depuis les différences.
 3. Écrivez un titre, puis appuyez sur le bouton de commit. *Modifier le dernier commit (amend)* le change au lieu d’en ajouter un. Le brouillon du message est gardé jusqu’au commit.
 
-NEXORA vous avertit d’un fichier très volumineux ou qui semble contenir des identifiants, et d’un commit sur une branche protégée. Avec votre propre clé Gemini (*Paramètres › Git*), le bouton ✨ rédige le message à partir des modifications indexées, qui sont alors envoyées à Google. Rien n’est envoyé sans ce bouton.
+NEXORA vous avertit d’un fichier très volumineux ou qui semble contenir des identifiants, et d’un commit sur une branche protégée. Avec votre propre clé Gemini (*Paramètres › Git*), le bouton ✨ rédige le message à partir des modifications indexées, qui sont alors envoyées à Google. Rien n’est envoyé sans ce bouton. Dans l’historique, le bouton ✨ d’un commit le résume ; il montre d’abord ce qui sera envoyé.
 
 ## Fetch, pull et push
 

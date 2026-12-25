@@ -2666,3 +2666,74 @@ fn the_graph_shows_the_branches_chosen() {
     app.see("Merge login");
     app.shot("graph-main-line");
 }
+
+#[test]
+#[ignore = "drives the real application: cargo xtask e2e"]
+fn the_assistant_shows_what_it_sends_first() {
+    let world = World::new();
+    let dir = world.repository("demo");
+    World::write(&dir, "main.txt", "hello\nworld\n");
+    World::write(&dir, ".env", "PASSWORD=hunter2\n");
+    world.git(&dir, &["add", "-f", "."]);
+    world.git(&dir, &["commit", "-q", "-m", "Say hello"]);
+    let answer = "The commit adds a **greeting**.\n\n- `main.txt` says hello.\n- Nothing else changes.";
+    world.github.with(|s| {
+        s.elsewhere.insert(
+            "/v1beta/models/gemini-3.5-flash-lite:generateContent".into(),
+            json!({"candidates": [{"content": {"parts": [{"text": answer}]}}]}),
+        );
+    });
+    let app = world.start();
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-git"));
+    app.click(Control::TAB, &msg!("git-view-history"));
+    app.click_named(Control::LIST_ITEM, "Say hello");
+    // Without a key, nothing is read.
+    app.click(Control::BUTTON, &msg!("git-history-explain"));
+    app.see(&app.t(&msg!("common-errors-AI_KEY_MISSING")));
+    app.shot("assistant-no-key");
+    app.press(Key::Escape);
+    page(&app, &msg!("shell-nav-settings"));
+    page(&app, &msg!("settings-sections-git"));
+    // Masked: what is typed cannot be read back.
+    app.click(Control::EDIT, &msg!("settings-gemini-key"));
+    app.type_text("a-key");
+    app.click(Control::BUTTON, &msg!("settings-gemini-save"));
+    app.see(&app.t(&msg!("settings-gemini-works")));
+    app.shot("assistant-settings");
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-git"));
+    app.click(Control::TAB, &msg!("git-view-history"));
+    app.click_named(Control::LIST_ITEM, "Say hello");
+    app.click(Control::BUTTON, &msg!("git-history-explain"));
+    app.find(Control::BUTTON, &app.t(&msg!("views-explain-send")));
+    app.shot("assistant-consent");
+    app.click(Control::BUTTON, &msg!("views-explain-send"));
+    app.find(Control::BUTTON, &app.t(&msg!("views-explain-copy")));
+    app.shot("assistant-answer");
+    app.press(Key::Escape);
+
+    // The last command of a terminal, with what it wrote.
+    page(&app, &msg!("shell-nav-settings"));
+    page(&app, &msg!("settings-sections-terminal"));
+    app.scroll(-30);
+    app.click(Control::BUTTON, &msg!("settings-terminal-integration"));
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-terminals"));
+    app.click(Control::BUTTON, &msg!("terminal-new-label"));
+    app.find(Control::BUTTON, &app.t(&msg!("terminal-history-label")));
+    std::thread::sleep(Duration::from_secs(4));
+    app.click(Control::RADIO, &msg!("terminal-project-commands"));
+    app.click(Control::BUTTON, &msg!("terminal-commands-new"));
+    app.fill(&app.t(&msg!("terminal-commands-name")), "Wrong");
+    app.fill(&app.t(&msg!("terminal-commands-command")), "git checkout nowhere");
+    app.click(Control::BUTTON, &msg!("terminal-commands-save"));
+    app.click(Control::BUTTON, &msg!("terminal-commands-run", name = "Wrong"));
+    app.click(Control::RADIO, &msg!("terminal-consent-activeTerminal"));
+    app.click(Control::BUTTON, &msg!("terminal-consent-run"));
+    std::thread::sleep(Duration::from_secs(2));
+    app.click(Control::RADIO, &msg!("terminal-project-terminals"));
+    app.click(Control::BUTTON, &msg!("terminal-explain"));
+    app.find(Control::BUTTON, &app.t(&msg!("views-explain-send")));
+    app.shot("assistant-terminal");
+}

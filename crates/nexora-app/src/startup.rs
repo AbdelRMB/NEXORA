@@ -328,8 +328,8 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     let projects =
         crate::projects::Projects::new(db.clone(), discovery.clone(), settings.clone(), bus.clone());
     let store = Arc::new(vault());
-    // Tests never touch Google.
-    let server = (cfg!(test) || e2e().is_some()).then(|| NOWHERE.to_string());
+    // Tests never touch Google: the fake server of the registry answers.
+    let server = (cfg!(test) || e2e().is_some()).then(registry_server);
     let assistant = crate::assistant::Assistant::new(store.clone(), server);
     let git = crate::git::GitService::new(crate::git::Deps {
         db: db.clone(),

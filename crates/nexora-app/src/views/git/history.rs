@@ -9,6 +9,7 @@ use gpui::{
     ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder, uniform_list,
 };
+use nexora_ai::Topic;
 use nexora_git::{Commit, GraphRow, LogOptions};
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
@@ -28,6 +29,7 @@ use super::diff::{self, Prepared};
 use super::graph_branches::{Chosen, GraphBranches};
 use super::{GitView, Loaded, faint, graph};
 use crate::git::Details;
+use crate::views::explain::{Closed, ExplainDialog};
 
 /// Commits read at a time.
 const PAGE: usize = 100;
@@ -61,6 +63,7 @@ pub(super) struct State {
     scope: Scope,
     /// Merges without the commits they brought.
     first_parent: bool,
+    pub(super) explaining: Option<(Entity<ExplainDialog>, Subscription)>,
     pub(super) choosing: Option<(Entity<GraphBranches>, Subscription)>,
     path: String,
     commits: Loaded<Vec<Commit>>,
@@ -99,6 +102,7 @@ impl State {
             text: String::new(),
             scope: Scope::default(),
             first_parent: false,
+            explaining: None,
             choosing: None,
             path: String::new(),
             commits: Loaded::Loading,
@@ -237,6 +241,20 @@ impl GitView {
             }
             _ => None,
         };
+    }
+
+    /// Asks the assistant to sum up a commit; what is sent is shown first.
+    fn explain_commit(&mut self, hash: String, window: &mut Window, cx: &mut Context<Self>) {
+        let (service, id) = (self.service.clone(), self.id.clone());
+        let assistant = self.service.assistant();
+        let read = move || service.commit_patch(&id, &hash);
+        let dialog = cx.new(|cx| ExplainDialog::new(assistant, Topic::Diff, read, window, cx));
+        let closed = cx.subscribe(&dialog, |this, _, _: &Closed, cx| {
+            this.history.explaining = None;
+            cx.notify();
+        });
+        self.history.explaining = Some((dialog, closed));
+        cx.notify();
     }
 
     /// Opens the choice of the branches of the graph.
@@ -409,7 +427,7 @@ impl GitView {
             Loaded::Failed(e) => return ErrorState::new("git-commit-detail-error", e).into_any_element(),
             Loaded::Ready(d) => d,
         };
-        let hash = commit.hash.clone();
+        let (hash, explained) = (commit.hash.clone(), commit.hash.clone());
         div()
             .flex()
             .flex_col()
@@ -448,6 +466,20 @@ impl GitView {
                                     .truncate()
                                     .font(nexora_ui::fonts::mono())
                                     .child(commit.hash.clone()),
+                            )
+                            .child(
+                                IconButton::new(
+                                    "git-explain",
+                                    IconName::Sparkles,
+                                    msg!("git-history-explain"),
+                                )
+                                .size(ButtonSize::Xs)
+                                .variant(ButtonVariant::Ghost)
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
+                                        this.explain_commit(explained.clone(), window, cx);
+                                    },
+                                )),
                             )
                             .child(
                                 IconButton::new(

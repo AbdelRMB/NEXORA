@@ -611,6 +611,9 @@ mod tests {
         assert_eq!(texts, [fails, "cd /", "echo done"], "{}", screen());
         let now = session.folder().to_string_lossy().replace('\\', "/");
         assert!(now.to_lowercase().starts_with(folder_of), "{now}");
+        let asked = session.in_question();
+        assert!(asked.contains("echo done\ndone"), "{asked}");
+        assert!(!asked.contains("cd /"), "only the last command: {asked}");
         assert!(session.show_command(0));
         session.close();
     }

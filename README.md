@@ -200,7 +200,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Mises à jour | Mise à jour signée intégrée | ✅ | RC | Essentielle |
 | Extensions tierces | Runtime isolé (WASM), catalogue | 🔭 | V1.x | Future |
 | Forges | GitLab, Bitbucket, GitHub Enterprise | 🔭 | V1.x / V2 | Future |
-| Outils | Docker, bases de données, client API, assistant IA | 🔭 | V2+ | Future |
+| Git, Terminal | Résumé d'un commit et explication d'une sortie de terminal par Gemini, avec votre clé et votre accord | ✅ | V2+ | Future |
+| Outils | Docker, bases de données, client API | 🔭 | V2+ | Future |
 | Plateformes | Support officiel Linux et macOS | 🔭 | V1.x | Future |
 
 Le détail complet (identifiants de tâches, priorités P0 à P3, complexité, critères d'acceptation) est dans [ROADMAP.md](./ROADMAP.md).

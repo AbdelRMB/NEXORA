@@ -3,6 +3,7 @@
 mod blame;
 pub mod dashboard;
 pub mod environments;
+pub mod explain;
 pub mod extensions;
 pub mod files;
 pub mod git;

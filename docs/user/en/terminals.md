@@ -23,6 +23,10 @@ The menu of a tab renames it, moves it to its own window, or exports its output 
 
 Save the commands of a project (build, tests, server…) in its *Terminals* tab, then run them from there or from the palette. NEXORA shows the exact command and asks for your approval the first time, and again if it changes.
 
+## Explain an output
+
+With your Gemini key (*Settings › Git*), the ✨ button of the bar explains the selection or the last command. The text is shown to you, and leaves only if you press *Send*.
+
 ## Shell integration (experimental)
 
 Turned on in *Settings › Terminal*, it shows whether each command succeeded, follows the current folder and tells you when a long command ends. It is automatic for PowerShell and Git Bash only.

@@ -171,3 +171,27 @@ fn a_malformed_key_or_an_empty_patch_is_refused_before_any_request() {
     assert_eq!(e.code(), ErrorCode::InvalidArgument);
     assert!(!format!("{:?}", Gemini::new(SERVER, "secret-key").unwrap()).contains("secret-key"));
 }
+
+#[test]
+fn a_long_output_keeps_its_end() {
+    let text = format!("{}error: the end\n", "é line\n".repeat(MAX_PATCH / 4));
+    let sent = trim_text(Topic::Output, &text);
+    assert!(sent.len() < MAX_PATCH + 64);
+    assert!(sent.starts_with("[... the start of the output is left out ...]\né line\n"));
+    assert!(sent.ends_with("error: the end\n"));
+    assert!(trim_text(Topic::Diff, &text).starts_with("é line"));
+}
+
+#[test]
+fn an_explanation_is_asked_in_the_language_of_the_user() {
+    let (url, request) = serve_once(200, ANSWER);
+    let gemini = Gemini::new(&url, "k").unwrap();
+    let said = gemini
+        .explain(Topic::Output, "error: no such file", "French")
+        .unwrap();
+    assert!(said.starts_with("fix(ui)"));
+    let request = request.join().unwrap();
+    assert!(request.contains("in French") && request.contains("error: no such file"));
+    let e = gemini.explain(Topic::Diff, " \n", "French").unwrap_err();
+    assert_eq!(e.code(), ErrorCode::InvalidArgument);
+}

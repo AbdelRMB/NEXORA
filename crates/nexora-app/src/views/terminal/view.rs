@@ -16,6 +16,7 @@ use gpui::{
     ScrollDelta, ScrollEvent, StatefulInteractiveElement, Styled, StyledText, Subscription, Task, Window,
     canvas, div, px,
 };
+use nexora_ai::Topic;
 use nexora_core::{AppError, ErrorCode};
 use nexora_i18n::{Msg, Text, msg};
 use nexora_settings::definitions as keys;
@@ -42,6 +43,7 @@ use super::grid::{self, Colours, Frame, Marks};
 use super::keys as input;
 use super::search::Search;
 use crate::startup::Services;
+use crate::views::explain::{Closed, ExplainDialog};
 
 /// Lines scrolled by a notch of the wheel.
 const NOTCH: f32 = 3.0;
@@ -130,6 +132,7 @@ pub struct TerminalView {
     search: Option<SearchBar>,
     blink_on: bool,
     confirm: Option<Entity<ConfirmDialog>>,
+    explaining: Option<(Entity<ExplainDialog>, Subscription)>,
     /// Key latency, measured only when asked (`latency::enabled`).
     latency: Option<super::latency::Latency>,
     _tasks: Vec<Task<()>>,
@@ -220,6 +223,7 @@ impl TerminalView {
             search: None,
             blink_on: true,
             confirm: None,
+            explaining: None,
             latency: super::latency::enabled().then(super::latency::Latency::default),
             _tasks: vec![wake, blink],
             subscriptions: Vec::new(),
@@ -437,6 +441,22 @@ impl TerminalView {
             return;
         }
         self.send_paste(&text, cx);
+    }
+
+    /// Asks the assistant about the selection or the last command; what is
+    /// sent is shown first.
+    pub(super) fn explain(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let session = self.session.clone();
+        let assistant = self.services.assistant.clone();
+        let read = move || Ok(session.in_question());
+        let dialog = cx.new(|cx| ExplainDialog::new(assistant, Topic::Output, read, window, cx));
+        let closed = cx.subscribe_in(&dialog, window, |this, _, _: &Closed, window, cx| {
+            this.explaining = None;
+            window.focus(&this.focus, cx);
+            cx.notify();
+        });
+        self.explaining = Some((dialog, closed));
+        cx.notify();
     }
 
     fn send_paste(&mut self, text: &str, cx: &mut Context<Self>) {
@@ -1025,7 +1045,8 @@ impl Render for TerminalView {
         self.measure_frame(window, cx);
         let colours = Colours::new(theme.palette, theme.accent.color);
         let frame = self.read_frame(&colours, &m.font);
-        let focused = self.focus.contains_focused(window, cx) && self.confirm.is_none();
+        let focused =
+            self.focus.contains_focused(window, cx) && self.confirm.is_none() && self.explaining.is_none();
         let cursor = self.cursor(&frame, &m, self.focus.is_focused(window), &theme, cx);
         let exited = self.session.exit_code();
         let label = self.label(cx);
@@ -1116,5 +1137,6 @@ impl Render for TerminalView {
             })
             .when_some(search, ParentElement::child)
             .when_some(self.confirm.clone(), ParentElement::child)
+            .children(self.explaining.as_ref().map(|(d, _)| d.clone()))
     }
 }

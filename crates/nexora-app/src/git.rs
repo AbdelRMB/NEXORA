@@ -1047,6 +1047,21 @@ impl GitService {
         self.inner.assistant.commit_message(patch, language)
     }
 
+    /// The assistant, to explain what a view shows.
+    pub(crate) fn assistant(&self) -> Assistant {
+        self.inner.assistant.clone()
+    }
+
+    /// The patch of a commit, without the files that may hold credentials.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (`commit`), `GIT_*`.
+    pub(crate) fn commit_patch(&self, project_id: &str, hash: &str) -> Result<String, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git().commit_patch(&dir, hash, &CancelToken::new())
+    }
+
     /// The staged files worth a second look before a commit.
     ///
     /// # Errors

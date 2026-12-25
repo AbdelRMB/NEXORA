@@ -137,6 +137,20 @@ impl Git {
         Ok(without_secret_files(&self.run(&c, cancel)?.stdout_text()))
     }
 
+    /// Reads the patch of a commit, compared with its first parent, without
+    /// the files that may hold credentials ([`likely_secret`]).
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (`commit`), and the `GIT_*` codes.
+    pub fn commit_patch(&self, dir: &str, hash: &str, cancel: &CancelToken) -> Result<String, AppError> {
+        if !is_hash(hash) {
+            return Err(invalid("commit"));
+        }
+        let text = self.run(&show_patch(dir, hash), cancel)?.stdout_text();
+        Ok(without_secret_files(&text))
+    }
+
     /// Reads the files changed by a commit, compared with its first
     /// parent. Large patches keep their file list without hunks (`true`).
     ///
@@ -152,24 +166,7 @@ impl Git {
         if !is_hash(hash) {
             return Err(invalid("commit"));
         }
-        let c = Command::new(
-            OpKind::Read,
-            Some(dir),
-            &[
-                "show",
-                "--format=",
-                "--patch",
-                "--no-color",
-                "--no-ext-diff",
-                "-M",
-                "-m",
-                "--first-parent",
-                "--src-prefix=a/",
-                "--dst-prefix=b/",
-            ],
-        )
-        .arg(hash)
-        .max_output(MAX_DIFF);
+        let c = show_patch(dir, hash);
         let text = self.run(&c, cancel)?.stdout_text();
         let mut files = parse_patch(&text);
         let truncated = text.len() > 4 * LARGE_DIFF;
@@ -223,6 +220,28 @@ impl Git {
             .max_output(MAX_FILE_VERSION);
         self.run(&c, cancel).ok().map(|o| o.stdout)
     }
+}
+
+/// Shows the patch of the commit `hash`, a checked hash.
+fn show_patch(dir: &str, hash: &str) -> Command {
+    Command::new(
+        OpKind::Read,
+        Some(dir),
+        &[
+            "show",
+            "--format=",
+            "--patch",
+            "--no-color",
+            "--no-ext-diff",
+            "-M",
+            "-m",
+            "--first-parent",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+        ],
+    )
+    .arg(hash)
+    .max_output(MAX_DIFF)
 }
 
 /// `patch` without the sections of the files that may hold credentials.

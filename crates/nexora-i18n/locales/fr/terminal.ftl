@@ -178,3 +178,4 @@ terminal-shortcuts-previousCommand = Aller à la commande précédente
 terminal-shortcuts-nextCommand = Aller à la commande suivante
 terminal-tabs-newWindow = Déplacer dans une nouvelle fenêtre
 terminal-tabs-mainWindow = Remettre dans la fenêtre principale
+terminal-explain = Expliquer avec Gemini

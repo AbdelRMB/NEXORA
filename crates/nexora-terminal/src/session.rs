@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::{Dimensions, Scroll};
-use alacritty_terminal::index::{Column, Line};
+use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{Config, Term, TermMode};
@@ -30,6 +30,10 @@ use crate::shells::Shell;
 const READ_CHUNK: usize = 32 << 10;
 /// How long a closed terminal may take to end by itself before it is killed.
 pub const GRACEFUL_CLOSE: Duration = Duration::from_secs(2);
+
+/// The last rows given when nothing is selected and the shell does not mark
+/// its commands.
+const LAST_ROWS: i32 = 80;
 
 /// The most rows a prompt and what is typed after it take.
 const MAX_PROMPT: i32 = 200;
@@ -612,6 +616,34 @@ impl Session {
         (term.topmost_line().0..=term.bottommost_line().0)
             .filter_map(|l| command_on(&term, Line(l)))
             .collect()
+    }
+
+    /// What a question about this terminal is about: the selection, else the
+    /// last command that ended with its output, else the last rows.
+    #[must_use]
+    pub fn in_question(&self) -> String {
+        let commands = self.commands();
+        let term = self.term.lock();
+        if let Some(text) = term.selection_to_string().filter(|t| !t.trim().is_empty()) {
+            return text;
+        }
+        let (top, bottom) = (term.topmost_line().0, term.bottommost_line().0);
+        let marked: Vec<(i32, u32)> = (top..=bottom)
+            .filter_map(|l| Some((l, command_on(&term, Line(l))?)))
+            .collect();
+        let ended = |id: u32| commands.iter().any(|c| c.id == id && c.ended.is_some());
+        let last = marked.iter().rposition(|(_, id)| ended(*id));
+        let (start, end) = if let Some(i) = last {
+            (marked[i].0, marked.get(i + 1).map_or(bottom, |(l, _)| l - 1))
+        } else {
+            let end = (top..=bottom)
+                .rev()
+                .find(|l| !term.grid()[Line(*l)].is_clear())
+                .unwrap_or(bottom);
+            ((end - LAST_ROWS + 1).max(top), end)
+        };
+        let from = Point::new(Line(start), Column(0));
+        term.bounds_to_string(from, Point::new(Line(end.max(start)), term.last_column()))
     }
 
     /// Scrolls to the command numbered `id`; false once its line is gone.

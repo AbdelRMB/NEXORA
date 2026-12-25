@@ -4,12 +4,28 @@
 
 use std::sync::Arc;
 
-use nexora_ai::{CommitMessage, Gemini};
+use nexora_ai::{CommitMessage, Gemini, Topic};
 use nexora_core::{AppError, ErrorCode};
 use nexora_secrets::{Secret, Store};
 
 /// Where the key is in the vault.
 const KEY: &str = "gemini:key";
+
+/// What would be sent to explain something: shown to the user, who agrees
+/// first.
+#[derive(Clone, Debug)]
+pub struct Question {
+    topic: Topic,
+    text: String,
+}
+
+impl Question {
+    /// Exactly what is sent, but the instructions.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+}
 
 /// Gemini with the key of the user. Clones share the vault. Every method
 /// blocks: views call them from a background task.
@@ -107,6 +123,38 @@ impl Assistant {
         let gemini = self.gemini()?;
         gemini.commit_message(&patch()?, language)
     }
+
+    /// What to send to explain what `read` gives, the known secrets masked.
+    /// Nothing is read without a key, and nothing is sent.
+    ///
+    /// # Errors
+    ///
+    /// `AI_KEY_MISSING`, `SECRET_STORE_UNAVAILABLE`, those of `read`,
+    /// `INVALID_ARGUMENT` (nothing to explain).
+    pub(crate) fn question(
+        &self,
+        topic: Topic,
+        read: impl FnOnce() -> Result<String, AppError>,
+    ) -> Result<Question, AppError> {
+        if !self.has_key()? {
+            return Err(AppError::new(ErrorCode::AiKeyMissing));
+        }
+        let read = read()?;
+        let text = nexora_ai::trim_text(topic, nexora_secrets::redact(&read).trim());
+        if text.is_empty() {
+            return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "text"));
+        }
+        Ok(Question { topic, text })
+    }
+
+    /// Sends `question` and gives the answer, in Markdown.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::test`].
+    pub(crate) fn explain(&self, question: &Question, language: &str) -> Result<String, AppError> {
+        self.gemini()?.explain(question.topic, &question.text, language)
+    }
 }
 
 #[cfg(test)]
@@ -129,7 +177,15 @@ mod tests {
         assistant.set_key(" some-key \n").unwrap();
         assert!(assistant.has_key().unwrap());
         assert_eq!(store.get(KEY).unwrap().reveal(), "some-key");
+        let token = format!("push with ghp_{}\n", "a".repeat(36));
+        let question = assistant.question(Topic::Output, || Ok(token)).unwrap();
+        assert_eq!(question.text(), "push with ***");
+        let empty = assistant.question(Topic::Diff, || Ok(" \n".into()));
+        assert_eq!(empty.unwrap_err().code(), ErrorCode::InvalidArgument);
         assistant.remove_key().unwrap();
+        let unread = || -> Result<String, AppError> { panic!("nothing is read without a key") };
+        let e = assistant.question(Topic::Output, unread).unwrap_err();
+        assert_eq!(e.code(), ErrorCode::AiKeyMissing);
         assert!(!assistant.has_key().unwrap());
     }
 }

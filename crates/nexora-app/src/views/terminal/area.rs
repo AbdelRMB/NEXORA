@@ -80,6 +80,8 @@ pub enum TerminalCommand {
     PreviousCommand,
     /// Shows the command after.
     NextCommand,
+    /// Ask the assistant about the selection or the last command.
+    Explain,
     /// The pane in a direction.
     Pane(super::panes::Direction),
 }
@@ -214,6 +216,11 @@ impl TerminalArea {
                 if let Some(view) = w.active_view(surface).cloned() {
                     let back = command == TerminalCommand::PreviousCommand;
                     view.update(cx, |v, cx| v.step_command(back, cx));
+                }
+            }
+            TerminalCommand::Explain => {
+                if let Some(view) = w.active_view(surface).cloned() {
+                    view.update(cx, |v, cx| v.explain(window, cx));
                 }
             }
             TerminalCommand::Pane(direction) => w.focus_neighbour(surface, direction, window, cx),
@@ -522,6 +529,22 @@ impl TerminalArea {
                 .disabled(!splits)
                 .on_click(move |_, window, cx| zoom_ws.update(cx, |w, cx| w.toggle_zoom(surface, window, cx)))
                 .into_any_element(),
+        );
+        let asked = ws.clone();
+        out.push(
+            button(
+                "terminal-explain",
+                IconName::Sparkles,
+                msg!("terminal-explain"),
+                None,
+            )
+            .on_click(move |_, window, cx| {
+                let view = asked.read(cx).active_view(surface).cloned();
+                if let Some(view) = view {
+                    view.update(cx, |v, cx| v.explain(window, cx));
+                }
+            })
+            .into_any_element(),
         );
         out.push(
             button(

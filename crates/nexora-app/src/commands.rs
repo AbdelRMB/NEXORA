@@ -650,6 +650,12 @@ fn terminal_commands() -> Vec<Command> {
         .keys("Mod+Shift+Down")
         .in_terminal(),
         t(
+            "terminal.explain",
+            msg!("terminal-explain"),
+            IconName::Sparkles,
+            TerminalCommand::Explain,
+        ),
+        t(
             "terminal.paneLeft",
             msg!("terminal-shortcuts-paneLeft"),
             IconName::ArrowLeft,

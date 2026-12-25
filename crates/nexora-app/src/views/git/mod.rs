@@ -1074,6 +1074,7 @@ impl Render for GitView {
             .when_some(self.commit.identity.clone(), ParentElement::child)
             .when_some(self.branches.naming.clone(), ParentElement::child)
             .children(self.worktrees.adding.as_ref().map(|(d, _)| d.clone()))
+            .children(self.history.explaining.as_ref().map(|(d, _)| d.clone()))
             .children(self.history.choosing.as_ref().map(|(d, _)| d.clone()))
             .when_some(self.picker.as_ref().map(|(p, _)| p.clone()), ParentElement::child)
             .when_some(self.desktop.compare.clone(), ParentElement::child)

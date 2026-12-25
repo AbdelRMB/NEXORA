@@ -8,7 +8,7 @@ NEXORA uses the Git installed on your computer, with your configuration, your ho
 2. Stage a file with its box, or only some of its lines from the differences.
 3. Write a title, then select the commit button. *Amend the last commit* changes it instead of adding one. The draft of the message is kept until you commit.
 
-NEXORA warns you about a file that is very large or that looks like it holds credentials, and about a commit on a protected branch. With your own Gemini key (*Settings › Git*), the ✨ button writes the message from the staged changes, which are then sent to Google. Nothing is sent without that button.
+NEXORA warns you about a file that is very large or that looks like it holds credentials, and about a commit on a protected branch. With your own Gemini key (*Settings › Git*), the ✨ button writes the message from the staged changes, which are then sent to Google. Nothing is sent without that button. In the history, the ✨ button of a commit sums it up; it first shows what will be sent.
 
 ## Fetch, pull and push
 

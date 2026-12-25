@@ -649,3 +649,4 @@ git-graph-show = { $count ->
        *[other] Afficher { $count } branches
     }
 git-graph-tooMany = { $count } branches au plus.
+git-history-explain = Résumer avec Gemini
