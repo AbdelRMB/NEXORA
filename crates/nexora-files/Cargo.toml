@@ -16,7 +16,6 @@ nexora-db.workspace = true
 notify.workspace = true
 regex.workspace = true
 resvg.workspace = true
-tracing.workspace = true
 
 [dev-dependencies]
 nexora-core = { workspace = true }

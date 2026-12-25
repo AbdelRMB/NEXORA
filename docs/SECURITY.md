@@ -4,6 +4,47 @@ Ce document décrit les protections **réellement en place**. La politique de si
 
 NEXORA est un seul processus natif : sans WebView ni IPC, il n'y a ni méthode exposée à du JavaScript, ni port réseau local. Les vues appellent directement les domaines, qui valident toutes leurs entrées.
 
+## Modèle de menaces
+
+Revu le 2026-12-25 (méthode STRIDE).
+
+**À protéger** : les jetons et clés (GitHub, Gemini, variables secrètes), le code et les fichiers des projets, la base locale (notes, tâches, historique), l'ordinateur lui-même (aucun programme lancé sans que l'utilisateur le veuille).
+
+**Contre qui** : l'auteur d'un dépôt cloné ou d'une archive décompressée ; l'auteur d'un texte affiché (issue, pull request, commit, nom de fichier ou de branche) ; quelqu'un sur le réseau ; un serveur de mises à jour compromis ; l'auteur d'un fichier importé. Un programme malveillant qui tourne déjà avec le compte de l'utilisateur est **hors périmètre** : il peut lire tout ce que NEXORA lit.
+
+| Surface | Menace | Parade | Risque restant |
+|---|---|---|---|
+| Dépôt lu en arrière-plan | **Élévation** : un programme nommé par `.git/config` s'exécute à la lecture | Programmes du dépôt neutralisés pour les lectures et le fetch automatique ([détail](#dépôts-piégés)) | Un dépôt peut nommer un partage réseau (`core.excludesFile`, `core.worktree`) que Git ouvrirait : Windows enverrait alors une empreinte du compte. **Accepté** : Git fait de même dans un terminal |
+| Commande demandée sur un dépôt (commit, checkout, pull) | **Élévation** par un hook ou un filtre | Aucune : c'est le comportement de Git, voulu par l'utilisateur | **Accepté**. Un dépôt décompressé d'une archive doit être de confiance avant d'y travailler |
+| Commandes d'un projet (`package.json`, `Makefile`…) | **Élévation** | Consentement par commande, lié à l'empreinte de son texte | Le contenu du script lancé peut changer sans que la commande change |
+| Serveurs de langage | **Élévation** : ils peuvent compiler le projet | Accord demandé projet par projet, programme jamais pris dans le dépôt | Après l'accord, le serveur a les droits de l'utilisateur |
+| Markdown, issues, messages, noms | **Usurpation** (lien trompeur, texte retourné), **exécution** | Aucun HTML ni image distante ; liens `http`, `https`, `mailto` ; adresse montrée avant ouverture ; caractères qui retournent un texte rendus visibles dans les libellés | Un texte peut toujours mentir. L'éditeur montre le texte tel quel |
+| Chemins reçus des vues, des dépôts et des imports | **Altération** et **divulgation** hors du projet | `pathguard` : traversée, liens, jonctions, périphériques, flux NTFS, UNC | Course entre la vérification et l'ouverture par un programme local : hors périmètre |
+| API GitHub | **Interception**, **usurpation** | HTTPS vérifié, jeton envoyé à `api.github.com` seulement, jamais écrit en dehors du coffre | Une extension du navigateur ou un proxy d'entreprise approuvé par Windows voit la connexion |
+| Mises à jour | **Altération** de l'installateur | Manifeste signé (ed25519), empreinte vérifiée deux fois, HTTPS sans redirection | Vol de la clé de publication. L'installateur n'est pas encore signé Authenticode |
+| Terminal | **Altération** par des séquences de contrôle | Ni lecture ni écriture du presse-papiers par les programmes, collage de plusieurs lignes confirmé | La sortie restaurée est gardée en clair dans la base (désactivable) |
+| Base, logs, diagnostic, exports | **Divulgation** | Aucun secret écrit, masquage des logs, dossier personnel masqué dans le diagnostic | Notes, tâches et historique sont en clair, protégés par les droits du profil Windows |
+| Scan des disques | **Déni de service**, rappel de fichiers en ligne | Lecture seule, exclusions, boucles détectées, ralenti sur batterie | – |
+| Actions de l'utilisateur | **Répudiation** | Journal des opérations Git ; rien n'est envoyé | Sans objet pour un outil personnel |
+
+## Entrées venues de l'extérieur
+
+Chaque entrée est vérifiée par le domaine qui la reçoit, quel que soit l'écran qui l'envoie. Aucune fonction ne lit un fichier quelconque ni ne lance une commande quelconque.
+
+| Entrée | Reçue par | Vérification |
+|---|---|---|
+| Sorties et configuration de Git | `nexora-git` | Parseurs bornés, tests `fuzz_*` |
+| Réponses de GitHub, journaux d'Actions | `nexora-github` | Types stricts, tailles limitées, séquences ANSI interprétées sans terminal |
+| Manifeste de mise à jour | `nexora-updates` | Signature avant toute lecture du contenu, tests `fuzz_*` |
+| Fichiers d'un projet | `nexora-files` | `pathguard`, taille limitée, encodage détecté |
+| `package.json`, `Cargo.toml`, `.env`… | `nexora-projects`, `nexora-environments` | Taille limitée, tests `fuzz_*` |
+| Messages d'un serveur de langage | `nexora-lsp` | Taille limitée, modifications hors du projet refusées |
+| Sortie des terminaux, liens, chemins | `nexora-terminal` | Tests `fuzz_*` ; un chemin doit exister |
+| Fichiers importés (paramètres, espaces, snippets, notes) | `nexora-settings`, `nexora-workspaces`, `nexora-snippets`, `nexora-notes` | Version, types et bornes vérifiés, aperçu avant l'import des paramètres ; ni chemin ni ligne de commande importés avec les paramètres |
+| Manifests d'extension | `nexora-plugins` | Schéma, champs inconnus refusés, permissions connues seulement |
+| Fichiers d'état JSON (disposition, onglets) | `nexora-app` | Remis en ordre ou ignorés, tests `fuzz_*` |
+| Presse-papiers | Champ ou terminal qui reçoit le texte | Collage de plusieurs lignes confirmé dans un terminal |
+
 ## Exécution de programmes
 
 Tout programme externe est lancé par `nexora-process` :
@@ -49,6 +90,18 @@ Le terminal est le seul endroit où l'utilisateur fait exécuter ce qu'il veut, 
 ### Opérations Git
 
 Les chemins reçus de l'interface sont relatifs au dépôt (refus des chemins absolus et de `..`), passés après `--` ou par l'entrée standard avec `GIT_LITERAL_PATHSPECS=1`. Les noms de branches, de remotes et de références sont validés avant Git ; le message de commit passe par l'entrée standard. Les écritures d'un dépôt sont sérialisées. Les opérations destructrices (annulation des modifications, suppression d'une branche non fusionnée ou distante, push forcé, suppression d'un stash) demandent une confirmation qui en décrit les conséquences ; le push forcé n'existe qu'en `--force-with-lease` et exige de taper le nom de la branche. Les fichiers non suivis annulés vont à la corbeille ; une copie des fichiers suivis dont on annule les modifications est gardée dans `<données>/discarded/` (64 Mo au plus par annulation). La suppression d'une branche distante exige la saisie de son nom. Aucune demande d'identifiants dans un terminal invisible ; les identifiants écrits dans les URL sont masqués dans les messages et les logs. Les images d'un diff ne sont rendues qu'après reconnaissance de leur format (SVG exclu).
+
+### Dépôts piégés
+
+Un dépôt décompressé d'une archive apporte sa propre `.git/config`, où plusieurs clés nomment un programme que Git lance sur un simple `status`. NEXORA lit les dépôts avant que l'utilisateur ne les regarde : ces programmes sont donc neutralisés pour **toutes les lectures** et pour le **fetch automatique** (`nexora-git`, module `guard`).
+
+- Toujours : `core.fsmonitor` vide, pas de pager, `--no-ext-diff`, `--no-textconv`, sous-modules non parcourus (ils ont leur propre configuration), aucun verrou pris.
+- Si la configuration du dépôt, ses fichiers inclus compris, nomme un filtre, un pilote de fusion, `core.sshCommand`, `core.gitProxy`, `gpg.program`, un assistant d'identifiants ou un protocole autorisé : la valeur est remplacée par une valeur sans effet. La configuration **de l'utilisateur** et Git LFS sont gardés.
+- `remote.<nom>.uploadpack` ne peut pas être remplacé (Git garde la première valeur) : le fetch automatique, et la lecture d'un clone partiel, sont refusés avec `GIT_UNSAFE_CONFIG`.
+- Fetch automatique : aucun hook, aucune maintenance, aucun sous-module.
+- `safe.directory` est respecté : un dépôt d'un autre utilisateur est refusé (`GIT_DUBIOUS_OWNERSHIP`), jamais ajouté tout seul.
+
+Les commandes demandées par l'utilisateur gardent les hooks et les filtres du dépôt, comme dans un terminal. Conséquence visible : un filtre local autre que Git LFS n'est pas appliqué aux lectures, et ses fichiers peuvent alors paraître modifiés.
 
 ### Éditeurs et programmes détachés
 
@@ -133,3 +186,18 @@ Revue du 2026-12-18, faite sur le code et par les outils :
 **Dépendances** : `cargo deny check` sans erreur (failles, licences, sources) ; `cargo audit` : aucune faille, trois crates signalées comme non maintenues, toutes indirectes : `bincode` 1 (par `syntect`), `paste` et `ttf-parser` (par GPUI). Aucune n'a de remplacement possible sans changer `syntect` ou GPUI ; elles sont suivies par l'audit hebdomadaire.
 
 **Fuzzing** : tests de propriétés (`proptest`) nommés `fuzz_*` sur toutes les entrées venues de l'extérieur : sortie du terminal (liens et chemins), Markdown, adresses des remotes Git, configuration Git, adresses GitHub à ouvrir, lignes de commande des profils (découpage, et aller-retour citation puis découpage). Ils tournent à 256 cas dans les tests, et à 200 000 cas chaque nuit (`.github/workflows/fuzz.yml`). `cargo fuzz` n'est pas utilisé : il demande une chaîne nightly et son support de Windows est partiel.
+
+## Audit du 2026-12-25 (SEC-001 à SEC-010)
+
+| Point | Vérification | Résultat |
+|---|---|---|
+| Programmes | `cargo xtask check-layers` refuse `std::process::Command` hors de `nexora-process` | Conforme |
+| Dépôts piégés | Douze clés qui nomment un programme, essayées sur neuf lectures avec un vrai Git ; sous-module, fichier inclus, hook et serveur du fetch automatique | **Corrigé** : `core.fsmonitor`, `textconv`, les filtres et les pilotes de fusion d'un dépôt s'exécutaient à la lecture |
+| Chemins | Treize chemins hostiles (traversée, jonction, UNC, périphérique, flux NTFS, nom réservé, octet NUL) sur les 26 fonctions des fichiers, de Git et des environnements qui reçoivent un chemin | Conforme. `git add` suit une jonction comme un dossier ordinaire ; l'annulation, qui supprime, la refuse |
+| Secrets | Quatre secrets donnés à l'application, puis cherchés dans la base, les logs, les sauvegardes, le diagnostic, les exports et les événements | Conforme |
+| Contenu affiché | Caractères Unicode qui retournent un texte (`U+202E`…) | **Corrigé** : rendus visibles dans les libellés, les confirmations et les noms de fichiers |
+| Scan | Contenu et dates d'une arborescence comparés avant et après | Conforme : rien n'est écrit. Le rappel d'un fichier en ligne et l'absence d'élévation sont vérifiés sur le code, pas sur un vrai OneDrive |
+| Données locales | Droits du dossier de données, fichiers temporaires | Conforme : utilisateur, administrateurs et système seulement ; écritures intermédiaires dans le dossier de données |
+| Dépendances | `cargo deny`, `cargo audit`, dépendances inutilisées | Aucune faille ; trois crates non maintenues, indirectes ; deux dépendances inutilisées retirées |
+
+Aucune revue par une personne extérieure au projet n'a encore été faite (SEC-011).

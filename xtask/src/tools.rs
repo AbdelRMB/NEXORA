@@ -31,6 +31,30 @@ pub fn cargo_with(args: &[&str], env: &[(&str, &str)]) -> Result<(), String> {
     }
 }
 
+/// Runs every test. Their temporary folders have a folder of their own,
+/// emptied before and after: a database still open when its test ends
+/// cannot be deleted by the test itself.
+pub fn test() -> Result<(), String> {
+    let folder = std::env::temp_dir().join("nexora-tests");
+    let clean = || match std::fs::remove_dir_all(&folder) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            eprintln!("{} is not empty: {e}", folder.display());
+        }
+        _ => {}
+    };
+    clean();
+    std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let path = folder.to_string_lossy().into_owned();
+    let env = [
+        ("TEMP", path.as_str()),
+        ("TMP", path.as_str()),
+        ("TMPDIR", path.as_str()),
+    ];
+    let result = cargo_with(&["test", "--workspace", "--locked"], &env);
+    clean();
+    result
+}
+
 /// The build-time variables of the local `.env` file, never committed,
 /// that the environment does not set already: the GitHub client ID and
 /// the update server of the build. The other variables of `.env` are for development runs only.

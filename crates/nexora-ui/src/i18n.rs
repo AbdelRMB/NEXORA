@@ -8,7 +8,7 @@
 use std::sync::{Arc, OnceLock};
 
 use gpui::{App, Global, SharedString};
-use nexora_i18n::{Catalog, Lang, Msg, Text, format};
+use nexora_i18n::{Catalog, Lang, Msg, Text, format, visible};
 
 /// Whether the times of the last hour are all "now".
 static STILL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -81,15 +81,16 @@ pub fn language(cx: &App) -> Lang {
 #[must_use]
 pub fn text(text: &Text, cx: &App) -> SharedString {
     match text {
-        Text::Msg(msg) => translations(cx).catalog.format(msg).into(),
-        Text::Data(value) => SharedString::from(value.to_string()),
+        Text::Msg(msg) => t(msg, cx),
+        Text::Data(value) => SharedString::from(visible(value).into_owned()),
     }
 }
 
 /// A message in the active language.
 #[must_use]
 pub fn t(msg: &Msg, cx: &App) -> SharedString {
-    translations(cx).catalog.format(msg).into()
+    let text = translations(cx).catalog.format(msg);
+    visible(&text).into_owned().into()
 }
 
 /// Formats for the active language (see [`nexora_i18n::format`]).

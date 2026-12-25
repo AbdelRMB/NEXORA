@@ -62,7 +62,7 @@ fn main() -> ExitCode {
         "changelog" => version::changelog(rest),
         "dev" => tools::dev(),
         "gallery" => tools::cargo(&["run", "--package", "nexora-widgets", "--example", "gallery"]),
-        "test" => tools::cargo(&["test", "--workspace", "--locked"]),
+        "test" => tools::test(),
         "e2e" => e2e(rest),
         "visual" => visual(rest),
         "lint" => lint(),

@@ -1395,7 +1395,7 @@ impl FilePreview {
                             .min_w_0()
                             .truncate()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(name.to_string()),
+                            .child(nexora_i18n::visible(name).into_owned()),
                     )
                     .when(modified, |d| {
                         d.child(

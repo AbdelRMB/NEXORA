@@ -3557,7 +3557,6 @@ dependencies = [
  "regex",
  "resvg",
  "tempfile",
- "tracing",
 ]
 
 [[package]]
@@ -3630,7 +3629,6 @@ dependencies = [
  "nexora-projects",
  "nexora-tasks",
  "sha2",
- "tempfile",
 ]
 
 [[package]]

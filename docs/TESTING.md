@@ -18,7 +18,7 @@ Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md
 ## 2. Règles d'écriture
 
 - **Nommage** : une phrase en anglais qui décrit le comportement (`a_go_session_saved_without_its_screen_reads`).
-- **Aucune dépendance au poste** : dossiers temporaires (`tempfile`), horloge `FakeClock` quand une date compte, dossier de données par `NEXORA_DATA_DIR` dans les essais manuels.
+- **Aucune dépendance au poste** : dossiers temporaires (`tempfile`, dans `%TEMP%/nexora-tests`, vidé par `cargo xtask test` avant et après), horloge `FakeClock` quand une date compte, dossier de données par `NEXORA_DATA_DIR` dans les essais manuels.
 - **Processus** : un test ne lance un programme que par `nexora-process`, jamais par `std::process::Command`, sauf les tests de `nexora-process` lui-même et `nexora-e2e`, qui lance l’application comme le ferait Windows.
 - **Données personnelles** : aucun chemin réel, nom d'utilisateur ou identifiant dans les tests et les fixtures ; un faux jeton se construit à l'exécution.
 - **Interface** : chercher un élément par son rôle et son nom accessible, comme un lecteur d'écran ; textes attendus en anglais, sauf dans les tests de bout en bout, qui passent par les clés (`msg!`) pour valoir dans chaque langue.

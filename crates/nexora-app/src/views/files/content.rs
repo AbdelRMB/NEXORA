@@ -560,7 +560,7 @@ impl FilesView {
                         div()
                             .flex_none()
                             .font_weight(FontWeight::MEDIUM)
-                            .child(name.to_string()),
+                            .child(nexora_i18n::visible(name).into_owned()),
                     )
                     .child(
                         div()

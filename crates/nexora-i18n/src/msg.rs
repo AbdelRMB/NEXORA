@@ -180,6 +180,19 @@ impl From<Msg> for Text {
     }
 }
 
+/// Data as it may be shown: the invisible characters that reorder a text
+/// (`invoice\u{202e}fdp.exe` reads `invoiceexe.pdf`) become visible. Those of
+/// Arabic and Hebrew, which only place a letter, are kept.
+#[must_use]
+pub fn visible(value: &str) -> Cow<'_, str> {
+    let reorders = |c: char| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    if value.contains(reorders) {
+        Cow::Owned(value.replace(reorders, "\u{fffd}"))
+    } else {
+        Cow::Borrowed(value)
+    }
+}
+
 /// A message: `msg!("ui-dialog-close")`, `msg!("ui-tabs-close", label = "main.rs")`.
 /// The key must be a literal, so that `cargo xtask i18n-check` finds it.
 #[macro_export]
@@ -202,6 +215,15 @@ mod tests {
     use nexora_core::ErrorCode;
 
     use super::*;
+
+    #[test]
+    fn characters_that_reorder_a_text_are_shown() {
+        assert_eq!(visible("invoice\u{202e}fdp.exe"), "invoice\u{fffd}fdp.exe");
+        assert_eq!(visible("a\u{2066}b\u{2069}"), "a\u{fffd}b\u{fffd}");
+        for kept in ["main.rs", "\u{5e9}\u{200f}", "\u{1f469}\u{200d}\u{1f4bb}"] {
+            assert!(matches!(visible(kept), Cow::Borrowed(v) if v == kept));
+        }
+    }
 
     #[test]
     fn the_macro_keeps_the_key_and_the_arguments_in_order() {

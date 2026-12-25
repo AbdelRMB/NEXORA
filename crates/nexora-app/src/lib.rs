@@ -41,4 +41,6 @@ pub mod workspace_exchange;
 pub mod workspaces;
 
 #[cfg(test)]
+mod security_tests;
+#[cfg(test)]
 mod tests;

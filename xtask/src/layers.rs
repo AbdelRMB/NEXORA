@@ -238,6 +238,19 @@ pub fn allows_unsafe(line: &str) -> bool {
         && line.contains("unsafe_code")
 }
 
+/// True if a source line starts a program without `nexora-process` (no
+/// shell, bounded time and output, killed with its children).
+pub fn starts_a_program(line: &str) -> bool {
+    let line = line.trim_start();
+    !line.starts_with("//") && line.contains("process::Command")
+}
+
+/// Whether a file only holds tests.
+fn is_test(file: &Path) -> bool {
+    let name = file.file_stem().unwrap_or_default().to_string_lossy();
+    name.contains("tests") || file.components().any(|c| c.as_os_str() == "tests")
+}
+
 /// Problems of the source files: `unsafe` allowed outside the platform crate,
 /// workspace lints not inherited.
 fn source_problems(root: &Path, crates: &[String]) -> Vec<String> {
@@ -263,11 +276,20 @@ fn source_problems(root: &Path, crates: &[String]) -> Vec<String> {
         rust_files(&dir.join("tests"), &mut files);
         for file in files {
             let text = std::fs::read_to_string(&file).unwrap_or_default();
+            let checks_programs =
+                checks_unsafe && !matches!(name.as_str(), "nexora-process" | "nexora-e2e") && !is_test(&file);
             for (i, line) in text.lines().enumerate() {
                 // xtask is the checker: its tests contain the patterns it looks for.
                 if allows_unsafe(line) && checks_unsafe {
                     problems.push(format!(
                         "{}:{}: unsafe code is only allowed in {UNSAFE_CRATE}",
+                        file.strip_prefix(root).unwrap_or(&file).display(),
+                        i + 1
+                    ));
+                }
+                if checks_programs && starts_a_program(line) {
+                    problems.push(format!(
+                        "{}:{}: programs are only started by nexora-process",
                         file.strip_prefix(root).unwrap_or(&file).display(),
                         i + 1
                     ));
@@ -337,6 +359,17 @@ mod tests {
                 assert_ne!(name, dep, "{name} lists itself");
             }
         }
+    }
+
+    #[test]
+    fn detects_programs_started_elsewhere() {
+        assert!(starts_a_program("use std::process::Command;"));
+        assert!(starts_a_program("let c = std::process::Command::new(\"git\");"));
+        assert!(!starts_a_program("/// Like `std::process::Command`."));
+        assert!(!starts_a_program(
+            "let c = Command::new(OpKind::Read, None, &[]);"
+        ));
+        assert!(is_test(Path::new("src/git_tests.rs")) && !is_test(Path::new("src/git.rs")));
     }
 
     #[test]
