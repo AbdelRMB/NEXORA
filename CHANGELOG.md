@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.21] - 2026-12-25
+
 ### Ajouté
 
 - Mode projet : ouvrir un projet donne à la barre latérale ses propres onglets (éditeur, Git, terminaux…). La barre du haut permet de changer de projet et de revenir à la vue globale, sans arrêter les terminaux.
