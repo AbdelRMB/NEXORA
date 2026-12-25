@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Render, SharedString,
-    Styled, Subscription, Window, div, prelude::FluentBuilder,
+    AnyElement, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Render, Styled,
+    Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_github::{ACCOUNT_CHANGED, EntryKind, FileTree, TreeEntry};
 use nexora_i18n::{Text, msg};
@@ -561,11 +561,6 @@ impl Render for CodeTree {
             )
             .child(body)
     }
-}
-
-/// The identifier of a row drawn from data.
-pub(super) fn row_id(name: &'static str, i: usize) -> (SharedString, usize) {
-    (name.into(), i)
 }
 
 #[cfg(test)]

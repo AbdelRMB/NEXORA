@@ -74,9 +74,13 @@ L'historique montre à gauche des commits une colonne par ligne de développemen
 - Pas de graphe pour une recherche ou l'historique d'un fichier, dont les commits ne se suivent pas.
 - *Toutes les branches* laisse de côté les commits internes des stashes.
 
+## Blame d'un fichier
+
+`Git::blame` lance `git blame --porcelain -- <chemin>` sur le fichier du disque et rend une suite de plages (`BlameRange` : première ligne, nombre de lignes, commit, sujet, auteur, date). Les lignes pas encore commitées ont un hash vide. L'aperçu d'un fichier de l'onglet *Files* affiche ces plages à gauche du texte, en lecture seule ; un clic ouvre le commit dans l'historique. Le même affichage (`views/blame.rs`) sert au code lu sur GitHub.
+
 ## Limites actuelles
 
-Le blame d'un fichier arrivera en Bêta.
+Le blame d'un fichier ne suit pas les lignes déplacées d'un fichier à l'autre (`-C`).
 
 ## Merge
 

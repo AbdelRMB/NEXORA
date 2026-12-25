@@ -245,6 +245,21 @@ impl Files {
         String::from_utf8(bytes.to_vec()).ok()
     }
 
+    /// The text of a file on the disk, and who last changed each of its
+    /// lines.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::open`], `GIT_*`.
+    pub fn blame(
+        &self,
+        project: &str,
+        path: &str,
+    ) -> Result<(String, Vec<nexora_git::BlameRange>), AppError> {
+        let text = self.open(project, path)?.text;
+        Ok((text, self.git.blame(project, path)?))
+    }
+
     /// Stages the changes of the lines `lines` of a file (from 0, as it is
     /// on the disk); an empty range stages the lines removed there.
     ///

@@ -35,11 +35,13 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconNa
 
 use super::state::icon_of;
 use crate::files::Files;
+use crate::views::blame::Blame;
 use crate::views::git::diff;
 use crate::views::git::model::split_path;
+use crate::views::github::conversation::Loading;
 
 /// What is asked from the preview.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) enum PreviewEvent {
     /// Open the file in the editor, at a line (0: none).
     Editor(u32),
@@ -51,6 +53,8 @@ pub(super) enum PreviewEvent {
     Favorite,
     /// Show its changes.
     Changes,
+    /// Show a commit in the Git tab.
+    Commit(String),
     /// Back to the tree, in a narrow window.
     Back,
 }
@@ -321,6 +325,8 @@ pub(super) struct FilePreview {
     source: bool,
     find: Entity<SearchInput>,
     finding: bool,
+    /// The commit of each line is shown, once read.
+    blame: Option<Loading<Rc<Blame>>>,
     pub(super) editor: Entity<Editor>,
     pub(super) editing: Option<Editing>,
     /// The file at the last commit, for the marks of the margin.
@@ -453,6 +459,7 @@ impl FilePreview {
             source: false,
             find,
             finding: false,
+            blame: None,
             editor,
             editing: None,
             committed: None,
@@ -623,6 +630,9 @@ impl FilePreview {
                             this.editing = None;
                         }
                         this.ready(preview, fresh, cx);
+                        if this.blame.is_some() {
+                            this.read_blame(cx);
+                        }
                         if let Some(text) = this.restore.take()
                             && this.editing.is_some()
                             && text != this.editor.read(cx).text()
@@ -981,6 +991,66 @@ impl FilePreview {
         self.text = SharedString::default();
         self.document = None;
         self.finding = false;
+        self.blame = None;
+    }
+
+    /// Shows the commit of each line, or the text again.
+    fn toggle_blame(&mut self, cx: &mut Context<Self>) {
+        if self.blame.take().is_none() {
+            self.show_blame(cx);
+        }
+        cx.notify();
+    }
+
+    /// Shows the commit of each line.
+    pub(super) fn show_blame(&mut self, cx: &mut Context<Self>) {
+        self.finding = false;
+        self.read_blame(cx);
+        cx.notify();
+    }
+
+    /// Reads the commit of each line of the file, as it is on the disk.
+    fn read_blame(&mut self, cx: &mut Context<Self>) {
+        self.blame = Some(Loading::Busy);
+        let (files, project, path) = (self.files.clone(), self.project.clone(), self.path.clone());
+        let asked = path.clone();
+        let task = cx.background_spawn(async move { files.blame(&project, &asked) });
+        cx.spawn(async move |this, cx| {
+            let read = task.await;
+            let _ = this.update(cx, |this, cx| {
+                // Closed meanwhile, or another file.
+                if this.blame.is_none() || this.path != path {
+                    return;
+                }
+                let read = read.map(|(text, ranges)| {
+                    Rc::new(Blame::new(&text, ranges.into_iter().map(Into::into).collect()))
+                });
+                this.blame = Some(match read {
+                    Ok(blame) => Loading::Ready(blame),
+                    Err(e) => Loading::Failed(e),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn blame_body(read: &Loading<Rc<Blame>>, cx: &Context<Self>) -> AnyElement {
+        match read {
+            Loading::Idle | Loading::Busy => center(Spinner::new()),
+            Loading::Ready(blame) => {
+                let this = cx.entity().downgrade();
+                blame.render("file-blame-lines", move |hash, _, cx| {
+                    let _ = this.update(cx, |_, cx| cx.emit(PreviewEvent::Commit(hash.to_string())));
+                })
+            }
+            Loading::Failed(e) => ErrorState::new("file-blame-error", e)
+                .on_retry(cx.listener(|this, _, _, cx| {
+                    this.read_blame(cx);
+                    cx.notify();
+                }))
+                .into_any_element(),
+        }
     }
 
     fn ready(&mut self, preview: Preview, fresh: bool, cx: &mut Context<Self>) {
@@ -1071,6 +1141,7 @@ impl FilePreview {
         if self.editing.is_some() {
             self.source = on || self.source;
             if on {
+                self.blame = None;
                 self.editor.update(cx, |e, cx| e.show_find(window, cx));
             }
             cx.notify();
@@ -1078,6 +1149,7 @@ impl FilePreview {
         }
         self.finding = on;
         if on {
+            self.blame = None;
             // It looks in the text.
             self.source = true;
             window.focus(&self.find.focus_handle(cx), cx);
@@ -1232,6 +1304,17 @@ impl FilePreview {
                             this.set_finding(!this.finding, window, cx);
                         })),
                 )
+                .when(self.committed.is_some(), |d| {
+                    d.child(
+                        button(
+                            "file-blame",
+                            IconName::GitCommitHorizontal,
+                            msg!("files-blame-title"),
+                        )
+                        .pressed(self.blame.is_some())
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_blame(cx))),
+                    )
+                })
                 .child(
                     button("file-copy", IconName::Copy, msg!("files-copy"))
                         .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
@@ -1423,6 +1506,9 @@ impl FilePreview {
     }
 
     fn body(&self, body: &Body, cx: &Context<Self>) -> AnyElement {
+        if let Some(read) = &self.blame {
+            return Self::blame_body(read, cx);
+        }
         if self.reads_text() {
             if self.editing.is_some() {
                 return self.editor.clone().into_any_element();

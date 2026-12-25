@@ -9,7 +9,7 @@ pub mod badges;
 pub mod code;
 pub mod commits;
 pub mod connect;
-mod conversation;
+pub(super) mod conversation;
 pub mod create;
 pub mod current;
 pub mod dialogs;

@@ -1,19 +1,18 @@
 //! The right side of the code: the home page of the repository, a file
 //! (its content, its blame, its history) or the history of the repository.
 
-use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
     AnyElement, AppContext, ClickEvent, Context, Entity, EventEmitter, FontWeight, Image, InteractiveElement,
     IntoElement, ObjectFit, ParentElement, Render, StatefulInteractiveElement, Styled, StyledImage,
-    Subscription, Window, div, img, prelude::FluentBuilder, uniform_list,
+    Subscription, Window, div, img, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_files::{Content, Encoding};
 use nexora_github::{
-    ACCOUNT_CHANGED, Attention, BlameRange, EntryKind, FileChange, PullCommit, TreeEntry, Watch, time_millis,
+    ACCOUNT_CHANGED, Attention, EntryKind, FileChange, PullCommit, TreeEntry, Watch, time_millis,
 };
 use nexora_i18n::{Msg, Text, format, msg};
 use nexora_ui::i18n::{language, t};
@@ -34,15 +33,12 @@ use super::super::conversation::{Loading, markdown};
 use super::super::external;
 use super::commit::{CommitClosed, CommitDialog, Proposal};
 use super::edit::{EditClosed, FileEdit, Original};
-use super::{At, CodeOpened, row_id};
+use super::{At, CodeOpened};
 use crate::github::{CodeCommit, GitHubService, RepoHome};
+use crate::views::blame::Blame;
 use crate::views::files::{format_of, language_of};
 use crate::views::git::model::split_path;
 
-/// Height of a line of the blame.
-const ROW: f32 = 20.0;
-/// Characters drawn of a line of the blame.
-const MAX_CHARS: usize = 500;
 /// Languages, releases and contributors shown on the home page.
 const MAX_LANGUAGES: usize = 6;
 const MAX_RELEASES: usize = 3;
@@ -97,37 +93,6 @@ enum Body {
     Document(Entity<Markdown>),
     Image(Arc<Image>),
     Nothing(Msg),
-}
-
-/// A line of the blame: the range it starts, if any, and its text.
-struct BlameLine {
-    starts: Option<usize>,
-    text: String,
-}
-
-/// The blame of a file.
-struct Blame {
-    ranges: Vec<BlameRange>,
-    lines: Vec<BlameLine>,
-}
-
-/// Puts each range at its first line.
-fn blame_lines(text: &str, ranges: &[BlameRange]) -> Vec<BlameLine> {
-    let mut next = ranges.iter().enumerate().peekable();
-    text.lines()
-        .enumerate()
-        .map(|(i, line)| {
-            let number = u32::try_from(i + 1).unwrap_or(u32::MAX);
-            BlameLine {
-                starts: next.next_if(|(_, r)| r.start <= number).map(|(at, _)| at),
-                text: line
-                    .chars()
-                    .take(MAX_CHARS)
-                    .collect::<String>()
-                    .replace('\t', "    "),
-            }
-        })
-        .collect()
 }
 
 /// What the account is told of a repository.
@@ -559,8 +524,7 @@ impl CodePage {
         self.read(
             move |github, project| {
                 let ranges = github.code_blame(project, &sha, &path)?;
-                let lines = blame_lines(&source, &ranges);
-                Ok(Blame { ranges, lines })
+                Ok(Blame::new(&source, ranges.into_iter().map(Into::into).collect()))
             },
             |this, result, _| {
                 this.blame = match result {
@@ -1008,79 +972,6 @@ impl CodePage {
         }
     }
 
-    fn blame_row(blame: &Blame, i: usize, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let p = theme.palette;
-        let line = &blame.lines[i];
-        let range = line.starts.map(|at| &blame.ranges[at]);
-        let who = div()
-            .id(row_id("github-code-blame-commit", i))
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(6.0))
-            .w(px(320.0))
-            .px(px(8.0))
-            .border_r_1()
-            .border_color(p.border)
-            .font(nexora_ui::fonts::sans())
-            .text_size(text_px(text::XS.size))
-            .text_color(p.text_muted)
-            .when_some(range, |d, r| {
-                let sha = r.sha.clone();
-                d.cursor_pointer()
-                    .hover(|s| s.bg(p.surface_hover))
-                    .child(div().flex_1().min_w_0().truncate().child(r.title.clone()))
-                    .child(div().max_w(px(90.0)).truncate().child(r.author.clone()))
-                    .child(RelativeTime::new(("github-code-blame-at", i), r.at))
-                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(BrowseCommit(sha.clone()))))
-            });
-        div()
-            .flex()
-            .h(px(ROW))
-            .when(range.is_some() && i > 0, |d| {
-                d.border_t_1().border_color(p.border)
-            })
-            .font(nexora_ui::fonts::mono())
-            .text_size(text_px(text::SM.size))
-            .whitespace_nowrap()
-            .child(who)
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(52.0))
-                    .pr(px(10.0))
-                    .text_right()
-                    .text_color(p.text_faint)
-                    .child((i + 1).to_string()),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .child(line.text.clone()),
-            )
-            .into_any_element()
-    }
-
-    fn blame(blame: &Rc<Blame>, cx: &mut Context<Self>) -> AnyElement {
-        let shown = blame.clone();
-        uniform_list(
-            "github-code-blame",
-            blame.lines.len(),
-            cx.processor(move |_, range: Range<usize>, _, cx| {
-                let theme = cx.global::<Theme>().clone();
-                range
-                    .map(|i| Self::blame_row(&shown, i, &theme, cx))
-                    .collect::<Vec<_>>()
-            }),
-        )
-        .flex_1()
-        .min_h_0()
-        .scrollbar()
-        .into_any_element()
-    }
-
     fn history(list: &[PullCommit], theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let p = theme.palette;
         div()
@@ -1185,7 +1076,12 @@ impl Render for CodePage {
                 _ => Self::busy(),
             },
             Part::Blame => match &self.blame {
-                Loading::Ready(blame) => Self::blame(blame, cx),
+                Loading::Ready(blame) => {
+                    let this = cx.entity().downgrade();
+                    blame.render("github-code-blame", move |sha, _, cx| {
+                        let _ = this.update(cx, |_, cx| cx.emit(BrowseCommit(sha.to_string())));
+                    })
+                }
                 Loading::Failed(e) => Self::failed(e, Part::Blame, cx),
                 _ => Self::busy(),
             },
@@ -1205,20 +1101,6 @@ impl Render for CodePage {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn each_range_of_the_blame_is_named_once() {
-        let range = |start, end| BlameRange {
-            start,
-            end,
-            ..BlameRange::default()
-        };
-        let lines = blame_lines("a\n\tb\nc\nd", &[range(1, 2), range(3, 4)]);
-        let starts: Vec<Option<usize>> = lines.iter().map(|l| l.starts).collect();
-        assert_eq!(starts, [Some(0), None, Some(1), None]);
-        assert_eq!(lines[1].text, "    b");
-        assert!(blame_lines("a", &[])[0].starts.is_none());
-    }
 
     #[test]
     fn languages_are_shown_by_share() {

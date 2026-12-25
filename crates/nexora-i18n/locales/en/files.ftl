@@ -190,3 +190,6 @@ files-workflow-emptyStep = this step has neither “run” nor “uses”
 files-workflow-doubleStep = this step has both “run” and “uses”
 files-workflow-duplicate = “{ $name }” is written twice
 files-workflow-openExpression = an expression is not closed
+files-blame-title = Who changed each line (blame)
+files-blame-uncommitted = Not committed yet
+files-showBlame = Show who changed each line

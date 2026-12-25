@@ -620,6 +620,10 @@ impl FilesView {
             PreviewEvent::Menu(at) => self.open_menu(path, *at, window, cx),
             PreviewEvent::Favorite => self.set_favorite(path, cx),
             PreviewEvent::Changes => cx.emit(FilesEvent::Changes(path)),
+            PreviewEvent::Commit(hash) => {
+                let target = crate::deep::Target::Commit(hash.clone());
+                crate::shell::open_in_git(&self.project, target, window, cx);
+            }
             PreviewEvent::Back => {
                 self.shown = false;
                 cx.notify();

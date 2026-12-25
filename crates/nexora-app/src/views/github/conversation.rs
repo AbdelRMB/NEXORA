@@ -16,7 +16,7 @@ use nexora_widgets::feedback::{Badge, Tag};
 use nexora_widgets::markdown::Markdown;
 
 /// A value read in the background.
-pub(super) enum Loading<T> {
+pub(in crate::views) enum Loading<T> {
     /// Nothing asked yet.
     Idle,
     /// Being read.

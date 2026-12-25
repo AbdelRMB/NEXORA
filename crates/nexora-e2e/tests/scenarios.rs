@@ -1881,3 +1881,41 @@ fn two_accounts_share_the_repositories() {
     app.shot("accounts-leave");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_lines_of_a_file_lead_to_their_commit() {
+    let world = World::new();
+    let dir = world.repository("demo");
+    std::fs::write(
+        dir.join("main.rs"),
+        "fn main() {\n    println!(\"hello\");\n}\n\nfn other() {}\n",
+    )
+    .unwrap();
+    world.git(&dir, &["add", "."]);
+    world.git(&dir, &["commit", "-q", "-m", "feat: say hello"]);
+    std::fs::write(
+        dir.join("main.rs"),
+        "fn main() {\n    println!(\"hello, world\");\n}\n\nfn other() {}\n",
+    )
+    .unwrap();
+    world.git(&dir, &["commit", "-q", "-a", "-m", "fix: greet the world"]);
+    std::fs::write(
+        dir.join("main.rs"),
+        "fn main() {\n    println!(\"hello, world\");\n}\n\nfn other() {}\n\n// To do.\n",
+    )
+    .unwrap();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-projects"));
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-files"));
+    app.click_named(Control::TREE_ITEM, "main.rs");
+    app.click(Control::BUTTON, &msg!("files-blame-title"));
+    app.find(Control::BUTTON, "fix: greet the world");
+    app.shot("blame");
+    app.click_named(Control::BUTTON, "fix: greet the world");
+    // In the Git tab, the commit alone.
+    app.find(Control::EDIT, &app.t(&msg!("git-history-search")));
+    app.shot("blame-commit");
+    app.close();
+}

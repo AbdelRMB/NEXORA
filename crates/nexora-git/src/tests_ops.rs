@@ -730,3 +730,21 @@ fn new_and_deleted_files_are_taken_in_part() {
     assert_eq!(code(stale), ErrorCode::InvalidArgument);
     assert_eq!(std::fs::read_to_string(path("end.txt")).unwrap(), "other");
 }
+
+#[test]
+fn the_lines_of_a_file_name_their_commit() {
+    let git = git_or_skip!();
+    let n = never();
+    let dir = tempfile::tempdir().unwrap();
+    let r = Repo::at(&dir.path().display().to_string());
+    r.git(&["init", "-q", "--initial-branch=main"]);
+    r.commit("first", &[("a.txt", "one\ntwo\n")]);
+    r.commit("second", &[("a.txt", "one\n2\n")]);
+    std::fs::write(dir.path().join("a.txt"), "one\n2\nthree\n").unwrap();
+    let ranges = git.blame(&r.dir, "a.txt", &n).unwrap();
+    let subjects: Vec<&str> = ranges.iter().map(|b| b.subject.as_str()).collect();
+    assert_eq!(subjects, ["first", "second", ""]);
+    assert!(ranges[2].hash.is_empty() && ranges[0].hash.len() >= 40);
+    assert_eq!(code(git.blame(&r.dir, "../a.txt", &n)), ErrorCode::PathInvalid);
+    assert!(git.blame(&r.dir, "gone.txt", &n).is_err());
+}

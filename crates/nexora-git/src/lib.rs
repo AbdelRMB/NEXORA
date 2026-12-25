@@ -7,6 +7,7 @@
 //! names validated, an environment where no program may ask for
 //! credentials, and the writes of a repository serialised.
 
+mod blame;
 mod branch;
 pub mod config;
 mod conflict;
@@ -35,6 +36,7 @@ mod status;
 mod tags;
 mod version;
 
+pub use blame::{BlameRange, parse_blame};
 pub use branch::{Branch, parse_branches};
 pub use conflict::{Conflict, ConflictBlock, ConflictContent, ConflictKind, ConflictPart, parse_conflicts};
 pub use desktop::{

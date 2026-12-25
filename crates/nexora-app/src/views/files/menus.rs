@@ -94,6 +94,11 @@ impl FilesView {
                     .disabled(letter == Some('?'))
                     .into(),
             );
+            entries.push(
+                item("blame", msg!("files-showBlame"), IconName::GitCommitHorizontal)
+                    .disabled(matches!(letter, Some('?' | 'A' | 'D')))
+                    .into(),
+            );
         }
         entries.push(MenuEntry::Separator);
         entries.push(
@@ -204,6 +209,12 @@ impl FilesView {
             "trash" => self.ask_trash(path, window, cx),
             "changes" => cx.emit(FilesEvent::Changes(path)),
             "history" => cx.emit(FilesEvent::History(path)),
+            "blame" => {
+                self.open(&path, false, None, window, cx);
+                if let Some(tab) = self.tabs.get(self.active) {
+                    tab.preview.update(cx, super::preview::FilePreview::show_blame);
+                }
+            }
             _ => self.on_options(menu, chosen, window, cx),
         }
     }

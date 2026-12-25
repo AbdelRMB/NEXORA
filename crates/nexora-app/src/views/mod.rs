@@ -1,5 +1,6 @@
 //! The views of the main area, one per route.
 
+mod blame;
 pub mod dashboard;
 pub mod environments;
 pub mod files;

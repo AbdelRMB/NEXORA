@@ -1661,7 +1661,13 @@ pub(crate) fn open_found(found: &crate::deep::Found, window: &mut Window, cx: &m
         }
         Target::Commit(_) | Target::Branch(_) => {}
     }
-    let Ok(project) = uuid::Uuid::parse_str(&found.place.id) else {
+    open_in_git(&found.place.id, target, window, cx);
+}
+
+/// Shows a commit or a branch in the Git tab of a project.
+pub(crate) fn open_in_git(project: &str, target: crate::deep::Target, window: &mut Window, cx: &mut App) {
+    use crate::deep::Target;
+    let Ok(project) = uuid::Uuid::parse_str(project) else {
         return;
     };
     let Some(shell) = cx.try_global::<ShellRef>().and_then(|s| s.0.upgrade()) else {

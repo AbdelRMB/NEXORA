@@ -571,6 +571,16 @@ impl GitService {
             .0
     }
 
+    /// Who last changed each line of a file, as it is on the disk.
+    ///
+    /// # Errors
+    ///
+    /// `PATH_INVALID`, `GIT_*`.
+    pub fn blame(&self, project_id: &str, path: &str) -> Result<Vec<nexora_git::BlameRange>, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git().blame(&dir, path, &CancelToken::new())
+    }
+
     /// Runs a change, announces its end and reads the status again.
     fn change<T>(
         &self,
