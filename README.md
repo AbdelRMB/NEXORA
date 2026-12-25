@@ -189,7 +189,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Snippets | Bibliothèque, coloration, langage deviné, catégories, copie depuis la palette, import/export, variables ✅ | ✅ | Beta | Secondaire |
 | Environnements | Détection d'outils et de leurs versions, gestionnaires de versions, variables du système et par projet | ✅ | Beta | Secondaire |
 | Fichiers | Arborescence, aperçu, état Git, recherche, favoris | ✅ | Beta | Importante |
-| Éditeur | Modification des fichiers texte, coloration, curseurs multiples, rechercher et remplacer, `.editorconfig`, marge Git, onglets, deux volets, `tree-sitter`, problèmes trouvés par les serveurs de langage (LSP) ✅ ; complétion et navigation dans le code 📋 | 🚧 | Beta | Importante |
+| Éditeur | Modification des fichiers texte, coloration, curseurs multiples, rechercher et remplacer, `.editorconfig`, marge Git, onglets, deux volets, `tree-sitter`, problèmes, complétion, navigation et renommage par les serveurs de langage (LSP) ✅ | 🚧 | Beta | Importante |
 | Recherche | Palette multi-sources : commandes, commandes enregistrées, projets, snippets | ✅ | MVP | Importante |
 | Recherche | Fichiers, tâches, notes, commits, branches, paramètres, outils, pull requests et issues déjà lues ; page de recherche avec filtres | ✅ | Beta | Importante |
 | Workspaces | Espaces de travail, sauvegarde et restauration de disposition, raccourcis, export et import | ✅ | Beta | Importante |

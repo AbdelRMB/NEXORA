@@ -166,12 +166,24 @@ impl EditorElement {
             {
                 editor.update(cx, |editor, cx| editor.mouse_down(event, window, cx));
                 cx.stop_propagation();
+            } else if phase == DispatchPhase::Bubble
+                && event.button == MouseButton::Right
+                && over.is_hovered(window)
+            {
+                editor.update(cx, |editor, cx| editor.menu_down(event, window, cx));
+                cx.stop_propagation();
             }
         });
         let editor = self.editor.clone();
+        let resting = hitbox.clone();
         window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-            if phase == DispatchPhase::Bubble && editor.read(cx).drag.is_some() {
+            if phase != DispatchPhase::Bubble {
+                return;
+            }
+            if editor.read(cx).drag.is_some() {
                 editor.update(cx, |editor, cx| editor.mouse_move(event, window, cx));
+            } else if resting.is_hovered(window) && event.pressed_button.is_none() {
+                editor.update(cx, |editor, cx| editor.rest(event.position, window, cx));
             }
         });
         let editor = self.editor.clone();

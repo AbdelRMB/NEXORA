@@ -81,6 +81,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Éditeur : après la ligne du curseur, qui l’a modifiée en dernier, quand et dans quel commit (`Ctrl`+clic pour l’ouvrir).
 - Éditeur : minicarte du fichier et ligatures, au choix dans *Paramètres › Général*.
 - Éditeur : les serveurs de langage installés (rust-analyzer, TypeScript, Pyright, gopls, clangd, C#) vérifient le code pendant la frappe. Les problèmes sont soulignés et listés pour tout le projet (`Ctrl+Maj+M`). NEXORA demande votre accord pour chaque projet avant de lancer un serveur.
+- Éditeur : avec un serveur de langage, complétion pendant la frappe, explication au survol, paramètres des appels, définition (`F12`), références (`Maj+F12`), renommage avec aperçu (`F2`), corrections (`Ctrl+.`) et mise en forme (`Maj+Alt+F`, ou à l’enregistrement en option).
+- Éditeur : un clic droit dans le texte ouvre un menu (couper, copier, coller et les fonctions du langage).
 
 ### Corrigé
 

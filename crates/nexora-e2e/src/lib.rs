@@ -398,6 +398,12 @@ impl App {
         std::thread::sleep(LOOK);
     }
 
+    /// Moves the pointer to a place of an element, from its corner.
+    pub fn hover(&self, e: &Element, x: i32, y: i32) {
+        self.window().hover(e.bounds.left + x, e.bounds.top + y);
+        std::thread::sleep(LOOK);
+    }
+
     /// Clicks an element with the right button.
     pub fn menu_of(&self, e: &Element) {
         let b = e.bounds;

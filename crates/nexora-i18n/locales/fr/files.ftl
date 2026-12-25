@@ -234,3 +234,45 @@ files-problems-count =
     }
 files-problems-error = Erreur : { $text }
 files-problems-warning = Avertissement : { $text }
+files-code-noAnswer = Le serveur de langage n’a pas répondu.
+files-code-refused = Le serveur de langage a refusé : { $reason }
+files-code-nothing = Rien trouvé pour « { $name } ».
+files-code-noFix = Aucune correction à proposer ici.
+files-code-outside = « { $name } » est défini hors du projet : { $place }
+files-code-definition = Aller à la définition
+files-code-uses = Trouver les références
+files-code-about = Afficher ce que c’est
+files-code-rename = Renommer…
+files-code-fixes = Corrections et changements…
+files-code-layout = Mettre le fichier en forme
+files-code-cut = Couper
+files-code-copy = Copier
+files-code-paste = Coller
+files-code-usesOf = Références de « { $name } » ({ $count })
+files-code-definitionsOf = Définitions de « { $name } » ({ $count })
+files-code-renameTitle = Renommer « { $name } »
+files-code-renamePreview = Voir les changements
+files-code-nameInvalid = Un nom sans espace.
+files-code-renameAsk = Renommer « { $old } » en « { $name } » ?
+files-code-renameWhat =
+    { $places ->
+        [one] { $places } changement
+       *[other] { $places } changements
+    } dans { $files ->
+        [one] { $files } fichier
+       *[other] { $files } fichiers
+    }. Les fichiers ouverts dans un onglet ne sont pas enregistrés.
+files-code-renameFile = { $path } ({ $count })
+files-code-renameMore =
+    { $count ->
+        [one] et { $count } autre fichier
+       *[other] et { $count } autres fichiers
+    }
+files-code-incomplete = Ce changement déplace aussi des fichiers : NEXORA ne le fait pas.
+files-code-noChange = Rien à changer.
+files-code-elsewhere = Ce changement touche des fichiers hors du projet : rien n’a été fait.
+files-code-written =
+    { $count ->
+        [one] { $count } fichier modifié
+       *[other] { $count } fichiers modifiés
+    }

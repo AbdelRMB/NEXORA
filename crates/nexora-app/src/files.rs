@@ -176,6 +176,41 @@ impl Files {
         Ok(replaced)
     }
 
+    /// Changes places of files; one that cannot be written, or changed
+    /// meanwhile, is told, the others are.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Files::folder`].
+    pub fn apply(&self, project: &str, edits: &[FileEdits]) -> Result<Replaced, AppError> {
+        let root = self.root(project)?;
+        let mut done = Replaced::default();
+        let mut folders: Vec<&str> = Vec::new();
+        for (path, edits) in edits {
+            let written = root.open(path).and_then(|file| {
+                if file.read_only {
+                    return Err(AppError::new(ErrorCode::PermissionDenied));
+                }
+                let mut buffer = nexora_editor::Buffer::new(&file.text);
+                buffer.apply(&edits_of(&buffer, edits));
+                root.save(path, &buffer.text(), file.encoding, Some(file.stamp))
+            });
+            match written {
+                Ok(_) => {
+                    done.files += 1;
+                    done.count += edits.len();
+                    folders.push(nexora_files::parent_of(path));
+                }
+                Err(e) => done.failed.push((path.clone(), e)),
+            }
+        }
+        folders.dedup();
+        if !folders.is_empty() {
+            self.changed(project, &folders);
+        }
+        Ok(done)
+    }
+
     /// The Git state of a project, read without announcing it; `None`
     /// without a repository.
     #[must_use]
@@ -602,6 +637,26 @@ pub struct Replaced {
     pub count: usize,
     /// Files left as they were, and why.
     pub failed: Vec<(String, AppError)>,
+}
+
+/// A text written in place of a range: lines and UTF-16 units, from 0.
+pub type PlaceEdit = (std::ops::Range<(usize, usize)>, String);
+
+/// A file of the project, and what changes in it.
+pub type FileEdits = (String, Vec<PlaceEdit>);
+
+fn edits_of(buffer: &nexora_editor::Buffer, edits: &[PlaceEdit]) -> Vec<nexora_editor::Edit> {
+    let pos = |(line, unit): (usize, usize)| {
+        if line >= buffer.len() {
+            return buffer.end();
+        }
+        let col = nexora_lsp::Place { line, unit }.byte(buffer.line(line));
+        nexora_editor::Pos::new(line, col)
+    };
+    edits
+        .iter()
+        .map(|(at, text)| nexora_editor::Edit::new(pos(at.start)..pos(at.end), text.replace("\r\n", "\n")))
+        .collect()
 }
 
 /// The changed lines of `file` that fall in `lines` of the new version

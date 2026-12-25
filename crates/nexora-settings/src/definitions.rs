@@ -98,6 +98,10 @@ pub const EDITOR_TAB_SIZE: &str = "editor.tabSize";
 /// Saving removes the spaces at the end of lines and ends the file with a
 /// line break, where `.editorconfig` says nothing.
 pub const EDITOR_TIDY: &str = "editor.tidyOnSave";
+/// Words offered while typing, by the language server.
+pub const EDITOR_SUGGEST: &str = "editor.suggest";
+/// The language server lays a file out before it is saved.
+pub const EDITOR_FORMAT_ON_SAVE: &str = "editor.formatOnSave";
 /// Language servers of the user: `ext, ext: command; …`.
 pub const EDITOR_LANGUAGE_SERVERS: &str = "editor.languageServers";
 /// The projects whose language servers may run or not, as JSON.
@@ -356,6 +360,8 @@ pub fn all() -> Vec<Definition> {
         boolean(EDITOR_LIGATURES, true, "editor"),
         boolean(EDITOR_MINIMAP, false, "editor"),
         boolean(EDITOR_INLINE_BLAME, true, "editor"),
+        boolean(EDITOR_SUGGEST, true, "editor"),
+        boolean(EDITOR_FORMAT_ON_SAVE, false, "editor"),
         boolean(EDITOR_OUTLINE, false, "editor"),
         boolean(EDITOR_INSERT_SPACES, true, "editor"),
         int(EDITOR_TAB_SIZE, 4, 1, 8, "editor"),

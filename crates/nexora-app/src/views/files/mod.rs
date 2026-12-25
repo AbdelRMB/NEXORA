@@ -6,12 +6,14 @@ mod assist;
 mod authors;
 mod changes;
 mod clash;
+mod coding;
 mod content;
 mod menus;
 mod moves;
 pub(crate) mod outline;
 mod places;
 mod preview;
+mod refactor;
 mod run;
 pub(crate) mod session;
 mod split;
@@ -664,6 +666,9 @@ impl FilesView {
             PreviewEvent::Favorite => self.set_favorite(path, cx),
             PreviewEvent::Changes => cx.emit(FilesEvent::Changes(path)),
             PreviewEvent::Problems => self.toggle_problems(cx),
+            PreviewEvent::Found { name, uses, found } => self.found(name.clone(), *uses, found, window, cx),
+            PreviewEvent::RenameName(name, at) => self.ask_name_of(name.clone(), *at, window, cx),
+            PreviewEvent::Edits(changes) => self.apply_changes(changes.clone(), cx),
             PreviewEvent::Commit(hash) => {
                 let target = crate::deep::Target::Commit(hash.clone());
                 crate::shell::open_in_git(&self.project, target, window, cx);

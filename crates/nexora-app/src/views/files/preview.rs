@@ -54,6 +54,16 @@ pub(super) enum PreviewEvent {
     Favorite,
     /// Show its changes.
     Changes,
+    /// Places of a name, where it is used or defined.
+    Found {
+        name: String,
+        uses: bool,
+        found: Vec<nexora_lsp::Location>,
+    },
+    /// Ask another name for this one.
+    RenameName(String, nexora_lsp::Place),
+    /// Changes of the language server.
+    Edits(nexora_lsp::Changes),
     /// Show the problems of the project, or hide them.
     Problems,
     /// Show a commit in the Git tab.
@@ -337,6 +347,7 @@ pub(super) struct FilePreview {
     /// The problems it found in the file.
     pub(super) found: Vec<nexora_lsp::Problem>,
     pub(super) help_menu: Entity<Menu>,
+    pub(super) coding: super::coding::Coding,
     /// What it said, when shown.
     pub(super) server_log: Option<SharedString>,
     saving: bool,
@@ -429,44 +440,19 @@ impl FilePreview {
         cx.on_release(|this, _| this.leave_server()).detach();
         let help_menu = cx.new(|cx| Menu::new(msg!("files-help-menu"), Vec::new(), cx));
         let subscriptions = vec![
-            cx.subscribe(&editor, |this: &mut Self, _, e: &EditorEvent, cx| match e {
-                EditorEvent::Save => this.save(cx),
-                EditorEvent::MarkClicked(line) => this.show_block(*line, cx),
-                EditorEvent::Changed => {
-                    this.block = None;
-                    this.find_clashes(cx);
-                    this.find_problems(cx);
-                    this.outline_later(cx);
-                    this.mark_later(cx);
-                    this.follow_authors(cx);
-                    this.send_text_soon(cx);
-                    this.save_later(cx);
-                    cx.notify();
-                }
-                EditorEvent::Moved => {
-                    this.tell_author(cx);
-                    cx.notify();
-                }
-                EditorEvent::NoteOpened => this.open_author(cx),
-                EditorEvent::ToggleWrap => {
-                    let on = !this.settings.bool(keys::EDITOR_WORD_WRAP);
-                    if let Err(e) = this
-                        .settings
-                        .set(&[(keys::EDITOR_WORD_WRAP, serde_json::json!(on))])
-                    {
-                        Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
-                    }
-                }
-            }),
+            cx.subscribe_in(&editor, window, Self::on_editor),
             cx.on_focus_out(&editor.focus_handle(cx), window, |this: &mut Self, _, _, cx| {
                 if this.settings.string(keys::EDITOR_AUTO_SAVE) == "focus" {
                     this.save_changes(cx);
                 }
             }),
-            cx.subscribe(
+            cx.subscribe_in(
                 &help_menu,
-                |this: &mut Self, _, e: &nexora_widgets::menu::MenuChosen, cx| {
-                    this.on_server_menu(e, cx);
+                window,
+                |this: &mut Self, _, e: &nexora_widgets::menu::MenuChosen, window, cx| {
+                    if !this.on_code_menu(&e.0, window, cx) {
+                        this.on_server_menu(e, cx);
+                    }
                 },
             ),
             cx.subscribe(&code, |_, _, e: &LineActivated, cx| {
@@ -503,6 +489,7 @@ impl FilePreview {
             sending: None,
             found: Vec::new(),
             help_menu,
+            coding: super::coding::Coding::default(),
             server_log: None,
             marking: None,
             saving: false,
@@ -814,7 +801,25 @@ impl FilePreview {
 
     /// Writes the text edited.
     pub(super) fn save(&mut self, cx: &mut Context<Self>) {
+        if self.lays_out_first() && self.is_modified(cx) {
+            self.lay_out(true, cx);
+        } else {
+            self.save_as_is(cx);
+        }
+    }
+
+    pub(super) fn save_as_is(&mut self, cx: &mut Context<Self>) {
         self.write(false, cx);
+    }
+
+    /// Whether its text can be changed.
+    pub(super) fn writes(&self, cx: &gpui::App) -> bool {
+        self.editing.is_some() && !self.editor.read(cx).is_read_only()
+    }
+
+    /// Changes places of its text, not saved.
+    pub(super) fn change(&mut self, edits: &[crate::files::PlaceEdit], cx: &mut Context<Self>) {
+        self.editor.update(cx, |e, cx| e.apply_edits(edits, cx));
     }
 
     /// Writes it, by itself (`automatic`) or as asked.
@@ -1229,8 +1234,58 @@ impl FilePreview {
         cx.notify();
     }
 
+    fn on_editor(
+        &mut self,
+        _: &Entity<Editor>,
+        e: &EditorEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match e {
+            EditorEvent::Save => self.save(cx),
+            EditorEvent::MarkClicked(line) => self.show_block(*line, cx),
+            EditorEvent::Changed => {
+                self.block = None;
+                self.find_clashes(cx);
+                self.find_problems(cx);
+                self.outline_later(cx);
+                self.mark_later(cx);
+                self.follow_authors(cx);
+                self.send_text_soon(cx);
+                self.follow_words(cx);
+                self.save_later(cx);
+                cx.notify();
+            }
+            EditorEvent::Moved => {
+                self.tell_author(cx);
+                self.follow_words(cx);
+                cx.notify();
+            }
+            EditorEvent::NoteOpened => self.open_author(cx),
+            EditorEvent::ToggleWrap => {
+                let on = !self.settings.bool(keys::EDITOR_WORD_WRAP);
+                if let Err(e) = self
+                    .settings
+                    .set(&[(keys::EDITOR_WORD_WRAP, serde_json::json!(on))])
+                {
+                    Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                }
+            }
+            EditorEvent::Typed(c) => self.typed(*c, cx),
+            EditorEvent::ChoiceShown(row) => self.describe_choice(*row, cx),
+            EditorEvent::Chosen(row) => self.take_choice(*row, cx),
+            EditorEvent::Rested(pos) => self.tell_name(*pos, cx),
+            EditorEvent::Followed => self.find_name(false, cx),
+            EditorEvent::MenuAsked(at) => self.open_text_menu(*at, window, cx),
+        }
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let m = event.keystroke.modifiers;
+        if self.on_code_key(&event.keystroke, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         match event.keystroke.key.as_str() {
             "f" if m.control && !m.alt && !m.shift && !self.text.is_empty() => {
                 self.set_finding(true, window, cx);

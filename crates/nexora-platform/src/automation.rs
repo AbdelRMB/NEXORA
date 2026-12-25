@@ -104,6 +104,14 @@ pub enum Key {
     Space,
     /// F9, which no shortcut uses by default.
     F9,
+    /// F2: another name.
+    F2,
+    /// F8: the next problem.
+    F8,
+    /// F12: the definition.
+    F12,
+    /// The end of the line.
+    End,
 }
 
 impl Key {
@@ -112,6 +120,10 @@ impl Key {
             Self::Backspace => 0x08,
             Self::Space => 0x20,
             Self::F9 => 0x78,
+            Self::F2 => 0x71,
+            Self::F8 => 0x77,
+            Self::F12 => 0x7B,
+            Self::End => 0x23,
             Self::Tab => 0x09,
             Self::Enter => 0x0D,
             Self::Escape => 0x1B,
@@ -297,31 +309,39 @@ impl Window {
         }
     }
 
-    /// Clicks a point of the screen that is in the window.
-    pub fn click(self, x: i32, y: i32) {
+    fn at(self, x: i32, y: i32) -> Option<isize> {
         let mut point = windows::Win32::Foundation::POINT { x, y };
         // SAFETY: a valid place for the point.
-        if !unsafe { windows::Win32::Graphics::Gdi::ScreenToClient(self.0, &raw mut point) }.as_bool() {
-            return;
+        let known = unsafe { windows::Win32::Graphics::Gdi::ScreenToClient(self.0, &raw mut point) };
+        known
+            .as_bool()
+            .then_some(((point.y as isize & 0xFFFF) << 16) | (point.x as isize & 0xFFFF))
+    }
+
+    /// Moves the pointer to a point of the screen that is in the window.
+    pub fn hover(self, x: i32, y: i32) {
+        if let Some(at) = self.at(x, y) {
+            self.post(WM_MOUSEMOVE, 0, at);
         }
-        let at = ((point.y as isize & 0xFFFF) << 16) | (point.x as isize & 0xFFFF);
-        self.post(WM_MOUSEMOVE, 0, at);
-        self.post(WM_LBUTTONDOWN, 1, at);
-        self.post(WM_LBUTTONUP, 0, at);
+    }
+
+    /// Clicks a point of the screen that is in the window.
+    pub fn click(self, x: i32, y: i32) {
+        if let Some(at) = self.at(x, y) {
+            self.post(WM_MOUSEMOVE, 0, at);
+            self.post(WM_LBUTTONDOWN, 1, at);
+            self.post(WM_LBUTTONUP, 0, at);
+        }
     }
 
     /// Clicks a point of the screen that is in the window with the right
     /// button.
     pub fn right_click(self, x: i32, y: i32) {
-        let mut point = windows::Win32::Foundation::POINT { x, y };
-        // SAFETY: a valid place for the point.
-        if !unsafe { windows::Win32::Graphics::Gdi::ScreenToClient(self.0, &raw mut point) }.as_bool() {
-            return;
+        if let Some(at) = self.at(x, y) {
+            self.post(WM_MOUSEMOVE, 0, at);
+            self.post(WM_RBUTTONDOWN, 2, at);
+            self.post(WM_RBUTTONUP, 0, at);
         }
-        let at = ((point.y as isize & 0xFFFF) << 16) | (point.x as isize & 0xFFFF);
-        self.post(WM_MOUSEMOVE, 0, at);
-        self.post(WM_RBUTTONDOWN, 2, at);
-        self.post(WM_RBUTTONUP, 0, at);
     }
 
     /// Turns the wheel over a point of the screen, down when `notches` is

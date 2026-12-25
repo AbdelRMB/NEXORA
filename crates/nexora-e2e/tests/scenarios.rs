@@ -2229,5 +2229,52 @@ fn a_language_server_checks_the_code() {
     app.click(Control::BUTTON, &count);
     std::thread::sleep(Duration::from_millis(500));
     app.shot("server-problems");
+
+    // To the definition of the name of the problem, then another name.
+    let row = app.find(Control::LIST_ITEM, "mismatched types src/main.rs:12");
+    app.click_on(&row);
+    std::thread::sleep(Duration::from_secs(1));
+    app.press(Key::F12);
+    std::thread::sleep(Duration::from_secs(2));
+    app.press(Key::F2);
+    app.fill(&app.t(&msg!("files-name")), "_one");
+    app.shot("server-rename");
+    app.click(Control::BUTTON, &msg!("files-code-renamePreview"));
+    app.see("next_one");
+    app.shot("server-preview");
+    app.click(Control::BUTTON, &msg!("files-renameConfirm"));
+    app.see("= next_one(&p)");
+
+    // Words offered, and what a call expects.
+    for _ in 0..5 {
+        app.press(Key::Down);
+    }
+    app.press(Key::End);
+    app.press(Key::Enter);
+    app.type_text("p.");
+    std::thread::sleep(Duration::from_secs(2));
+    app.shot("server-words");
+    app.press(Key::Enter);
+    app.see("    p.x");
+    app.press(Key::End);
+    app.type_text(";");
+    app.press(Key::Enter);
+    app.type_text("next_o");
+    std::thread::sleep(Duration::from_secs(2));
+    app.shot("server-functions");
+    app.press(Key::Enter);
+    std::thread::sleep(Duration::from_secs(2));
+    app.shot("server-call");
+    app.press(Key::Escape);
+    let text = app.find(Control::EDIT, &app.t(&msg!("files-content")));
+    // On the name of the function, line 6.
+    app.hover(&text, 110, 108);
+    std::thread::sleep(Duration::from_secs(2));
+    app.shot("server-about");
+    app.menu_of(&text);
+    app.shot("server-menu");
+    app.press(Key::Escape);
+    app.click(Control::BUTTON, &msg!("files-save"));
+    app.gone(&app.t(&msg!("files-unsaved")));
     app.close();
 }

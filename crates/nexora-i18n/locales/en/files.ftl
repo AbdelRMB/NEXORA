@@ -234,3 +234,45 @@ files-problems-count =
     }
 files-problems-error = Error: { $text }
 files-problems-warning = Warning: { $text }
+files-code-noAnswer = The language server did not answer.
+files-code-refused = The language server refused: { $reason }
+files-code-nothing = Nothing found for “{ $name }”.
+files-code-noFix = No fix to offer here.
+files-code-outside = “{ $name }” is defined outside the project: { $place }
+files-code-definition = Go to the definition
+files-code-uses = Find the references
+files-code-about = Show what it is
+files-code-rename = Rename…
+files-code-fixes = Fixes and changes…
+files-code-layout = Format the file
+files-code-cut = Cut
+files-code-copy = Copy
+files-code-paste = Paste
+files-code-usesOf = References of “{ $name }” ({ $count })
+files-code-definitionsOf = Definitions of “{ $name }” ({ $count })
+files-code-renameTitle = Rename “{ $name }”
+files-code-renamePreview = See the changes
+files-code-nameInvalid = A name without spaces.
+files-code-renameAsk = Rename “{ $old }” to “{ $name }”?
+files-code-renameWhat =
+    { $places ->
+        [one] 1 change
+       *[other] { $places } changes
+    } in { $files ->
+        [one] 1 file
+       *[other] { $files } files
+    }. The files open in a tab are not saved.
+files-code-renameFile = { $path } ({ $count })
+files-code-renameMore =
+    { $count ->
+        [one] and 1 more file
+       *[other] and { $count } more files
+    }
+files-code-incomplete = This change also moves files: NEXORA does not do it.
+files-code-noChange = Nothing to change.
+files-code-elsewhere = This change touches files outside the project: nothing was done.
+files-code-written =
+    { $count ->
+        [one] 1 file changed
+       *[other] { $count } files changed
+    }

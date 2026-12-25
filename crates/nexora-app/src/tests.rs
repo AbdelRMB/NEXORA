@@ -1880,6 +1880,19 @@ fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
         .unwrap_err();
     assert_eq!(refused.params()["field"], "program");
     assert!(f.services.files.preview(&id, "../x").is_err());
+
+    // Changes of a language server, in the encoding of the file.
+    std::fs::write(dir.join("wide.txt"), "é😀a\r\nb\r\n").unwrap();
+    let edits = [
+        ("wide.txt".to_string(), vec![((0, 3)..(0, 4), "c".to_string())]),
+        ("../x".to_string(), vec![((0, 0)..(0, 0), "c".to_string())]),
+    ];
+    let done = f.services.files.apply(&id, &edits).unwrap();
+    assert_eq!((done.files, done.failed.len()), (1, 1));
+    assert_eq!(
+        std::fs::read_to_string(dir.join("wide.txt")).unwrap(),
+        "é😀c\r\nb\r\n"
+    );
     // A new file, named in the dialog, beside what is selected.
     assert!(testing::click(f.cx, Role::Button, "New file"));
     settle(f.cx);

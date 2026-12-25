@@ -89,7 +89,17 @@ impl FilesView {
         }
     }
 
-    fn open_spot(&mut self, spot: &Spot, window: &mut Window, cx: &mut Context<Self>) {
+    /// Shows the places found.
+    pub(super) fn show_places(&mut self, title: Msg, rows: Vec<Spot>, cx: &mut Context<Self>) {
+        self.places = Some(Places {
+            title,
+            problems: false,
+            rows: Rc::new(rows),
+        });
+        cx.notify();
+    }
+
+    pub(super) fn open_spot(&mut self, spot: &Spot, window: &mut Window, cx: &mut Context<Self>) {
         self.open(&spot.path, true, Some(spot.at), window, cx);
         if let Some(preview) = self.active_preview() {
             preview.update(cx, |p, cx| p.focus_text(window, cx));
@@ -176,6 +186,7 @@ fn place_row(i: usize, spot: &Spot, theme: &Theme, cx: &mut Context<FilesView>) 
     div()
         .id(("files-place", i))
         .accessible(Role::ListItem, nexora_ui::i18n::text(&name, cx))
+        .w_full()
         .flex()
         .items_center()
         .gap(px(8.0))

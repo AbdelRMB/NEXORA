@@ -6,6 +6,7 @@
 mod element;
 mod layout;
 mod minimap;
+mod popup;
 mod shown;
 mod squiggle;
 
@@ -37,6 +38,7 @@ use crate::style::{theme, tr};
 
 use element::EditorElement;
 use layout::Rows;
+pub use popup::Choice;
 use shown::Shown;
 pub use squiggle::{Level, Note, Squiggle};
 
@@ -54,7 +56,7 @@ const BAR: f32 = 10.0;
 const FOLD: f32 = 14.0;
 
 /// What the editor tells its owner.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EditorEvent {
     /// The text changed.
     Changed,
@@ -66,6 +68,18 @@ pub enum EditorEvent {
     MarkClicked(usize),
     /// Ctrl+click on the note after the line of the cursor.
     NoteOpened,
+    /// A character was typed.
+    Typed(char),
+    /// This row of the list offered is the one to describe.
+    ChoiceShown(usize),
+    /// This row of the list offered was chosen.
+    Chosen(usize),
+    /// The pointer rests on the name at this place.
+    Rested(Pos),
+    /// Ctrl+click: go to what the name under the cursor is.
+    Followed,
+    /// The right button: the menu of the text, there.
+    MenuAsked(Point<Pixels>),
     /// Alt+Z: long lines to wrap, or not (the owner keeps the choice).
     ToggleWrap,
 }
@@ -345,6 +359,7 @@ pub struct Editor {
     note: Option<Note>,
     /// The problems of the text.
     squiggles: Vec<Squiggle>,
+    popups: popup::Popups,
     note_at: Option<gpui::Bounds<Pixels>>,
     /// The rows drawn last: row, piece of line, as drawn.
     drawn: Vec<(usize, layout::Piece, Shown, ShapedLine)>,
@@ -503,6 +518,7 @@ impl Editor {
             map_left: Pixels::ZERO,
             note: None,
             squiggles: Vec::new(),
+            popups: popup::Popups::default(),
             note_at: None,
             drawn: Vec::new(),
             folded: std::collections::BTreeSet::new(),
@@ -955,6 +971,63 @@ impl Editor {
         self.go_to(line, 1, cx);
     }
 
+    /// The place of the main cursor.
+    #[must_use]
+    pub fn cursor(&self) -> Pos {
+        self.doc.main().head
+    }
+
+    /// What the main cursor selects.
+    #[must_use]
+    pub fn selection(&self) -> Range<Pos> {
+        self.doc.main().range()
+    }
+
+    /// Puts the only cursor at `pos` and shows it.
+    pub fn put_cursor(&mut self, pos: Pos, cx: &mut Context<Self>) {
+        self.doc.set_cursors(vec![Cursor::at(pos)]);
+        self.moved(cx);
+    }
+
+    /// The point under `pos`, in the window, when it is drawn.
+    #[must_use]
+    pub fn point_under(&self, pos: Pos) -> Option<Point<Pixels>> {
+        Some(point(self.x_at(pos)?, self.top_at(pos) + self.row))
+    }
+
+    /// Writes `text` in place of `range`, then selects the bytes `select`
+    /// of it.
+    pub fn write(&mut self, range: Range<Pos>, text: &str, select: Range<usize>, cx: &mut Context<Self>) {
+        if self.read_only {
+            return;
+        }
+        let start = range.start;
+        self.doc.edit(&[Edit::new(range, text)], Kind::Other);
+        let at = |byte: usize| after_text(start, text.get(..byte).unwrap_or(text));
+        self.doc
+            .set_cursors(vec![Cursor::select(at(select.start), at(select.end))]);
+        self.changed(true, cx);
+    }
+
+    /// Changes places (lines and UTF-16 units, from 0) in one step; the
+    /// cursors follow the text around them.
+    pub fn apply_edits(&mut self, edits: &[(Range<(usize, usize)>, String)], cx: &mut Context<Self>) {
+        if self.read_only || edits.is_empty() {
+            return;
+        }
+        let edits: Vec<Edit> = edits
+            .iter()
+            .map(|(at, text)| {
+                Edit::new(
+                    self.pos_of(at.start)..self.pos_of(at.end),
+                    text.replace("\r\n", "\n"),
+                )
+            })
+            .collect();
+        self.doc.edit(&edits, Kind::Other);
+        self.changed(false, cx);
+    }
+
     /// Puts the cursor on `line` before the character `column` (both from
     /// 1; beyond the end: at the end) and shows it.
     pub fn go_to(&mut self, line: usize, column: usize, cx: &mut Context<Self>) {
@@ -1045,7 +1118,8 @@ impl Editor {
         );
     }
 
-    fn copy(&mut self, cx: &mut Context<Self>) {
+    /// Copies the selection, or the line.
+    pub fn copy(&mut self, cx: &mut Context<Self>) {
         let (text, whole) = self.doc.copied();
         let text = match self.ending() {
             LineEnding::CrLf => text.replace('\n', "\r\n"),
@@ -1055,7 +1129,14 @@ impl Editor {
         self.copied_lines = whole.then_some(text);
     }
 
-    fn paste(&mut self, window: &Window, cx: &mut Context<Self>) {
+    /// Cuts the selection, or the line.
+    pub fn cut(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.copy(cx);
+        self.edit(window, cx, Document::cut);
+    }
+
+    /// Pastes the clipboard.
+    pub fn paste(&mut self, window: &Window, cx: &mut Context<Self>) {
         let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
             return;
         };
@@ -1121,6 +1202,10 @@ impl Editor {
         }
         if key != "tab" && key != "escape" && key != "shift" {
             self.leaving.set(false);
+        }
+        if self.popup_key(key, !(c || s || a), cx) {
+            cx.stop_propagation();
+            return;
         }
         let page = isize::try_from(line_at(self.area.size.height, self.row).max(2) - 1).unwrap_or(1);
         let handled = match (key, c, s, a) {
@@ -1236,8 +1321,7 @@ impl Editor {
                 true
             }
             ("x", true, false, false) => {
-                self.copy(cx);
-                self.edit(window, cx, Document::cut);
+                self.cut(window, cx);
                 true
             }
             ("v", true, false, false) | ("insert", false, true, false) => {
@@ -1380,6 +1464,7 @@ impl Editor {
         window.focus(&self.focus, cx);
         Self::offer_selection(cx);
         self.marked = None;
+        self.close_popups(cx);
         let at = event.position;
         if self.bar.max > Pixels::ZERO && at.x >= self.view.right() - px(BAR) {
             let grab = self.bar.grab(at.y, self.scroll.y);
@@ -1465,6 +1550,23 @@ impl Editor {
             });
         }
         self.moved(cx);
+        if m.control && !m.alt && !m.shift && event.click_count == 1 && at.x >= self.area.left() {
+            self.drag = None;
+            cx.emit(EditorEvent::Followed);
+        }
+    }
+
+    /// The right button: the cursor goes there, unless it is in the
+    /// selection.
+    fn menu_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        self.close_popups(cx);
+        let pos = self.pos_at(event.position, window);
+        let selected = self.doc.main().range();
+        if !(selected.start <= pos && pos < selected.end) {
+            self.put_cursor(pos, cx);
+        }
+        cx.emit(EditorEvent::MenuAsked(event.position));
     }
 
     fn mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -1546,6 +1648,7 @@ impl Editor {
     }
 
     fn on_scroll(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        self.close_popups(cx);
         let mut delta = event.delta.pixel_delta(self.row * 3.0);
         if event.modifiers.shift && delta.x == Pixels::ZERO {
             delta = point(delta.y, Pixels::ZERO);
@@ -1916,6 +2019,7 @@ impl Render for Editor {
                     .text_color(theme.palette.text)
                     .child(EditorElement::new(cx.entity())),
             )
+            .children(self.popups(window, cx))
     }
 }
 
@@ -1990,6 +2094,10 @@ impl EntityInputHandler for Editor {
             None => self.doc.insert(text),
         }
         self.changed(true, cx);
+        let mut typed = text.chars();
+        if let (Some(c), None) = (typed.next(), typed.next()) {
+            cx.emit(EditorEvent::Typed(c));
+        }
     }
 
     fn replace_and_mark_text_in_range(

@@ -562,3 +562,7 @@ settings-keyDescriptions-editor-inlineBlame = Indique après la ligne du curseur
 settings-keys-editor-languageServers = Autres serveurs de langage
 settings-keyDescriptions-editor-languageServers = Extensions, puis commande : lua: lua-language-server; zig: "C:\Outils\zls.exe". Ils remplacent ceux que NEXORA connaît.
 settings-keys-editor-trustedProjects = Projets autorisés à lancer des serveurs de langage
+settings-keys-editor-suggest = Proposer du code pendant la frappe
+settings-keyDescriptions-editor-suggest = Avec un serveur de langage. Ctrl+Espace demande à tout moment.
+settings-keys-editor-formatOnSave = Formater à l’enregistrement
+settings-keyDescriptions-editor-formatOnSave = Le serveur de langage met le fichier en forme quand vous l’enregistrez avec Ctrl+S.

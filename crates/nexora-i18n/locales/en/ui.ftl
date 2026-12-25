@@ -61,3 +61,4 @@ ui-textEditor-previous = Previous match
 ui-textEditor-next = Next match
 ui-textEditor-replaceOne = Replace
 ui-textEditor-replaceAll = Replace all
+ui-code-suggestions = Suggestions
