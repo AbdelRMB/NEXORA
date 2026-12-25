@@ -703,6 +703,11 @@ impl Shell {
         windows::act(other, cx, move |s, window, cx| s.navigate(route, window, cx));
     }
 
+    /// Builds the page shown again, with what changed under it.
+    pub(crate) fn redraw_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_current(window, cx);
+    }
+
     fn show_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let route = self.history.current();
         self.view = crate::views::build(route, cx.entity().downgrade(), &self.services.clone(), window, cx);

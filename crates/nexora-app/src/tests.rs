@@ -3110,3 +3110,43 @@ fn a_terminal_tab_moves_to_its_own_window_and_back(cx: &mut TestAppContext) {
     assert_eq!(others(&mut f).len(), 0);
     assert!(f.services.terminals.list().is_empty());
 }
+
+#[gpui::test]
+fn settings_are_imported_after_a_look_and_reset(cx: &mut TestAppContext) {
+    use nexora_settings::definitions::{FONT_SIZE, REDUCE_MOTION, THEME};
+    let f = open(cx);
+    let settings = f.services.settings.clone();
+    let shell = f.shell.downgrade();
+    let transfer = f.cx.update(|_, cx| {
+        gpui::AppContext::new(cx, |_| {
+            crate::views::settings_transfer::SettingsTransfer::new(settings.clone(), shell)
+        })
+    });
+    let text = r#"{"format":"nexora-settings","version":1,"settings":
+        {"appearance.theme":"light","appearance.fontSize":15,"git.path":"x"}}"#;
+    transfer.update_in(f.cx, |s, window, cx| {
+        s.show(text, window, cx);
+        s.pick_for_test(FONT_SIZE, false, cx);
+        s.answer_for_test(true, window, cx);
+    });
+    f.cx.run_until_parked();
+    assert_eq!(settings.string(THEME), "light");
+    assert_eq!(settings.int(FONT_SIZE), 13, "unchecked");
+    // A section is reset alone.
+    settings.set(&[(REDUCE_MOTION, serde_json::json!(true))]).unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Settings(SettingsSection::Terminal), window, cx);
+    });
+    f.cx.run_until_parked();
+    assert!(!testing::click(f.cx, Role::Button, "Reset this section"));
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Settings(SettingsSection::Appearance), window, cx);
+    });
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Button, "Reset this section"));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Button, "Reset"));
+    f.cx.run_until_parked();
+    assert_eq!(settings.string(THEME), "system");
+    assert!(!settings.bool(REDUCE_MOTION));
+}

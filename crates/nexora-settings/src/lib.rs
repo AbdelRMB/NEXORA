@@ -5,6 +5,7 @@
 //! a definition change) is ignored: the default applies.
 
 pub mod definitions;
+pub mod exchange;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};

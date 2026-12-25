@@ -2136,3 +2136,24 @@ fn a_project_and_a_terminal_have_their_own_window() {
     });
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_settings_of_a_section_are_reset() {
+    let world = World::new();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-settings"));
+    page(&app, &msg!("settings-sections-appearance"));
+    app.click(Control::RADIO, &msg!("settings-appearance-themeLight"));
+    app.shot("settings-section-changed");
+    app.click(Control::BUTTON, &msg!("settings-reset-section"));
+    app.shot("settings-section-reset");
+    app.click(Control::BUTTON, &msg!("settings-reset-confirm"));
+    app.see(&app.t(&msg!("settings-reset-done")));
+    page(&app, &msg!("settings-sections-advanced"));
+    app.scroll(-20);
+    app.find(Control::BUTTON, &app.t(&msg!("settings-transfer-import")));
+    app.shot("settings-transfer");
+    assert_eq!(app.text_problems(), Vec::<String>::new());
+    app.close();
+}

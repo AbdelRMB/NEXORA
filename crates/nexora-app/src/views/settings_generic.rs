@@ -62,7 +62,8 @@ pub fn description(key: &str) -> Msg {
     Msg::dynamic(nexora_i18n::msg_prefix!("settings-keyDescriptions-"), &id(key))
 }
 
-fn option(key: &str, value: &str) -> Msg {
+/// The name of the choice `value` of a setting.
+pub(super) fn option(key: &str, value: &str) -> Msg {
     Msg::dynamic(
         nexora_i18n::msg_prefix!("settings-options-"),
         &format!("{}-{value}", id(key)),

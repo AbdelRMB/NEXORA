@@ -74,6 +74,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Terminal : intégration du shell, expérimentale et désactivée par défaut (*Paramètres › Terminal*). Chaque commande est marquée réussie ou échouée, `Ctrl+Maj+Haut` et `Ctrl+Maj+Bas` passent de l’une à l’autre, un menu les liste, et les nouveaux volets s’ouvrent dans le dossier courant.
 - Notifications : avec cette intégration, une commande de plus de 30 secondes qui se termine sans que vous la regardiez est annoncée.
 - Fenêtres : ouvrir un projet dans sa propre fenêtre (menu du projet), ou y déplacer un onglet de terminal (menu de l’onglet), par exemple sur un second écran. Fermer cette fenêtre ne coupe rien : le terminal revient dans la fenêtre principale.
+- Paramètres › Avancé : exporter vos paramètres dans un fichier et les importer sur un autre ordinateur, avec l’aperçu et le choix de ce qui change. Les chemins et les secrets n’en font pas partie.
+- Paramètres : réinitialiser une section, ou tous les paramètres.
 
 ### Corrigé
 

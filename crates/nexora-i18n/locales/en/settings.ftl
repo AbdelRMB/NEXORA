@@ -495,3 +495,61 @@ settings-terminal-integrationDescription = Marks each command that succeeded or 
 settings-keys-terminal-shellIntegration = Shell integration (experimental)
 settings-keyDescriptions-terminal-shellIntegration = Marks each command that succeeded or failed, lists them and follows the current folder.
 settings-general-languagePartial = { $language } (partial, { $percent }%)
+settings-transfer-title = Settings file
+settings-transfer-exportTitle = Export the settings
+settings-transfer-exportDescription = What you changed, in a file for another computer. Paths, command lines, accounts and secrets are left out.
+settings-transfer-export = Export…
+settings-transfer-exported = Settings exported
+settings-transfer-importTitle = Import settings
+settings-transfer-importDescription = You see what would change, and choose, before anything is applied.
+settings-transfer-import = Import…
+settings-transfer-previewTitle = Import these settings?
+settings-transfer-previewDescription = Uncheck what you want to keep as it is.
+settings-transfer-apply = Import
+settings-transfer-on = On
+settings-transfer-off = Off
+settings-transfer-none = none
+settings-transfer-leftOut =
+    { $count ->
+        [one] { $count } setting of the file is left out: unknown, invalid, or specific to a computer.
+       *[other] { $count } settings of the file are left out: unknown, invalid, or specific to a computer.
+    }
+settings-transfer-imported =
+    { $count ->
+        [one] { $count } setting imported
+       *[other] { $count } settings imported
+    }
+settings-transfer-nothing =
+    { $count ->
+        [0] These settings are already yours
+       *[other] Nothing to import; left out: { $count }
+    }
+settings-transfer-notAFile = This is not a settings file of NEXORA
+settings-transfer-newer = This file comes from a newer version of NEXORA
+settings-reset-all = Reset every setting
+settings-reset-allDescription =
+    { $count ->
+        [0] Every setting has its default value.
+        [one] { $count } setting changed. Projects, notes and accounts are kept.
+       *[other] { $count } settings changed. Projects, notes and accounts are kept.
+    }
+settings-reset-button = Reset…
+settings-reset-allTitle = Reset every setting?
+settings-reset-section = Reset this section
+settings-reset-sectionTitle = Reset the settings of “{ $section }”?
+settings-reset-description = These settings go back to their default value:
+settings-reset-more =
+    { $count ->
+        [one] and { $count } other
+       *[other] and { $count } others
+    }
+settings-reset-confirm = Reset
+settings-reset-done = Settings reset
+settings-keys-notifications-git = Notifications: Git
+settings-keys-notifications-github = Notifications: GitHub
+settings-keys-notifications-terminal = Notifications: terminals
+settings-keys-notifications-tasks = Notifications: tasks
+settings-keys-notifications-discovery = Notifications: project search
+settings-keys-shortcuts-custom = Keyboard shortcuts
+settings-transfer-default = default
+settings-transfer-custom = your choices

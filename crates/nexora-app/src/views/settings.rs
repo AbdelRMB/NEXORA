@@ -33,6 +33,7 @@ use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use super::settings_generic::GenericSettings;
+use super::settings_transfer::{self, SettingsTransfer};
 use crate::commands::Action;
 use crate::nav::{Page, Route, SettingsSection};
 use crate::shell::Shell;
@@ -81,12 +82,15 @@ pub struct SettingsView {
     notifications: Option<Entity<super::settings_notifications::NotificationSettings>>,
     updates: Option<Entity<super::settings_updates::UpdateSettings>>,
     storage: Option<Entity<super::settings_storage::StorageSettings>>,
+    transfer: Option<Entity<SettingsTransfer>>,
     generic: Option<Entity<GenericSettings>>,
     /// Size, density and transparency (Appearance).
     size: Option<Entity<GenericSettings>>,
     search: Entity<TextField>,
     results: Vec<(SettingsSection, Entity<GenericSettings>)>,
     confirm: Option<Entity<ConfirmDialog>>,
+    /// The page is built again, with the values that changed.
+    redraw: bool,
     subscriptions: Vec<Subscription>,
 }
 
@@ -220,6 +224,8 @@ impl SettingsView {
             }),
             github: (section == SettingsSection::GitHub)
                 .then(|| cx.new(|cx| super::github::settings::GitHubSettings::new(services.clone(), cx))),
+            transfer: (section == SettingsSection::Advanced)
+                .then(|| cx.new(|_| SettingsTransfer::new(services.settings.clone(), shell.clone()))),
             generic: generic_keys(section)
                 .map(|keys| cx.new(|cx| GenericSettings::new(&services, keys, window, cx))),
             size: (section == SettingsSection::Appearance)
@@ -231,6 +237,7 @@ impl SettingsView {
             language,
             custom_accent,
             confirm: None,
+            redraw: false,
             subscriptions,
         }
     }
@@ -465,16 +472,66 @@ impl SettingsView {
         self.subscriptions.push(cx.subscribe_in(
             &confirm,
             window,
-            move |this, _, outcome: &ConfirmOutcome, _, cx| {
+            move |this, _, outcome: &ConfirmOutcome, window, cx| {
                 this.confirm = None;
                 if *outcome == ConfirmOutcome::Confirmed {
                     then(this, cx);
+                }
+                if std::mem::take(&mut this.redraw) {
+                    let shell = this.shell.clone();
+                    window.defer(cx, move |window, cx| {
+                        let _ = shell.update(cx, |s, cx| s.redraw_page(window, cx));
+                    });
                 }
                 cx.notify();
             },
         ));
         self.confirm = Some(confirm);
         cx.notify();
+    }
+
+    /// The settings of the section shown that are not at their default. The
+    /// shortcuts have a button of their own.
+    fn modified_here(&self) -> Vec<&'static str> {
+        if matches!(
+            self.section,
+            SettingsSection::Shortcuts | SettingsSection::Advanced
+        ) {
+            return Vec::new();
+        }
+        let settings = &self.services.settings;
+        let keys: Vec<&'static str> = settings
+            .schema()
+            .filter(|d| super::settings_generic::section_of(d) == self.section)
+            .map(|d| d.key)
+            .collect();
+        settings_transfer::modified(settings, &keys)
+    }
+
+    fn header(&self, searching: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let reset = (!searching && !self.modified_here().is_empty()).then(|| {
+            Button::new("reset-section", msg!("settings-reset-section"))
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Sm)
+                .icon(IconName::RotateCcw)
+                .on_click(cx.listener(|this, _, window, cx| this.reset_section(window, cx)))
+        });
+        ViewHeader::new(Page::Settings.icon(), Page::Settings.label()).action(div().children(reset))
+    }
+
+    fn reset_section(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let keys = self.modified_here();
+        let name = t(&self.section.label(), cx).to_string();
+        let title = msg!("settings-reset-sectionTitle", section = name);
+        let spec = settings_transfer::reset_confirmation(title, &keys);
+        self.ask(spec, window, cx, move |this, cx| {
+            done(
+                this.services.settings.reset(&keys),
+                msg!("settings-reset-done"),
+                cx,
+            );
+            this.redraw = true;
+        });
     }
 
     fn clear_search_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -706,6 +763,9 @@ impl SettingsView {
             ),
             cx,
         ));
+        if let Some(transfer) = self.transfer.clone() {
+            sections.push(section(&msg!("settings-transfer-title"), None, transfer, cx));
+        }
         sections
     }
 
@@ -1085,7 +1145,7 @@ impl Render for SettingsView {
             .size_full()
             .flex()
             .flex_col()
-            .child(ViewHeader::new(Page::Settings.icon(), Page::Settings.label()))
+            .child(self.header(searching, cx))
             .child(
                 div().flex().flex_1().min_h_0().child(self.nav(cx)).child(
                     div()

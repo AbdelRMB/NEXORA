@@ -495,3 +495,61 @@ settings-terminal-integrationDescription = Marque chaque commande réussie ou é
 settings-keys-terminal-shellIntegration = Intégration du shell (expérimental)
 settings-keyDescriptions-terminal-shellIntegration = Marque chaque commande réussie ou échouée, les liste et suit le dossier courant.
 settings-general-languagePartial = { $language } (partielle, { $percent } %)
+settings-transfer-title = Fichier de paramètres
+settings-transfer-exportTitle = Exporter les paramètres
+settings-transfer-exportDescription = Ce que vous avez changé, dans un fichier pour un autre ordinateur. Les chemins, les lignes de commande, les comptes et les secrets n’y sont pas.
+settings-transfer-export = Exporter…
+settings-transfer-exported = Paramètres exportés
+settings-transfer-importTitle = Importer des paramètres
+settings-transfer-importDescription = Vous voyez ce qui changerait, et choisissez, avant toute application.
+settings-transfer-import = Importer…
+settings-transfer-previewTitle = Importer ces paramètres ?
+settings-transfer-previewDescription = Décochez ce que vous voulez garder tel quel.
+settings-transfer-apply = Importer
+settings-transfer-on = Activé
+settings-transfer-off = Désactivé
+settings-transfer-none = aucun
+settings-transfer-leftOut =
+    { $count ->
+        [one] { $count } paramètre du fichier est laissé de côté : inconnu, invalide ou propre à un ordinateur.
+       *[other] { $count } paramètres du fichier sont laissés de côté : inconnus, invalides ou propres à un ordinateur.
+    }
+settings-transfer-imported =
+    { $count ->
+        [one] { $count } paramètre importé
+       *[other] { $count } paramètres importés
+    }
+settings-transfer-nothing =
+    { $count ->
+        [0] Ces paramètres sont déjà les vôtres
+       *[other] Rien à importer ; laissés de côté : { $count }
+    }
+settings-transfer-notAFile = Ce n’est pas un fichier de paramètres de NEXORA
+settings-transfer-newer = Ce fichier vient d’une version plus récente de NEXORA
+settings-reset-all = Réinitialiser tous les paramètres
+settings-reset-allDescription =
+    { $count ->
+        [0] Tous les paramètres ont leur valeur par défaut.
+        [one] { $count } paramètre modifié. Les projets, les notes et les comptes sont gardés.
+       *[other] { $count } paramètres modifiés. Les projets, les notes et les comptes sont gardés.
+    }
+settings-reset-button = Réinitialiser…
+settings-reset-allTitle = Réinitialiser tous les paramètres ?
+settings-reset-section = Réinitialiser cette section
+settings-reset-sectionTitle = Réinitialiser les paramètres de « { $section } » ?
+settings-reset-description = Ces paramètres reprennent leur valeur par défaut :
+settings-reset-more =
+    { $count ->
+        [one] et { $count } autre
+       *[other] et { $count } autres
+    }
+settings-reset-confirm = Réinitialiser
+settings-reset-done = Paramètres réinitialisés
+settings-keys-notifications-git = Notifications : Git
+settings-keys-notifications-github = Notifications : GitHub
+settings-keys-notifications-terminal = Notifications : terminaux
+settings-keys-notifications-tasks = Notifications : tâches
+settings-keys-notifications-discovery = Notifications : recherche de projets
+settings-keys-shortcuts-custom = Raccourcis clavier
+settings-transfer-default = par défaut
+settings-transfer-custom = vos choix

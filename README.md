@@ -189,7 +189,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Snippets | Bibliothèque, coloration, langage deviné, catégories, copie depuis la palette, import/export, variables ✅ | ✅ | Beta | Secondaire |
 | Environnements | Détection d'outils et de leurs versions, gestionnaires de versions, variables du système et par projet | ✅ | Beta | Secondaire |
 | Fichiers | Arborescence, aperçu, état Git, recherche, favoris | ✅ | Beta | Importante |
-| Éditeur | Modification des fichiers texte, coloration, curseurs multiples, rechercher et remplacer, `.editorconfig`, marge Git ✅ ; onglets, splits, LSP, `tree-sitter` 📋 | 🚧 | Beta | Importante |
+| Éditeur | Modification des fichiers texte, coloration, curseurs multiples, rechercher et remplacer, `.editorconfig`, marge Git, onglets, deux volets ✅ ; LSP, `tree-sitter` 📋 | 🚧 | Beta | Importante |
 | Recherche | Palette multi-sources : commandes, commandes enregistrées, projets, snippets | ✅ | MVP | Importante |
 | Recherche | Fichiers, tâches, notes, commits, branches, paramètres, outils, pull requests et issues déjà lues ; page de recherche avec filtres | ✅ | Beta | Importante |
 | Workspaces | Espaces de travail, sauvegarde et restauration de disposition, raccourcis, export et import | ✅ | Beta | Importante |
@@ -199,7 +199,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Statistiques | Statistiques locales, monitoring des ressources | 📋 | RC | Secondaire |
 | Paramètres | Recherche, sections Git, Confidentialité et Avancé, apparence complète, réinitialisation par paramètre | ✅ | MVP | Essentielle |
 | Paramètres | Raccourcis modifiables, notifications, stockage | ✅ | Beta | Essentielle |
-| Paramètres | Export et import des paramètres | 📋 | RC | Essentielle |
+| Paramètres | Export et import des paramètres, réinitialisation par section ou complète | ✅ | RC | Essentielle |
 | Mises à jour | Mise à jour signée intégrée | 📋 | RC | Essentielle |
 | Extensions tierces | Runtime isolé (WASM via wazero), catalogue | 🔭 | V1.x | Future |
 | Forges | GitLab, Bitbucket, GitHub Enterprise | 🔭 | V1.x / V2 | Future |
