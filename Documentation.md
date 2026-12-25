@@ -62,6 +62,7 @@ NEXORA est une application Windows native écrite en Rust, avec une interface de
 ├── .cargo/config.toml          # Alias cargo xtask
 ├── .github/                    # CI, audit, fuzzing, Dependabot, modèles d'issues et de PR
 ├── build/windows/nexora.nsi    # Script de l'installateur NSIS (cargo xtask package)
+├── build/extensions-key.pub    # Clé publique des extensions acceptées sur le site
 ├── build/update-key.pub        # Clé publique des mises à jour (créée par cargo xtask keygen)
 ├── crates/                     # Crates de l'application, rôle documenté dans leur lib.rs (section 3)
 │   ├── nexora-app/             # Binaire nexora.exe : démarrage, shell, vues, ressources (icône)
@@ -489,10 +490,27 @@ Méthodes et résultats : [docs/TESTING.md](./docs/TESTING.md), [docs/PERFORMANC
 
 ### Site public
 
-`site/` contient le site de NEXORA (React, TypeScript, Tailwind CSS, Vite), en français et en anglais, servi sur <https://nexora.abdelrahimriche.com>. La version affichée, les liens de téléchargement et les nouveautés viennent du manifeste `/beta.json` : publier une version met le site à jour sans le redéployer.
+`site/` contient le site de NEXORA (React, TypeScript, Tailwind CSS, Vite), en français et en anglais, servi sur <https://nexora.abdelrahimriche.com>. La version affichée, les liens de téléchargement et les nouveautés viennent du manifeste `/latest.json`, ou `/beta.json` tant qu'il n'y a pas de version stable : publier une version met le site à jour sans le redéployer.
 
-- Développement : `npm ci`, puis `npm run dev` dans `site/` (Node.js 24) ; `npm run build` vérifie les types et produit `site/dist`. L'application, elle, n'a pas besoin de Node.js.
-- Déploiement : chaque push sur `main` qui touche `site/` lance `site/Jenkinsfile`. Jenkins dépose les sources du commit dans sa boîte ; sur le serveur, `nexora-site-deploy` (systemd) contrôle le paquet, construit le site dans un conteneur Node.js sans privilège, publie les fichiers, vérifie que la page est servie et remet la version précédente sinon. Installation, une fois : `sudo sh site/deploy/install.sh`. Modifier `site/deploy` n'a d'effet sur le serveur qu'après une nouvelle installation.
+| Page | Rôle |
+|---|---|
+| `/` | Présentation, démonstration interactive, téléchargement |
+| `/developers/` | Écrire une extension ; fabrication du fichier `.dwx` dans le navigateur (le code et la clé ne sont pas envoyés) |
+| `/account/` | Créer un compte, proposer une extension, suivre la réponse, retirer, changer de mot de passe, supprimer le compte |
+| `/admin/` | Accepter, refuser ou retirer une extension, bloquer un compte, créer un lien de mot de passe, journal |
+
+Les comptes et les propositions sont tenus par `site/server` (Node.js 24 ou plus récent, sans dépendance, base SQLite `node:sqlite`) :
+
+- Mots de passe hachés (scrypt). Sessions dans un cookie `HttpOnly`, `Secure`, `SameSite=Strict` : 30 jours, 12 heures pour un administrateur. Seules les pages du site peuvent demander un changement (en-têtes `Origin` et `X-Nexora`). Essais limités par adresse et par compte.
+- Aucun e-mail n'est envoyé : l'adresse n'est pas vérifiée, et un mot de passe oublié se remplace par un lien à usage unique (24 h) que crée l'administrateur.
+- Un fichier proposé subit les contrôles de l'application (format, signature, manifest, permissions, code). Un identifiant accepté reste au même compte et à la même clé ; chaque version doit être plus grande.
+- Accepter une extension la publie en quelques minutes : le job Jenkins *NEXORA extensions* (`site/deploy/Jenkinsfile.extensions`) voit que la liste a changé et prévient le serveur, où `nexora-extensions-publish` vérifie les fichiers, signe et publie `community.json`. Sa clé (`/etc/nexora/extensions.key`, créée par `install.sh`) n'est lisible ni par Jenkins ni par le site et ne signe aucune mise à jour de NEXORA, dont la clé reste sur l'ordinateur du propriétaire ([docs/PLUGINS.md](./docs/PLUGINS.md)).
+- Un administrateur se connecte avec un code à six chiffres (TOTP) en plus du mot de passe ; il le met en place à sa première visite de `/admin/`.
+- Premier administrateur, ou codes perdus : créer un compte sur le site, puis `sudo docker exec nexora-site-api node /app/main.ts admin <nom>` sur le serveur.
+- Données : `/var/lib/nexora-site-api` (base et fichiers), à sauvegarder.
+
+- Développement : `npm ci`, puis `npm run dev` et, à côté, `npm run server` dans `site/` ; `npm test` vérifie le serveur, `npm run build` les types et produit `site/dist`. L'application, elle, n'a pas besoin de Node.js.
+- Déploiement : chaque push sur `main` qui touche `site/` lance `site/Jenkinsfile`. Jenkins dépose les sources du commit dans sa boîte ; sur le serveur, `nexora-site-deploy` (systemd) contrôle le paquet, teste et construit le site dans un conteneur Node.js sans privilège, remplace le code des comptes (service `nexora-site-api`, conteneur en lecture seule sur `127.0.0.1:4180`), publie les pages, vérifie que l'accueil est servi et remet la version précédente sinon. Installation, et après chaque changement de `site/deploy`, de `server/publish.ts` ou de `server/dwx.ts` : `sudo sh site/deploy/install.sh`, puis ajouter `site/deploy/nginx-api.conf` à la configuration nginx du site.
 
 ## 11. Licence
 
@@ -702,3 +720,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-25 | 0.1.0-alpha.19 | Projets : *Ajouter un dossier* ajoute le dossier choisi, quel que soit son remote (il était ignoré sans remote GitHub) |
 | 2026-12-25 | 0.1.0-alpha.19 | Synchronisation de plusieurs ordinateurs et partage en équipe par un dossier chiffré (FUT-027, FUT-028) : crate `nexora-sync`, migration `00033_sync.sql`, section *Synchronisation*, erreurs `SYNC_*` |
 | 2026-12-25 | 0.1.0-alpha.20 | Mode projet (barre latérale du projet, sélecteur, vue globale) ; catalogue d'extensions et page *Extensions* refaite, `cargo xtask extensions` ; la vue Git suit les autres programmes ; connexion GitHub gardée après un refus passager ; terminaux plus fluides et confirmation à la fermeture ; éditeurs externes retirés (`editor.default`, `editor.customCommand`, `EDITOR_NOT_FOUND`) |
+| 2026-12-25 | 0.1.0-alpha.22 | Site refait ; comptes, proposition d'extensions et administration (`site/server`), guide `/developers/` ; les extensions acceptées sont publiées par Jenkins dans `community.json`, signé par `build/extensions-key.pub` |
