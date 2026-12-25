@@ -84,6 +84,9 @@ fn main() {
         .with_assets(nexora_widgets::Assets)
         .run(move |cx| {
             nexora_ui::fonts::load(cx);
+            if startup::times_are_still() {
+                nexora_ui::i18n::keep_times_still();
+            }
             nexora_ui::i18n::set_language(shell::language_from(&settings), cx);
             nexora_ui::state::BusBridge::install(&bus, cx);
             cx.set_global(shell::AppShortcuts::default());

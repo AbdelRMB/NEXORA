@@ -40,6 +40,8 @@ pub const ENV_E2E: &str = "NEXORA_E2E";
 pub const ENV_E2E_GITHUB: &str = "NEXORA_E2E_GITHUB";
 /// The language of an end-to-end test, instead of that of Windows.
 pub const ENV_E2E_LANGUAGE: &str = "NEXORA_E2E_LANGUAGE";
+/// Set: the times of the last hour are shown as "now" (visual tests).
+pub const ENV_E2E_STILL: &str = "NEXORA_E2E_STILL";
 /// The WSL distribution an end-to-end test sees.
 pub const ENV_E2E_WSL: &str = "NEXORA_E2E_WSL";
 /// An address of this computer where nothing answers.
@@ -52,6 +54,12 @@ fn e2e() -> Option<String> {
     } else {
         None
     }
+}
+
+/// Whether the screens of this run are compared with those of another one.
+#[must_use]
+pub fn times_are_still() -> bool {
+    e2e().is_some() && std::env::var_os(ENV_E2E_STILL).is_some()
 }
 
 /// Whether the window comes to the front when it opens. That of an

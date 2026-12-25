@@ -32,6 +32,8 @@ Tasks:
   test           Run every test of the workspace
   e2e            End-to-end tests on the real application, in every language; opens windows
                  (--lang en|fr|en-XA: one language; a name: only the scenarios that contain it)
+  visual         Compare the main screens, in both themes, with the images accepted before
+                 (--accept: accept the current ones); opens a window
   lint           rustfmt, clippy, layers, licences and cargo-deny
   coverage       Line coverage per crate against its threshold (--strict: fail below it)
   check-layers   Check the dependencies allowed between crates and the use of unsafe
@@ -62,6 +64,7 @@ fn main() -> ExitCode {
         "gallery" => tools::cargo(&["run", "--package", "nexora-widgets", "--example", "gallery"]),
         "test" => tools::cargo(&["test", "--workspace", "--locked"]),
         "e2e" => e2e(rest),
+        "visual" => visual(rest),
         "lint" => lint(),
         "coverage" => coverage::run(rest),
         "check-layers" => layers::check(),
@@ -126,6 +129,31 @@ fn e2e(args: &[String]) -> Result<(), String> {
     } else {
         Err(failed.join("\n"))
     }
+}
+
+/// Compares the main screens with the images in `target/visual/accepted`.
+fn visual(args: &[String]) -> Result<(), String> {
+    tools::cargo(&["build", "--locked", "--package", "nexora-app"])?;
+    let folder = std::env::current_dir()
+        .map_err(|e| e.to_string())?
+        .join("target/visual");
+    let folder = folder.to_string_lossy();
+    let mut env = vec![("NEXORA_E2E_LANG", "en"), ("NEXORA_VISUAL", folder.as_ref())];
+    if args.iter().any(|a| a == "--accept") {
+        env.push(("NEXORA_VISUAL_ACCEPT", "1"));
+    }
+    let command = [
+        "test",
+        "--locked",
+        "--package",
+        "nexora-e2e",
+        "--test",
+        "visual",
+        "--",
+        "--ignored",
+    ];
+    tools::cargo_with(&command, &env)
+        .map_err(|e| format!("{e}\nthe screens that changed are in {folder} (current, changes)"))
 }
 
 /// Every check that must pass before a commit.

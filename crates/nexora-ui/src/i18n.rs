@@ -10,6 +10,15 @@ use std::sync::{Arc, OnceLock};
 use gpui::{App, Global, SharedString};
 use nexora_i18n::{Catalog, Lang, Msg, Text, format};
 
+/// Whether the times of the last hour are all "now".
+static STILL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Shows the times of the last hour as "now", so that a screen looks the
+/// same at every run of a test.
+pub fn keep_times_still() {
+    STILL.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// The catalogue of the active language and the local time zone.
 #[derive(Clone, Debug)]
 pub struct Translations {
@@ -122,7 +131,13 @@ impl Format {
     /// A time relative to `now`, both in Unix milliseconds: `3 minutes ago`.
     #[must_use]
     pub fn relative(self, at_millis: i64, now_millis: i64) -> String {
-        format::relative(at_millis, now_millis, self.lang)
+        let recent = (now_millis - at_millis).abs() < 3_600_000;
+        let now = if recent && STILL.load(std::sync::atomic::Ordering::Relaxed) {
+            at_millis
+        } else {
+            now_millis
+        };
+        format::relative(at_millis, now, self.lang)
     }
 
     /// A local date and time: `Dec 17, 2026, 3:04 PM` / `17 déc. 2026, 15:04`.

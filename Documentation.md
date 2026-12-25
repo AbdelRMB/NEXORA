@@ -625,3 +625,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-25 | 0.1.0-alpha.19 | Ajout d’une langue par un dossier et une ligne (DS-058) : `languages!` de `nexora-i18n`, part traduite (`completeness`), langue marquée partielle dans *Settings › General*, `i18n-check` lit les dossiers. |
 | 2026-12-25 | 0.1.0-alpha.19 | Composants `Popover`, `hover_card`, `Accordion` et `Collapsible`, dans la galerie (DS-023). |
 | 2026-12-25 | 0.1.0-alpha.19 | Projet ou terminal dans sa fenêtre (DS-035, PROJECT-036, TERMINAL-047) : `windows.rs`, `Surface::Window`, scénario à deux fenêtres. |
+| 2026-12-25 | 0.1.0-alpha.19 | Régression visuelle (DS-061, TEST-015) : `cargo xtask visual`, `nexora-e2e` (`visual.rs`), variable de développement `NEXORA_E2E_STILL`. |

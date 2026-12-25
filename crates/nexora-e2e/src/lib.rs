@@ -16,6 +16,8 @@
     reason = "a test tool: a failure stops the scenario"
 )]
 
+pub mod visual;
+
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -26,7 +28,7 @@ use std::time::{Duration, Instant};
 use nexora_github::fake::{self, FakeGitHub};
 use nexora_i18n::{Catalog, Lang, Msg};
 use nexora_platform::automation::{Automation, Window, windows_of};
-pub use nexora_platform::automation::{Bounds, Control, Element, Key};
+pub use nexora_platform::automation::{Bounds, Control, Element, Image, Key};
 
 /// Longest wait for something to appear.
 const PATIENCE: Duration = Duration::from_secs(25);
@@ -45,7 +47,9 @@ pub fn language() -> Lang {
 
 /// The folders, the repositories and the GitHub of a scenario.
 pub struct World {
-    root: tempfile::TempDir,
+    root: PathBuf,
+    /// Removes the folder at the end.
+    temporary: Option<tempfile::TempDir>,
     /// The simulated GitHub.
     pub github: FakeGitHub,
 }
@@ -53,7 +57,7 @@ pub struct World {
 impl std::fmt::Debug for World {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("World")
-            .field("root", &self.root.path())
+            .field("root", &self.root)
             .finish_non_exhaustive()
     }
 }
@@ -70,12 +74,28 @@ static RUNS: AtomicU32 = AtomicU32::new(0);
 impl World {
     /// Empty folders, and a GitHub with the repository `octo/demo`.
     pub fn new() -> Self {
-        let root = tempfile::tempdir().unwrap();
+        let temporary = tempfile::tempdir().unwrap();
+        Self::in_folder(temporary.path().to_path_buf(), Some(temporary))
+    }
+
+    /// The same, in a folder with the same name at every run: what shows
+    /// its path does not change, and the times of the last hour are "now".
+    /// One at a time.
+    pub fn at_fixed_place() -> Self {
+        let root = std::env::temp_dir().join("nexora-visual");
+        if root.exists() {
+            std::fs::remove_dir_all(&root).unwrap();
+        }
+        std::fs::create_dir(&root).unwrap();
+        Self::in_folder(root, None)
+    }
+
+    fn in_folder(root: PathBuf, temporary: Option<tempfile::TempDir>) -> Self {
         for dir in ["data", "projects", "home"] {
-            std::fs::create_dir(root.path().join(dir)).unwrap();
+            std::fs::create_dir(root.join(dir)).unwrap();
         }
         std::fs::write(
-            root.path().join("gitconfig"),
+            root.join("gitconfig"),
             "[user]\n\tname = Test\n\temail = test@example.com\n[init]\n\tdefaultBranch = main\n",
         )
         .unwrap();
@@ -83,13 +103,14 @@ impl World {
         state.repos.push(fake::repository(1, "octo", "demo"));
         Self {
             root,
+            temporary,
             github: FakeGitHub::start(state),
         }
     }
 
     /// The folder discovery looks at.
     pub fn projects(&self) -> PathBuf {
-        self.root.path().join("projects")
+        self.root.join("projects")
     }
 
     /// Runs git in `dir` with the identity of the test; its output.
@@ -123,7 +144,7 @@ impl World {
 
     fn isolated<'a>(&self, command: &'a mut Command) -> &'a mut Command {
         command
-            .env("GIT_CONFIG_GLOBAL", self.root.path().join("gitconfig"))
+            .env("GIT_CONFIG_GLOBAL", self.root.join("gitconfig"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_TERMINAL_PROMPT", "0")
             // Nothing is fetched nor pushed: the network of git is cut.
@@ -135,9 +156,13 @@ impl World {
         // Before the application: a failure here leaves no window behind.
         let automation = Automation::new().unwrap();
         let run = format!("{}-{}", std::process::id(), RUNS.fetch_add(1, Ordering::Relaxed));
-        let root = self.root.path();
+        let root = &self.root;
+        let mut command = Command::new(executable());
+        if self.temporary.is_none() {
+            command.env("NEXORA_E2E_STILL", "1");
+        }
         let child = self
-            .isolated(&mut Command::new(executable()))
+            .isolated(&mut command)
             .current_dir(root)
             .env("NEXORA_E2E", run)
             .env("NEXORA_E2E_GITHUB", self.github.url())
@@ -390,14 +415,30 @@ impl App {
         // The animations and the last reads end.
         std::thread::sleep(Duration::from_millis(500));
         let image = self.window().capture().expect("the window is not drawn");
-        std::fs::create_dir_all(&folder).unwrap();
-        let file = std::fs::File::create(folder.join(format!("{name}-{}.png", language().tag()))).unwrap();
-        let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), image.width, image.height);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().unwrap();
-        writer.write_image_data(&image.pixels).unwrap();
-        writer.finish().unwrap();
+        visual::write(&folder.join(format!("{name}-{}.png", language().tag())), &image);
+    }
+
+    /// What the window shows once nothing moves, without the elements that
+    /// hold one of the texts `varying`.
+    pub fn settled(&self, varying: &[String]) -> Image {
+        let start = Instant::now();
+        let mut last = None;
+        loop {
+            std::thread::sleep(Duration::from_millis(400));
+            let image = self.window().capture().expect("the window is not drawn");
+            if last.as_ref() == Some(&image) || start.elapsed() > PATIENCE {
+                let mut image = image;
+                let areas: Vec<Bounds> = self
+                    .elements()
+                    .into_iter()
+                    .filter(|e| varying.iter().any(|v| e.name.contains(v)))
+                    .map(|e| e.bounds)
+                    .collect();
+                visual::hide(&mut image, &areas);
+                return image;
+            }
+            last = Some(image);
+        }
     }
 
     /// Closes the window, and waits for the process to end by itself.
