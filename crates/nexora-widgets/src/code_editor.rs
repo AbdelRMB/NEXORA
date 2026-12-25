@@ -11,12 +11,12 @@ use gpui::{
     KeyDownEvent, Keystroke, ParentElement, Render, Styled, Subscription, Window, div,
 };
 use nexora_i18n::Text;
-use nexora_ui::scale::px;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::{Changed, Submitted, TextInput, keep_keys};
-use nexora_ui::theme::{Theme, text};
+use nexora_ui::theme::Theme;
 
 use crate::markdown_source::{CodeColors, Edit, code_only, indent_with};
-use crate::style::{text_size, theme};
+use crate::style::theme;
 
 /// Above this size, in bytes, the text is not coloured while it is typed.
 const MAX_COLOURED: usize = 48 * 1024;
@@ -196,12 +196,14 @@ impl CodeEditor {
 impl Render for CodeEditor {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx);
-        text_size(div(), text::SM)
+        let look = crate::editor::shared_look(cx);
+        div()
+            .text_size(text_px(look.size))
             .id("code-editor")
             .size_full()
-            .font(nexora_ui::fonts::mono())
+            .font(look.font())
             .text_color(theme.palette.text)
-            .line_height(px(20.0))
+            .line_height(px(look.row()))
             .capture_key_down(cx.listener(Self::on_key))
             .child(self.input.clone())
     }

@@ -12,6 +12,7 @@ use gpui::{
     WindowOptions, div, prelude::FluentBuilder, size,
 };
 use nexora_core::events::SETTINGS_CHANGED;
+use nexora_editor::Indent;
 use nexora_i18n::{Text, msg};
 use nexora_settings::{Registry, definitions};
 use nexora_ui::layers::{self, Modals};
@@ -21,6 +22,7 @@ use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Accent, Preference, Rgb, Theme};
 use nexora_ui::window::{self as win, CloseGuard};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
+use nexora_widgets::editor::{EditorLook, Look};
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::splitter::{PanelResized, PanelState};
 use nexora_widgets::toast::{ToastAction, ToastOptions, Toaster, Toasts};
@@ -49,6 +51,27 @@ pub fn language_from(settings: &Registry) -> nexora_i18n::Lang {
         &settings.string(definitions::LANGUAGE),
         &nexora_platform::locale::user_locale(),
     )
+}
+
+/// How the settings ask the text of the editors to be drawn.
+fn editor_look(settings: &Registry) -> EditorLook {
+    let family = settings
+        .string(definitions::EDITOR_FONT_FAMILY)
+        .trim()
+        .to_string();
+    EditorLook(Look {
+        family: (!family.is_empty()).then(|| family.into()),
+        // Bounded by the settings: 8 to 32, 100 to 300.
+        size: f32::from(u16::try_from(settings.int(definitions::EDITOR_FONT_SIZE)).unwrap_or(13)),
+        line_height: f32::from(u16::try_from(settings.int(definitions::EDITOR_LINE_HEIGHT)).unwrap_or(150)),
+        whitespace: settings.bool(definitions::EDITOR_WHITESPACE),
+        guides: settings.bool(definitions::EDITOR_INDENT_GUIDES),
+        wrap: settings.bool(definitions::EDITOR_WORD_WRAP),
+        indent: Indent {
+            tabs: !settings.bool(definitions::EDITOR_INSERT_SPACES),
+            size: usize::try_from(settings.int(definitions::EDITOR_TAB_SIZE)).unwrap_or(4),
+        },
+    })
 }
 
 /// The theme the settings ask for, for the window appearance.
@@ -115,6 +138,7 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
     nexora_ui::scale::set(scale_from(&services.settings));
     let opening = cx.open_window(options, move |window, cx| {
         cx.set_global(theme_from(&services.settings, window.appearance()));
+        cx.set_global(editor_look(&services.settings));
         let shell = cx.new(|cx| Shell::new(services.clone(), files.clone(), window, cx));
         // The first frame is drawn when the callback of the next one runs.
         window.on_next_frame(|window, _| {
@@ -299,6 +323,7 @@ impl Shell {
         observe_events(cx, &[SETTINGS_CHANGED], |this: &mut Self, _, cx| {
             nexora_ui::i18n::set_language(language_from(&this.settings), cx);
             this.refresh_theme(None, cx);
+            this.refresh_editors(cx);
         });
         observe_events(
             cx,
@@ -563,6 +588,15 @@ impl Shell {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Gives the look of the text to every editor.
+    fn refresh_editors(&self, cx: &mut Context<Self>) {
+        let look = editor_look(&self.settings);
+        if cx.try_global::<EditorLook>() != Some(&look) {
+            cx.set_global(look);
+            cx.refresh_windows();
+        }
     }
 
     fn refresh_theme(&mut self, appearance: Option<WindowAppearance>, cx: &mut Context<Self>) {

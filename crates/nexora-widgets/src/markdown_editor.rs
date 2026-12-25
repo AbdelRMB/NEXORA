@@ -18,7 +18,7 @@ use gpui::{
 use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::layers::dropdown_priority;
-use nexora_ui::scale::px;
+use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::{Changed, Submitted, TextInput, keep_keys};
 use nexora_ui::theme::text;
 
@@ -632,10 +632,13 @@ impl Render for MarkdownEditor {
             let focused = self.input.focus_handle(cx).is_focused(window);
             frame(&theme, focused, false).h_auto().items_start().py(px(4.0))
         } else {
-            text_size(div(), text::SM)
+            // A text to read: the size of the editor, not its font.
+            let size = crate::editor::shared_look(cx).size;
+            div()
+                .text_size(text_px(size))
                 .size_full()
                 .text_color(theme.palette.text)
-                .line_height(px(22.0))
+                .line_height(px((size * 1.7).round()))
         };
         shape
             .id("markdown-editor")

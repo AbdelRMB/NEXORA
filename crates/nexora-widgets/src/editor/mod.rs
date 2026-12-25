@@ -79,6 +79,20 @@ pub struct Look {
     pub guides: bool,
     /// Long lines wrap at the width of the view.
     pub wrap: bool,
+    /// The indentation of a text that does not tell its own.
+    pub indent: Indent,
+}
+
+/// How the settings ask every editor to draw its text.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EditorLook(pub Look);
+
+impl gpui::Global for EditorLook {}
+
+/// The look the settings ask, the default one before they are read.
+pub(crate) fn shared_look(cx: &App) -> Look {
+    cx.try_global::<EditorLook>()
+        .map_or_else(Look::default, |l| l.0.clone())
 }
 
 impl Default for Look {
@@ -90,11 +104,25 @@ impl Default for Look {
             whitespace: false,
             guides: true,
             wrap: false,
+            indent: Indent::default(),
         }
     }
 }
 
 impl Look {
+    /// The font of the text.
+    #[must_use]
+    pub fn font(&self) -> gpui::Font {
+        let mono = nexora_ui::fonts::mono();
+        match &self.family {
+            Some(family) => gpui::Font {
+                fallbacks: mono.fallbacks,
+                ..gpui::font(family.clone())
+            },
+            None => mono,
+        }
+    }
+
     /// The height of a line, in pixels at 100 %.
     #[must_use]
     pub fn row(&self) -> f32 {
@@ -390,7 +418,12 @@ impl Editor {
             cx.subscribe_in(&line, window, |this, _, _: &Submitted, window, cx| {
                 this.go_to_typed(window, cx);
             }),
+            cx.observe_global::<EditorLook>(|this, cx| {
+                let look = shared_look(cx);
+                this.set_look(look, cx);
+            }),
         ];
+        let look = shared_look(cx);
         Self {
             label: label.into(),
             doc: Document::new(""),
@@ -404,7 +437,7 @@ impl Editor {
             view: gpui::Bounds::default(),
             area: gpui::Bounds::default(),
             row: px(ROW),
-            look: Look::default(),
+            look,
             char_width: px(8.0),
             widest: Pixels::ZERO,
             bar: ScrollBar::default(),
@@ -444,7 +477,7 @@ impl Editor {
         cx: &mut Context<Self>,
     ) {
         let mut doc = Document::new(text);
-        let found = doc.indent;
+        let found = Indent::detect(doc.buffer(), self.look.indent);
         doc.indent = Indent {
             tabs: format.tabs.unwrap_or(found.tabs),
             size: format.size.unwrap_or(found.size).clamp(1, 16),
@@ -729,22 +762,26 @@ impl Editor {
 
     /// Before writing: spaces at the ends of lines removed and the last
     /// line ended, if `format` asks for it (one step of history).
-    pub fn prepare_save(&mut self, format: &Format, cx: &mut Context<Self>) {
+    pub fn prepare_save(&mut self, format: &Format, automatic: bool, cx: &mut Context<Self>) {
         let buffer = self.doc.buffer();
         let mut edits = Vec::new();
+        // Saved by itself, the line being typed is left alone.
+        let typed = |line: usize| automatic && self.doc.cursors().iter().any(|c| c.head.line == line);
         if format.trim == Some(true) {
             for (i, line) in buffer.lines().iter().enumerate() {
                 let body = line.strip_suffix('\r').unwrap_or(line);
                 let kept = body.trim_end_matches([' ', '\t']).len();
-                if kept < body.len() {
+                if kept < body.len() && !typed(i) {
                     edits.push(Edit::new(Pos::new(i, kept)..Pos::new(i, body.len()), ""));
                 }
             }
         }
         let last = buffer.len() - 1;
         match format.final_newline {
-            Some(true) if !buffer.line(last).is_empty() => edits.push(Edit::insert(buffer.end(), "\n")),
-            Some(false) if last > 0 && buffer.line(last).is_empty() => {
+            Some(true) if !buffer.line(last).is_empty() && !typed(last) => {
+                edits.push(Edit::insert(buffer.end(), "\n"));
+            }
+            Some(false) if last > 0 && buffer.line(last).is_empty() && !typed(last) => {
                 let before = Pos::new(last - 1, buffer.line(last - 1).len());
                 edits.push(Edit::new(before..buffer.end(), ""));
             }
@@ -1714,14 +1751,7 @@ impl Render for Editor {
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .font(match &self.look.family {
-                        Some(family) => {
-                            let mut font = gpui::font(family.clone());
-                            font.fallbacks = nexora_ui::fonts::mono().fallbacks;
-                            font
-                        }
-                        None => nexora_ui::fonts::mono(),
-                    })
+                    .font(self.look.font())
                     .text_size(text_px(self.look.size))
                     .text_color(theme.palette.text)
                     .child(EditorElement::new(cx.entity())),
@@ -2126,6 +2156,45 @@ mod tests {
             e.move_rows(1, false);
             assert_eq!(e.rows.row_of(e.doc.main().head), 1);
         });
+    }
+
+    #[gpui::test]
+    fn saving_by_itself_leaves_the_line_typed_alone(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| cx.set_global(nexora_ui::theme::Theme::default()));
+        cx.update(|cx| {
+            cx.set_global(EditorLook(Look {
+                indent: Indent { tabs: true, size: 8 },
+                ..Look::default()
+            }));
+        });
+        let (view, cx) = cx.add_window_view(|window, cx| Editor::new(Text::data("Code"), window, cx));
+        view.update(cx, |v, cx| {
+            v.open("a  \nb  ", "txt", false, &Format::default(), cx);
+            assert_eq!(
+                v.indent(),
+                Indent { tabs: true, size: 8 },
+                "nothing tells the indentation"
+            );
+            let tidy = Format {
+                trim: Some(true),
+                final_newline: Some(true),
+                ..Format::default()
+            };
+            v.go_to(2, 4, cx);
+            v.prepare_save(&tidy, true, cx);
+            assert_eq!(v.text(), "a\nb  ");
+            v.prepare_save(&tidy, false, cx);
+            assert_eq!(v.text(), "a\nb\n");
+            v.open("a\n  b\n  c", "txt", false, &Format::default(), cx);
+            assert_eq!(v.indent(), Indent { tabs: false, size: 2 }, "the text tells");
+        });
+        cx.update(|_, cx| {
+            cx.set_global(EditorLook(Look {
+                size: 20.0,
+                ..Look::default()
+            }));
+        });
+        view.read_with(cx, |v, _| assert!((v.look.size - 20.0).abs() < f32::EPSILON));
     }
 
     #[gpui::test]

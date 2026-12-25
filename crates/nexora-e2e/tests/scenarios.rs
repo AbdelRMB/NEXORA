@@ -1966,3 +1966,28 @@ fn the_symbols_of_a_file_are_listed_and_reached() {
     app.shot("outline-place");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_look_of_the_editor_is_shared() {
+    let world = World::new();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-settings"));
+    page(&app, &msg!("settings-sections-general"));
+    app.scroll(-7);
+    app.shot("editor-settings");
+    let size = app.find(Control::EDIT, &app.t(&msg!("settings-keys-editor-fontSize")));
+    app.open(&size);
+    app.type_text("19");
+    app.press(Key::Enter);
+    app.shot("editor-settings-size");
+    page(&app, &msg!("shell-nav-notes"));
+    app.click(Control::BUTTON, &msg!("notes-new"));
+    app.fill(&app.t(&msg!("notes-text")), "A **larger** text");
+    app.shot("editor-note");
+    page(&app, &msg!("shell-nav-snippets"));
+    app.click_last(Control::BUTTON, &app.t(&msg!("snippets-new")));
+    app.fill(&app.t(&msg!("snippets-code")), "fn main() {}");
+    app.shot("editor-snippet");
+    app.close();
+}

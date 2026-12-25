@@ -68,6 +68,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Fichiers : voir qui a modifié chaque ligne (*blame*), depuis l’aperçu ou le menu d’un fichier. Un clic ouvre le commit dans l’onglet *Git*.
 - Recherche des projets : les distributions WSL peuvent être incluses (*Paramètres › Projets*). Seuls leurs dossiers personnels sont parcourus.
 - Éditeur : plan du fichier (fonctions, types, titres…) à côté du texte, et `Ctrl+Maj+O` pour aller à un symbole. Rust, TypeScript, JavaScript, Python, Go, C, C++, C#, Java, CSS, Markdown, JSON, YAML, TOML, SQL, Bash et PowerShell.
+- Éditeur : indentation par défaut (espaces ou tabulations, taille), nettoyage à l’enregistrement (espaces en fin de ligne, saut de ligne final) ; la police et la taille de l’éditeur valent aussi pour les snippets et l’édition sur GitHub, la taille pour les notes.
 
 ### Corrigé
 

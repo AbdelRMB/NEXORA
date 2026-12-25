@@ -26,7 +26,7 @@ use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::{Choice, SegmentedControl};
 use nexora_widgets::code_view::{CodeView, LineActivated};
 use nexora_widgets::data::{RelativeTime, now_millis};
-use nexora_widgets::editor::{Editor, EditorEvent, LineMark, Look};
+use nexora_widgets::editor::{Editor, EditorEvent, LineMark};
 use nexora_widgets::feedback::{EmptyState, ErrorState, Spinner};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::markdown::Markdown;
@@ -118,20 +118,6 @@ fn marks_of(committed: &str, lines: &[String]) -> Vec<(Range<usize>, LineMark)> 
         }
     }
     marks
-}
-
-/// How the settings ask the text of the editor to be drawn.
-fn look_of(settings: &Registry) -> Look {
-    let family = settings.string(keys::EDITOR_FONT_FAMILY).trim().to_string();
-    Look {
-        family: (!family.is_empty()).then(|| family.into()),
-        // Bounded by the settings: 8 to 32, 100 to 300.
-        size: f32::from(u16::try_from(settings.int(keys::EDITOR_FONT_SIZE)).unwrap_or(13)),
-        line_height: f32::from(u16::try_from(settings.int(keys::EDITOR_LINE_HEIGHT)).unwrap_or(150)),
-        whitespace: settings.bool(keys::EDITOR_WHITESPACE),
-        guides: settings.bool(keys::EDITOR_INDENT_GUIDES),
-        wrap: settings.bool(keys::EDITOR_WORD_WRAP),
-    }
 }
 
 /// A block of lines changed since the last commit.
@@ -404,14 +390,10 @@ impl FilePreview {
         let code = cx.new(|cx| CodeView::new(msg!("files-content"), cx));
         let find = cx.new(|cx| SearchInput::new(msg!("files-find"), msg!("files-find"), window, cx));
         let editor = cx.new(|cx| Editor::new(msg!("files-content"), window, cx));
-        let look = look_of(&settings);
-        editor.update(cx, |e, cx| e.set_look(look, cx));
         nexora_ui::state::observe_events(
             cx,
             &[nexora_core::events::SETTINGS_CHANGED],
             |this: &mut Self, _, cx| {
-                let look = look_of(&this.settings);
-                this.editor.update(cx, |e, cx| e.set_look(look, cx));
                 // Shown or hidden from another file, or the settings.
                 if this.settings.bool(keys::EDITOR_OUTLINE) != this.outline.is_some() {
                     this.read_outline(Duration::ZERO, cx);
@@ -774,18 +756,30 @@ impl FilePreview {
     /// Saves the changes, unless the file changed on the disk meanwhile.
     fn save_changes(&mut self, cx: &mut Context<Self>) {
         if self.is_modified(cx) && !self.conflict {
-            self.save(cx);
+            self.write(true, cx);
         }
     }
 
     /// Writes the text edited.
     pub(super) fn save(&mut self, cx: &mut Context<Self>) {
+        self.write(false, cx);
+    }
+
+    /// Writes it, by itself (`automatic`) or as asked.
+    fn write(&mut self, automatic: bool, cx: &mut Context<Self>) {
         let Some(editing) = &self.editing else { return };
         if editing.read_only || self.saving {
             return;
         }
-        let format = editing.format;
-        self.editor.update(cx, |e, cx| e.prepare_save(&format, cx));
+        let mut format = editing.format;
+        if self.settings.bool(keys::EDITOR_TIDY) {
+            // Two spaces at the end of a line are a line break in Markdown.
+            let markdown = matches!(language_of(&self.path).as_str(), "md" | "mdx" | "markdown");
+            format.trim = format.trim.or((!markdown).then_some(true));
+            format.final_newline = format.final_newline.or(Some(true));
+        }
+        self.editor
+            .update(cx, |e, cx| e.prepare_save(&format, automatic, cx));
         let text = self.editor.read(cx).text();
         let expected = (!self.overwrite).then_some(editing.stamp);
         let encoding = editing.encoding;
