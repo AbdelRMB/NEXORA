@@ -1870,3 +1870,41 @@ fn the_account_and_its_keys_are_managed() {
             .any(|w| w.1 == "/user/keys" && w.2["title"] == "Laptop")
     );
 }
+
+#[test]
+fn github_is_searched_and_an_organization_managed() {
+    use crate::{Hit, SearchKind};
+    use serde_json::json;
+    let gh = github(1);
+    gh.with(|s| {
+        s.routes.insert(
+            "/search/repositories".into(),
+            json!({"total_count": 120, "items": [{"full_name": "ana/tool", "stargazers_count": 4}]}),
+        );
+        s.routes.insert(
+            "/users/ana".into(),
+            json!({"id": 9, "login": "ana", "type": "User"}),
+        );
+        s.routes.insert(
+            "/user/memberships/orgs".into(),
+            json!([{"state": "pending", "role": "member", "organization": {"login": "acme"}}]),
+        );
+        s.write_routes
+            .insert("POST /orgs/acme/invitations".into(), (201, json!({})));
+        s.write_routes
+            .insert("PATCH /user/memberships/orgs/acme".into(), (200, json!({})));
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let hits = f.client.search(SearchKind::Repositories, "tool").unwrap();
+    assert_eq!(hits.total, 120);
+    assert!(matches!(&hits.items[0], Hit::Repository(r) if r.full_name == "ana/tool"));
+    assert!(f.client.search(SearchKind::Code, "  ").is_err());
+    assert!(f.client.memberships().unwrap()[0].pending);
+    f.client.join_organization("acme").unwrap();
+    f.client.invite_to_org("acme", "ana", false).unwrap();
+    assert!(f.client.invite_to_org("acme", "nobody", false).is_err());
+    let writes = gh.with(|s| s.writes.clone());
+    assert_eq!(writes[1].2["invitee_id"], 9);
+    assert_eq!(writes.len(), 2);
+}

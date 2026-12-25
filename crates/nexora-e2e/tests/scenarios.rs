@@ -1571,3 +1571,63 @@ fn the_account_is_managed() {
     });
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn github_is_explored() {
+    let world = World::new();
+    world.repository("demo");
+    world.github.with(|s| {
+        s.scopes = "repo, read:org, admin:org".into();
+        let tool = json!({"id": 90, "name": "tool", "full_name": "ana/tool", "description": "Small tools for the terminal",
+            "stargazers_count": 1240, "forks_count": 37, "owner": {"login": "ana"}, "topics": ["cli", "rust"],
+            "license": {"spdx_id": "MIT", "name": "MIT"}, "default_branch": "main",
+            "html_url": "https://github.com/ana/tool", "clone_url": "https://github.com/ana/tool.git"});
+        s.routes.insert("/search/repositories".into(), json!({"total_count": 3120, "items": [tool.clone(),
+            {"id": 91, "name": "demo", "full_name": "octo/demo", "owner": {"login": "octo"}, "stargazers_count": 3}]}));
+        s.routes.insert("/search/issues".into(), json!({"total_count": 1, "items": [
+            {"number": 7, "title": "The colors are lost", "state": "open", "user": {"login": "bea"},
+             "repository_url": "https://api.github.com/repos/ana/tool"}]}));
+        s.repos.push(tool);
+        s.repos.push(json!({"id": 92, "name": "site", "full_name": "acme/site", "private": true,
+            "description": "The site of the team", "owner": {"login": "acme"}}));
+        s.routes.insert("/repos/ana/tool/readme".into(), json!({"path": "README.md", "content": "IyBUb29sCgpTbWFsbCB0b29scyBmb3IgdGhlICoqdGVybWluYWwqKi4K"}));
+        s.routes.insert("/repos/ana/tool/issues/7".into(), json!({"number": 7, "title": "The colors are lost",
+            "state": "open", "user": {"login": "bea"}, "body": "Since the **last** version.", "created_at": "2026-12-01T10:00:00Z"}));
+        s.routes.insert("/repos/ana/tool/issues/7/comments".into(), json!([
+            {"id": 1, "user": {"login": "ana"}, "body": "Thank you, I am looking at it.", "created_at": "2026-12-02T10:00:00Z"}]));
+        s.routes.insert("/user/memberships/orgs".into(), json!([
+            {"state": "active", "role": "admin", "organization": {"login": "acme", "description": "Tools for everyone"}},
+            {"state": "pending", "role": "member", "organization": {"login": "club"}}]));
+        s.routes.insert("/users/acme".into(), json!({"id": 50, "login": "acme", "name": "Acme", "type": "Organization",
+            "bio": null, "location": "Lyon", "followers": 12, "public_repos": 2, "html_url": "https://github.com/acme"}));
+        s.routes.insert("/users/ana".into(), json!({"id": 9, "login": "ana", "type": "User"}));
+        s.routes.insert("/orgs/acme/members".into(), json!([{"login": "ana"}]));
+        s.routes.insert("/orgs/acme/teams".into(), json!([{"slug": "core", "name": "Core"}]));
+        s.routes.insert("/orgs/acme/invitations".into(), json!([{"id": 3, "login": "bea", "role": "direct_member"}]));
+        s.write_routes.insert("POST /orgs/acme/invitations".into(), (201, json!({})));
+    });
+    let app = world.start();
+    connected(&app);
+    app.click(Control::TAB, &msg!("github-page-explore"));
+    app.click_named(Control::LIST_ITEM, "acme");
+    app.find(Control::BUTTON, &app.t(&msg!("github-org-invite")));
+    app.shot("explore-org");
+    app.fill(&app.t(&msg!("github-org-invitee")), "ana");
+    app.click(Control::BUTTON, &msg!("github-org-invite"));
+    wait_for("the invitation is sent", || {
+        world
+            .github
+            .with(|s| s.writes.iter().any(|w| w.2["invitee_id"] == 9))
+    });
+    app.fill(&app.t(&msg!("github-explore-search")), "tool");
+    app.press(Key::Enter);
+    app.click_named(Control::LIST_ITEM, "ana/tool");
+    app.find(Control::BUTTON, &app.t(&msg!("github-explore-fork")));
+    app.shot("explore-repository");
+    app.click(Control::RADIO, &msg!("github-explore-issues"));
+    app.click_named(Control::LIST_ITEM, "The colors are lost");
+    app.find(Control::BUTTON, "ana/tool");
+    app.shot("explore-issue");
+    app.close();
+}

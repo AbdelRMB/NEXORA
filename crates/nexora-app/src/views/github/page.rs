@@ -16,6 +16,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 use super::account::AccountView;
 use super::create::{CloneDialog, CreateDialog, Done};
 use super::current::{CurrentRepository, OpenTerminal};
+use super::explore::ExploreView;
 use super::gists::GistsView;
 use super::my_pulls::MyPulls;
 use super::notifications::{Inbox, OpenSubject};
@@ -35,6 +36,7 @@ enum Section {
     Current,
     Repositories,
     MyPulls,
+    Explore,
     Stars,
     Gists,
     Notifications,
@@ -47,6 +49,7 @@ impl Section {
             Self::Current => "current",
             Self::Repositories => "repositories",
             Self::MyPulls => "pulls",
+            Self::Explore => "explore",
             Self::Stars => "stars",
             Self::Gists => "gists",
             Self::Notifications => "notifications",
@@ -58,6 +61,7 @@ impl Section {
         match key {
             "repositories" => Self::Repositories,
             "pulls" => Self::MyPulls,
+            "explore" => Self::Explore,
             "stars" => Self::Stars,
             "gists" => Self::Gists,
             "notifications" => Self::Notifications,
@@ -77,6 +81,7 @@ pub struct GitHubPage {
     table: Entity<RepositoriesTable>,
     current: Option<Entity<CurrentRepository>>,
     pulls: Option<Entity<MyPulls>>,
+    explore: Option<Entity<ExploreView>>,
     stars: Option<Entity<StarsView>>,
     snippets: Snippets,
     gists: Option<Entity<GistsView>>,
@@ -131,6 +136,7 @@ impl GitHubPage {
             table,
             current: None,
             pulls: None,
+            explore: None,
             stars: None,
             snippets: services.snippets.clone(),
             gists: None,
@@ -272,6 +278,9 @@ impl GitHubPage {
             );
             self.stars = Some(stars);
         }
+        if section == Section::Explore && self.explore.is_none() {
+            self.explore = Some(self.new_explore(window, cx));
+        }
         if section == Section::Account && self.account.is_none() {
             let github = self.github.clone();
             self.account = Some(cx.new(|cx| AccountView::new(github, window, cx)));
@@ -306,11 +315,29 @@ impl GitHubPage {
         cx.notify();
     }
 
+    fn new_explore(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<ExploreView> {
+        let github = self.github.clone();
+        let view = cx.new(|cx| ExploreView::new(github, window, cx));
+        self.subscriptions.extend([
+            cx.subscribe_in(&view, window, |this, _, e: &CloneUrl, window, cx| {
+                this.open_clone(Some(e.0.clone()), window, cx);
+            }),
+            cx.subscribe_in(&view, window, |this, _, e: &OpenHere, window, cx| {
+                this.show_repository(e.0.clone(), window, cx);
+            }),
+            cx.subscribe_in(&view, window, |this, _, e: &OpenSubject, window, cx| {
+                this.show_subject(e, window, cx);
+            }),
+        ]);
+        view
+    }
+
     fn sections(&self, cx: &mut Context<Self>) -> Tabs {
         let items = vec![
             TabItem::new("current", msg!("github-page-current")),
             TabItem::new("repositories", msg!("github-page-repositories")),
             TabItem::new("pulls", msg!("github-page-pulls")),
+            TabItem::new("explore", msg!("github-page-explore")),
             TabItem::new("stars", msg!("github-page-stars")),
             TabItem::new("gists", msg!("github-page-gists")),
             TabItem::new("notifications", msg!("github-page-notifications")),
@@ -334,6 +361,7 @@ impl Render for GitHubPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body: gpui::AnyElement = match self.section {
             Section::Current => self.current.clone().map(IntoElement::into_any_element),
+            Section::Explore => self.explore.clone().map(IntoElement::into_any_element),
             Section::Stars => self.stars.clone().map(IntoElement::into_any_element),
             Section::Gists => self.gists.clone().map(IntoElement::into_any_element),
             Section::Account => self.account.clone().map(IntoElement::into_any_element),

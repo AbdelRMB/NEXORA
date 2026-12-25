@@ -16,6 +16,7 @@ mod auth;
 mod client;
 mod code;
 mod commits;
+mod explore;
 mod gists;
 mod history;
 mod hooks;
@@ -74,6 +75,9 @@ pub use client::{
 };
 pub use code::{BlameRange, Contributor, EntryKind, FileTree, GitRef, MAX_FILE, Readme, TreeEntry};
 pub use commits::{FileChange, FileCommit};
+pub use explore::{
+    CodeHit, Hit, Hits, MAX_HITS, Membership, OrgInvitation, OrgMember, Person, PersonHit, SearchKind,
+};
 pub use gists::{Gist, GistDraft, GistFile, MAX_GIST_FILE, MAX_GIST_FILES, valid_gist_name};
 pub use history::{COMMIT_PAGE, CommitFiles, CommitPage, CommitStats, Range, files_cut};
 pub use hooks::{

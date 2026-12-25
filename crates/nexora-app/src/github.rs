@@ -1172,6 +1172,9 @@ pub use workflow_settings::{ActionsChange, RepoActions, read_secret_file};
 #[path = "github_account.rs"]
 mod account;
 pub use account::{AccountChange, AccountPage};
+#[path = "github_explore.rs"]
+mod explore;
+pub use explore::{ExploreHome, OrgChange, OrgInside, PersonPage, RemoteRepository, RemoteSubject};
 #[path = "github_gists.rs"]
 mod gists;
 pub use gists::GistList;

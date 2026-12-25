@@ -298,8 +298,8 @@ impl Client {
         Ok(out)
     }
 
-    /// The README of a repository in the commit `sha`; none when it has
-    /// none, or when it is not text.
+    /// The README of a repository in the commit `sha`, or in the default
+    /// branch without one; none when it has none, or when it is not text.
     ///
     /// # Errors
     ///
@@ -312,8 +312,14 @@ impl Client {
             #[serde(default)]
             content: String,
         }
-        let path = format!("{}/readme?ref={}", repo_path(owner, name)?, valid_sha(sha)?);
-        let file: File = match self.get(Priority::View, &path, TTL_COMMIT, false) {
+        let mut path = format!("{}/readme", repo_path(owner, name)?);
+        // What a commit holds never changes; a branch does.
+        let mut ttl = TTL_REPOSITORY;
+        if !sha.is_empty() {
+            path = format!("{path}?ref={}", valid_sha(sha)?);
+            ttl = TTL_COMMIT;
+        }
+        let file: File = match self.get(Priority::View, &path, ttl, false) {
             Ok((file, _)) => file,
             Err(e) if e.code() == nexora_core::ErrorCode::GitHubNotFound => return Ok(None),
             Err(e) => return Err(e),

@@ -58,6 +58,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - - GitHub Actions : créer et modifier les fichiers de workflow dans l’éditeur, qui signale les erreurs avant le push.
 - - GitHub : lire, créer, modifier, étoiler, cloner et supprimer des gists, ou les enregistrer comme snippets.
 - - GitHub : voir et modifier son profil, son statut, ses adresses e-mail et ses clés SSH et GPG depuis l’onglet *Compte*.
+- - GitHub : onglet *Explorer* pour chercher des dépôts, du code, des issues, des PR et des comptes, consulter n’importe quel dépôt ou profil, gérer ses organisations et retrouver ses dépôts pas encore clonés.
 
 ### Corrigé
 
