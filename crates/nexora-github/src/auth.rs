@@ -38,6 +38,8 @@ pub const BASE_SCOPES: &[&str] = &["repo", "read:org", "user:email"];
 pub const EXTRA_SCOPES: &[&str] = &[
     "workflow",
     "delete_repo",
+    "read:packages",
+    "delete:packages",
     "gist",
     "notifications",
     "user",

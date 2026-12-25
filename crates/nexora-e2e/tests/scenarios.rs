@@ -1631,3 +1631,68 @@ fn github_is_explored() {
     app.shot("explore-issue");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_security_and_the_statistics_are_shown() {
+    let world = World::new();
+    world.repository("demo");
+    administered(&world);
+    world.github.with(|s| {
+        s.scopes = "repo, read:org, read:packages, delete:packages".into();
+        let base = "/repos/octo/demo";
+        s.routes.insert(format!("{base}/dependabot/alerts"), json!([
+            {"number": 1, "created_at": "2026-12-10T10:00:00Z", "html_url": "https://github.com/octo/demo/security/dependabot/1",
+             "dependency": {"package": {"name": "smallbuf"}, "manifest_path": "Cargo.lock"},
+             "security_advisory": {"summary": "Overflow when the buffer grows", "severity": "high",
+                "description": "A **large** input writes past the end of the buffer."},
+             "security_vulnerability": {"first_patched_version": {"identifier": "1.4.2"}}}]));
+        s.routes.insert(format!("{base}/secret-scanning/alerts"), json!([]));
+        s.write_routes.insert(format!("PATCH {base}/dependabot/alerts/1"), (200, json!({})));
+        let weeks: Vec<u64> = (0..52).map(|w| (w * 7) % 23).collect();
+        s.routes.insert(format!("{base}/stats/participation"), json!({"all": weeks}));
+        s.routes.insert(format!("{base}/contributors"), json!([
+            {"login": "octo", "contributions": 412}, {"login": "ana", "contributions": 57}]));
+        let days: Vec<_> = (1..15).map(|d| json!({"timestamp": format!("2026-12-{d:02}T00:00:00Z"), "count": d * 3 % 11})).collect();
+        s.routes.insert(format!("{base}/traffic/views"), json!({"count": 1280, "uniques": 97, "views": days}));
+        s.routes.insert("/users/octo/packages".into(), json!([{"name": "demo", "version_count": 2,
+            "visibility": "public", "updated_at": "2026-12-20T10:00:00Z", "repository": {"full_name": "octo/demo"}}]));
+        s.routes.insert("/users/octo/packages/container/demo/versions".into(), json!([
+            {"id": 8, "name": "sha256:0123456789abcdef", "created_at": "2026-12-20T10:00:00Z",
+             "metadata": {"container": {"tags": ["1.2.0", "latest"]}}}]));
+        s.write_routes.insert("DELETE /users/octo/packages/container/demo/versions/8".into(), (204, serde_json::Value::Null));
+    });
+    let app = world.start();
+    administration(&app);
+    app.press(Key::Escape);
+    app.click(Control::BUTTON, &msg!("github-menu-repository"));
+    app.click(Control::MENU_ITEM, &msg!("github-menu-insights"));
+    let title = "Overflow when the buffer grows";
+    let open = app.t(&msg!("github-security-open", name = title));
+    app.find(Control::BUTTON, &open);
+    app.shot("insights-security");
+    app.click_named(Control::BUTTON, &open);
+    app.click(Control::COMBO_BOX, &msg!("github-security-reason"));
+    app.click(Control::LIST_ITEM, &msg!("github-security-reason-started"));
+    app.shot("insights-alert");
+    app.click(Control::BUTTON, &msg!("github-security-close"));
+    wait_for("the alert is closed", || {
+        world
+            .github
+            .with(|s| s.writes.iter().any(|w| w.2["dismissed_reason"] == "fix_started"))
+    });
+    app.click(Control::TAB, &msg!("github-insights-stats"));
+    std::thread::sleep(Duration::from_secs(1));
+    app.shot("insights-stats");
+    app.click(Control::TAB, &msg!("github-insights-packages"));
+    app.click_named(
+        Control::BUTTON,
+        &app.t(&msg!("github-package-open", name = "demo")),
+    );
+    app.find(
+        Control::BUTTON,
+        &app.t(&msg!("github-package-delete", name = "1.2.0")),
+    );
+    app.shot("insights-package");
+    app.close();
+}

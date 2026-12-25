@@ -113,6 +113,12 @@ impl CurrentRepository {
                 Some(IconName::ShieldCheck),
                 github,
             ),
+            item(
+                "insights",
+                msg!("github-menu-insights"),
+                Some(IconName::Activity),
+                github,
+            ),
         ]
     }
 
@@ -295,6 +301,7 @@ impl CurrentRepository {
             "details" => self.show_details(true, window, cx),
             "settings" => self.open_settings(window, cx),
             "admin" => self.open_admin(window, cx),
+            "insights" => self.open_insights(window, cx),
             _ => {}
         }
     }

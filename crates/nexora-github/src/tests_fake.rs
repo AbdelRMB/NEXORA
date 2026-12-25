@@ -1908,3 +1908,45 @@ fn github_is_searched_and_an_organization_managed() {
     assert_eq!(writes[1].2["invitee_id"], 9);
     assert_eq!(writes.len(), 2);
 }
+
+#[test]
+fn alerts_statistics_and_packages_are_read() {
+    use crate::AlertKind;
+    use serde_json::json;
+    let gh = github(1);
+    gh.with(|s| {
+        let base = "/repos/octo/repo-1";
+        s.routes.insert(
+            format!("{base}/secret-scanning/alerts"),
+            json!([{"number": 5, "secret_type_display_name": "API key", "secret": "hidden-value"}]),
+        );
+        s.routes
+            .insert(format!("{base}/stats/participation"), json!({"all": [1, 0, 4]}));
+        s.routes.insert(
+            format!("{base}/traffic/views"),
+            json!({"count": 9, "uniques": 2, "views": []}),
+        );
+        s.routes.insert("/users/octo/packages".into(), json!([]));
+        s.write_routes.insert(
+            format!("PATCH {base}/secret-scanning/alerts/5"),
+            (200, json!({"secret": "hidden-value"})),
+        );
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let c = &f.client;
+    let alerts = c.alerts("octo", "repo-1", AlertKind::Secret).unwrap();
+    assert_eq!(alerts[0].number, 5);
+    let off = c.alerts("octo", "repo-1", AlertKind::Code).unwrap_err();
+    assert!(hidden(&off));
+    c.close_alert("octo", "repo-1", AlertKind::Secret, 5, "revoked")
+        .unwrap();
+    assert!(
+        c.close_alert("octo", "repo-1", AlertKind::Secret, 5, "tolerable")
+            .is_err()
+    );
+    assert_eq!(gh.with(|s| s.writes[0].2["resolution"].clone()), "revoked");
+    assert_eq!(c.weekly_commits("octo", "repo-1").unwrap(), Some(vec![1, 0, 4]));
+    assert_eq!(c.traffic_views("octo", "repo-1").unwrap().unique, 2);
+    assert_eq!(c.packages("octo", "repo-1", false).unwrap(), []);
+}

@@ -15,6 +15,7 @@ pub mod dialogs;
 pub mod explore;
 pub mod external;
 pub mod gists;
+pub mod insights;
 pub mod issues;
 mod menus;
 pub mod meta;

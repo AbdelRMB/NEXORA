@@ -1175,6 +1175,9 @@ pub use account::{AccountChange, AccountPage};
 #[path = "github_explore.rs"]
 mod explore;
 pub use explore::{ExploreHome, OrgChange, OrgInside, PersonPage, RemoteRepository, RemoteSubject};
+#[path = "github_insights.rs"]
+mod insights;
+pub use insights::{CloseAlert, DeleteVersion, RepoPackages, RepoSecurity, RepoStats};
 #[path = "github_gists.rs"]
 mod gists;
 pub use gists::GistList;

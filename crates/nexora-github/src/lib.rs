@@ -10,6 +10,7 @@
 
 mod account;
 mod action_settings;
+mod alerts;
 mod alias;
 mod artifacts;
 mod auth;
@@ -38,6 +39,7 @@ mod rulesets;
 mod runs;
 mod search;
 mod slots;
+mod stats;
 mod wire;
 mod workflow_check;
 mod workflows;
@@ -63,6 +65,7 @@ pub use account::{GpgKey, KeyUse, Profile, ProfileDraft, Status, hidden, valid_e
 pub use action_settings::{
     Approver, DeployFrom, Environment, MAX_WAIT, Place, SecretName, Variable, valid_setting_name,
 };
+pub use alerts::{Advisory, Alert, AlertKind, Severity};
 pub use alias::{parse_hostname, resolve_aliases, valid_alias};
 pub use artifacts::{Artifact, Cache, MAX_ARTIFACT};
 pub use auth::{
@@ -108,5 +111,6 @@ pub use review::{DraftComment, ReviewEvent, ReviewState, ReviewThread, Side, Thr
 pub use rulesets::{Branches, MAX_APPROVALS, ProtectedBranch, Rule, Ruleset, RulesetDraft};
 pub use runs::{Job, JobLog, Run, RunFilter, RunRepository, RunState, RunStatusFilter, Step, branch_state};
 pub use search::{CachedSubject, Concern, FoundPull};
+pub use stats::{Package, PackageVersion, Traffic};
 pub use workflow_check::{Fault, WorkflowProblem, is_workflow_file, workflow_problems};
 pub use workflows::{InputKind, Workflow, WorkflowInput, dispatch_inputs};

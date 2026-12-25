@@ -33,6 +33,7 @@ use super::admin::{AdminClosed, AdminDialog};
 use super::code::page::{BrowseCommit, CodePage, Committed};
 use super::code::{CodeOpened, CodeTree, NewFileRequested};
 use super::commits::{CommitChosen, CommitList, CommitView, CompareAsked};
+use super::insights::{InsightsClosed, InsightsDialog};
 use super::issues::form::{IssueDialog, IssueFormClosed};
 use super::issues::view::{IssueChanged, IssueView};
 use super::issues::{IssueList, IssueSelected, NewIssueRequested, SortingRequested};
@@ -86,6 +87,8 @@ pub struct CurrentRepository {
     settings: Option<(Entity<RepoSettingsDialog>, Subscription)>,
     /// The administration on GitHub.
     admin: Option<(Entity<AdminDialog>, Subscription)>,
+    /// Its security, statistics and packages.
+    insights: Option<(Entity<InsightsDialog>, Subscription)>,
     drafting: bool,
     /// The window it is in, to show a repository found later.
     window: gpui::AnyWindowHandle,
@@ -186,6 +189,7 @@ impl CurrentRepository {
             sorting: None,
             settings: None,
             admin: None,
+            insights: None,
             drafting: false,
             window: window.window_handle(),
         };
@@ -694,6 +698,22 @@ impl CurrentRepository {
         cx.notify();
     }
 
+    /// Opens the security, the statistics and the packages of the repository
+    /// shown.
+    pub(super) fn open_insights(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = self.project.clone().filter(|_| self.insights.is_none()) else {
+            return;
+        };
+        let github = self.github.clone();
+        let dialog = cx.new(|cx| InsightsDialog::new(github, project, window, cx));
+        let done = cx.subscribe(&dialog, |this: &mut Self, _, _: &InsightsClosed, cx| {
+            this.insights = None;
+            cx.notify();
+        });
+        self.insights = Some((dialog, done));
+        cx.notify();
+    }
+
     /// Opens the settings of the repository shown.
     pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(project) = self.project.clone() else {
@@ -1116,6 +1136,10 @@ impl Render for CurrentRepository {
                 ParentElement::child,
             )
             .when_some(self.admin.as_ref().map(|(d, _)| d.clone()), ParentElement::child)
+            .when_some(
+                self.insights.as_ref().map(|(d, _)| d.clone()),
+                ParentElement::child,
+            )
             .into_any_element()
     }
 }
