@@ -327,31 +327,12 @@ pub(crate) fn repo_path(owner: &str, name: &str) -> Result<String, AppError> {
     Ok(format!("/repos/{owner}/{name}"))
 }
 
+pub(crate) use nexora_core::clock::rfc3339_millis;
+
 pub(crate) fn is_sha(s: &str) -> bool {
     (s.len() == 40 || s.len() == 64)
         && s.bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-}
-
-/// Parses an RFC 3339 time (`2024-05-01T10:00:00Z`) into Unix milliseconds.
-#[allow(clippy::many_single_char_names, reason = "date arithmetic")]
-pub(crate) fn rfc3339_millis(s: &str) -> Option<i64> {
-    let b = s.as_bytes();
-    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || !s.ends_with('Z') {
-        return None;
-    }
-    let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
-    let (y, m, d) = (n(0..4)?, n(5..7)?, n(8..10)?);
-    let (h, mi, se) = (n(11..13)?, n(14..16)?, n(17..19)?);
-    // Days from civil (Howard Hinnant).
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    Some((days * 86_400 + h * 3600 + mi * 60 + se) * 1000)
 }
 
 impl Client {

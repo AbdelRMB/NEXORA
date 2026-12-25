@@ -138,9 +138,62 @@ pub fn parse_utc_stamp(stamp: &str) -> Option<SystemTime> {
     Some(SystemTime::UNIX_EPOCH + Duration::from_secs(u64::try_from(secs).ok()?))
 }
 
+/// Parses an RFC 3339 time (`2024-05-01T10:00:00Z`, with or without parts of
+/// a second, in any time zone) into Unix milliseconds.
+#[must_use]
+pub fn rfc3339_millis(text: &str) -> Option<i64> {
+    let b = text.as_bytes();
+    if !text.is_ascii() || b.len() < 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' {
+        return None;
+    }
+    let n = |r: std::ops::Range<usize>| text.get(r)?.parse::<u32>().ok().map(i64::from);
+    let small = |v: i64| u32::try_from(v).ok();
+    let (month, day) = (small(n(5..7)?)?, small(n(8..10)?)?);
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let (hour, minute, second) = (n(11..13)?, n(14..16)?, n(17..19)?);
+    let zone = text[19..].trim_start_matches(|c: char| c == '.' || c.is_ascii_digit());
+    let offset = match zone.as_bytes() {
+        b"Z" => 0,
+        [sign @ (b'+' | b'-'), _, _, b':', _, _] => {
+            let at = text.len() - 5;
+            let minutes = n(at..at + 2)? * 60 + n(at + 3..at + 5)?;
+            if *sign == b'-' { -minutes } else { minutes }
+        }
+        _ => return None,
+    };
+    let days = days_from_civil(n(0..4)?, month, day);
+    Some((days * 86_400 + hour * 3600 + (minute - offset) * 60 + second) * 1000)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn times_of_the_web_are_read() {
+        assert_eq!(rfc3339_millis("1970-01-01T00:00:00Z"), Some(0));
+        let at = Some(1_709_296_215_000);
+        for text in [
+            "2024-03-01T12:30:15Z",
+            "2024-03-01T12:30:15.123456Z",
+            "2024-03-01T12:30:15.1+00:00",
+            "2024-03-01T14:00:15+01:30",
+            "2024-03-01T07:30:15-05:00",
+        ] {
+            assert_eq!(rfc3339_millis(text), at, "{text}");
+        }
+        for text in [
+            "",
+            "nope",
+            "2024-13-01T12:30:15Z",
+            "2024-03-01T12:30:15",
+            "2024-03-01T12:30:15é",
+        ] {
+            assert_eq!(rfc3339_millis(text), None, "{text}");
+        }
+    }
 
     #[test]
     fn stamps_round_trip() {

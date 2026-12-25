@@ -105,4 +105,5 @@ shell-workspace-rulesKnownTags = Existing tags: { $tags }
 shell-window-title = { $name } — NEXORA
 shell-nav-statistics = Statistics
 shell-nav-docker = Docker
+shell-nav-kubernetes = Kubernetes
 shell-nav-databases = Databases

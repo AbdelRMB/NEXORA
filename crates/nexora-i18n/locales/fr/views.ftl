@@ -383,6 +383,7 @@ views-extensions-about-snippets = Extraits de code à garder et à copier.
 views-extensions-about-environments = Outils de développement de cet ordinateur, versions et variables des projets.
 views-extensions-about-statistics = Commits, tâches, terminaux et temps, comptés sur cet ordinateur.
 views-extensions-about-docker = Conteneurs, images et journaux du moteur Docker de cet ordinateur. Les démarre, les arrête et les supprime à votre demande.
+views-extensions-about-kubernetes = Pods et journaux des clusters que votre kubectl connaît. Lecture seule.
 views-extensions-about-databases = Bases SQLite, PostgreSQL et MySQL : tables, requêtes et lignes. Ne fait que les lire, sauf si vous autorisez les changements.
 views-extensions-can-projectsRead = Lire la liste des projets
 views-extensions-can-gitRead = Lire les dépôts et leur historique

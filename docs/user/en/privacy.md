@@ -17,6 +17,7 @@ Everything: the list of projects, tasks, notes, snippets, settings and statistic
 - deps.dev (Google), only if you agreed and press *Check the versions*: the names and versions of the public dependencies of the project.
 - Google Gemini, only if you added a key and press ✨: the staged changes to write a message, or a commit or a terminal output shown to you before it is sent.
 - The domains asked for by an extension you installed, if you accepted it.
+- The Kubernetes clusters whose context you choose, through your `kubectl`.
 - The databases you added, when you open their page.
 - The servers of your HTTP requests, when you press *Send*.
 - The remotes of your repositories, by Git: fetch, pull and push.

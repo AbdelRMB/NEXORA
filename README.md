@@ -205,6 +205,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Git, Terminal | Résumé d'un commit et explication d'une sortie de terminal par Gemini, avec votre clé et votre accord | ✅ | V2+ | Future |
 | Outils | Client API : requêtes HTTP par projet, variables, import OpenAPI | ✅ | V2+ | Future |
 | Outils | Docker : conteneurs par projet Compose, images, journaux | ✅ | V2+ | Future |
+| Outils | Kubernetes : contextes, pods, journaux (lecture seule) | ✅ | V2+ | Future |
 | Outils | Bases de données : SQLite, PostgreSQL, MySQL et MariaDB | ✅ | V2+ | Future |
 | Plateformes | Support officiel Linux et macOS | 🔭 | V1.x | Future |
 

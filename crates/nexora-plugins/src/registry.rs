@@ -21,7 +21,7 @@ const JOURNAL: i64 = 50;
 
 /// The manifests of the modules delivered with the application.
 #[must_use]
-pub fn internal() -> [&'static str; 8] {
+pub fn internal() -> [&'static str; 9] {
     [
         include_str!("../internal/github.json"),
         include_str!("../internal/tasks.json"),
@@ -30,13 +30,18 @@ pub fn internal() -> [&'static str; 8] {
         include_str!("../internal/environments.json"),
         include_str!("../internal/statistics.json"),
         include_str!("../internal/docker.json"),
+        include_str!("../internal/kubernetes.json"),
         include_str!("../internal/databases.json"),
     ]
 }
 
 /// The modules that are off until the user turns them on: not everyone has
 /// what they are for.
-const OPTIONAL: &[&str] = &["com.nexora.docker", "com.nexora.databases"];
+const OPTIONAL: &[&str] = &[
+    "com.nexora.docker",
+    "com.nexora.kubernetes",
+    "com.nexora.databases",
+];
 
 /// Where an extension comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

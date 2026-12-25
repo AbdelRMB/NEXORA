@@ -42,6 +42,15 @@ Activez *Docker* dans la page *Extensions* pour ajouter une page à la barre lat
 
 Docker doit être installé et démarré. NEXORA ne se connecte jamais à un Docker distant.
 
+## Kubernetes
+
+Activez *Kubernetes* dans la page *Extensions* pour ajouter une page à la barre latérale. Elle montre les pods de vos clusters, ceux qui échouent en premier. Elle ne modifie rien.
+
+- Choisissez un contexte : NEXORA ne contacte aucun cluster avant. *Actualiser* relit ses pods.
+- *Journaux* montre les 2 000 dernières lignes de chaque conteneur d’un pod. S’il a redémarré, *Journaux d’avant le dernier redémarrage* aide à comprendre pourquoi.
+
+`kubectl` doit être installé. NEXORA utilise sa configuration, avec vos comptes.
+
 ## Bases de données
 
 Activez *Bases de données* dans la page *Extensions* pour ajouter une page à la barre latérale. Elle ouvre un fichier SQLite, ou se connecte à un serveur PostgreSQL, MySQL ou MariaDB.

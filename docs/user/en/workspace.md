@@ -42,6 +42,15 @@ Turn *Docker* on in the *Extensions* page to add a page to the sidebar. It shows
 
 Docker must be installed and started. NEXORA never connects to a remote Docker.
 
+## Kubernetes
+
+Turn *Kubernetes* on in the *Extensions* page to add a page to the sidebar. It shows the pods of your clusters, those that fail first. It changes nothing.
+
+- Choose a context: NEXORA contacts no cluster before that. *Refresh* reads its pods again.
+- *Logs* shows the last 2,000 lines of each container of a pod. If it restarted, *Logs before the last restart* helps to understand why.
+
+`kubectl` must be installed. NEXORA uses its configuration, with your accounts.
+
 ## Databases
 
 Turn *Databases* on in the *Extensions* page to add a page to the sidebar. It opens a SQLite file, or connects to a PostgreSQL, MySQL or MariaDB server.

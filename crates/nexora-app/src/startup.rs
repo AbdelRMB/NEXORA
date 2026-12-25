@@ -70,6 +70,8 @@ pub const ENV_E2E_GITHUB: &str = "NEXORA_E2E_GITHUB";
 pub const ENV_E2E_REGISTRY: &str = "NEXORA_E2E_REGISTRY";
 /// The port of the simulated Docker engine of one.
 pub const ENV_E2E_DOCKER: &str = "NEXORA_E2E_DOCKER";
+/// The simulated `kubectl` of one.
+pub const ENV_E2E_KUBECTL: &str = "NEXORA_E2E_KUBECTL";
 /// The file "chosen" in one, where the dialog of Windows would open.
 pub const ENV_E2E_PICK: &str = "NEXORA_E2E_PICK";
 /// The language of an end-to-end test, instead of that of Windows.
@@ -148,6 +150,16 @@ fn docker_place() -> nexora_docker::Place {
         return nexora_docker::Place::Local(port.unwrap_or(1));
     }
     nexora_docker::Place::Pipe
+}
+
+/// The `kubectl` of the user; tests never run it.
+fn kubectl() -> nexora_kubernetes::Kubectl {
+    let program = if cfg!(test) || e2e().is_some() {
+        std::env::var(ENV_E2E_KUBECTL).unwrap_or_else(|_| "no-kubectl".to_string())
+    } else {
+        "kubectl".to_string()
+    };
+    nexora_kubernetes::Kubectl::new(Arc::default(), program)
 }
 
 /// The API used instead of GitHub's during an end-to-end test. Anything but
@@ -257,6 +269,8 @@ pub struct Services {
     pub databases: crate::databases::DatabaseService,
     /// The Docker engine of this computer.
     pub docker: nexora_docker::Docker,
+    /// The clusters of the user, through their `kubectl`.
+    pub kubectl: nexora_kubernetes::Kubectl,
     /// The snippets.
     pub snippets: crate::snippets::Snippets,
     /// Tools of the computer, versions and variables of projects.
@@ -454,6 +468,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
         databases,
         docker: nexora_docker::Docker::new(docker_place()),
+        kubectl: kubectl(),
         requests: crate::requests::RequestService::new(
             db.clone(),
             environments.clone(),

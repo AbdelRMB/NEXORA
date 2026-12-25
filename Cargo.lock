@@ -3616,6 +3616,7 @@ dependencies = [
  "nexora-github",
  "nexora-i18n",
  "nexora-jobs",
+ "nexora-kubernetes",
  "nexora-lsp",
  "nexora-monitoring",
  "nexora-notes",
@@ -3815,6 +3816,14 @@ version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
  "tracing",
+]
+
+[[package]]
+name = "nexora-kubernetes"
+version = "0.1.0-alpha.19"
+dependencies = [
+ "nexora-core",
+ "nexora-process",
 ]
 
 [[package]]

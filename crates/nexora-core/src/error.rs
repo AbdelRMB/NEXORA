@@ -134,6 +134,12 @@ error_codes! {
     DatabasePassword = "DATABASE_PASSWORD",
     DatabaseReadOnly = "DATABASE_READ_ONLY",
     DatabaseRefused = "DATABASE_REFUSED",
+    /// No `kubectl` on this computer.
+    KubernetesMissing = "KUBERNETES_MISSING",
+    KubernetesUnavailable = "KUBERNETES_UNAVAILABLE",
+    KubernetesForbidden = "KUBERNETES_FORBIDDEN",
+    /// Parameter `message`.
+    KubernetesRefused = "KUBERNETES_REFUSED",
     DockerUnavailable = "DOCKER_UNAVAILABLE",
     DockerForbidden = "DOCKER_FORBIDDEN",
     DockerRefused = "DOCKER_REFUSED",

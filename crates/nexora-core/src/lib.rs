@@ -11,6 +11,7 @@ pub mod fuzz;
 pub mod github_host;
 pub mod id;
 pub mod pathguard;
+pub mod terminal_text;
 
 pub use cancel::CancelToken;
 pub use clock::{Clock, FakeClock, SystemClock};

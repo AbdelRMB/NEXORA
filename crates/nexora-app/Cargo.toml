@@ -26,6 +26,7 @@ nexora-ai.workspace = true
 nexora-registry.workspace = true
 nexora-requests.workspace = true
 nexora-docker.workspace = true
+nexora-kubernetes.workspace = true
 nexora-databases.workspace = true
 nexora-github.workspace = true
 imara-diff.workspace = true

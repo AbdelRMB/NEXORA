@@ -288,6 +288,10 @@ impl World {
             .env("NEXORA_E2E_GITHUB", self.github.url())
             .env("NEXORA_E2E_REGISTRY", self.github.url())
             .env("NEXORA_E2E_DOCKER", self.docker.port().to_string())
+            .env(
+                "NEXORA_E2E_KUBECTL",
+                executable().with_file_name("fake-kubectl.exe"),
+            )
             .env("NEXORA_E2E_PICK", root.join("chosen"))
             .env("NEXORA_E2E_LANGUAGE", language().tag())
             .env("NEXORA_E2E_WSL", "Ubuntu")

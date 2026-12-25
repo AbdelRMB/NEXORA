@@ -11,6 +11,7 @@ pub mod extensions;
 pub mod files;
 pub mod git;
 pub mod github;
+mod kubernetes;
 pub mod module;
 pub mod notes;
 pub mod notifications;
@@ -132,6 +133,9 @@ pub fn build(
             cx.new(|cx| databases::DatabasesView::new(service, window, cx))
                 .into()
         }
+        Route::Page(Page::Kubernetes) => cx
+            .new(|cx| kubernetes::KubernetesView::new(services, window, cx))
+            .into(),
         Route::Page(Page::Docker) => cx.new(|cx| docker::DockerView::new(services, shell, cx)).into(),
         Route::Page(Page::Statistics) => cx.new(|cx| stats::StatsView::new(services, shell, cx)).into(),
         Route::Page(Page::Search) => cx

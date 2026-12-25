@@ -1,0 +1,22 @@
+{
+  "$schema": "../schema/manifest.schema.json",
+  "id": "com.nexora.kubernetes",
+  "name": "Kubernetes",
+  "version": "1.0.0",
+  "engine": "^1.0",
+  "description": "Pods and logs of the clusters of kubectl, to look at.",
+  "author": "NEXORA",
+  "license": "LicenseRef-PolyForm-Strict-1.0.0",
+  "permissions": [],
+  "contributes": {
+    "views": [
+      "kubernetes"
+    ],
+    "commands": [
+      "nav.kubernetes"
+    ]
+  },
+  "activationEvents": [
+    "onStartup"
+  ]
+}

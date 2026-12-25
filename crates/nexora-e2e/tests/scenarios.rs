@@ -2927,3 +2927,41 @@ fn an_extension_is_installed_used_and_removed() {
     app.click_last(Control::BUTTON, &app.t(&msg!("views-extensions-remove")));
     app.gone(hello);
 }
+
+#[test]
+#[ignore = "drives the application: cargo xtask e2e"]
+fn the_pods_of_kubernetes_are_looked_at() {
+    let world = World::new();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-extensions"));
+    app.scroll(-60);
+    app.click(
+        Control::BUTTON,
+        &msg!("views-extensions-switch", name = "Kubernetes".to_string()),
+    );
+    page(&app, &msg!("shell-nav-kubernetes"));
+    app.see(&app.t(&msg!("kubernetes-chooseHint")));
+    app.shot("kubernetes-choose");
+    app.click(Control::COMBO_BOX, &msg!("kubernetes-context"));
+    app.click_named(
+        Control::LIST_ITEM,
+        &app.t(&msg!("kubernetes-current", name = "staging".to_string())),
+    );
+    let pod = |name: &str, health: Msg| format!("{name} {}", app.t(&health));
+    let api = pod("shop api-5c6b7", msg!("kubernetes-health-failing"));
+    app.see(&api);
+    app.see(&pod("shop web-7d9f8", msg!("kubernetes-health-running")));
+    app.see(&pod("shop import-xk2", msg!("kubernetes-health-starting")));
+    app.see(&pod("jobs cleanup-28", msg!("kubernetes-health-done")));
+    app.shot("kubernetes");
+    app.click_beside(&api, &app.t(&msg!("kubernetes-logsBefore")));
+    app.see(&app.t(&msg!("kubernetes-logsBeforeOf", name = "api-5c6b7".to_string())));
+    app.shot("kubernetes-logs");
+    app.click(Control::BUTTON, &msg!("kubernetes-logsClose"));
+    app.fill(&app.t(&msg!("kubernetes-search")), "jobs");
+    app.gone(&api);
+    app.click(Control::COMBO_BOX, &msg!("kubernetes-context"));
+    app.click_named(Control::LIST_ITEM, "production");
+    app.see(&app.t(&msg!("common-errors-KUBERNETES_UNAVAILABLE")));
+    app.shot("kubernetes-away");
+}

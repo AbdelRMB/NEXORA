@@ -78,6 +78,7 @@ icons! {
     Database = "database",
     DatabaseBackup = "database-backup",
     ExternalLink = "external-link",
+    ShipWheel = "ship-wheel",
     Smile = "smile",
     Eye = "eye",
     EyeOff = "eye-off",

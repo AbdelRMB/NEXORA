@@ -28,6 +28,8 @@ pub enum Page {
     Statistics,
     /// The Docker engine.
     Docker,
+    /// The clusters of the user.
+    Kubernetes,
     /// The databases of the user.
     Databases,
     /// Extensions.
@@ -38,7 +40,7 @@ pub enum Page {
 
 impl Page {
     /// Every page, in the default order of the sidebar.
-    pub const ALL: [Page; 14] = [
+    pub const ALL: [Page; 15] = [
         Page::Dashboard,
         Page::Projects,
         Page::GitHub,
@@ -50,6 +52,7 @@ impl Page {
         Page::Search,
         Page::Statistics,
         Page::Docker,
+        Page::Kubernetes,
         Page::Databases,
         Page::Extensions,
         Page::Settings,
@@ -70,6 +73,7 @@ impl Page {
             Page::Search => "search",
             Page::Statistics => "statistics",
             Page::Docker => "docker",
+            Page::Kubernetes => "kubernetes",
             Page::Databases => "databases",
             Page::Extensions => "extensions",
             Page::Settings => "settings",
@@ -97,6 +101,7 @@ impl Page {
             Page::Search => IconName::Search,
             Page::Statistics => IconName::ChartColumn,
             Page::Docker => IconName::Box,
+            Page::Kubernetes => IconName::ShipWheel,
             Page::Databases => IconName::Database,
             Page::Extensions => IconName::Blocks,
             Page::Settings => IconName::Settings,
@@ -118,6 +123,7 @@ impl Page {
             Page::Search => msg!("shell-nav-search"),
             Page::Statistics => msg!("shell-nav-statistics"),
             Page::Docker => msg!("shell-nav-docker"),
+            Page::Kubernetes => msg!("shell-nav-kubernetes"),
             Page::Databases => msg!("shell-nav-databases"),
             Page::Extensions => msg!("shell-nav-extensions"),
             Page::Settings => msg!("shell-nav-settings"),
