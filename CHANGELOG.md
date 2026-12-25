@@ -48,21 +48,22 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - GitHub : réagir aux descriptions, aux commentaires et aux reviews, et voir les réactions des autres.
 - GitHub : en écrivant, `@` propose les personnes et `#` les issues et pull requests ; le Markdown est coloré, avec les raccourcis de l’éditeur des notes.
 - GitHub : une issue ou une pull request montre celles qui la citent, et celle qui la fermera.
-- - GitHub : administrer un dépôt depuis le menu « Dépôt » : nom, description, site, topics, visibilité, branche par défaut, fonctionnalités et façons de fusionner. Après un renommage, les dossiers de l’ordinateur suivent.
-- - GitHub : archiver, transférer ou supprimer un dépôt, après confirmation.
-- - GitHub : donner une étoile à un dépôt et choisir ses notifications depuis l’onglet « Code » ; onglet « Étoiles » pour retrouver, filtrer, classer et cloner les dépôts étoilés.
-- - GitHub : voir qui a accès à un dépôt, inviter quelqu’un, changer son rôle ou retirer son accès, et gérer les équipes d’une organisation.
-- - GitHub : protéger les branches d’un dépôt : rulesets créés, modifiés ou supprimés dans NEXORA, et protection classique affichée.
-- - GitHub : webhooks, clés de déploiement et site GitHub Pages d’un dépôt, gérés dans son administration.
-- - GitHub Actions : télécharger ou supprimer les artefacts d’une exécution, et gérer les caches, les secrets, les variables et les environnements d’un dépôt depuis son administration.
-- - GitHub Actions : créer et modifier les fichiers de workflow dans l’éditeur, qui signale les erreurs avant le push.
-- - GitHub : lire, créer, modifier, étoiler, cloner et supprimer des gists, ou les enregistrer comme snippets.
-- - GitHub : voir et modifier son profil, son statut, ses adresses e-mail et ses clés SSH et GPG depuis l’onglet *Compte*.
-- - GitHub : onglet *Explorer* pour chercher des dépôts, du code, des issues, des PR et des comptes, consulter n’importe quel dépôt ou profil, gérer ses organisations et retrouver ses dépôts pas encore clonés.
-- - GitHub : voir et fermer les alertes de sécurité d’un dépôt, consulter ses statistiques (commits, contributeurs, visites, clones) et gérer ses paquets.
-- - GitHub : lire, lancer et commenter les discussions d’un dépôt, et retenir la réponse à une question.
-- - GitHub Projects : voir ses projets en tableau ou en liste, déplacer les cartes, modifier leurs champs, ajouter une issue, une PR ou un brouillon.
-- - GitHub : les listes et les détails affichés se mettent à jour tout seuls ; une notification annonce les revues, commentaires et checks de vos pull requests.
+- GitHub : administrer un dépôt depuis le menu « Dépôt » : nom, description, site, topics, visibilité, branche par défaut, fonctionnalités et façons de fusionner. Après un renommage, les dossiers de l’ordinateur suivent.
+- GitHub : archiver, transférer ou supprimer un dépôt, après confirmation.
+- GitHub : donner une étoile à un dépôt et choisir ses notifications depuis l’onglet « Code » ; onglet « Étoiles » pour retrouver, filtrer, classer et cloner les dépôts étoilés.
+- GitHub : voir qui a accès à un dépôt, inviter quelqu’un, changer son rôle ou retirer son accès, et gérer les équipes d’une organisation.
+- GitHub : protéger les branches d’un dépôt : rulesets créés, modifiés ou supprimés dans NEXORA, et protection classique affichée.
+- GitHub : webhooks, clés de déploiement et site GitHub Pages d’un dépôt, gérés dans son administration.
+- GitHub Actions : télécharger ou supprimer les artefacts d’une exécution, et gérer les caches, les secrets, les variables et les environnements d’un dépôt depuis son administration.
+- GitHub Actions : créer et modifier les fichiers de workflow dans l’éditeur, qui signale les erreurs avant le push.
+- GitHub : lire, créer, modifier, étoiler, cloner et supprimer des gists, ou les enregistrer comme snippets.
+- GitHub : voir et modifier son profil, son statut, ses adresses e-mail et ses clés SSH et GPG depuis l’onglet *Compte*.
+- GitHub : onglet *Explorer* pour chercher des dépôts, du code, des issues, des PR et des comptes, consulter n’importe quel dépôt ou profil, gérer ses organisations et retrouver ses dépôts pas encore clonés.
+- GitHub : voir et fermer les alertes de sécurité d’un dépôt, consulter ses statistiques (commits, contributeurs, visites, clones) et gérer ses paquets.
+- GitHub : lire, lancer et commenter les discussions d’un dépôt, et retenir la réponse à une question.
+- GitHub Projects : voir ses projets en tableau ou en liste, déplacer les cartes, modifier leurs champs, ajouter une issue, une PR ou un brouillon.
+- GitHub : les listes et les détails affichés se mettent à jour tout seuls ; une notification annonce les revues, commentaires et checks de vos pull requests.
+- Git : la signature des commits (GPG, SSH ou X.509) est signalée avant de commiter, avec un avertissement s’il manque la clé.
 
 ### Corrigé
 

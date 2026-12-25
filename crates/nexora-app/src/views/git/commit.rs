@@ -412,6 +412,26 @@ impl GitView {
                     .on_click(cx.listener(move |this, _, window, cx| this.open_identity(&d, window, cx))),
                 ),
             )
+            .children(signing(details.signing).map(|(said, fails)| {
+                let color = if fails {
+                    theme.palette.warning
+                } else {
+                    theme.palette.text_faint
+                };
+                let icon = if fails {
+                    IconName::AlertTriangle
+                } else {
+                    IconName::ShieldCheck
+                };
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .text_size(text_px(text::XS.size))
+                    .text_color(color)
+                    .child(Icon::new(icon).size(IconSize::Xs).color(color))
+                    .child(div().flex_1().min_w_0().child(t(&said, cx)))
+            }))
             .when(details.protected, |el| {
                 el.child(
                     div()
@@ -551,6 +571,19 @@ impl GitView {
                 )
                 .into_any_element(),
         )
+    }
+}
+
+/// What to say of the signature of the next commits, and whether it makes
+/// them fail.
+fn signing(signing: nexora_git::Signing) -> Option<(Msg, bool)> {
+    use nexora_git::{Signing, SigningFormat};
+    match signing {
+        Signing::Off => None,
+        Signing::On(SigningFormat::Gpg) => Some((msg!("git-commit-signedGpg"), false)),
+        Signing::On(SigningFormat::Ssh) => Some((msg!("git-commit-signedSsh"), false)),
+        Signing::On(SigningFormat::X509) => Some((msg!("git-commit-signedX509"), false)),
+        Signing::NoKey(_) => Some((msg!("git-commit-signedNoKey"), true)),
     }
 }
 

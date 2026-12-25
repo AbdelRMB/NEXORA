@@ -73,6 +73,61 @@ pub struct Identity {
     pub email: String,
 }
 
+/// How the next commits are signed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Signing {
+    /// They are not.
+    #[default]
+    Off,
+    /// With this format, and a key known or found by it.
+    On(SigningFormat),
+    /// Asked for, without a key this format could find by itself: every
+    /// commit fails.
+    NoKey(SigningFormat),
+}
+
+/// What signs a commit (`gpg.format`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SigningFormat {
+    /// GPG.
+    #[default]
+    Gpg,
+    /// An SSH key.
+    Ssh,
+    /// An X.509 certificate.
+    X509,
+}
+
+/// Reads the answer of `git config --null --get-regexp`: `key\nvalue`
+/// entries, the last one of a key wins.
+fn parse_signing(out: &str) -> Signing {
+    let (mut on, mut format, mut key) = (false, SigningFormat::Gpg, false);
+    for entry in out.split('\0').filter(|e| !e.is_empty()) {
+        // A key without a value is a boolean that is true.
+        let (name, value) = entry.split_once('\n').unwrap_or((entry, "true"));
+        match name {
+            "commit.gpgsign" => {
+                on = matches!(value.to_ascii_lowercase().as_str(), "true" | "yes" | "on" | "1");
+            }
+            "gpg.format" => {
+                format = match value {
+                    "ssh" => SigningFormat::Ssh,
+                    "x509" => SigningFormat::X509,
+                    _ => SigningFormat::Gpg,
+                };
+            }
+            "user.signingkey" | "gpg.ssh.defaultkeycommand" => key |= !value.is_empty(),
+            _ => {}
+        }
+    }
+    match (on, format) {
+        (false, _) => Signing::Off,
+        // GPG looks for the key of the e-mail address.
+        (true, SigningFormat::Ssh) if !key => Signing::NoKey(format),
+        (true, _) => Signing::On(format),
+    }
+}
+
 /// A remote, URLs as git resolves them (`insteadOf` applied),
 /// credentials removed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -222,6 +277,22 @@ impl Git {
         })
     }
 
+    /// Reads how the next commits are signed (all scopes).
+    ///
+    /// # Errors
+    ///
+    /// The `GIT_*` codes.
+    pub fn read_signing(&self, dir: &str, cancel: &CancelToken) -> Result<Signing, AppError> {
+        let keys = r"^(commit\.gpgsign|gpg\.format|user\.signingkey|gpg\.ssh\.defaultkeycommand)$";
+        let c = Command::new(
+            OpKind::Read,
+            Some(dir),
+            &["config", "--null", "--get-regexp", keys],
+        )
+        .exit_ok(&[1]);
+        Ok(parse_signing(&self.run(&c, cancel)?.stdout_text()))
+    }
+
     /// Writes `user.name` and `user.email` for the repository, or for the
     /// user (`global`).
     ///
@@ -354,5 +425,31 @@ impl Git {
             }
         }
         Ok(size)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_signature_is_read_from_the_configuration() {
+        assert_eq!(parse_signing(""), Signing::Off);
+        assert_eq!(parse_signing("user.signingkey\nABC\0"), Signing::Off);
+        assert_eq!(
+            parse_signing("commit.gpgsign\ntrue\0"),
+            Signing::On(SigningFormat::Gpg)
+        );
+        let ssh = "commit.gpgsign\0gpg.format\nssh\0";
+        assert_eq!(parse_signing(ssh), Signing::NoKey(SigningFormat::Ssh));
+        assert_eq!(
+            parse_signing(&format!("{ssh}user.signingkey\n~/.ssh/id.pub\0")),
+            Signing::On(SigningFormat::Ssh)
+        );
+        // The repository turns it off again.
+        assert_eq!(
+            parse_signing("commit.gpgsign\ntrue\0commit.gpgsign\nfalse\0"),
+            Signing::Off
+        );
     }
 }

@@ -106,6 +106,8 @@ pub struct Details {
     pub last_commit: Option<Commit>,
     /// Author of the next commits.
     pub identity: Identity,
+    /// How they are signed.
+    pub signing: nexora_git::Signing,
     /// Remotes.
     pub remotes: Vec<GitRemote>,
     /// The branch is listed in `git.protectedBranches`.
@@ -391,11 +393,12 @@ impl GitService {
         let cancel = CancelToken::new();
         let git = self.git();
         // Each read is a process: side by side, they take the time of one.
-        let (status, state, remotes, last_commit, identity, size) = std::thread::scope(|s| {
+        let (status, state, remotes, last_commit, identity, signing, size) = std::thread::scope(|s| {
             let state = s.spawn(|| git.read_state(&dir, &cancel));
             let remotes = s.spawn(|| git.remotes(&dir, &cancel).unwrap_or_default());
             let last = s.spawn(|| git.last_commit(&dir, &cancel).ok().flatten());
             let identity = s.spawn(|| git.read_identity(&dir, &cancel).unwrap_or_default());
+            let signing = s.spawn(|| git.read_signing(&dir, &cancel).unwrap_or_default());
             let size = s.spawn(|| self.size(project_id, &dir));
             let status = git.status(&dir, &cancel);
             (
@@ -404,6 +407,7 @@ impl GitService {
                 joined(remotes),
                 joined(last),
                 joined(identity),
+                joined(signing),
                 joined(size),
             )
         });
@@ -419,6 +423,7 @@ impl GitService {
             fetched_at: state.fetched_at.map(unix_millis),
             last_commit,
             identity,
+            signing,
             remotes,
             protected: self.protected(&status.head.branch),
             size,

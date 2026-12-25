@@ -57,7 +57,8 @@ pub use refresh::{
 };
 pub use refs::validate_ref;
 pub use repo::{
-    GitRemote, Identity, LARGE_GIT_BYTES, LARGE_TRACKED_FILES, Operation, Size, State, parse_remotes,
+    GitRemote, Identity, LARGE_GIT_BYTES, LARGE_TRACKED_FILES, Operation, Signing, SigningFormat, Size,
+    State, parse_remotes,
 };
 pub use rewrite::Rewrite;
 pub use safety::{LARGE_STAGED_FILE, MAX_BACKUP, Warning, WarningReason, backup, likely_secret};

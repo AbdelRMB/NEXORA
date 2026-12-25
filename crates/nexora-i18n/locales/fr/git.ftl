@@ -598,3 +598,7 @@ git-reset-filesHard = Fichiers remis en état ({ $count })
 git-reset-uncommitted = non commité
 git-desktop-commits = Commits
 git-desktop-discussions = Discussions
+git-commit-signedGpg = Commits signés (GPG)
+git-commit-signedSsh = Commits signés (SSH)
+git-commit-signedX509 = Commits signés (X.509)
+git-commit-signedNoKey = Signature activée sans clé : définissez user.signingkey, sinon les commits échoueront.
