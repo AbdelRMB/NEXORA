@@ -157,18 +157,38 @@ fn reads_are_cached_with_their_etag() {
 }
 
 #[test]
-fn a_refused_token_expires_the_account() {
+fn one_refusal_does_not_expire_the_account() {
     let calls = Arc::new(AtomicUsize::new(0));
     let c = calls.clone();
     let server = user_server(move |req| {
-        (req.path == "/repos/o/r").then(|| {
+        (req.path == "/repos/o/r" && c.fetch_add(1, Ordering::SeqCst) == 0)
+            .then(|| Reply::json(401, r#"{"message":"Bad credentials"}"#))
+    });
+    let f = fixture(&server.url, &server.url);
+    f.auth.login_with_token("good").unwrap();
+    let err = f.client.repository(Priority::User, "o", "r", true).unwrap_err();
+    // Sent again: the answer is the one of the second try.
+    assert_eq!(err.code(), ErrorCode::GitHubNotFound);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert!(f.auth.connected());
+}
+
+#[test]
+fn a_refused_token_expires_the_account_until_it_works_again() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let revoked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (c, r) = (calls.clone(), revoked.clone());
+    let server = user_server(move |req| {
+        if req.path == "/repos/o/r" {
             c.fetch_add(1, Ordering::SeqCst);
-            Reply::json(401, r#"{"message":"Bad credentials"}"#)
-        })
+        }
+        r.load(Ordering::SeqCst)
+            .then(|| Reply::json(401, r#"{"message":"Bad credentials"}"#))
     });
     let f = fixture(&server.url, &server.url);
     let events = f.bus.subscribe(Some(Box::new(|n| n == ACCOUNT_CHANGED)), 0);
     f.auth.login_with_token("good").unwrap();
+    revoked.store(true, Ordering::SeqCst);
     let err = f.client.repository(Priority::User, "o", "r", true).unwrap_err();
     assert_eq!(err.code(), ErrorCode::GitHubAuthExpired);
     assert_eq!(f.auth.account().unwrap().unwrap().status, "expired");
@@ -180,8 +200,13 @@ fn a_refused_token_expires_the_account() {
         }
     }
     assert_eq!(statuses, ["connected", "expired"]);
-    // Not retried: a 401 is an answer.
+    // Not retried: the token is dead.
     assert_eq!(calls.load(Ordering::SeqCst), 1);
+    f.auth.refresh_accounts().unwrap();
+    assert!(!f.auth.connected());
+    revoked.store(false, Ordering::SeqCst);
+    f.auth.refresh_accounts().unwrap();
+    assert!(f.auth.connected());
 }
 
 #[test]

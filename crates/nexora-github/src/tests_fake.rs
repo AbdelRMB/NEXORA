@@ -122,6 +122,10 @@ fn scripted_failures_become_error_codes() {
 
     // A revoked token expires the account.
     gh.fail("/repos/", Failure::Unauthorized, None);
+    // GitHub still accepts the token: the account stays connected.
+    assert_eq!(read("repo-1").unwrap_err().code(), ErrorCode::GitHubUnavailable);
+    assert!(f.auth.connected());
+    gh.fail("/user", Failure::Unauthorized, None);
     assert_eq!(read("repo-1").unwrap_err().code(), ErrorCode::GitHubAuthExpired);
     assert!(!f.auth.connected());
 }

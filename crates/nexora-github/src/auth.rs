@@ -174,6 +174,7 @@ pub struct Auth {
     /// Read again when the accounts change.
     choices: Mutex<Option<Arc<Choices>>>,
     devices: Mutex<HashMap<String, Session>>,
+    checking: Mutex<()>,
 }
 
 impl std::fmt::Debug for Auth {
@@ -300,31 +301,49 @@ impl Tokens for Auth {
         Ok(held(secret))
     }
 
-    fn expired(&self, account: &str) {
-        let Ok(accounts) = self.accounts() else { return };
-        if !accounts.iter().any(|a| a.id == account && a.status != "expired") {
-            return;
+    fn refused(&self, account: &str) -> bool {
+        // One check at a time: the requests refused together share it.
+        let _one = lock(&self.checking);
+        let Ok(accounts) = self.accounts() else {
+            return true;
+        };
+        let Some(known) = accounts.iter().find(|a| a.id == account) else {
+            return true;
+        };
+        if known.status == "expired" {
+            return true;
         }
+        let token = lock(&self.tokens).get(account).cloned();
+        if token.is_some_and(|t| !self.api.is_dead(&t)) {
+            return false;
+        }
+        tracing::warn!("the GitHub token is no longer accepted");
+        self.mark(account, "expired");
+        true
+    }
+}
+
+impl Auth {
+    /// Records whether the token of an account works, and tells it.
+    fn mark(&self, account: &str, status: &str) {
         lock(&self.tokens).remove(account);
         let p = q::SetGitHubAccountStatusParams {
-            status: "expired".into(),
+            status: status.into(),
             checked_at: self.api.now(),
             id: account.to_string(),
         };
         if let Err(e) = self.cfg.db.write(|tx| q::set_github_account_status(tx, &p).db()) {
-            tracing::warn!(error = %e, "account not marked expired");
+            tracing::warn!(error = %e, "account status not saved");
         }
         self.cfg.bus.publish(
             ACCOUNT_CHANGED,
             AccountChanged {
                 connected: true,
-                status: "expired".into(),
+                status: status.into(),
             },
         );
     }
-}
 
-impl Auth {
     /// The account manager; it gives its tokens to `api`.
     #[must_use]
     pub fn new(cfg: AuthConfig, api: &Client) -> Arc<Self> {
@@ -338,6 +357,7 @@ impl Auth {
             tokens: Mutex::default(),
             choices: Mutex::new(None),
             devices: Mutex::new(HashMap::new()),
+            checking: Mutex::default(),
         });
         let weak: Weak<dyn Tokens> = Arc::downgrade(&auth) as Weak<dyn Tokens>;
         api.set_tokens(weak);
@@ -577,12 +597,37 @@ impl Auth {
     /// tried.
     pub fn refresh_accounts(&self) -> Result<(), AppError> {
         let mut result = Ok(());
-        for acc in self.accounts()?.into_iter().filter(|a| a.status != "expired") {
+        for acc in self.accounts()? {
+            if acc.status == "expired" && !self.revive(&acc.id) {
+                continue;
+            }
             result = result.and(self.refresh_account(acc));
         }
         // A login may have changed.
         self.changed();
         result
+    }
+
+    /// Tries again the token of an account said expired: the user does not
+    /// connect again for a refusal that did not last.
+    fn revive(&self, account: &str) -> bool {
+        let Ok(token) = self.cfg.store.get(&secret_ref(account)) else {
+            return false;
+        };
+        if self.api.user_of(&token).is_err() {
+            return false;
+        }
+        tracing::info!("the GitHub token works again");
+        lock(&self.tokens).insert(account.to_string(), token);
+        self.mark(account, "connected");
+        true
+    }
+
+    /// Whether an account waits for its token to work again.
+    #[must_use]
+    pub fn any_expired(&self) -> bool {
+        self.accounts()
+            .is_ok_and(|all| all.iter().any(|a| a.status == "expired"))
     }
 
     fn refresh_account(&self, acc: Account) -> Result<(), AppError> {

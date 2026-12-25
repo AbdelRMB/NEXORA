@@ -59,6 +59,8 @@ const OFFLINE_AFTER: u32 = 3;
 const LOW_QUOTA: f64 = 0.1;
 /// Bound of a paged read.
 pub const MAX_PAGES: usize = 10;
+/// Refusals in a row before a token is said dead.
+const DEAD_CHECKS: u32 = 3;
 /// Cached responses expired for longer are purged.
 const PURGE_AFTER: Duration = Duration::from_hours(720);
 
@@ -147,8 +149,10 @@ pub trait Tokens: Send + Sync {
     ///
     /// `GITHUB_NOT_CONNECTED`, `GITHUB_AUTH_EXPIRED`, vault errors.
     fn token(&self, place: &About) -> Result<Held, AppError>;
-    /// GitHub refused the token of an account.
-    fn expired(&self, account: &str);
+    /// GitHub refused a request of an account (`401`): whether its token is
+    /// dead, once checked. A single refusal proves nothing: GitHub sends
+    /// some during its incidents.
+    fn refused(&self, account: &str) -> bool;
 }
 
 /// Configures a [`Client`].
@@ -749,6 +753,23 @@ impl Client {
         Ok((user, wire::scopes(&reply).unwrap_or_default()))
     }
 
+    /// Whether GitHub refuses a token for good: `false` when it accepts it,
+    /// or cannot be asked. Out of the slots: the caller may hold one.
+    pub(crate) fn is_dead(&self, token: &Secret) -> bool {
+        let held = Held {
+            account: String::new(),
+            main: false,
+            token: token.clone(),
+        };
+        (0..DEAD_CHECKS).all(|attempt| {
+            if attempt > 0 {
+                std::thread::sleep(self.inner.retry_delay * (4 << attempt));
+            }
+            matches!(self.once("GET", "/user", None, &[], &held),
+                Err(e) if e.code() == ErrorCode::GitHubAuthExpired)
+        })
+    }
+
     /// One request with retries (reads only), under the slots and limits.
     #[allow(clippy::too_many_arguments, reason = "internal plumbing")]
     fn send(
@@ -888,10 +909,13 @@ impl Client {
                     || msg.to_lowercase().contains("rate limit")));
         match reply.status {
             401 => {
+                tracing::info!(message = %msg, "GitHub refused a request (401)");
                 if !account.is_empty()
                     && let Ok(tokens) = self.tokens()
+                    && !tokens.refused(account)
                 {
-                    tokens.expired(account);
+                    // Tried again: the token still works.
+                    return AppError::new(ErrorCode::GitHubUnavailable).with_cause("status 401");
                 }
                 AppError::new(ErrorCode::GitHubAuthExpired)
             }

@@ -1167,15 +1167,25 @@ impl GitHubService {
                     && due.connected()
             }),
         );
-        let (this, due) = (self.clone(), self.clone());
+        let (this, due, late) = (self.clone(), self.clone(), self.clone());
         scheduler.add(
             Task::new(
                 "github.account",
-                || Duration::from_hours(6),
+                // A connection said expired is tried again soon.
+                move || {
+                    if late.inner.auth.any_expired() {
+                        Duration::from_mins(15)
+                    } else {
+                        Duration::from_hours(6)
+                    }
+                },
                 move |_| this.inner.auth.refresh_accounts(),
             )
-            .first_delay(Duration::from_mins(1))
-            .ready(move || due.inner.extensions.enabled(ids::GITHUB) && due.connected()),
+            .first_delay(Duration::from_secs(10))
+            .ready(move || {
+                due.inner.extensions.enabled(ids::GITHUB)
+                    && due.inner.auth.account().is_ok_and(|a| a.is_some())
+            }),
         );
         let (this, due) = (self.clone(), self.clone());
         scheduler.add(
