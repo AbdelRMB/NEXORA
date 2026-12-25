@@ -24,6 +24,15 @@ body:
       label: Version ou commit
     validations:
       required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Canal de mise à jour
+      description: Paramètres › Mises à jour
+      options:
+        - Stable
+        - Bêta
+        - Compilé depuis les sources
   - type: input
     id: os
     attributes:
@@ -32,6 +41,8 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Logs
-      description: Retirez toute donnée personnelle ou tout token avant de coller.
+      label: Fichier de diagnostic (facultatif)
+      description: >-
+        Paramètres › Avancé › Fichier de diagnostic. NEXORA ne l'envoie jamais lui-même : relisez-le,
+        retirez ce que vous ne voulez pas rendre public, puis collez-le ou joignez-le ici.
       render: text

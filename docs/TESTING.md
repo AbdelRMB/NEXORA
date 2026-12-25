@@ -46,3 +46,9 @@ Relevé du 2026-12-18 (`cargo xtask coverage`, lignes) : `nexora-core` 94,4 %, `
 ## 5. Vérifications manuelles
 
 Les parcours qu'un test sans fenêtre ne couvre pas (rendu réel, Narrateur, ConPTY dans l'application, installateur) sont vérifiés sur la vraie application, avec un dossier de données séparé (`NEXORA_DATA_DIR`) : parcours à Tab et lecture par UI Automation de chaque vue, mesures de [PERFORMANCE.md](./PERFORMANCE.md).
+
+## 6. Bêta-test
+
+1. **Canal** : le testeur choisit « Beta » dans *Settings › Updates* ; il reçoit alors les préversions publiées avec `cargo xtask publish --channel beta` ([UPDATES.md](./UPDATES.md)). Revenir à « Stable » attend la version stable suivante.
+2. **Signalement** : le modèle « Bug » du dépôt demande la version, le canal, Windows et les étapes.
+3. **Diagnostic, volontaire** : *Settings › Advanced › Diagnostic file* écrit un fichier texte sur l'ordinateur, secrets masqués. Rien n'est envoyé par l'application : le testeur le relit et choisit de le joindre.
