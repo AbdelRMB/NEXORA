@@ -3163,3 +3163,125 @@ fn settings_are_imported_after_a_look_and_reset(cx: &mut TestAppContext) {
     assert_eq!(settings.string(THEME), "system");
     assert!(!settings.bool(REDUCE_MOTION));
 }
+
+#[gpui::test]
+fn the_statistics_are_counted_and_forgotten(cx: &mut TestAppContext) {
+    use crate::stats::Topic;
+    use nexora_monitoring::Period;
+    if nexora_process::Runner::new().look_path("git").is_err() {
+        return;
+    }
+    let f = open(cx);
+    let repo = tempfile::tempdir().unwrap();
+    let dir = repo.path();
+    git(dir, &["init", "-q", "-b", "main"]);
+    for (key, value) in [
+        ("user.name", "Test"),
+        ("user.email", "test@example.com"),
+        ("commit.gpgsign", "false"),
+    ] {
+        git(dir, &["config", key, value]);
+    }
+    git(dir, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    git(
+        dir,
+        &[
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "of somebody else",
+            "--author=Other <other@example.com>",
+        ],
+    );
+    let id = f
+        .services
+        .discovery
+        .service()
+        .add_project(&dir.display().to_string())
+        .unwrap();
+    let stats = &f.services.stats;
+    let commits = || {
+        let report = stats.report(Period::Week).unwrap();
+        report.commits.map(|c| c.days.values().sum::<u64>())
+    };
+    stats.count_commits(true).unwrap();
+    assert_eq!(commits(), Some(1), "only those of the user");
+    // The branch moved: counted again, not added.
+    git(dir, &["commit", "-q", "--allow-empty", "-m", "second"]);
+    stats.count_commits(false).unwrap();
+    assert_eq!(commits(), Some(1), "counted lately");
+    stats.count_commits(true).unwrap();
+    assert_eq!(commits(), Some(2));
+
+    stats.terminal_opened();
+    stats.terminal_opened();
+    let opened = || {
+        let report = stats.report(Period::Week).unwrap();
+        report.terminals.map(|t| t.days.values().sum::<u64>())
+    };
+    assert_eq!(opened(), Some(2));
+
+    // Nothing is measured until the user asks for it.
+    assert!(!stats.touched(&id));
+    stats.keep_time(&id).unwrap();
+    let settings = &f.services.settings;
+    settings.set(&[(Topic::Time.key(), true.into())]).unwrap();
+    assert!(stats.touched(&id));
+    assert!(!stats.touched(&id), "not at each key");
+    stats.keep_time(&id).unwrap();
+    stats.keep_time(&id).unwrap();
+    let store = nexora_monitoring::Store::new(f.services.db.clone());
+    let sessions = || {
+        f.services
+            .db
+            .read(|c| {
+                Ok(
+                    c.query_row("SELECT COUNT(*) FROM usage_sessions", [], |r| r.get::<_, i64>(0))
+                        .unwrap(),
+                )
+            })
+            .unwrap()
+    };
+    assert_eq!(sessions(), 1, "one session, made longer");
+
+    // Turned off: what was counted goes.
+    settings
+        .set(&[
+            (Topic::Time.key(), false.into()),
+            (Topic::Commits.key(), false.into()),
+            (Topic::Terminals.key(), false.into()),
+        ])
+        .unwrap();
+    assert_eq!((commits(), opened()), (None, None));
+    let gone =
+        || sessions() == 0 && store.commits(0).unwrap().is_empty() && store.terminals(0).unwrap().is_empty();
+    for _ in 0..100 {
+        if gone() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(gone());
+    stats.terminal_opened();
+    stats.count_commits(true).unwrap();
+    assert!(gone(), "nothing more is written");
+}
+
+#[gpui::test]
+fn the_statistics_page_is_shown(cx: &mut TestAppContext) {
+    let f = open(cx);
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Page(Page::Statistics), window, cx);
+    });
+    for _ in 0..4 {
+        f.cx.run_until_parked();
+        f.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    }
+    let tree = Tree::capture(f.cx);
+    assert!(
+        tree.find(Role::Button, "Export as CSV").is_some(),
+        "{:?}",
+        tree.names(Role::Button)
+    );
+}

@@ -1,0 +1,22 @@
+[package]
+name = "nexora-monitoring"
+description = "Statistics computed on this computer: projects, commits, tasks, terminals, time, resources"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+nexora-core.workspace = true
+nexora-db.workspace = true
+nexora-platform.workspace = true
+nexora-projects.workspace = true
+nexora-tasks.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

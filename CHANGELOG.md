@@ -85,6 +85,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Éditeur : un clic droit dans le texte ouvre un menu (couper, copier, coller et les fonctions du langage).
 - Palette : `Ctrl+T` cherche un symbole dans tout le projet, avec un serveur de langage (préfixe `#`).
 - Éditeur : types et noms des paramètres indiqués dans le texte, en option.
+- Page *Statistiques* : projets, langages, vos commits par jour avec un calendrier de l’année, tâches terminées et terminaux, sur 7 jours, 30 jours ou un an, avec export CSV. Tout est calculé sur votre ordinateur.
+- Temps passé par projet, désactivé par défaut (Paramètres › Confidentialité).
+- Processeur et mémoire utilisés par NEXORA et ses terminaux, dans la barre de statut.
+- Tableau de bord : widgets des commits de la semaine, des langages et des projets actifs.
 
 ### Corrigé
 

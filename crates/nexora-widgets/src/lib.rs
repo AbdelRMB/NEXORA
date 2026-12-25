@@ -8,6 +8,7 @@
 
 pub mod assets;
 pub mod button;
+pub mod chart;
 pub mod choice;
 pub mod code;
 pub mod code_editor;

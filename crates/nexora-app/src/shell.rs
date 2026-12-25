@@ -258,6 +258,7 @@ pub struct Shell {
     pub(crate) jobs: Entity<crate::jobs::JobsIndicator>,
     pub(crate) discovery_status: Entity<crate::discovery_status::DiscoveryStatus>,
     pub(crate) github_status: Entity<crate::views::github::status::GitHubStatusItem>,
+    pub(crate) resource_status: Entity<crate::resource_status::ResourceStatus>,
     pub(crate) update_status: Entity<crate::views::update_status::UpdateStatusItem>,
     pub(crate) notifications: Entity<crate::views::notifications::NotificationCenter>,
     system_toasts: Option<SystemToasts>,
@@ -428,6 +429,8 @@ impl Shell {
         let shell = cx.entity().downgrade();
         let github_status =
             cx.new(|cx| crate::views::github::status::GitHubStatusItem::new(github, shell, cx));
+        let stats = services.stats.clone();
+        let resource_status = cx.new(|cx| crate::resource_status::ResourceStatus::new(stats, cx));
         let updates = services.updates.clone();
         let shell = cx.entity().downgrade();
         let update_status =
@@ -486,6 +489,7 @@ impl Shell {
             discovery_status,
             github_status,
             update_status,
+            resource_status,
             notifications,
             system_toasts: None,
             nav_menu_page: None,
@@ -1372,6 +1376,35 @@ impl Shell {
         }
     }
 
+    /// The user is there: the time spent on the project shown, or on the
+    /// one of the terminal used, goes on. Only when they asked for it.
+    fn keep_time(&self, cx: &mut Context<Self>) {
+        let stats = &self.services.stats;
+        if !stats.wants(crate::stats::Topic::Time) {
+            return;
+        }
+        let project = match self.history.current() {
+            Route::Page(Page::Terminals) => {
+                let surface = crate::views::terminal::workspace::Surface::Page;
+                let workspace = crate::views::terminal::workspace::workspace(&self.services, cx);
+                let session = workspace.read(cx).active_tab(surface).map(|t| t.active.clone());
+                session
+                    .and_then(|id| self.services.terminals.get(&id).ok())
+                    .map_or_else(String::new, |s| s.origin.project_id.clone())
+            }
+            _ => self.shown_project(),
+        };
+        if stats.touched(&project) {
+            let stats = stats.clone();
+            cx.background_spawn(async move {
+                if let Err(e) = stats.keep_time(&project) {
+                    tracing::debug!(error = %e, "time not kept");
+                }
+            })
+            .detach();
+        }
+    }
+
     /// The saved commands of the project shown (and the global ones), for
     /// the palette.
     fn saved_commands(&self) -> Vec<Command> {
@@ -1587,6 +1620,7 @@ impl Shell {
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.keep_time(cx);
         // A shortcut is being typed in the settings: every key goes there.
         if let Some(listener) = cx.try_global::<keymap::Capture>().and_then(|c| c.0.clone()) {
             cx.stop_propagation();
@@ -1822,6 +1856,7 @@ impl Render for Shell {
             .id("shell")
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::on_key))
+            .on_mouse_move(cx.listener(|this, _, _, cx| this.keep_time(cx)))
             .size_full()
             .flex()
             .flex_col()

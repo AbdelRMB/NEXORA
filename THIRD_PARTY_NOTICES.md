@@ -12,7 +12,7 @@ Ces logos restent des marques de leurs propriétaires ; ils servent uniquement �
 
 ## Icônes de l'interface
 
-L'application embarque 103 icônes de [Lucide](https://lucide.dev) 1.89.0, copiées en SVG dans `crates/nexora-widgets/assets/icons`. Lucide est sous licence **ISC** ; sa licence est conservée à côté des fichiers (`crates/nexora-widgets/assets/icons/LICENSE`).
+L'application embarque 122 icônes de [Lucide](https://lucide.dev) 1.89.0, copiées en SVG dans `crates/nexora-widgets/assets/icons`. Lucide est sous licence **ISC** ; sa licence est conservée à côté des fichiers (`crates/nexora-widgets/assets/icons/LICENSE`).
 
 ## Grammaires de coloration syntaxique
 

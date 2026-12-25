@@ -379,3 +379,41 @@ fn the_queue_reads_in_the_background_and_announces() {
     cancel.cancel();
     worker.join().unwrap();
 }
+
+#[test]
+fn the_commits_of_the_user_are_counted_by_day() {
+    let git = git_or_skip!();
+    let r = Repo::new();
+    assert_eq!(git.branch_tips(&r.dir, &never()).unwrap(), "");
+    for (day, email) in [
+        ("2026-03-01", "test@example.com"),
+        ("2026-03-01", "other@example.com"),
+        ("2026-03-02", "test@example.com"),
+    ] {
+        r.git(&[
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+            &format!("--date={day}T12:00:00"),
+            &format!("--author=A <{email}>"),
+        ]);
+    }
+    let main = git.branch_tips(&r.dir, &never()).unwrap();
+    // A commit only on another branch counts, and moves the tips.
+    r.git(&["switch", "-q", "-c", "other"]);
+    r.git(&[
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "y",
+        "--date=2026-03-02T13:00:00",
+    ]);
+    assert_ne!(git.branch_tips(&r.dir, &never()).unwrap(), main);
+    let mine = ["test@example.com".to_string()];
+    let days = git.activity(&r.dir, 3650, (&mine, &[]), &never()).unwrap();
+    let first = nexora_core::clock::days_from_civil(2026, 3, 1);
+    assert_eq!(days.into_iter().collect::<Vec<_>>(), [(first, 1), (first + 1, 2)]);
+}

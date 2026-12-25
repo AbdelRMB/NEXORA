@@ -395,6 +395,12 @@ impl Session {
         *self.exit.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// The process of the shell.
+    #[must_use]
+    pub fn pid(&self) -> u32 {
+        self.pty.pid()
+    }
+
     /// Whether a program runs in the shell, and the name of the most
     /// recently started one (an approximation of the foreground program).
     #[must_use]

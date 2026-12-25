@@ -56,6 +56,15 @@ pub fn modified(projects: &[Project]) -> Vec<&Project> {
     rows
 }
 
+/// Projects modified in the last thirty days, last first.
+#[must_use]
+pub fn active(projects: &[Project], now: i64) -> Vec<&Project> {
+    let since = now - nexora_monitoring::inventory::ACTIVE_DAYS * 86_400_000;
+    let mut rows = modified(projects);
+    rows.retain(|p| p.last_modified_at > since);
+    rows
+}
+
 /// The most urgent reason for `project` to need attention.
 #[must_use]
 pub fn attention_of(project: &Project) -> Option<Attention> {

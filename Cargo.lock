@@ -3439,6 +3439,7 @@ dependencies = [
  "nexora-i18n",
  "nexora-jobs",
  "nexora-lsp",
+ "nexora-monitoring",
  "nexora-notes",
  "nexora-platform",
  "nexora-process",
@@ -3616,6 +3617,19 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "nexora-monitoring"
+version = "0.1.0-alpha.19"
+dependencies = [
+ "nexora-core",
+ "nexora-db",
+ "nexora-platform",
+ "nexora-projects",
+ "nexora-tasks",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]

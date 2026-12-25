@@ -133,7 +133,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 ### Fonctionnalités implémentées
 
-> Le socle de l'application, la découverte et la gestion des projets, Git, GitHub et les terminaux sont en place ; les tâches, les notes, les snippets, les fichiers des projets, les environnements, la recherche et les espaces de travail sont disponibles ; les extensions et les statistiques d’usage ne le sont pas encore.
+> Le socle de l'application, la découverte et la gestion des projets, Git, GitHub et les terminaux sont en place ; les tâches, les notes, les snippets, les fichiers des projets, les environnements, la recherche, les espaces de travail et les statistiques sont disponibles ; les extensions ne le sont pas encore.
 
 | Module | Fonctionnalité | Statut |
 |---|---|---|
@@ -183,7 +183,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | GitHub | Administration d’un dépôt : réglages, archivage, transfert, suppression, collaborateurs et équipes, protection des branches, webhooks, clés de déploiement, GitHub Pages, étoiles et suivi | ✅ | Beta | Importante |
 | Terminaux | Terminaux multiples, onglets, splits, profils, terminaux par projet | ✅ | Prototype → MVP | Essentielle |
 | Dashboard | Widgets (récents, favoris, Git, terminaux, raccourcis, découverte), personnalisation | ✅ | MVP | Importante |
-| Dashboard | Widgets tâches, notes épinglées, notifications et GitHub, galerie, préréglages ✅ ; statistiques 📋 | 🚧 | Beta → RC | Importante |
+| Dashboard | Widgets tâches, notes épinglées, notifications et GitHub, galerie, préréglages, statistiques | ✅ | Beta → RC | Importante |
 | Tâches | Liste, Kanban, calendrier, détail, sous-tâches, récurrence, étiquettes, corbeille, vues enregistrées, création rapide, rappels, liens vers notes, commits et issues | ✅ | Beta | Importante |
 | Notes | Markdown, aperçu, dossiers, liens entre notes, historique, corbeille, export et import Markdown, liens vers les tâches, les projets et les commits | ✅ | Beta | Importante |
 | Snippets | Bibliothèque, coloration, langage deviné, catégories, copie depuis la palette, import/export, variables ✅ | ✅ | Beta | Secondaire |
@@ -196,11 +196,11 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Notifications | Toasts des opérations Git, des commandes, de GitHub et de la découverte, regroupés | ✅ | MVP | Importante |
 | Notifications | Centre de notifications, préférences, notifications système, ne pas déranger | ✅ | Beta | Importante |
 | Extensions | Manifest, permissions, modules internes activables | 📋 | RC | Secondaire |
-| Statistiques | Statistiques locales, monitoring des ressources | 📋 | RC | Secondaire |
+| Statistiques | Statistiques locales, monitoring des ressources | ✅ | RC | Secondaire |
 | Paramètres | Recherche, sections Git, Confidentialité et Avancé, apparence complète, réinitialisation par paramètre | ✅ | MVP | Essentielle |
 | Paramètres | Raccourcis modifiables, notifications, stockage | ✅ | Beta | Essentielle |
 | Paramètres | Export et import des paramètres, réinitialisation par section ou complète | ✅ | RC | Essentielle |
-| Mises à jour | Mise à jour signée intégrée | 📋 | RC | Essentielle |
+| Mises à jour | Mise à jour signée intégrée | ✅ | RC | Essentielle |
 | Extensions tierces | Runtime isolé (WASM via wazero), catalogue | 🔭 | V1.x | Future |
 | Forges | GitLab, Bitbucket, GitHub Enterprise | 🔭 | V1.x / V2 | Future |
 | Outils | Docker, bases de données, client API, assistant IA | 🔭 | V2+ | Future |
@@ -427,7 +427,8 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est écrite
 | **Interface (intégration)** | `nexora-ui` | Couche fine sur GPUI : thème, textes traduits (`Msg`), registre des raccourcis, état de la fenêtre, outils de test | Aucune logique métier |
 | **Design system** | `nexora-widgets` | Composants écrits dans le projet sur GPUI (boutons, champs, menus, dialogues, listes, onglets, code, Markdown) | — |
 | **Application** | `nexora-app` | Binaire `nexora.exe`, services, vues, routeur, palette | — |
-| Modules à venir | `nexora-knowledge`, `nexora-environments`, `nexora-files`, `nexora-search`, `nexora-workspaces`, `nexora-notifications`, `nexora-plugins`, `nexora-monitoring`, `nexora-updates` | Voir [ROADMAP.md](./ROADMAP.md) | — |
+| **Monitoring** | `nexora-monitoring` | Statistiques locales, temps par projet, processeur et mémoire de l'application | N'envoie rien, n'observe rien hors de NEXORA |
+| Modules à venir | `nexora-plugins` | Voir [ROADMAP.md](./ROADMAP.md) | — |
 
 ### 8.3 Règles de dépendances
 

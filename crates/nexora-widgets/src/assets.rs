@@ -53,6 +53,7 @@ icons! {
     Braces = "braces",
     Calendar = "calendar",
     CaseSensitive = "case-sensitive",
+    ChartColumn = "chart-column",
     Check = "check",
     Cherry = "cherry",
     ChevronDown = "chevron-down",

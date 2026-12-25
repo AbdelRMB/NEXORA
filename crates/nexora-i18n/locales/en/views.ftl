@@ -282,3 +282,95 @@ views-dashboard-shortcuts-urlTitle = Add a web address
 views-dashboard-shortcuts-urlLabel = Address
 views-dashboard-shortcuts-urlAdd = Add
 views-dashboard-shortcuts-urlInvalid = This is not a web address (https://…).
+views-stats-description = Computed on this computer. Nothing is sent.
+views-stats-period = Period
+views-stats-week = 7 days
+views-stats-month = 30 days
+views-stats-year = 1 year
+views-stats-refresh = Count again
+views-stats-export = Export as CSV
+views-stats-exported = Statistics exported
+views-stats-projects = Projects
+views-stats-active =
+    { $count ->
+        [one] { $count } active this month
+       *[other] { $count } active this month
+    }
+views-stats-repositories = Git repositories
+views-stats-onGitHub = { $count } on GitHub
+views-stats-commits = Your commits
+views-stats-inProjects =
+    { $count ->
+        [one] in { $count } project
+       *[other] in { $count } projects
+    }
+views-stats-commitCount =
+    { $count ->
+        [one] { $count } commit
+       *[other] { $count } commits
+    }
+views-stats-counting = Counting the commits…
+views-stats-noCommit = No commit of yours in this period.
+views-stats-calendar = Every day of the year
+views-stats-less = Less
+views-stats-more = More
+views-stats-dayValue = { $day }: { $value }
+views-stats-weekValue = { $first } – { $last }: { $value }
+views-stats-byProject = Commits by project
+views-stats-time = Time spent
+views-stats-timeByProject = Time by project
+views-stats-timeOff = Off. NEXORA can measure the time spent on each project while you use it, and nothing else on the computer.
+views-stats-noTime = No time measured in this period yet.
+views-stats-openPrivacy = Privacy settings
+views-stats-minutes = { $minutes } min
+views-stats-hours = { $hours } h { $minutes }
+views-stats-languages = Languages
+views-stats-technologies = Technologies
+views-stats-disks = Disks
+views-stats-unknown = Unknown
+views-stats-others =
+    { $count ->
+        [one] { $count } other
+       *[other] { $count } others
+    }
+views-stats-tasksDone = Tasks finished
+views-stats-tasksOpen = { $open } open, { $late } late
+views-stats-taskCount =
+    { $count ->
+        [one] { $count } task
+       *[other] { $count } tasks
+    }
+views-stats-taskAverage = Finished on average { $time } after their creation.
+views-stats-noTask = No task finished in this period.
+views-stats-terminals = Terminals opened
+views-stats-terminalCount =
+    { $count ->
+        [one] { $count } terminal
+       *[other] { $count } terminals
+    }
+views-stats-noTerminal = No terminal opened in this period.
+views-stats-commands = Saved commands run
+views-stats-resources = Resources used
+views-stats-cpu = Processor
+views-stats-memory = Memory
+views-stats-total = Total
+views-stats-percent = { $value }%
+views-stats-ownerApp = NEXORA
+views-stats-ownerTerminal = Terminal
+views-stats-ownerTools = Git and other tools
+views-stats-health = NEXORA itself
+views-stats-healthScan = Last complete search
+views-stats-healthGit = Last reading of the repositories
+views-stats-healthQuota = GitHub requests left
+views-stats-healthDatabase = Database
+views-stats-healthCache = GitHub cache
+views-dashboard-widgets-commits = Commits of the week
+views-dashboard-widgets-languages = Languages
+views-dashboard-widgets-activeProjects = Active projects
+views-dashboard-about-commits = Your commits of the last seven days.
+views-dashboard-about-languages = The main languages of your projects.
+views-dashboard-about-activeProjects = Projects modified in the last thirty days.
+views-dashboard-empty-commits = No commit of yours this week
+views-dashboard-empty-commitsOff = Commit statistics are off
+views-dashboard-empty-languages = No language found yet
+views-dashboard-empty-activeProjects = No project modified this month

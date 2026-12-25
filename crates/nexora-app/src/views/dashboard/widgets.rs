@@ -28,6 +28,7 @@ use crate::commands::Action;
 use crate::nav::{Page, ProjectTab, Route};
 use crate::projects::OpenTarget;
 use crate::views::projects::catalog::short_path;
+use crate::views::stats;
 
 /// Views a shortcut can open.
 const SHORTCUT_PAGES: [Page; 4] = [Page::Projects, Page::GitHub, Page::Terminals, Page::Settings];
@@ -264,6 +265,9 @@ pub(super) fn actions(
             .child(see_all(Route::Page(Page::Tasks)))
             .into_any_element()
         }
+        Kind::Commits | Kind::Languages | Kind::ActiveProjects => row
+            .child(see_all(Route::Page(Page::Statistics)))
+            .into_any_element(),
         Kind::PinnedNotes => row.child(see_all(Route::Page(Page::Notes))).into_any_element(),
         Kind::Notifications => {
             let shell = view.shell.clone();
@@ -349,6 +353,16 @@ pub(super) fn body(
         Kind::Notifications => notifications(view, &snapshot.notifications, cx),
         Kind::Shortcuts => shortcuts(view, &snapshot, cx),
         Kind::Discovery => discovery(view, &snapshot, cx),
+        Kind::Commits => commits(&snapshot, cx),
+        Kind::Languages => languages(&snapshot, cx),
+        Kind::ActiveProjects => project_list(
+            view,
+            kind,
+            &data::active(projects, now_millis()),
+            |p| p.last_modified_at,
+            &msg!("views-dashboard-empty-activeProjects"),
+            cx,
+        ),
         Kind::GettingStarted | Kind::Build | Kind::Terminals => div().into_any_element(),
     }
 }
@@ -491,6 +505,41 @@ fn open_project(
             let _ = shell.update(cx, |s, cx| s.navigate(route, window, cx));
         }
     }
+}
+
+/// The commits of the user in the last seven days.
+fn commits(snapshot: &Snapshot, cx: &App) -> AnyElement {
+    let Some(week) = &snapshot.commits else {
+        return empty(&msg!("views-dashboard-empty-commitsOff"), None, cx);
+    };
+    if week.days.is_empty() {
+        return empty(&msg!("views-dashboard-empty-commits"), None, cx);
+    }
+    div()
+        .px(px(12.0))
+        .py(px(8.0))
+        .child(stats::day_chart(
+            "widget-commits",
+            &Kind::Commits.title(),
+            &week.days,
+            (nexora_monitoring::Period::Week, crate::tasks::today().0),
+            stats::commits_said,
+            cx,
+        ))
+        .into_any_element()
+}
+
+/// The main languages of the projects.
+fn languages(snapshot: &Snapshot, cx: &App) -> AnyElement {
+    let rows = &snapshot.inventory.languages;
+    if rows.is_empty() {
+        return empty(&msg!("views-dashboard-empty-languages"), None, cx);
+    }
+    div()
+        .px(px(12.0))
+        .py(px(8.0))
+        .child(stats::ranked(rows, 5, cx))
+        .into_any_element()
 }
 
 fn project_list(

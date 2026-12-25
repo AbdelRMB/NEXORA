@@ -194,6 +194,14 @@ pub const QUIET_TO: &str = "notifications.quietTo";
 /// Errors are announced even when not to disturb.
 pub const QUIET_LETS_ERRORS: &str = "notifications.quietLetsErrors";
 
+/// Commits by day in the statistics.
+pub const STATS_COMMITS: &str = "statistics.commits";
+/// Tasks finished in the statistics.
+pub const STATS_TASKS: &str = "statistics.tasks";
+/// Terminals and commands in the statistics.
+pub const STATS_TERMINALS: &str = "statistics.terminals";
+/// Time spent by project; nothing is written while it is off.
+pub const STATS_TIME: &str = "statistics.time";
 /// Keeps the texts searched in the palette.
 pub const SEARCH_HISTORY: &str = "search.history";
 
@@ -397,6 +405,10 @@ pub fn all() -> Vec<Definition> {
         boolean(QUIET_LETS_ERRORS, true, "notifications"),
         // Search.
         boolean(SEARCH_HISTORY, true, "search"),
+        boolean(STATS_COMMITS, true, "statistics"),
+        boolean(STATS_TASKS, true, "statistics"),
+        boolean(STATS_TERMINALS, true, "statistics"),
+        boolean(STATS_TIME, false, "statistics"),
         // Terminal.
         text(TERMINAL_CUSTOM_SHELL_PATH, "", 1024, "terminal"),
         text(TERMINAL_CUSTOM_SHELL_ARGS, "", 1024, "terminal"),

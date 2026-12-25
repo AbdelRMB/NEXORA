@@ -187,6 +187,7 @@ struct Inner {
     sizes: Mutex<HashMap<String, (Size, Instant)>>,
     background: Mutex<Option<(CancelToken, Vec<JoinHandle<()>>)>>,
     last_fetch: Mutex<Option<Instant>>,
+    last_refresh: Mutex<Option<Duration>>,
 }
 
 /// The Git operations. Clones share the same service. Every method blocks:
@@ -253,6 +254,7 @@ impl GitService {
                 sizes: Mutex::new(HashMap::new()),
                 background: Mutex::new(None),
                 last_fetch: Mutex::new(None),
+                last_refresh: Mutex::new(None),
             }),
         }
     }
@@ -352,6 +354,40 @@ impl GitService {
     pub(crate) fn identity(&self, project_id: &str) -> Result<Identity, AppError> {
         let dir = self.dir(project_id)?;
         self.git().read_identity(&dir, &CancelToken::new())
+    }
+
+    /// The commits the local branches of a project point to.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, `GIT_*`.
+    pub(crate) fn branch_tips(&self, project_id: &str, cancel: &CancelToken) -> Result<String, AppError> {
+        self.git().branch_tips(&self.dir(project_id)?, cancel)
+    }
+
+    /// The commits of the user in a project, by day.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, `GIT_*`.
+    pub(crate) fn activity(
+        &self,
+        project_id: &str,
+        days: u32,
+        mine: (&[String], &[String]),
+        cancel: &CancelToken,
+    ) -> Result<BTreeMap<i64, u64>, AppError> {
+        self.git().activity(&self.dir(project_id)?, days, mine, cancel)
+    }
+
+    /// How long the last reading of every repository took.
+    #[must_use]
+    pub fn last_refresh(&self) -> Option<Duration> {
+        *self
+            .inner
+            .last_refresh
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Whether git is installed and recent enough. Never fails.
@@ -508,9 +544,10 @@ impl GitService {
     ///
     /// The errors of the job manager.
     pub fn refresh(&self) -> Result<Id, AppError> {
-        let statuses = self.inner.statuses.clone();
+        let (statuses, inner) = (self.inner.statuses.clone(), Arc::downgrade(&self.inner));
         let spec = Spec::new(JOB_STATUS, "all", PRIORITY_LOW, move |job| {
-            statuses.refresh_all(
+            let started = Instant::now();
+            let done = statuses.refresh_all(
                 nexora_git::DEFAULT_REFRESH_CONCURRENCY,
                 job.cancel_token(),
                 &|done, total| {
@@ -521,7 +558,11 @@ impl GitService {
                         "",
                     );
                 },
-            )
+            );
+            if let (Ok(()), Some(inner)) = (&done, inner.upgrade()) {
+                *inner.last_refresh.lock().unwrap_or_else(PoisonError::into_inner) = Some(started.elapsed());
+            }
+            done
         });
         match self.inner.jobs.submit(spec) {
             Err(e) if e.code() == ErrorCode::JobAlreadyRunning => self

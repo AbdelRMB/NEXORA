@@ -30,7 +30,10 @@ pub fn descendants(pid: u32) -> Result<Vec<ProcInfo>, AppError> {
     Ok(descendants_in(&snapshot()?, pid))
 }
 
-fn descendants_in(all: &[ProcInfo], pid: u32) -> Vec<ProcInfo> {
+/// The processes of `all` started, directly or not, by `pid`, as in
+/// [`descendants`].
+#[must_use]
+pub fn descendants_in(all: &[ProcInfo], pid: u32) -> Vec<ProcInfo> {
     if pid == 0 {
         return Vec::new();
     }
@@ -53,6 +56,80 @@ fn descendants_in(all: &[ProcInfo], pid: u32) -> Vec<ProcInfo> {
         }
     }
     out
+}
+
+/// Every process.
+///
+/// # Errors
+///
+/// `INTERNAL` if the processes cannot be listed.
+pub fn all() -> Result<Vec<ProcInfo>, AppError> {
+    snapshot()
+}
+
+/// What a process uses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Measure {
+    /// Process identifier.
+    pub pid: u32,
+    /// Processor time since its start.
+    pub cpu: std::time::Duration,
+    /// Memory of its own, in bytes.
+    pub memory: u64,
+}
+
+/// What each of `pids` uses; those that ended or cannot be read are left
+/// out.
+#[must_use]
+pub fn measure(pids: &[u32]) -> Vec<Measure> {
+    pids.iter().filter_map(|pid| measure_one(*pid)).collect()
+}
+
+#[cfg(windows)]
+fn measure_one(pid: u32) -> Option<Measure> {
+    use windows::Win32::Foundation::{CloseHandle, FILETIME};
+    use windows::Win32::System::ProcessStatus::{
+        GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
+    };
+    use windows::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    // SAFETY: opening a process to read its counters only; checked here.
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    let (mut start, mut end) = (FILETIME::default(), FILETIME::default());
+    let (mut kernel, mut user) = (FILETIME::default(), FILETIME::default());
+    // SAFETY: `handle` is open and the four structures outlive the call.
+    let times = unsafe {
+        GetProcessTimes(
+            handle,
+            &raw mut start,
+            &raw mut end,
+            &raw mut kernel,
+            &raw mut user,
+        )
+    };
+    let mut memory = PROCESS_MEMORY_COUNTERS_EX::default();
+    let size = crate::size32::<PROCESS_MEMORY_COUNTERS_EX>();
+    // SAFETY: `memory` is the extended structure and `size` its exact size,
+    // which tells the system what to fill.
+    let counted =
+        unsafe { GetProcessMemoryInfo(handle, (&raw mut memory).cast::<PROCESS_MEMORY_COUNTERS>(), size) };
+    // SAFETY: closed exactly once.
+    let _ = unsafe { CloseHandle(handle) };
+    times.ok()?;
+    counted.ok()?;
+    let ticks = |t: FILETIME| (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime);
+    Some(Measure {
+        pid,
+        // In units of 100 nanoseconds.
+        cpu: std::time::Duration::from_nanos((ticks(kernel) + ticks(user)).saturating_mul(100)),
+        memory: u64::try_from(memory.PrivateUsage).unwrap_or(0),
+    })
+}
+
+#[cfg(not(windows))]
+fn measure_one(_: u32) -> Option<Measure> {
+    None
 }
 
 #[cfg(windows)]
@@ -244,6 +321,13 @@ mod tests {
     }
 
     #[cfg(windows)]
+    #[test]
+    fn the_current_process_is_measured() {
+        let found = measure(&[std::process::id(), 0]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].memory > 100_000);
+    }
+
     #[test]
     fn the_current_process_is_alive_and_listed() {
         let me = std::process::id();

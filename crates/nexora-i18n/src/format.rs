@@ -261,6 +261,16 @@ pub fn day_month(days: i64, lang: Lang) -> String {
     }
 }
 
+/// The short name of a month (1 to 12): `Dec` / `déc.`.
+#[must_use]
+pub fn month_short(month: u32, lang: Lang) -> &'static str {
+    let index = month.clamp(1, 12) as usize - 1;
+    match lang.base() {
+        Lang::Fr => MONTHS_FR[index],
+        _ => MONTHS_EN[index],
+    }
+}
+
 /// The month of a calendar day: `December 2026` / `Décembre 2026`.
 #[must_use]
 pub fn month(days: i64, lang: Lang) -> String {

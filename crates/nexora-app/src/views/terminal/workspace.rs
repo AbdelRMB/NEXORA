@@ -546,6 +546,9 @@ impl TerminalWorkspace {
             }
         };
         self.error = None;
+        let stats = self.services.stats.clone();
+        cx.background_spawn(async move { stats.terminal_opened() })
+            .detach();
         let id = session.id.clone();
         let (service, project, shell) = (
             self.services.terminal.clone(),

@@ -2291,3 +2291,63 @@ fn a_language_server_checks_the_code() {
 
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_statistics_tell_what_was_done() {
+    let world = World::new();
+    let now = i64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs(),
+    )
+    .unwrap();
+    for (name, file, every) in [("demo", "main.rs", 2_i64), ("api", "main.go", 5)] {
+        let dir = world.repository(name);
+        std::fs::write(dir.join(file), "fn main() {}\n").unwrap();
+        for i in 0..60_i64 {
+            let day = i * every + i % 3;
+            for n in 0..=(i % 4) {
+                let date = format!("--date={} +0000", now - day * 86_400 - n * 60);
+                world.git(&dir, &["commit", "-q", "--allow-empty", "-m", "step", &date]);
+            }
+        }
+    }
+    let app = world.start();
+    page(&app, &msg!("shell-nav-statistics"));
+    std::thread::sleep(Duration::from_secs(4));
+    app.shot("stats-month");
+    app.click(Control::RADIO, &msg!("views-stats-year"));
+    std::thread::sleep(Duration::from_secs(1));
+    app.shot("stats-year");
+    app.scroll(-10);
+    app.shot("stats-more");
+    app.scroll(-40);
+    app.shot("stats-end");
+    app.click(Control::BUTTON, &msg!("views-stats-resources"));
+    std::thread::sleep(Duration::from_secs(2));
+    app.shot("stats-resources");
+    app.press(Key::Escape);
+    page(&app, &msg!("shell-nav-settings"));
+    page(&app, &msg!("settings-sections-privacy"));
+    app.click(Control::BUTTON, &msg!("settings-keys-statistics-time"));
+    app.shot("stats-privacy");
+    app.click(Control::BUTTON, &msg!("settings-keys-statistics-time"));
+    app.shot("stats-off");
+    app.click(Control::BUTTON, &msg!("settings-privacy-statsConfirm"));
+    page(&app, &msg!("shell-nav-dashboard"));
+    app.click(Control::BUTTON, &msg!("views-dashboard-customize"));
+    app.click(Control::BUTTON, &msg!("views-dashboard-add"));
+    for widget in [
+        msg!("views-dashboard-widgets-commits"),
+        msg!("views-dashboard-widgets-languages"),
+        msg!("views-dashboard-widgets-activeProjects"),
+    ] {
+        app.click(Control::BUTTON, &widget);
+    }
+    app.click(Control::BUTTON, &msg!("views-dashboard-done"));
+    app.scroll(-40);
+    app.shot("stats-widgets");
+    app.close();
+}

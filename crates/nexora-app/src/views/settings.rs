@@ -606,6 +606,64 @@ impl SettingsView {
         .detach();
     }
 
+    /// A switch per kind of statistic. What cannot be counted again is
+    /// only forgotten after a confirmation.
+    fn statistics(&self, cx: &mut Context<Self>) -> AnyElement {
+        use crate::stats::Topic;
+        let theme = cx.global::<Theme>().clone();
+        let rows: Vec<_> = Topic::ALL
+            .into_iter()
+            .enumerate()
+            .map(|(i, topic)| {
+                let key = topic.key();
+                let on = self.services.settings.bool(key);
+                let this = cx.entity().downgrade();
+                let switch = Switch::new(key, super::settings_generic::label(key), on)
+                    .description(super::settings_generic::description(key))
+                    .on_change(move |on, window, cx| {
+                        let _ = this.update(cx, |this, cx| this.set_statistic(topic, on, window, cx));
+                    });
+                div()
+                    .when(i > 0, |d| {
+                        d.mt(px(12.0))
+                            .pt(px(12.0))
+                            .border_t_1()
+                            .border_color(theme.palette.border)
+                    })
+                    .child(switch)
+            })
+            .collect();
+        section(
+            &msg!("settings-privacy-statsTitle"),
+            Some(&msg!("settings-privacy-statsDescription")),
+            div().flex().flex_col().children(rows),
+            cx,
+        )
+    }
+
+    fn set_statistic(
+        &mut self,
+        topic: crate::stats::Topic,
+        on: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::stats::Topic;
+        let set = move |this: &mut Self, cx: &mut Context<Self>| {
+            this.set(topic.key(), serde_json::json!(on), cx);
+        };
+        if on || matches!(topic, Topic::Commits | Topic::Tasks) {
+            set(self, cx);
+            return;
+        }
+        let mut spec = Confirmation::new(
+            super::settings_generic::label(topic.key()),
+            msg!("settings-privacy-statsConfirm"),
+        );
+        spec.description = Some(msg!("settings-privacy-statsForget").into());
+        self.ask(spec, window, cx, set);
+    }
+
     #[allow(clippy::too_many_lines, reason = "one tree, one row per kind of data")]
     fn privacy(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let theme = cx.global::<Theme>().clone();
@@ -680,7 +738,7 @@ impl SettingsView {
             div().flex().flex_col().children(rows),
             cx,
         );
-        let mut sections = vec![local];
+        let mut sections = vec![local, self.statistics(cx)];
         sections.extend(self.generic_section(&msg!("settings-privacy-historyTitle"), cx));
         sections.push(clear);
         sections

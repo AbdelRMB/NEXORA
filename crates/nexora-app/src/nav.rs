@@ -24,6 +24,8 @@ pub enum Page {
     Environments,
     /// Search.
     Search,
+    /// Statistics.
+    Statistics,
     /// Extensions.
     Extensions,
     /// Settings: never hidden, so the sidebar can always be restored.
@@ -32,7 +34,7 @@ pub enum Page {
 
 impl Page {
     /// Every page, in the default order of the sidebar.
-    pub const ALL: [Page; 11] = [
+    pub const ALL: [Page; 12] = [
         Page::Dashboard,
         Page::Projects,
         Page::GitHub,
@@ -42,6 +44,7 @@ impl Page {
         Page::Snippets,
         Page::Environments,
         Page::Search,
+        Page::Statistics,
         Page::Extensions,
         Page::Settings,
     ];
@@ -59,6 +62,7 @@ impl Page {
             Page::Snippets => "snippets",
             Page::Environments => "environments",
             Page::Search => "search",
+            Page::Statistics => "statistics",
             Page::Extensions => "extensions",
             Page::Settings => "settings",
         }
@@ -83,6 +87,7 @@ impl Page {
             Page::Snippets => IconName::Braces,
             Page::Environments => IconName::FileKey,
             Page::Search => IconName::Search,
+            Page::Statistics => IconName::ChartColumn,
             Page::Extensions => IconName::Blocks,
             Page::Settings => IconName::Settings,
         }
@@ -101,6 +106,7 @@ impl Page {
             Page::Snippets => msg!("shell-nav-snippets"),
             Page::Environments => msg!("shell-nav-environments"),
             Page::Search => msg!("shell-nav-search"),
+            Page::Statistics => msg!("shell-nav-statistics"),
             Page::Extensions => msg!("shell-nav-extensions"),
             Page::Settings => msg!("shell-nav-settings"),
         }
@@ -120,6 +126,7 @@ impl Page {
                 | Page::Snippets
                 | Page::Environments
                 | Page::Search
+                | Page::Statistics
                 | Page::Settings
         )
     }

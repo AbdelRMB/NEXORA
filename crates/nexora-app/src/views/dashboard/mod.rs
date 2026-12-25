@@ -85,6 +85,7 @@ const RELOAD_ON: &[EventName] = &[
     crate::notifications::NOTIFIED,
     crate::notifications::CENTER_CHANGED,
     crate::github::WORKFLOW_COMPLETED,
+    crate::stats::STATS_CHANGED,
 ];
 
 /// The events that only change what is drawn.
@@ -115,6 +116,10 @@ pub(crate) struct Snapshot {
     pub note_titles: Vec<(String, String)>,
     /// The last notifications.
     pub notifications: Vec<crate::notifications::Stored>,
+    /// The commits of the last seven days; `None`: turned off.
+    pub commits: Option<crate::stats::CommitStats>,
+    /// The projects, counted.
+    pub inventory: nexora_monitoring::Inventory,
     /// Projects whose last runs failed on their current branch.
     pub failing: Vec<String>,
 }
@@ -730,7 +735,11 @@ fn snapshot(services: &Services, mine: bool) -> Result<Snapshot, AppError> {
         .collect();
     failing.sort();
     let commands = services.terminal.store().commands("").unwrap_or_default();
+    let commits = services.stats.week_of(&projects)?;
+    let inventory = nexora_monitoring::Inventory::of(&projects, nexora_widgets::data::now_millis());
     Ok(Snapshot {
+        commits,
+        inventory,
         projects,
         last_run,
         author,

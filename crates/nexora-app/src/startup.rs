@@ -210,6 +210,8 @@ pub struct Services {
     pub assistant: crate::assistant::Assistant,
     /// Sizes, clean-up, reset and diagnostics.
     pub storage: crate::storage::Storage,
+    /// The statistics.
+    pub stats: crate::stats::Stats,
     /// Automatic updates.
     pub updates: crate::updates::UpdateService,
 }
@@ -322,7 +324,25 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     );
     terminal.follow(&bus);
     let updates = updates_service(&paths, &db, &bus, &settings, &jobs);
+    let tasks = crate::tasks::Tasks::new(db.clone(), projects.clone(), bus.clone());
+    let workspaces = crate::workspaces::WorkspaceService::new(
+        db.clone(),
+        projects.clone(),
+        bus.clone(),
+        paths.data.clone(),
+    );
     Ok(Services {
+        stats: crate::stats::Stats::new(crate::stats::Deps {
+            db: db.clone(),
+            bus: bus.clone(),
+            settings: settings.clone(),
+            projects: projects.clone(),
+            workspaces: workspaces.clone(),
+            git: git.clone(),
+            github: github.clone(),
+            tasks: tasks.clone(),
+            terminals: terminals.clone(),
+        }),
         storage: crate::storage::Storage::new(
             db.clone(),
             paths.clone(),
@@ -330,7 +350,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
             store,
             projects.repository().clone(),
         ),
-        tasks: crate::tasks::Tasks::new(db.clone(), projects.clone(), bus.clone()),
+        tasks,
         notes: crate::notes::Notes::new(db.clone(), projects.clone(), bus.clone()),
         files: crate::files::Files::new(db.clone(), projects.clone(), git.clone(), bus.clone()),
         code_help: crate::code_help::CodeHelp::new(
@@ -341,12 +361,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         ),
         snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
         environments,
-        workspaces: crate::workspaces::WorkspaceService::new(
-            db.clone(),
-            projects.clone(),
-            bus.clone(),
-            paths.data.clone(),
-        ),
+        workspaces,
         notifications: crate::notifications::Center::new(db.clone(), bus.clone()),
         search: nexora_search::Index::new(db.clone()),
         assistant,
@@ -549,6 +564,7 @@ impl Services {
         self.git.start_background(&self.scheduler);
         self.github.start_background(&self.scheduler);
         self.updates.schedule(&self.scheduler);
+        self.stats.start_background(&self.scheduler);
         // The tools of the computer: read again a while after the start,
         // when the cache is older than a day or PATH changed.
         let environments = self.environments.clone();

@@ -26,6 +26,7 @@ pub mod settings_transfer;
 pub mod settings_updates;
 pub mod settings_workspaces;
 pub mod snippets;
+pub mod stats;
 pub mod tasks;
 pub mod terminal;
 pub mod update_status;
@@ -111,6 +112,7 @@ pub fn build(
         Route::Page(Page::Snippets) => cx
             .new(|cx| snippets::SnippetsView::new(services, window, cx))
             .into(),
+        Route::Page(Page::Statistics) => cx.new(|cx| stats::StatsView::new(services, shell, cx)).into(),
         Route::Page(Page::Search) => cx
             .new(|cx| search::SearchView::new(services.clone(), window, cx))
             .into(),

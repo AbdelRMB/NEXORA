@@ -93,6 +93,16 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
     ("nexora-files", &["nexora-core", "nexora-platform", "nexora-db"]),
     ("nexora-search", &["nexora-core", "nexora-db"]),
     (
+        "nexora-monitoring",
+        &[
+            "nexora-core",
+            "nexora-platform",
+            "nexora-db",
+            "nexora-projects",
+            "nexora-tasks",
+        ],
+    ),
+    (
         "nexora-workspaces",
         &["nexora-core", "nexora-db", "nexora-projects"],
     ),
@@ -137,6 +147,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "nexora-files",
             "nexora-search",
             "nexora-workspaces",
+            "nexora-monitoring",
             "nexora-environments",
             "nexora-git",
             "nexora-github",

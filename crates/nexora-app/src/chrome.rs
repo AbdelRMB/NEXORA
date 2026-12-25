@@ -607,6 +607,7 @@ impl Shell {
             .when_some(pending, |d, keys| {
                 d.child(div().px(px(8.0)).child(KbdSequence::new(keys)))
             })
+            .child(self.resource_status.clone())
     }
 }
 

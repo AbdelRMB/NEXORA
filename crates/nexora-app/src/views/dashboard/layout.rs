@@ -48,6 +48,12 @@ pub enum Kind {
     Shortcuts,
     /// The last search for projects.
     Discovery,
+    /// Commits of the last seven days.
+    Commits,
+    /// Languages of the projects.
+    Languages,
+    /// Projects modified in the last thirty days.
+    ActiveProjects,
     /// First steps.
     GettingStarted,
     /// Version, commit, platform.
@@ -69,7 +75,7 @@ pub struct Spec {
 
 impl Kind {
     /// Every widget, in the order of the gallery.
-    pub const ALL: [Kind; 14] = [
+    pub const ALL: [Kind; 17] = [
         Kind::RecentProjects,
         Kind::GitAttention,
         Kind::Favorites,
@@ -82,6 +88,9 @@ impl Kind {
         Kind::RecentlyModified,
         Kind::Shortcuts,
         Kind::Discovery,
+        Kind::Commits,
+        Kind::Languages,
+        Kind::ActiveProjects,
         Kind::GettingStarted,
         Kind::Build,
     ];
@@ -102,6 +111,9 @@ impl Kind {
             Kind::PinnedNotes => "pinnedNotes",
             Kind::Shortcuts => "shortcuts",
             Kind::Discovery => "discovery",
+            Kind::Commits => "commits",
+            Kind::Languages => "languages",
+            Kind::ActiveProjects => "activeProjects",
             Kind::GettingStarted => "gettingStarted",
             Kind::Build => "build",
         }
@@ -129,6 +141,9 @@ impl Kind {
             Kind::PinnedNotes => msg!("views-dashboard-widgets-pinnedNotes"),
             Kind::Shortcuts => msg!("views-dashboard-widgets-shortcuts"),
             Kind::Discovery => msg!("views-dashboard-widgets-discovery"),
+            Kind::Commits => msg!("views-dashboard-widgets-commits"),
+            Kind::Languages => msg!("views-dashboard-widgets-languages"),
+            Kind::ActiveProjects => msg!("views-dashboard-widgets-activeProjects"),
             Kind::GettingStarted => msg!("views-dashboard-widgets-gettingStarted"),
             Kind::Build => msg!("views-dashboard-widgets-build"),
         }
@@ -150,6 +165,9 @@ impl Kind {
             Kind::PinnedNotes => msg!("views-dashboard-about-pinnedNotes"),
             Kind::Shortcuts => msg!("views-dashboard-about-shortcuts"),
             Kind::Discovery => msg!("views-dashboard-about-discovery"),
+            Kind::Commits => msg!("views-dashboard-about-commits"),
+            Kind::Languages => msg!("views-dashboard-about-languages"),
+            Kind::ActiveProjects => msg!("views-dashboard-about-activeProjects"),
             Kind::GettingStarted => msg!("views-dashboard-about-gettingStarted"),
             Kind::Build => msg!("views-dashboard-about-build"),
         }
@@ -171,6 +189,9 @@ impl Kind {
             Kind::PinnedNotes => IconName::Pin,
             Kind::Shortcuts => IconName::Command,
             Kind::Discovery => IconName::FolderSearch,
+            Kind::Commits => IconName::ChartColumn,
+            Kind::Languages => IconName::Braces,
+            Kind::ActiveProjects => IconName::Activity,
             Kind::GettingStarted => IconName::Play,
             Kind::Build => IconName::Info,
         }
@@ -188,7 +209,10 @@ impl Kind {
             | Kind::Shortcuts
             | Kind::Tasks
             | Kind::Notifications
-            | Kind::PinnedNotes => (3, 12, 4, 2),
+            | Kind::PinnedNotes
+            | Kind::Commits
+            | Kind::Languages
+            | Kind::ActiveProjects => (3, 12, 4, 2),
             Kind::Discovery => (3, 8, 4, 2),
             Kind::GettingStarted => (3, 8, 6, 2),
             Kind::Build => (3, 6, 6, 2),
