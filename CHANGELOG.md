@@ -57,6 +57,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - - GitHub Actions : télécharger ou supprimer les artefacts d’une exécution, et gérer les caches, les secrets, les variables et les environnements d’un dépôt depuis son administration.
 - - GitHub Actions : créer et modifier les fichiers de workflow dans l’éditeur, qui signale les erreurs avant le push.
 - - GitHub : lire, créer, modifier, étoiler, cloner et supprimer des gists, ou les enregistrer comme snippets.
+- - GitHub : voir et modifier son profil, son statut, ses adresses e-mail et ses clés SSH et GPG depuis l’onglet *Compte*.
 
 ### Corrigé
 

@@ -23,7 +23,7 @@ use nexora_widgets::input::TextField;
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
-use super::section::{Section, State, group, line, notice};
+use super::super::section::{Section, State, group, line, notice};
 use crate::github::{GitHubService, IntegrationChange, RepoIntegrations};
 
 /// What is being written.

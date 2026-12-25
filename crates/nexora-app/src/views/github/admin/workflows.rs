@@ -24,7 +24,7 @@ use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
 use super::super::conversation::Loading;
-use super::section::{Section, State, group, line, notice};
+use super::super::section::{Section, State, group, line, notice};
 use crate::github::{ActionsChange, GitHubService, RepoActions, read_secret_file};
 
 /// The value of the places that are not an environment.

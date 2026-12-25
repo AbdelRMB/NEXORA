@@ -1169,6 +1169,9 @@ pub use admin::{
 #[path = "github_workflows.rs"]
 mod workflow_settings;
 pub use workflow_settings::{ActionsChange, RepoActions, read_secret_file};
+#[path = "github_account.rs"]
+mod account;
+pub use account::{AccountChange, AccountPage};
 #[path = "github_gists.rs"]
 mod gists;
 pub use gists::GistList;

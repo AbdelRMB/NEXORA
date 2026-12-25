@@ -6,7 +6,6 @@
 mod integrations;
 mod people;
 mod protection;
-mod section;
 mod workflows;
 
 use gpui::{
@@ -35,9 +34,9 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant};
 use self::integrations::Integrations;
 use self::people::People;
 use self::protection::Protection;
-use self::section::{HEIGHT, error_line, notice};
 use self::workflows::Workflows;
 use super::conversation::Loading;
+use super::section::{HEIGHT, error_line, notice};
 use crate::github::{GitHubService, RepoAdmin};
 
 /// The dialog was closed.

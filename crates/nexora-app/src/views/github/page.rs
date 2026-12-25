@@ -13,6 +13,7 @@ use nexora_ui::scale::px;
 use nexora_widgets::navigation::{TabItem, Tabs, ViewHeader};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
+use super::account::AccountView;
 use super::create::{CloneDialog, CreateDialog, Done};
 use super::current::{CurrentRepository, OpenTerminal};
 use super::gists::GistsView;
@@ -37,6 +38,7 @@ enum Section {
     Stars,
     Gists,
     Notifications,
+    Account,
 }
 
 impl Section {
@@ -48,6 +50,7 @@ impl Section {
             Self::Stars => "stars",
             Self::Gists => "gists",
             Self::Notifications => "notifications",
+            Self::Account => "account",
         }
     }
 
@@ -58,6 +61,7 @@ impl Section {
             "stars" => Self::Stars,
             "gists" => Self::Gists,
             "notifications" => Self::Notifications,
+            "account" => Self::Account,
             _ => Self::Current,
         }
     }
@@ -76,6 +80,7 @@ pub struct GitHubPage {
     stars: Option<Entity<StarsView>>,
     snippets: Snippets,
     gists: Option<Entity<GistsView>>,
+    account: Option<Entity<AccountView>>,
     inbox: Option<Entity<Inbox>>,
     section: Section,
     clone: Option<Entity<CloneDialog>>,
@@ -129,6 +134,7 @@ impl GitHubPage {
             stars: None,
             snippets: services.snippets.clone(),
             gists: None,
+            account: None,
             inbox: None,
             section: Section::Current,
             clone: None,
@@ -266,6 +272,10 @@ impl GitHubPage {
             );
             self.stars = Some(stars);
         }
+        if section == Section::Account && self.account.is_none() {
+            let github = self.github.clone();
+            self.account = Some(cx.new(|cx| AccountView::new(github, window, cx)));
+        }
         if section == Section::Gists && self.gists.is_none() {
             let (github, snippets) = (self.github.clone(), self.snippets.clone());
             let gists = cx.new(|cx| GistsView::new(github, snippets, window, cx));
@@ -304,6 +314,7 @@ impl GitHubPage {
             TabItem::new("stars", msg!("github-page-stars")),
             TabItem::new("gists", msg!("github-page-gists")),
             TabItem::new("notifications", msg!("github-page-notifications")),
+            TabItem::new("account", msg!("github-page-account")),
         ];
         let this = cx.entity().downgrade();
         Tabs::new(
@@ -325,6 +336,7 @@ impl Render for GitHubPage {
             Section::Current => self.current.clone().map(IntoElement::into_any_element),
             Section::Stars => self.stars.clone().map(IntoElement::into_any_element),
             Section::Gists => self.gists.clone().map(IntoElement::into_any_element),
+            Section::Account => self.account.clone().map(IntoElement::into_any_element),
             Section::MyPulls => self.pulls.clone().map(IntoElement::into_any_element),
             Section::Notifications => self.inbox.clone().map(IntoElement::into_any_element),
             Section::Repositories => None,

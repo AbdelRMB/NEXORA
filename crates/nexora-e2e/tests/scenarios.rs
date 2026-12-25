@@ -1518,3 +1518,56 @@ fn gists_are_read_and_written() {
     });
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_account_is_managed() {
+    let world = World::new();
+    world.repository("demo");
+    world.github.with(|s| {
+        s.scopes = "repo, read:org, user, admin:public_key, admin:gpg_key".into();
+        s.routes.insert("/user/emails".into(), json!([
+            {"email": "octo@example.com", "primary": true, "verified": true},
+            {"email": "work@example.com", "primary": false, "verified": false}]));
+        s.routes.insert("/user/keys".into(), json!([
+            {"id": 4, "title": "Laptop", "created_at": "2026-10-20T10:00:00Z"}]));
+        s.routes.insert("/user/gpg_keys".into(), json!([
+            {"id": 5, "name": "Commits", "key_id": "3AA5C34371567BD2",
+             "emails": [{"email": "octo@example.com"}], "expires_at": "2026-01-01T00:00:00Z"}]));
+        s.graphql.push(("viewer { status".into(),
+            json!({"data": {"viewer": {"status": {"message": "On a train", "emoji": null, "indicatesLimitedAvailability": true}}}})));
+        s.write_routes.insert("PATCH /user".into(), (200, json!({})));
+        s.write_routes.insert("POST /user/keys".into(), (201, json!({})));
+        s.write_routes.insert("DELETE /user/keys/4".into(), (204, serde_json::Value::Null));
+    });
+    let app = world.start();
+    connected(&app);
+    app.click(Control::TAB, &msg!("github-page-account"));
+    app.find(Control::BUTTON, &app.t(&msg!("github-account-editProfile")));
+    app.shot("account");
+    app.click(Control::BUTTON, &msg!("github-account-editProfile"));
+    app.fill(&app.t(&msg!("github-account-company")), "Octo Corp");
+    app.shot("account-profile");
+    app.click(Control::BUTTON, &msg!("github-pulls-editSave"));
+    wait_for("the profile is sent", || {
+        world.github.with(|s| {
+            s.writes
+                .iter()
+                .any(|w| w.1 == "/user" && w.2["company"] == "Octo Corp")
+        })
+    });
+    app.click(Control::BUTTON, &msg!("github-account-addSsh"));
+    app.fill(&app.t(&msg!("github-key-title")), "Desktop");
+    app.fill(&app.t(&msg!("github-key-key")), "ssh-ed25519 AAAA");
+    app.shot("account-key");
+    app.click(Control::BUTTON, &msg!("ui-confirm-cancel"));
+    app.click(Control::BUTTON, &msg!("github-key-delete", name = "Laptop"));
+    app.shot("account-delete");
+    app.click(Control::BUTTON, &msg!("github-integration-deleteAction"));
+    wait_for("the key is deleted", || {
+        world
+            .github
+            .with(|s| s.writes.iter().any(|w| w.0 == "DELETE" && w.1 == "/user/keys/4"))
+    });
+    app.close();
+}

@@ -170,6 +170,7 @@ La liste des projets et la page des dépôts montrent une icône pour le dernier
 | Actions : lire les exécutions, les jobs et les logs, relancer, annuler, lancer, activer ou désactiver un workflow | Fait |
 | Releases, notifications, code distant, création d'un dépôt | Fait |
 | Gists : lire, créer, modifier, étoiler, cloner, supprimer | Fait |
+| Profil, statut, adresses e-mail, clés SSH et GPG | Fait |
 | Facturation, sécurité du compte (2FA, mot de passe, sessions) | Impossible par l'API : lien vers github.com |
 
 ## Implémentation (`nexora-github`)

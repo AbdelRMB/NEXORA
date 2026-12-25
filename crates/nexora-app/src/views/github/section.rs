@@ -1,4 +1,4 @@
-//! What the parts of the administration share: reading in the background,
+//! What the pages that manage something on GitHub share: reading in the background,
 //! a change sent (confirmed first when it takes something away) then the
 //! whole read again, and the error shown below.
 
@@ -16,7 +16,7 @@ use nexora_widgets::feedback::{ErrorState, Spinner};
 use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::toast::{ToastOptions, Toasts};
 
-use super::super::conversation::Loading;
+use super::conversation::Loading;
 use crate::github::GitHubService;
 
 /// Height of the content: the same for every part, so the dialog does not
@@ -173,17 +173,36 @@ pub(super) trait Section: Render + Sized + 'static {
         cx.notify();
     }
 
+    /// What is shown while there is no data: it is coming, or why it is not.
+    fn waiting(&self, cx: &mut Context<Self>) -> AnyElement {
+        match &self.state().data {
+            Loading::Failed(e) => ErrorState::new("github-admin-part-error", e)
+                .on_retry(cx.listener(|this, _, window, cx| this.load(window, cx)))
+                .into_any_element(),
+            _ => div().p(px(16.0)).child(Spinner::new()).into_any_element(),
+        }
+    }
+
+    /// A page of the window: `content` once the data is read, in a scrolled
+    /// area that fills it, then the confirmation.
+    fn whole(&self, id: &'static str, content: Option<AnyElement>, cx: &mut Context<Self>) -> Div {
+        let content = content.unwrap_or_else(|| self.waiting(cx));
+        let confirm = self.state().confirm.as_ref().map(|(c, _)| c.clone());
+        let body = div()
+            .id(id)
+            .size_full()
+            .overflow_y_scroll()
+            .child(content)
+            .scrollbar();
+        div().size_full().min_h_0().child(body).children(confirm)
+    }
+
     /// The part: `content` once the data is read, in a scrolled area of the
     /// common height, then the error and the confirmation.
     fn frame(&self, id: &'static str, content: Option<AnyElement>, cx: &mut Context<Self>) -> Div {
         let state = self.state();
         let theme = cx.global::<Theme>().clone();
-        let content = content.unwrap_or_else(|| match &state.data {
-            Loading::Failed(e) => ErrorState::new("github-admin-part-error", e)
-                .on_retry(cx.listener(|this, _, window, cx| this.load(window, cx)))
-                .into_any_element(),
-            _ => div().p(px(16.0)).child(Spinner::new()).into_any_element(),
-        });
+        let content = content.unwrap_or_else(|| self.waiting(cx));
         let body = div()
             .flex()
             .flex_col()

@@ -8,6 +8,7 @@
 //! the account (Device Flow or personal token) and keeps its token in the
 //! system vault.
 
+mod account;
 mod action_settings;
 mod alias;
 mod artifacts;
@@ -57,6 +58,7 @@ mod tests;
 #[cfg(test)]
 mod tests_fake;
 
+pub use account::{GpgKey, KeyUse, Profile, ProfileDraft, Status, hidden, valid_email, valid_gpg_key};
 pub use action_settings::{
     Approver, DeployFrom, Environment, MAX_WAIT, Place, SecretName, Variable, valid_setting_name,
 };

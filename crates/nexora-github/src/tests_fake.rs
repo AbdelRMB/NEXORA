@@ -1820,3 +1820,53 @@ fn gists_are_read_written_and_starred() {
     assert_eq!(writes[1].2["public"], true);
     assert_eq!(writes.len(), 4);
 }
+
+#[test]
+fn the_account_and_its_keys_are_managed() {
+    use crate::{KeyUse, Status};
+    use serde_json::json;
+    let gh = github(1);
+    gh.with(|s| {
+        s.routes.insert(
+            "/user/gpg_keys".into(),
+            json!([{"id": 3, "name": "", "key_id": "ABCD", "emails": [{"email": "a@example.com"}],
+                "expires_at": null}]),
+        );
+        s.graphql.push((
+            "viewer { status".into(),
+            json!({"data": {"viewer": {"status": {"message": "Away", "emoji": ":palm_tree:",
+                "indicatesLimitedAvailability": true}}}}),
+        ));
+        s.graphql.push((
+            "changeUserStatus".into(),
+            json!({"data": {"changeUserStatus": {"clientMutationId": null}}}),
+        ));
+        for route in ["POST /user/keys", "POST /user/emails"] {
+            s.write_routes.insert(route.into(), (201, json!([])));
+        }
+        for route in ["DELETE /user/emails", "DELETE /user/ssh_signing_keys/7"] {
+            s.write_routes
+                .insert(route.into(), (204, serde_json::Value::Null));
+        }
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    assert_eq!(f.client.gpg_keys().unwrap()[0].emails, ["a@example.com"]);
+    let status = f.client.status().unwrap();
+    assert!(status.busy && status.message == "Away");
+    f.client.set_status(&Status::default()).unwrap();
+    let key = format!("ssh-ed25519 {}", "A".repeat(68));
+    assert!(f.client.add_ssh_key(KeyUse::SignIn, "", &key).is_err());
+    f.client.add_ssh_key(KeyUse::SignIn, "Laptop", &key).unwrap();
+    f.client.delete_ssh_key(KeyUse::Signing, 7).unwrap();
+    f.client.add_email("b@example.com").unwrap();
+    f.client.delete_email("b@example.com").unwrap();
+    let writes = gh.with(|s| s.writes.clone());
+    let sent = writes.iter().filter(|w| w.1 == "/user/emails").count();
+    assert_eq!(sent, 2);
+    assert!(
+        writes
+            .iter()
+            .any(|w| w.1 == "/user/keys" && w.2["title"] == "Laptop")
+    );
+}

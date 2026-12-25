@@ -20,7 +20,7 @@ use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
-use super::section::{Section, State, group, line, read_only};
+use super::super::section::{Section, State, group, line, read_only};
 use crate::github::{GitHubService, PeopleChange, RepoPeople};
 
 /// Whose role is being chosen.

@@ -1283,3 +1283,68 @@ github-gists-deleted = Gist supprimé
 github-gists-leaveTitle = Quitter sans enregistrer ?
 github-gists-leaveAction = Quitter
 github-gists-leaveWhat = Ce que vous avez saisi est perdu.
+github-page-account = Compte
+github-scopes-user = Profil, statut et adresses e-mail (user)
+github-scopes-admin_ssh_signing_key = Clés SSH de signature (admin:ssh_signing_key)
+github-scopes-admin_gpg_key = Clés GPG (admin:gpg_key)
+github-account-name = Nom
+github-account-bio = Bio
+github-account-bioHint = 160 caractères au plus.
+github-account-bioLong = Ce texte est trop long.
+github-account-company = Entreprise
+github-account-location = Lieu
+github-account-site = Site web
+github-account-status = Statut
+github-account-statusHint = Affiché à côté de votre nom, 80 caractères au plus. Laissez-le vide pour le retirer.
+github-account-busy = Occupé
+github-account-busyHint = Les personnes qui vous demandent une revue voient que vous pouvez tarder à répondre.
+github-account-busyNow = Occupé
+github-account-editStatus = Modifier le statut
+github-account-statusSaved = Statut enregistré
+github-account-editProfile = Modifier le profil
+github-account-profileSaved = Profil enregistré
+github-account-counts = { $followers ->
+        [one] { $followers } abonné
+       *[other] { $followers } abonnés
+    } · { $following ->
+        [one] { $following } abonnement
+       *[other] { $following } abonnements
+    } · { $repos ->
+        [one] { $repos } dépôt public
+       *[other] { $repos } dépôts publics
+    }
+github-account-since = Membre depuis le { $date }
+github-account-readOnly = Pour changer votre profil, votre statut et vos adresses, ajoutez la permission { $scope } dans Paramètres › GitHub.
+github-account-scope = Ajoutez la permission { $scope } dans Paramètres › GitHub pour les gérer ici.
+github-account-connectHint = Votre profil et vos clés s’affichent une fois votre compte connecté.
+github-account-add = Ajouter
+github-account-email = Adresse e-mail
+github-account-emails = Adresses e-mail
+github-account-noEmail = Aucune adresse.
+github-account-addEmail = Ajouter une adresse
+github-account-emailHint = GitHub lui envoie un message pour la confirmer.
+github-account-emailAdded = Adresse { $email } ajoutée : confirmez-la depuis le message reçu
+github-account-emailWhat = Les commits faits avec cette adresse ne sont plus liés à votre compte.
+github-account-primary = Principale
+github-account-verified = Vérifiée
+github-account-unverified = À confirmer
+github-account-sshKeys = Clés SSH
+github-account-noSsh = Aucune clé SSH.
+github-account-addSsh = Ajouter une clé SSH
+github-account-sshWhat = Les ordinateurs qui utilisent cette clé ne peuvent plus faire ni pull ni push.
+github-account-signingKeys = Clés SSH de signature
+github-account-noSigning = Aucune clé de signature.
+github-account-addSigning = Ajouter une clé de signature
+github-account-signingWhat = Les commits signés avec cette clé ne sont plus affichés comme vérifiés.
+github-account-gpgKeys = Clés GPG
+github-account-noGpg = Aucune clé GPG.
+github-account-addGpg = Ajouter une clé GPG
+github-account-gpgKey = Clé publique
+github-account-gpgHint = Ce que donne gpg --armor --export, première et dernière lignes comprises.
+github-account-gpgBad = Ce n’est pas une clé publique GPG.
+github-account-expired = Expirée
+github-account-elsewhere = Uniquement sur github.com
+github-account-password = Mot de passe, double authentification et clés d’accès
+github-account-sessions = Sessions actives
+github-account-tokens = Jetons d’accès
+github-account-apps = Applications autorisées

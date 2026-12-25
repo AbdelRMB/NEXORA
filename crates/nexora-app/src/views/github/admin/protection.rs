@@ -19,7 +19,7 @@ use nexora_widgets::field::Field;
 use nexora_widgets::input::{NumberChanged, NumberInput, TextField};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
-use super::section::{Section, State, group, line, notice, read_only};
+use super::super::section::{Section, State, group, line, notice, read_only};
 use crate::github::{GitHubService, ProtectionChange, RepoProtection};
 
 /// The protections of a branch itself, then those of its pull requests.

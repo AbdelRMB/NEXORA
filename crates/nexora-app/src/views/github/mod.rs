@@ -1,6 +1,7 @@
 //! The GitHub views: the section, connection, settings, status bar entry,
 //! the details of a repository and the dialogs.
 
+pub mod account;
 pub mod actions;
 pub mod admin;
 pub mod badges;
@@ -27,6 +28,7 @@ pub mod repo_picker;
 pub mod repo_settings;
 pub mod repositories;
 pub mod repository;
+mod section;
 pub mod settings;
 pub mod sorting;
 pub mod stars;
