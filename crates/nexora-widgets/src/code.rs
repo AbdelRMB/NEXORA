@@ -4,6 +4,7 @@
 //! third-party colour theme), so they follow light and dark mode. The code
 //! is drawn as text, never interpreted.
 
+pub use nexora_syntax::{Symbol, SymbolKind, outline};
 use std::ops::Range;
 use std::sync::OnceLock;
 use std::time::Duration;

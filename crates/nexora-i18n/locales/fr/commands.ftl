@@ -81,3 +81,7 @@ commands-palette-scopes-files = Fichiers
 commands-palette-scopes-settings = Paramètres
 commands-palette-searchAgain = Rechercher à nouveau
 commands-palette-searching = Recherche…
+commands-editor-goToSymbol = Aller à un symbole du fichier…
+commands-palette-groups-symbols = Symboles du fichier
+commands-palette-scopes-symbols = Symboles
+commands-palette-symbolHint = Aller à cet endroit du fichier

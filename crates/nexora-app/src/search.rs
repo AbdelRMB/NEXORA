@@ -41,6 +41,8 @@ pub enum Source {
     GitHub,
     /// Development tools of this computer.
     Tool,
+    /// Symbols of the file shown.
+    Symbol,
 }
 
 /// What the query is limited to.
@@ -66,6 +68,8 @@ pub enum Scope {
     Branches,
     /// `@`: settings.
     Settings,
+    /// `#`: symbols of the file shown.
+    Symbols,
 }
 
 impl Scope {
@@ -73,7 +77,8 @@ impl Scope {
     #[must_use]
     pub fn includes(self, source: Source) -> bool {
         match self {
-            Scope::All => true,
+            // The symbols of a file would hide everything else.
+            Scope::All => source != Source::Symbol,
             Scope::Commands => matches!(source, Source::Command | Source::Saved),
             Scope::Projects => source == Source::Project,
             Scope::Snippets => source == Source::Snippet,
@@ -83,6 +88,7 @@ impl Scope {
             Scope::Commits => source == Source::Commit,
             Scope::Branches => source == Source::Branch,
             Scope::Settings => source == Source::Setting,
+            Scope::Symbols => source == Source::Symbol,
         }
     }
 
@@ -100,12 +106,13 @@ impl Scope {
             Scope::Commits => "c:",
             Scope::Branches => "b:",
             Scope::Settings => "@",
+            Scope::Symbols => "#",
         }
     }
 }
 
 /// The scopes with a prefix.
-const PREFIXED: [Scope; 9] = [
+const PREFIXED: [Scope; 10] = [
     Scope::Commands,
     Scope::Projects,
     Scope::Snippets,
@@ -115,6 +122,7 @@ const PREFIXED: [Scope; 9] = [
     Scope::Commits,
     Scope::Branches,
     Scope::Settings,
+    Scope::Symbols,
 ];
 
 /// A query: its scope and the text searched.

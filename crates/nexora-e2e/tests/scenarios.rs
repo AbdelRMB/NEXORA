@@ -3,6 +3,7 @@
 //! pseudo-language; `cargo xtask test` leaves them out.
 #![cfg(windows)]
 
+use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 use nexora_e2e::{App, Control, Key, World};
@@ -1933,5 +1934,35 @@ fn a_wsl_distribution_can_be_searched() {
     );
     app.shot("settings-volumes");
     assert_eq!(app.text_problems(), Vec::<String>::new());
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_symbols_of_a_file_are_listed_and_reached() {
+    let world = World::new();
+    let dir = world.repository("demo");
+    let mut code = String::from(
+        "//! A demo.\n\nconst MAX: usize = 3;\n\nstruct Point {\n    x: i32,\n}\n\nimpl Point {\n    fn new() -> Self {\n        Self { x: 0 }\n    }\n\n    fn far(&self) -> bool {\n        self.x > 10\n    }\n}\n",
+    );
+    for i in 0..60 {
+        let _ = write!(code, "\nfn step_{i}() {{\n    todo!();\n}}\n");
+    }
+    std::fs::write(dir.join("main.rs"), code).unwrap();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-projects"));
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-files"));
+    app.click_named(Control::TREE_ITEM, "main.rs");
+    app.click(Control::BUTTON, &msg!("files-outline-toggle"));
+    app.click_named(Control::BUTTON, "far");
+    app.shot("outline");
+    app.click(Control::BUTTON, &msg!("shell-palette-trigger"));
+    app.fill(&app.t(&msg!("commands-palette-label")), "#");
+    app.find(Control::LIST_ITEM, "step_3");
+    app.shot("outline-palette");
+    app.click_named(Control::LIST_ITEM, "step_5");
+    std::thread::sleep(Duration::from_millis(500));
+    app.shot("outline-place");
     app.close();
 }

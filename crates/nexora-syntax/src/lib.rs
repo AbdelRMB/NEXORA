@@ -6,6 +6,10 @@
 //!
 //! The work is meant for a background thread: [`Highlighter`] is `Send`.
 
+mod outline;
+
+pub use outline::{MAX_SYMBOLS, Symbol, SymbolKind, outline};
+
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::OnceLock;

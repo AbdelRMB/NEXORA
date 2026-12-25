@@ -634,14 +634,22 @@ impl Shell {
     #[allow(clippy::too_many_lines, reason = "one arm per command")]
     pub fn run(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         match action {
-            Action::Palette | Action::PaletteCommands => {
+            Action::GoToSymbol if self.shown_file(cx).is_none() => {
+                Toasts::info(msg!("files-outline-noFile"), ToastOptions::default(), cx);
+            }
+            Action::GoToPlace(line, column) => {
+                if let Some(files) = self.shown_file(cx) {
+                    files.update(cx, |f, cx| f.go_to_place(line, column, window, cx));
+                }
+            }
+            Action::Palette | Action::PaletteCommands | Action::GoToSymbol => {
                 if self.overlay_kind() == Some(OverlayKind::Palette) {
                     self.close_overlay(window, cx);
                 } else {
-                    let scope = if action == Action::PaletteCommands {
-                        crate::search::Scope::Commands
-                    } else {
-                        crate::search::Scope::All
+                    let scope = match action {
+                        Action::PaletteCommands => crate::search::Scope::Commands,
+                        Action::GoToSymbol => crate::search::Scope::Symbols,
+                        _ => crate::search::Scope::All,
                     };
                     let mut saved = self.saved_commands();
                     saved.extend(self.workspace_commands(cx));
@@ -651,7 +659,11 @@ impl Shell {
                         Rc::new(self.commands.iter().cloned().chain(saved).collect())
                     };
                     let (services, shown) = (self.services.clone(), self.shown_project());
+                    let text = self.shown_file(cx).and_then(|f| f.read(cx).shown_text(cx));
                     let palette = cx.new(|cx| Palette::new(services, commands, shown, scope, window, cx));
+                    if let Some((text, language)) = text {
+                        palette.update(cx, |p, cx| p.read_symbols(text, language, cx));
+                    }
                     self.show_overlay(OverlayKind::Palette, palette, window, cx);
                 }
             }
@@ -934,6 +946,24 @@ impl Shell {
     }
 
     /// Opens the files of the project shown, the cursor in their search.
+    /// The files of the project shown, when one of them is edited.
+    fn shown_file(&self, cx: &App) -> Option<Entity<crate::views::files::FilesView>> {
+        if !matches!(
+            self.history.current(),
+            Route::Project(_, crate::nav::ProjectTab::Files)
+        ) {
+            return None;
+        }
+        let project = self
+            .view
+            .clone()
+            .downcast::<crate::views::projects::project::ProjectView>()
+            .ok()?;
+        let files = project.read(cx).files_view()?;
+        files.read(cx).shown_text(cx)?;
+        Some(files)
+    }
+
     fn go_to_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Route::Project(id, tab) = self.history.current() else {
             Toasts::info(msg!("files-noProject"), ToastOptions::default(), cx);

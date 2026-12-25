@@ -59,6 +59,10 @@ pub enum Action {
     ShowSnippet(uuid::Uuid),
     /// Searches a file of the project shown.
     GoToFile,
+    /// Lists the symbols of the file shown.
+    GoToSymbol,
+    /// Puts the cursor in the file shown: line and column, from 1.
+    GoToPlace(usize, usize),
     /// Opens "Go to a project".
     GoToProject,
     /// Opens the workspace selector.
@@ -446,6 +450,17 @@ pub fn all() -> Vec<Command> {
         )
         .keys("Mod+P")
         .keywords(&["file", "search", "find", "open"]),
+    );
+    list.push(
+        Command::new(
+            "editor.goToSymbol",
+            msg!("commands-editor-goToSymbol"),
+            projects(),
+            IconName::List,
+            Action::GoToSymbol,
+        )
+        .keys("Mod+Shift+O")
+        .keywords(&["outline", "symbol", "function", "heading"]),
     );
     list.push(
         Command::new(

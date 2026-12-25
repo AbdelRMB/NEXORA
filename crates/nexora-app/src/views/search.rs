@@ -70,7 +70,7 @@ const fn key(source: Source) -> &'static str {
         Source::Commit => "commits",
         Source::Branch => "branches",
         Source::Tool => "tools",
-        Source::Command | Source::Saved | Source::Setting => "",
+        Source::Command | Source::Saved | Source::Setting | Source::Symbol => "",
     }
 }
 

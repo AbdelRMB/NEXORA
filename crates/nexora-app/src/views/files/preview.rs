@@ -325,6 +325,9 @@ pub(super) struct FilePreview {
     source: bool,
     find: Entity<SearchInput>,
     finding: bool,
+    /// The symbols of the text, when they are shown.
+    pub(super) outline: Option<Rc<Vec<nexora_widgets::code::Symbol>>>,
+    pub(super) outlining: Option<Task<()>>,
     /// The commit of each line is shown, once read.
     blame: Option<Loading<Rc<Blame>>>,
     pub(super) editor: Entity<Editor>,
@@ -345,7 +348,7 @@ pub(super) struct FilePreview {
     at: Option<(usize, usize)>,
     /// Changes not saved to give back once the file is read.
     restore: Option<String>,
-    settings: Arc<Registry>,
+    pub(super) settings: Arc<Registry>,
     /// The block of a Git mark clicked.
     block: Option<Block>,
     /// The blocks of a merge in conflict, and whether the file had some.
@@ -409,6 +412,11 @@ impl FilePreview {
             |this: &mut Self, _, cx| {
                 let look = look_of(&this.settings);
                 this.editor.update(cx, |e, cx| e.set_look(look, cx));
+                // Shown or hidden from another file, or the settings.
+                if this.settings.bool(keys::EDITOR_OUTLINE) != this.outline.is_some() {
+                    this.read_outline(Duration::ZERO, cx);
+                    cx.notify();
+                }
             },
         );
         let subscriptions = vec![
@@ -419,6 +427,7 @@ impl FilePreview {
                     this.block = None;
                     this.find_clashes(cx);
                     this.find_problems(cx);
+                    this.outline_later(cx);
                     this.mark_later(cx);
                     this.save_later(cx);
                     cx.notify();
@@ -459,6 +468,8 @@ impl FilePreview {
             source: false,
             find,
             finding: false,
+            outline: None,
+            outlining: None,
             blame: None,
             editor,
             editing: None,
@@ -577,12 +588,18 @@ impl FilePreview {
     }
 
     /// The cursor at a line and a column, in the text.
-    fn go_to(&mut self, line: usize, column: usize, cx: &mut Context<Self>) {
+    pub(super) fn go_to(&mut self, line: usize, column: usize, cx: &mut Context<Self>) {
         if self.editing.is_some() {
             self.source = true;
+            self.blame = None;
             self.editor.update(cx, |e, cx| e.go_to(line, column, cx));
             cx.notify();
         }
+    }
+
+    /// Gives the focus to the text.
+    pub(super) fn focus_text(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.editor.focus_handle(cx), cx);
     }
 
     /// Reads the file again: it may have changed on the disk.
@@ -641,6 +658,7 @@ impl FilePreview {
                         }
                         this.find_clashes(cx);
                         this.find_problems(cx);
+                        this.read_outline(Duration::ZERO, cx);
                         if let Some((line, column)) = this.at.take() {
                             this.go_to(line, column, cx);
                         }
@@ -992,6 +1010,8 @@ impl FilePreview {
         self.document = None;
         self.finding = false;
         self.blame = None;
+        self.outline = None;
+        self.outlining = None;
     }
 
     /// Shows the commit of each line, or the text again.
@@ -1120,7 +1140,7 @@ impl FilePreview {
     }
 
     /// The text of the file is on screen.
-    fn reads_text(&self) -> bool {
+    pub(super) fn reads_text(&self) -> bool {
         match &self.state {
             State::Ready { body, .. } => match body {
                 Body::Text { .. } => self.document.is_none() || self.source,
@@ -1304,6 +1324,13 @@ impl FilePreview {
                             this.set_finding(!this.finding, window, cx);
                         })),
                 )
+                .when(self.editing.is_some(), |d| {
+                    d.child(
+                        button("file-outline", IconName::List, msg!("files-outline-toggle"))
+                            .pressed(self.settings.bool(keys::EDITOR_OUTLINE))
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_outline(cx))),
+                    )
+                })
                 .when(self.committed.is_some(), |d| {
                     d.child(
                         button(
@@ -1588,8 +1615,9 @@ fn center(child: impl IntoElement) -> AnyElement {
 }
 
 impl Render for FilePreview {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
+        let outline = self.outline_panel(&theme, window, cx);
         let view = div()
             .id("file-preview")
             .flex()
@@ -1661,7 +1689,12 @@ impl Render for FilePreview {
                             &theme,
                         )))
                         .into_any_element(),
-                    None => content,
+                    None => div()
+                        .flex()
+                        .size_full()
+                        .child(div().flex_1().min_w_0().h_full().child(content))
+                        .children(outline)
+                        .into_any_element(),
                 }),
             )
     }

@@ -449,3 +449,5 @@ settings-workspaces-importedPartly =
 settings-workspaces-importVersion = This file was written by a later version of NEXORA.
 settings-workspaces-importSize = This file is too large.
 settings-workspaces-importFormat = This file is not a NEXORA workspace.
+settings-keys-editor-outline = File outline
+settings-keyDescriptions-editor-outline = Lists the functions, types and headings of the file beside its text.

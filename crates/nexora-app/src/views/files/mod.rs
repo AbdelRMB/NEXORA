@@ -7,6 +7,7 @@ mod clash;
 mod content;
 mod menus;
 mod moves;
+pub(crate) mod outline;
 mod preview;
 mod run;
 pub(crate) mod session;
@@ -592,6 +593,27 @@ impl FilesView {
         self.open(path, true, at, window, cx);
         let id = SharedString::from(path.to_string());
         self.tree.update(cx, |t, cx| t.set_selected(Some(id), cx));
+    }
+
+    /// The text of the file shown and its language, to read its symbols.
+    pub(crate) fn shown_text(&self, cx: &App) -> Option<(String, String)> {
+        self.active_preview()?.read(cx).readable(cx)
+    }
+
+    /// Puts the cursor in the file shown, at a line and a column (from 1).
+    pub(crate) fn go_to_place(
+        &mut self,
+        line: usize,
+        column: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(preview) = self.active_preview() {
+            preview.update(cx, |p, cx| {
+                p.go_to(line, column, cx);
+                p.focus_text(window, cx);
+            });
+        }
     }
 
     /// Opens a file in the editor.

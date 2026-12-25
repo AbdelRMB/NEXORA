@@ -85,6 +85,8 @@ pub const EDITOR_WHITESPACE: &str = "editor.showWhitespace";
 pub const EDITOR_INDENT_GUIDES: &str = "editor.indentGuides";
 /// Long lines wrap at the width of the built-in editor (Alt+Z).
 pub const EDITOR_WORD_WRAP: &str = "editor.wordWrap";
+/// The outline of the file beside its text.
+pub const EDITOR_OUTLINE: &str = "editor.outline";
 /// The pause, in milliseconds, before an automatic save.
 pub const EDITOR_AUTO_SAVE_DELAY: &str = "editor.autoSaveDelay";
 
@@ -312,6 +314,7 @@ pub fn all() -> Vec<Definition> {
         boolean(EDITOR_WHITESPACE, false, "editor"),
         boolean(EDITOR_INDENT_GUIDES, true, "editor"),
         boolean(EDITOR_WORD_WRAP, false, "editor"),
+        boolean(EDITOR_OUTLINE, false, "editor"),
         choice(WORKSPACE_TERMINALS, "keep", &["keep", "close"], "general"),
         // Git and GitHub.
         text(GIT_PATH, "", 1024, "git"),

@@ -23,6 +23,7 @@ use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::{Changed, TextInput};
 use nexora_ui::theme::{Theme, radius, text};
+use nexora_widgets::code::{Symbol, outline};
 use nexora_widgets::data::now_millis;
 use nexora_widgets::icon::{Icon, IconSize};
 use nexora_widgets::kbd::KbdSequence;
@@ -74,6 +75,8 @@ enum Item {
     Setting(&'static str),
     /// Index into the files, commits and branches found.
     Deep(usize),
+    /// Index into the symbols of the file shown.
+    Symbol(usize),
     /// A text searched before.
     Search(String),
 }
@@ -113,6 +116,8 @@ pub struct Palette {
     deep: Deep,
     /// Files, commits and branches, for the text typed.
     deep_found: Vec<deep::Found>,
+    /// The symbols of the file shown.
+    symbols: Vec<Symbol>,
     running: Option<Running>,
     frecency: Frecency,
     groups: Vec<(Msg, Vec<Row>)>,
@@ -171,6 +176,7 @@ pub(crate) fn source_title(source: Source) -> Msg {
         Source::Commit => msg!("commands-palette-groups-commits"),
         Source::GitHub => msg!("commands-palette-groups-github"),
         Source::Tool => msg!("commands-palette-groups-tools"),
+        Source::Symbol => msg!("commands-palette-groups-symbols"),
     }
 }
 
@@ -231,6 +237,7 @@ impl Palette {
             found: Vec::new(),
             deep,
             deep_found: Vec::new(),
+            symbols: Vec::new(),
             running: None,
             frecency,
             groups: Vec::new(),
@@ -242,6 +249,21 @@ impl Palette {
         };
         palette.search(cx);
         palette
+    }
+
+    /// Reads the symbols of the file shown: its text and its language.
+    pub fn read_symbols(&mut self, text: String, language: String, cx: &mut Context<Self>) {
+        let task = cx.background_spawn(async move { outline(&text, &language) });
+        cx.spawn(async move |this, cx| {
+            let symbols = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.symbols = symbols;
+                if this.query.scope == Scope::Symbols {
+                    this.search(cx);
+                }
+            });
+        })
+        .detach();
     }
 
     /// The titles of the results, in order (tests).
@@ -427,6 +449,12 @@ impl Palette {
                     order.into_iter().map(|i| row(Item::Snippet(i))).collect(),
                 ));
             }
+        } else if scope == Scope::Symbols {
+            // In the order of the file.
+            let rows: Vec<Row> = (0..self.symbols.len()).map(|i| row(Item::Symbol(i))).collect();
+            if !rows.is_empty() {
+                groups.push((source_title(Source::Symbol), rows));
+            }
         } else if scope == Scope::Settings {
             let rows = self.settings("", cx).into_iter().map(|k| row(Item::Setting(k)));
             groups.push((source_title(Source::Setting), rows.collect()));
@@ -538,6 +566,19 @@ impl Palette {
                 }
             }));
         }
+        if query.scope.includes(Source::Symbol) {
+            let names: Vec<String> = self.symbols.iter().map(|s| s.name.clone()).collect();
+            let found = rank(&names, &query.text);
+            let count = found.len();
+            hits.extend(found.into_iter().enumerate().map(|(position, i)| Hit {
+                source: Source::Symbol,
+                score: search::base_score(&names[i], &query.text, position, count),
+                item: Row {
+                    item: Item::Symbol(i),
+                    matched: Vec::new(),
+                },
+            }));
+        }
         let count = self.found.len();
         hits.extend(self.found.iter().enumerate().map(|(position, f)| {
             let base = search::base_score(&f.title, &query.text, position, count);
@@ -589,6 +630,7 @@ impl Palette {
     }
 
     /// Notes the choice of `row`, then closes with its action.
+    #[allow(clippy::too_many_lines, reason = "one arm per kind of result")]
     fn choose(&mut self, position: usize, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         if self.pending.is_some() {
             self.search(cx);
@@ -670,6 +712,16 @@ impl Palette {
                 };
                 self.close_with(&key, None, window, cx);
                 crate::shell::open_found(&found, window, cx);
+                return;
+            }
+            Item::Symbol(i) => {
+                let Some(symbol) = self.symbols.get(i) else {
+                    return;
+                };
+                let action = Action::GoToPlace(symbol.line, symbol.column);
+                // Not remembered: it means nothing in another file.
+                nexora_widgets::dialog::close(window, cx);
+                cx.emit(DialogDone(Some(action)));
                 return;
             }
             Item::Search(text) => {
@@ -883,6 +935,26 @@ impl Palette {
                     .child(side(found.place.title.clone(), theme))
                     .into_any_element()
             }
+            Item::Symbol(i) => {
+                let symbol = self.symbols.get(*i)?;
+                #[allow(clippy::cast_precision_loss, reason = "a few levels")]
+                let indent = if self.query.text.is_empty() {
+                    symbol.depth.min(8) as f32 * 14.0
+                } else {
+                    0.0
+                };
+                base.accessible(Role::ListBoxOption, symbol.name.clone())
+                    .child(
+                        div().flex_none().ml(px(indent)).child(
+                            Icon::new(crate::views::files::outline::icon_of(symbol.kind))
+                                .size(IconSize::Sm)
+                                .color(theme.palette.text_muted),
+                        ),
+                    )
+                    .child(div().flex_1().min_w_0().truncate().child(symbol.name.clone()))
+                    .child(side(symbol.line.to_string(), theme))
+                    .into_any_element()
+            }
             Item::Search(text) => base
                 .accessible(Role::ListBoxOption, text.clone())
                 .child(
@@ -988,6 +1060,10 @@ impl Palette {
                     .child(hint("Enter", msg!("commands-palette-openItem"), cx))
                     .into_any_element()
             }
+            Item::Symbol(_) => line
+                .child(div().flex_1().child(t(&msg!("commands-palette-symbolHint"), cx)))
+                .child(hint("Enter", msg!("commands-palette-openItem"), cx))
+                .into_any_element(),
             Item::Search(_) => line
                 .child(div().flex_1())
                 .child(hint("Enter", msg!("commands-palette-searchAgain"), cx))
@@ -1072,6 +1148,7 @@ impl Render for Palette {
             (Scope::Commits, msg!("commands-palette-scopes-commits")),
             (Scope::Branches, msg!("commands-palette-scopes-branches")),
             (Scope::Settings, msg!("commands-palette-scopes-settings")),
+            (Scope::Symbols, msg!("commands-palette-scopes-symbols")),
         ]
         .into_iter()
         .map(|(scope, label)| {
@@ -1177,6 +1254,7 @@ impl SharedId {
             Scope::Commits => "palette-scope-commits",
             Scope::Branches => "palette-scope-branches",
             Scope::Settings => "palette-scope-settings",
+            Scope::Symbols => "palette-scope-symbols",
         }
     }
 }

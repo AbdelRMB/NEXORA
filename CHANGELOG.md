@@ -67,6 +67,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - GitHub : plusieurs comptes connectés à la fois, avec un compte principal et un compte au choix par propriétaire ou par dépôt.
 - Fichiers : voir qui a modifié chaque ligne (*blame*), depuis l’aperçu ou le menu d’un fichier. Un clic ouvre le commit dans l’onglet *Git*.
 - Recherche des projets : les distributions WSL peuvent être incluses (*Paramètres › Projets*). Seuls leurs dossiers personnels sont parcourus.
+- Éditeur : plan du fichier (fonctions, types, titres…) à côté du texte, et `Ctrl+Maj+O` pour aller à un symbole. Rust, TypeScript, JavaScript, Python, Go, C, C++, C#, Java, CSS, Markdown, JSON, YAML, TOML, SQL, Bash et PowerShell.
 
 ### Corrigé
 

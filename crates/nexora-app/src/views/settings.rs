@@ -897,6 +897,7 @@ fn generic_keys(section: SettingsSection) -> Option<&'static [&'static str]> {
             definitions::EDITOR_WHITESPACE,
             definitions::EDITOR_INDENT_GUIDES,
             definitions::EDITOR_WORD_WRAP,
+            definitions::EDITOR_OUTLINE,
             definitions::WORKSPACE_TERMINALS,
         ]),
         _ => None,

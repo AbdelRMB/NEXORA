@@ -193,3 +193,7 @@ files-workflow-openExpression = une expression n’est pas refermée
 files-blame-title = Qui a modifié chaque ligne (blame)
 files-blame-uncommitted = Pas encore commité
 files-showBlame = Voir qui a modifié chaque ligne
+files-outline-title = Plan
+files-outline-toggle = Plan du fichier
+files-outline-empty = Aucun symbole dans ce fichier.
+files-outline-noFile = Ouvrez un fichier d’un projet pour lister ses symboles.

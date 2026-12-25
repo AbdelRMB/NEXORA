@@ -193,3 +193,7 @@ files-workflow-openExpression = an expression is not closed
 files-blame-title = Who changed each line (blame)
 files-blame-uncommitted = Not committed yet
 files-showBlame = Show who changed each line
+files-outline-title = Outline
+files-outline-toggle = Outline of the file
+files-outline-empty = No symbol in this file.
+files-outline-noFile = Open a file of a project to list its symbols.
