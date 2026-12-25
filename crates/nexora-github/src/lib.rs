@@ -8,7 +8,9 @@
 //! the account (Device Flow or personal token) and keeps its token in the
 //! system vault.
 
+mod action_settings;
 mod alias;
+mod artifacts;
 mod auth;
 mod client;
 mod code;
@@ -53,7 +55,11 @@ mod tests;
 #[cfg(test)]
 mod tests_fake;
 
+pub use action_settings::{
+    Approver, DeployFrom, Environment, MAX_WAIT, Place, SecretName, Variable, valid_setting_name,
+};
 pub use alias::{parse_hostname, resolve_aliases, valid_alias};
+pub use artifacts::{Artifact, Cache, MAX_ARTIFACT};
 pub use auth::{
     ACCOUNT_CHANGED, Account, AccountChanged, Auth, AuthConfig, BASE_SCOPES, DEFAULT_OAUTH_URL, Device,
     EXTRA_SCOPES, User, valid_scopes,

@@ -23,6 +23,7 @@ use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize};
 
+use super::artifacts::Artifacts;
 use super::log::JobLogView;
 use super::{duration_text, state_label, state_look, state_tone};
 use crate::github::{FOLLOW_EVERY, GitHubService};
@@ -47,6 +48,8 @@ pub struct RunView {
     open: HashSet<u64>,
     /// The log shown in place of the jobs, with the name of its job.
     log: Option<(String, Entity<JobLogView>)>,
+    /// What the run left, shown below its jobs.
+    artifacts: Entity<Artifacts>,
     /// Raised by each read: an older one that ends later is ignored.
     reading: u64,
     /// The next read of a run that moves; none while it is not shown.
@@ -88,6 +91,7 @@ impl RunView {
         let chosen = cx.subscribe_in(&menu, window, |this, _, chosen: &MenuChosen, window, cx| {
             this.ask_rerun(chosen.0.as_ref() == "failed", window, cx);
         });
+        let artifacts = cx.new(|_| Artifacts::new(github.clone(), project.clone()));
         Self {
             github,
             project,
@@ -95,6 +99,7 @@ impl RunView {
             jobs: Loading::Idle,
             open: HashSet::new(),
             log: None,
+            artifacts,
             reading: 0,
             next: None,
             menu,
@@ -124,6 +129,7 @@ impl RunView {
             self.jobs = Loading::Busy;
         }
         self.next = None;
+        self.artifacts.update(cx, |a, cx| a.show(id, force, cx));
         self.reading += 1;
         let reading = self.reading;
         let (github, project) = (self.github.clone(), self.project.clone());
@@ -540,6 +546,7 @@ impl RunView {
                 .min_h_0()
                 .overflow_y_scroll()
                 .children(jobs.iter().map(|j| self.job(j, theme, cx)))
+                .child(self.artifacts.clone())
                 .scrollbar()
                 .into_any_element(),
         }

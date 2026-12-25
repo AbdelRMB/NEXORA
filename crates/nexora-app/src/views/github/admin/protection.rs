@@ -68,6 +68,7 @@ impl std::fmt::Debug for Protection {
 impl Section for Protection {
     type Data = RepoProtection;
     type Change = ProtectionChange;
+    type Query = ();
 
     fn state(&self) -> &State<RepoProtection> {
         &self.state
@@ -77,7 +78,7 @@ impl Section for Protection {
         &mut self.state
     }
 
-    fn read(github: &GitHubService, project: &str) -> Result<RepoProtection, AppError> {
+    fn read(github: &GitHubService, project: &str, (): &()) -> Result<RepoProtection, AppError> {
         github.repo_protection(project)
     }
 
@@ -290,7 +291,8 @@ impl Protection {
                     .variant(ButtonVariant::Ghost)
                     .size(ButtonSize::Sm)
                     .disabled(self.state.busy)
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        window.focus(&this.state.home, cx);
                         this.form = None;
                         this.state.error = None;
                         cx.notify();

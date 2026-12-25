@@ -114,6 +114,9 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `cursor-icon` | 1.2.0 | MIT OR Apache-2.0 OR Zlib | https://github.com/rust-windowing/cursor-icon |
 | `curve25519-dalek` | 5.1.0 | BSD-3-Clause | https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek |
 | `curve25519-dalek-derive` | 0.1.1 | MIT/Apache-2.0 | https://github.com/dalek-cryptography/curve25519-dalek |
+| `darling` | 0.23.0 | MIT | https://github.com/TedDriggs/darling |
+| `darling_core` | 0.23.0 | MIT | https://github.com/TedDriggs/darling |
+| `darling_macro` | 0.23.0 | MIT | https://github.com/TedDriggs/darling |
 | `data-url` | 0.3.2 | MIT OR Apache-2.0 | https://github.com/servo/rust-url |
 | `der` | 0.8.3 | Apache-2.0 OR MIT | https://github.com/RustCrypto/formats |
 | `deranged` | 0.5.9 | MIT OR Apache-2.0 | https://github.com/jhpratt/deranged |
@@ -121,6 +124,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `derive_more-impl` | 2.1.1 | MIT | https://github.com/JelteF/derive_more |
 | `digest` | 0.11.3 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | `displaydoc` | 0.2.7 | MIT OR Apache-2.0 | https://github.com/yaahc/displaydoc |
+| `dryoc` | 2.1.2 | MIT | https://github.com/brndnmtthws/dryoc |
 | `dunce` | 1.0.5 | CC0-1.0 OR MIT-0 OR Apache-2.0 | https://gitlab.com/kornelski/dunce |
 | `dyn-clone` | 1.0.20 | MIT OR Apache-2.0 | https://github.com/dtolnay/dyn-clone |
 | `ed25519` | 3.0.0 | Apache-2.0 OR MIT | https://github.com/RustCrypto/signatures |
@@ -207,6 +211,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `icu_provider` | 2.4.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | `icu_segmenter` | 2.4.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | `icu_segmenter_data` | 2.4.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
+| `ident_case` | 1.0.1 | MIT/Apache-2.0 | https://github.com/TedDriggs/ident_case |
 | `idna` | 1.1.0 | MIT OR Apache-2.0 | https://github.com/servo/rust-url/ |
 | `idna_adapter` | 1.2.2 | Apache-2.0 OR MIT | https://github.com/hsivonen/idna_adapter |
 | `image` | 0.25.10 | MIT OR Apache-2.0 | https://github.com/image-rs/image |
@@ -226,6 +231,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `jiff-static` | 0.2.46 | Unlicense OR MIT | https://github.com/BurntSushi/jiff |
 | `jiff-tzdb` | 0.1.10 | Unlicense OR MIT | https://github.com/BurntSushi/jiff |
 | `jiff-tzdb-platform` | 0.1.3 | Unlicense OR MIT | https://github.com/BurntSushi/jiff |
+| `keccak` | 0.2.4 | Apache-2.0 OR MIT | https://github.com/RustCrypto/sponges |
 | `kurbo` | 0.13.1 | Apache-2.0 OR MIT | https://github.com/linebender/kurbo |
 | `lazy_static` | 1.5.1 | MIT OR Apache-2.0 | https://github.com/rust-lang-nursery/lazy-static.rs |
 | `lebe` | 0.5.3 | BSD-3-Clause | https://github.com/johannesvollmer/lebe |
@@ -272,6 +278,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `parking_lot_core` | 0.9.12 | MIT OR Apache-2.0 | https://github.com/Amanieu/parking_lot |
 | `paste` | 1.0.15 | MIT OR Apache-2.0 | https://github.com/dtolnay/paste |
 | `pastey` | 0.1.1 | MIT OR Apache-2.0 | https://github.com/as1100k/pastey |
+| `pastey` | 0.2.3 | MIT OR Apache-2.0 | https://github.com/as1100k/pastey |
 | `pem-rfc7468` | 1.0.0 | Apache-2.0 OR MIT | https://github.com/RustCrypto/formats |
 | `percent-encoding` | 2.3.2 | MIT OR Apache-2.0 | https://github.com/servo/rust-url/ |
 | `pico-args` | 0.5.0 | MIT | https://github.com/RazrFalcon/pico-args |
@@ -363,6 +370,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `static_assertions` | 1.1.0 | MIT OR Apache-2.0 | https://github.com/nvzqz/static-assertions-rs |
 | `streaming-iterator` | 0.1.9 | MIT OR Apache-2.0 | https://github.com/sfackler/streaming-iterator |
 | `strict-num` | 0.1.1 | MIT | https://github.com/RazrFalcon/strict-num |
+| `strsim` | 0.11.1 | MIT | https://github.com/rapidfuzz/strsim-rs |
 | `strum` | 0.28.0 | MIT | https://github.com/Peternator7/strum |
 | `strum_macros` | 0.28.0 | MIT | https://github.com/Peternator7/strum |
 | `subtle` | 2.6.1 | BSD-3-Clause | https://github.com/dalek-cryptography/subtle |
@@ -457,6 +465,8 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `which` | 8.0.7 | MIT | https://github.com/harryfei/which-rs.git |
 | `winapi` | 0.3.9 | MIT/Apache-2.0 | https://github.com/retep998/winapi-rs |
 | `winapi-util` | 0.1.11 | Unlicense OR MIT | https://github.com/BurntSushi/winapi-util |
+| `wincode` | 0.6.3 | Apache-2.0 | https://github.com/anza-xyz/wincode |
+| `wincode-derive` | 0.5.1 | Apache-2.0 | https://github.com/anza-xyz/wincode |
 | `windows` | 0.101.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | `windows` | 0.57.0 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | `windows` | 0.61.3 | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |

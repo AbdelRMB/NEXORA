@@ -28,6 +28,7 @@ use super::conversation::Loading;
 use crate::git::{OPERATION_COMPLETED, OperationCompleted};
 use crate::github::{FOLLOW_EVERY, GitHubService, WORKFLOW_COMPLETED, WorkflowCompleted};
 
+pub mod artifacts;
 pub mod log;
 pub mod start;
 pub mod view;

@@ -1166,6 +1166,9 @@ pub use admin::{
     IntegrationChange, PeopleChange, ProtectionChange, RepoAdmin, RepoIntegrations, RepoPeople,
     RepoProtection,
 };
+#[path = "github_workflows.rs"]
+mod workflow_settings;
+pub use workflow_settings::{ActionsChange, RepoActions, read_secret_file};
 #[path = "github_mentions.rs"]
 mod mentions;
 #[path = "github_sorting.rs"]

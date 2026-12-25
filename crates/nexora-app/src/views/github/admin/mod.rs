@@ -1,12 +1,13 @@
 //! The administration of a repository on GitHub: its general settings, who
 //! has access to it, how its branches are protected, what it is
-//! connected to and its danger zone. Only what changed is sent, and what
+//! connected to, what its workflows are given and its danger zone. Only what changed is sent, and what
 //! cannot be undone is confirmed first.
 
 mod integrations;
 mod people;
 mod protection;
 mod section;
+mod workflows;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
@@ -35,6 +36,7 @@ use self::integrations::Integrations;
 use self::people::People;
 use self::protection::Protection;
 use self::section::{HEIGHT, error_line, notice};
+use self::workflows::Workflows;
 use super::conversation::Loading;
 use crate::github::{GitHubService, RepoAdmin};
 
@@ -48,15 +50,17 @@ enum Part {
     People,
     Protection,
     Integrations,
+    Workflows,
     Danger,
 }
 
 impl Part {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::General,
         Self::People,
         Self::Protection,
         Self::Integrations,
+        Self::Workflows,
         Self::Danger,
     ];
 
@@ -66,6 +70,7 @@ impl Part {
             Self::People => "people",
             Self::Protection => "protection",
             Self::Integrations => "integrations",
+            Self::Workflows => "workflows",
             Self::Danger => "danger",
         }
     }
@@ -76,6 +81,7 @@ impl Part {
             Self::People => msg!("github-admin-people"),
             Self::Protection => msg!("github-admin-protection"),
             Self::Integrations => msg!("github-admin-integrations"),
+            Self::Workflows => msg!("github-admin-workflows"),
             Self::Danger => msg!("github-admin-danger"),
         }
     }
@@ -115,6 +121,7 @@ pub struct AdminDialog {
     people: Option<Entity<People>>,
     protection: Option<Entity<Protection>>,
     integrations: Option<Entity<Integrations>>,
+    workflows: Option<Entity<Workflows>>,
     loaded: Loading<RepoAdmin>,
     /// The settings chosen; the texts are in the fields.
     draft: RepoSettings,
@@ -220,6 +227,7 @@ impl AdminDialog {
             people: None,
             protection: None,
             integrations: None,
+            workflows: None,
             loaded: Loading::Busy,
             draft: RepoSettings::default(),
             name,
@@ -710,6 +718,9 @@ impl AdminDialog {
             Part::Integrations if self.integrations.is_none() => {
                 self.integrations = Some(cx.new(|cx| Integrations::new(github, project, close, window, cx)));
             }
+            Part::Workflows if self.workflows.is_none() => {
+                self.workflows = Some(cx.new(|cx| Workflows::new(github, project, close, window, cx)));
+            }
             _ => {}
         }
         cx.notify();
@@ -764,7 +775,7 @@ impl Render for AdminDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let own = match (&self.loaded, self.part) {
-            (_, Part::People | Part::Protection | Part::Integrations) => None,
+            (_, Part::People | Part::Protection | Part::Integrations | Part::Workflows) => None,
             (Loading::Idle | Loading::Busy, _) => {
                 Some(div().p(px(16.0)).child(Spinner::new()).into_any_element())
             }
@@ -838,6 +849,7 @@ impl Render for AdminDialog {
                             .clone()
                             .filter(|_| self.part == Part::Integrations),
                     )
+                    .children(self.workflows.clone().filter(|_| self.part == Part::Workflows))
                     .children(error),
             )
             .footer(footer)

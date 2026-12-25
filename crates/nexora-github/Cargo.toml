@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+dryoc.workspace = true
 nexora-core.workspace = true
 nexora-db.workspace = true
 nexora-process.workspace = true

@@ -1671,3 +1671,114 @@ fn webhooks_keys_and_the_site_are_managed() {
         json!({"build_type": "workflow", "cname": "docs.example.com"})
     );
 }
+
+#[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one repository, its answers and what is sent"
+)]
+fn secrets_are_sealed_and_the_rest_is_managed() {
+    use crate::{DeployFrom, Environment, Place, Variable};
+    use nexora_secrets::Secret;
+    use serde_json::json;
+    let gh = github(1);
+    let at = |rest: &str| format!("/repos/octo/repo-1{rest}");
+    let public = wire::to_base64(&[9; 32]);
+    gh.with(|s| {
+        s.routes.extend([
+            (
+                at("/actions/secrets"),
+                json!({"secrets": [{"name": "TOKEN", "updated_at": "2026-12-01T10:00:00Z"}]}),
+            ),
+            (
+                at("/actions/secrets/public-key"),
+                json!({"key_id": "k1", "key": public.clone()}),
+            ),
+            (
+                "/orgs/octo/actions/secrets/public-key".into(),
+                json!({"key_id": "k2", "key": public}),
+            ),
+            (
+                "/orgs/octo/actions/secrets/SHARED".into(),
+                json!({"name": "SHARED", "visibility": "all"}),
+            ),
+            (
+                at("/environments/pre%20prod/variables"),
+                json!({"variables": [{"name": "URL", "value": "x"}]}),
+            ),
+            (
+                at("/actions/caches"),
+                json!({"actions_caches": [{"id": 9, "key": "cargo", "ref": "refs/heads/main"}]}),
+            ),
+            (
+                at("/actions/runs/7/artifacts"),
+                json!({"artifacts": [{"id": 5, "name": "setup", "size_in_bytes": 12}]}),
+            ),
+            ("/users/ada".into(), json!({"login": "ada", "id": 42})),
+        ]);
+        for route in [
+            "PUT /repos/octo/repo-1/actions/secrets/TOKEN",
+            "PUT /orgs/octo/actions/secrets/SHARED",
+            "PUT /orgs/octo/actions/secrets/NEW",
+            "PATCH /repos/octo/repo-1/actions/variables/URL",
+            "DELETE /repos/octo/repo-1/actions/secrets/TOKEN",
+            "PUT /repos/octo/repo-1/environments/production",
+            "DELETE /repos/octo/repo-1/actions/caches/9",
+            "DELETE /repos/octo/repo-1/actions/artifacts/5",
+        ] {
+            s.write_routes.insert(route.into(), (200, json!({})));
+        }
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let (c, owner, name) = (&f.client, "octo", "repo-1");
+    let here = Place::Repository;
+    assert_eq!(c.action_secrets(owner, name, &here).unwrap()[0].name, "TOKEN");
+    let value = Secret::new("typed value");
+    c.set_action_secret(owner, name, &here, "TOKEN", &value).unwrap();
+    c.set_action_secret(owner, name, &Place::Organization, "SHARED", &value)
+        .unwrap();
+    c.set_action_secret(owner, name, &Place::Organization, "NEW", &value)
+        .unwrap();
+    assert!(
+        c.set_action_secret(owner, name, &here, "GITHUB_X", &value)
+            .is_err()
+    );
+    let staging = Place::Environment("pre prod".into());
+    let mut url = c.action_variables(owner, name, &staging).unwrap().remove(0);
+    assert_eq!(
+        url,
+        Variable {
+            name: "URL".into(),
+            value: "x".into()
+        }
+    );
+    url.value = "y".into();
+    c.set_action_variable(owner, name, &here, Some("URL"), &url)
+        .unwrap();
+    c.delete_action_setting(owner, name, &here, "TOKEN", true)
+        .unwrap();
+    let env = Environment {
+        name: "production".into(),
+        wait: 5,
+        from: DeployFrom::Protected,
+        ..Environment::default()
+    };
+    c.save_environment(owner, name, &env, &["ada".into()]).unwrap();
+    assert_eq!(c.caches(owner, name).unwrap()[0].branch(), "main");
+    c.delete_cache(owner, name, 9).unwrap();
+    assert_eq!(c.artifacts(owner, name, 7, false).unwrap()[0].size, 12);
+    c.delete_artifact(owner, name, 5).unwrap();
+    let writes = gh.with(|s| s.writes.clone());
+    assert!(!format!("{writes:?}").contains("typed value"));
+    assert_eq!(writes[0].2["key_id"], "k1");
+    // Who may use it does not change; a new one is for this repository alone.
+    assert_eq!(writes[1].2["visibility"], "all");
+    assert_eq!(writes[2].2["visibility"], "selected");
+    let env = writes.iter().find(|w| w.1.ends_with("production")).unwrap();
+    assert_eq!(
+        env.2,
+        json!({"wait_timer": 5, "prevent_self_review": false, "reviewers": [{"type": "User", "id": 42}],
+            "deployment_branch_policy": {"protected_branches": true, "custom_branch_policies": false}})
+    );
+}

@@ -54,6 +54,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - - GitHub : voir qui a accès à un dépôt, inviter quelqu’un, changer son rôle ou retirer son accès, et gérer les équipes d’une organisation.
 - - GitHub : protéger les branches d’un dépôt : rulesets créés, modifiés ou supprimés dans NEXORA, et protection classique affichée.
 - - GitHub : webhooks, clés de déploiement et site GitHub Pages d’un dépôt, gérés dans son administration.
+- - GitHub Actions : télécharger ou supprimer les artefacts d’une exécution, et gérer les caches, les secrets, les variables et les environnements d’un dépôt depuis son administration.
 
 ### Corrigé
 

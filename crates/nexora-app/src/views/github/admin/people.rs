@@ -71,6 +71,7 @@ fn role_text(name: &str) -> Text {
 impl Section for People {
     type Data = RepoPeople;
     type Change = PeopleChange;
+    type Query = ();
 
     fn state(&self) -> &State<RepoPeople> {
         &self.state
@@ -80,7 +81,7 @@ impl Section for People {
         &mut self.state
     }
 
-    fn read(github: &GitHubService, project: &str) -> Result<RepoPeople, AppError> {
+    fn read(github: &GitHubService, project: &str, (): &()) -> Result<RepoPeople, AppError> {
         github.repo_people(project)
     }
 

@@ -49,6 +49,8 @@ gpui_platform = "0.3"
 notify = { version = "8", default-features = false }
 png = "0.18"
 resvg = { version = "0.49", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
+# Sealed boxes (libsodium format), for the secrets GitHub keeps.
+dryoc = { version = "2.1.2", default-features = false, features = ["std"] }
 regex = "1"
 roxmltree = "0.21"
 rusqlite = { version = "0.44", features = ["bundled"] }

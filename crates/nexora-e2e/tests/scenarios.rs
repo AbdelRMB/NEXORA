@@ -1302,3 +1302,120 @@ fn what_a_repository_is_connected_to_is_managed() {
     app.shot("pages");
     app.close();
 }
+
+/// What the workflows of octo/demo are given and leave behind.
+fn with_workflows(world: &World) {
+    let at = |rest: &str| format!("/repos/octo/demo{rest}");
+    world.github.with(|s| {
+        s.routes.extend([
+            (
+                at("/actions/secrets"),
+                json!({"secrets": [{"name": "DEPLOY_TOKEN", "updated_at": "2026-12-01T10:00:00Z"},
+                    {"name": "SIGNING_KEY", "updated_at": "2026-10-01T10:00:00Z"}]}),
+            ),
+            (
+                at("/actions/secrets/public-key"),
+                json!({"key_id": "k1", "key": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk="}),
+            ),
+            (
+                at("/actions/variables"),
+                json!({"variables": [{"name": "API_URL", "value": "https://api.example.com/with/a/rather/long/path/that/has/to/be/cut/before/the/buttons"}]}),
+            ),
+            (
+                at("/environments"),
+                json!({"environments": [
+                    {"name": "production", "deployment_branch_policy": {"protected_branches": true, "custom_branch_policies": false},
+                        "protection_rules": [{"type": "wait_timer", "wait_timer": 30},
+                            {"type": "required_reviewers", "reviewers": [{"type": "User", "reviewer": {"login": "ada", "id": 1}}]}]},
+                    {"name": "staging", "protection_rules": []}]}),
+            ),
+            (
+                at("/actions/caches"),
+                json!({"actions_caches": [{"id": 9, "key": "cargo-windows-0123456789abcdef", "ref": "refs/heads/main",
+                    "size_in_bytes": 734_003_200_u64, "last_accessed_at": "2026-12-20T10:00:00Z"}]}),
+            ),
+            (
+                at("/actions/runs"),
+                json!({"workflow_runs": [{"id": 7, "name": "CI", "display_title": "Build the installer", "run_number": 12,
+                    "status": "completed", "conclusion": "success", "head_branch": "main", "head_sha": "a".repeat(40),
+                    "event": "push", "created_at": "2026-12-20T10:00:00Z", "updated_at": "2026-12-20T10:05:00Z"}]}),
+            ),
+            (
+                at("/actions/runs/7"),
+                json!({"id": 7, "name": "CI", "display_title": "Build the installer", "run_number": 12,
+                    "status": "completed", "conclusion": "success", "head_branch": "main", "head_sha": "a".repeat(40),
+                    "event": "push", "created_at": "2026-12-20T10:00:00Z", "updated_at": "2026-12-20T10:05:00Z"}),
+            ),
+            (
+                at("/actions/runs/7/jobs"),
+                json!({"jobs": [{"id": 70, "name": "build", "status": "completed", "conclusion": "success",
+                    "started_at": "2026-12-20T10:00:00Z", "completed_at": "2026-12-20T10:05:00Z", "steps": []}]}),
+            ),
+            (
+                at("/actions/runs/7/artifacts"),
+                json!({"artifacts": [
+                    {"id": 5, "name": "installer-windows-x64", "size_in_bytes": 48_000_000, "expired": false, "expires_at": "2099-01-01T00:00:00Z"},
+                    {"id": 6, "name": "coverage", "size_in_bytes": 120_000, "expired": true, "expires_at": "2026-01-01T00:00:00Z"}]}),
+            ),
+        ]);
+        for route in ["PUT /repos/octo/demo/actions/secrets/NEW_TOKEN", "DELETE /repos/octo/demo/actions/artifacts/5"] {
+            s.write_routes.insert(route.into(), (201, json!({})));
+        }
+    });
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn what_workflows_are_given_and_leave_is_managed() {
+    let world = World::new();
+    world.repository("demo");
+    shared(&world);
+    with_workflows(&world);
+    let app = world.start();
+    administration(&app);
+    app.click_last(Control::TAB, &app.t(&msg!("github-admin-workflows")));
+    app.find(Control::BUTTON, &app.t(&msg!("github-workflows-addSecret")));
+    app.shot("workflows");
+    app.click(Control::BUTTON, &msg!("github-workflows-addSecret"));
+    app.fill(&app.t(&msg!("github-workflows-name")), "NEW_TOKEN");
+    app.click_named(Control::EDIT, &app.t(&msg!("github-workflows-value")));
+    app.type_text("typed-secret");
+    app.shot("workflow-secret");
+    app.click(Control::BUTTON, &msg!("github-pulls-editSave"));
+    wait_for("the secret is sent, sealed", || {
+        world.github.with(|s| {
+            s.writes
+                .iter()
+                .any(|w| w.2["key_id"] == "k1" && w.2["encrypted_value"] != "typed-secret")
+        })
+    });
+    app.find(Control::BUTTON, &app.t(&msg!("github-workflows-addSecret")));
+    app.scroll(-20);
+    app.shot("workflows-end");
+    app.click(
+        Control::BUTTON,
+        &msg!("github-workflows-edit", name = "production"),
+    );
+    app.find(Control::EDIT, &app.t(&msg!("github-workflows-approvers")));
+    app.shot("workflow-environment");
+    app.press(Key::Escape);
+    app.click(Control::TAB, &msg!("git-desktop-actions"));
+    app.click_named(Control::LIST_ITEM, "CI #12");
+    app.find(
+        Control::BUTTON,
+        &app.t(&msg!("github-artifact-download", name = "installer-windows-x64")),
+    );
+    app.shot("artifacts");
+    app.click(
+        Control::BUTTON,
+        &msg!("github-artifact-delete", name = "installer-windows-x64"),
+    );
+    app.shot("artifact-delete");
+    app.click(Control::BUTTON, &msg!("github-integration-deleteAction"));
+    wait_for("the artifact is deleted", || {
+        world
+            .github
+            .with(|s| s.writes.iter().any(|w| w.1.ends_with("/artifacts/5")))
+    });
+    app.close();
+}

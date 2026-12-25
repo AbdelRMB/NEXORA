@@ -24,23 +24,26 @@ use crate::github::GitHubService;
 pub(super) const HEIGHT: f32 = 460.0;
 
 /// The state of a part.
-pub(super) struct State<D> {
+pub(super) struct State<D, Q = ()> {
     pub(super) github: GitHubService,
     pub(super) project: String,
+    /// Which part of the data is read.
+    pub(super) query: Q,
     pub(super) data: Loading<D>,
     pub(super) confirm: Option<(Entity<ConfirmDialog>, Subscription)>,
     pub(super) busy: bool,
     pub(super) error: Option<AppError>,
     /// Gets the focus once a change is done: the button pressed may be
     /// disabled or gone, and the keys lost with it.
-    home: FocusHandle,
+    pub(super) home: FocusHandle,
 }
 
-impl<D> State<D> {
-    pub(super) const fn new(github: GitHubService, project: String, home: FocusHandle) -> Self {
+impl<D, Q: Default> State<D, Q> {
+    pub(super) fn new(github: GitHubService, project: String, home: FocusHandle) -> Self {
         Self {
             github,
             project,
+            query: Q::default(),
             data: Loading::Idle,
             confirm: None,
             busy: false,
@@ -64,10 +67,12 @@ pub(super) trait Section: Render + Sized + 'static {
     type Data: Send + 'static;
     /// What it changes.
     type Change: Send + 'static;
+    /// Which part of the data is read; nothing when it is read whole.
+    type Query: Clone + Default + PartialEq + Send + 'static;
 
-    fn state(&self) -> &State<Self::Data>;
-    fn state_mut(&mut self) -> &mut State<Self::Data>;
-    fn read(github: &GitHubService, project: &str) -> Result<Self::Data, AppError>;
+    fn state(&self) -> &State<Self::Data, Self::Query>;
+    fn state_mut(&mut self) -> &mut State<Self::Data, Self::Query>;
+    fn read(github: &GitHubService, project: &str, query: &Self::Query) -> Result<Self::Data, AppError>;
     fn apply(github: &GitHubService, project: &str, change: Self::Change) -> Result<(), AppError>;
     /// The data was just read.
     fn arrived(&mut self, _: &mut Window, _: &mut Context<Self>) {}
@@ -81,10 +86,16 @@ pub(super) trait Section: Render + Sized + 'static {
             state.data = Loading::Busy;
         }
         let (github, project) = (state.github.clone(), state.project.clone());
-        let task = cx.background_spawn(async move { Self::read(&github, &project) });
+        let query = state.query.clone();
+        let asked = query.clone();
+        let task = cx.background_spawn(async move { Self::read(&github, &project, &query) });
         cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
             let _ = this.update_in(cx, |this, window, cx| {
+                // Something else was asked since.
+                if this.state().query != asked {
+                    return;
+                }
                 match result {
                     Ok(data) => {
                         this.state_mut().data = Loading::Ready(data);

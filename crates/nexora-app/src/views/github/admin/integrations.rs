@@ -58,6 +58,7 @@ impl std::fmt::Debug for Integrations {
 impl Section for Integrations {
     type Data = RepoIntegrations;
     type Change = IntegrationChange;
+    type Query = ();
 
     fn state(&self) -> &State<RepoIntegrations> {
         &self.state
@@ -67,7 +68,7 @@ impl Section for Integrations {
         &mut self.state
     }
 
-    fn read(github: &GitHubService, project: &str) -> Result<RepoIntegrations, AppError> {
+    fn read(github: &GitHubService, project: &str, (): &()) -> Result<RepoIntegrations, AppError> {
         github.repo_integrations(project)
     }
 
@@ -159,6 +160,8 @@ impl Integrations {
         for field in [&self.secret, &self.key, &self.title] {
             field.update(cx, |f, cx| f.load_text("", window, cx));
         }
+        // The button pressed goes away with the form.
+        window.focus(&self.state.home, cx);
         cx.notify();
     }
 
@@ -219,6 +222,7 @@ impl Integrations {
         });
         self.domain
             .update(cx, |f, cx| f.load_text(&draft.domain, window, cx));
+        window.focus(&self.domain.focus_handle(cx), cx);
         self.form = Some(Form::Pages(draft));
     }
 
