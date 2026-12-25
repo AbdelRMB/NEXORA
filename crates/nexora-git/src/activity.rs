@@ -70,6 +70,21 @@ impl Git {
         Ok(self.run(&c, cancel)?.stdout_text().trim().to_string())
     }
 
+    /// Every reference and the commit it points to: unchanged, the
+    /// history, the branches and the tags are too.
+    ///
+    /// # Errors
+    ///
+    /// The `GIT_*` codes.
+    pub fn all_refs(&self, dir: &str, cancel: &CancelToken) -> Result<String, AppError> {
+        let c = Command::new(
+            OpKind::Read,
+            Some(dir),
+            &["for-each-ref", "--format=%(objectname) %(refname)"],
+        );
+        Ok(self.run(&c, cancel)?.stdout_text())
+    }
+
     /// The commits of the user on the local branches during the last
     /// `days` days, by day of the computer (days since 1970). Merges are
     /// left out.

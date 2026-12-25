@@ -193,6 +193,12 @@ pub struct GitView {
     init: Option<(Entity<init::InitDialog>, Subscription)>,
     picker: Option<(Entity<picker::BranchPicker>, Subscription)>,
     focus: FocusHandle,
+    window: gpui::AnyWindowHandle,
+    /// The references at the last read: once they move, the history, the
+    /// branches and the tags shown are read again.
+    refs: Option<String>,
+    /// Tells what changes the repository, wherever it comes from.
+    follow: Option<std::sync::Arc<crate::git::Follow>>,
     subscriptions: Vec<Subscription>,
 }
 
@@ -276,6 +282,12 @@ impl GitView {
             },
         );
         service.request_active(&id);
+        subscriptions.push(cx.observe_window_activation(window, |this, window, _| {
+            // Back from another program: what it did shows at once.
+            if window.is_window_active() {
+                this.service.request_active(&this.id);
+            }
+        }));
         let mut view = Self {
             service,
             id,
@@ -310,9 +322,13 @@ impl GitView {
             init: None,
             picker: None,
             focus: cx.focus_handle(),
+            window: window.window_handle(),
+            refs: None,
+            follow: None,
             subscriptions,
         };
         view.load_info(cx);
+        view.follow(cx);
         if let Some((_, path, history)) = cx.default_global::<Asked>().0.take_if(|(id, ..)| *id == view.id) {
             if history {
                 view.history_of(path, window, cx);
@@ -372,6 +388,52 @@ impl GitView {
         .detach();
     }
 
+    /// Follows the repository as long as the view lives.
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        let (service, id) = (self.service.clone(), self.id.clone());
+        let task = cx.background_spawn(async move { service.follow(&id) });
+        cx.spawn(async move |this, cx| {
+            let follow = task.await;
+            let _ = this.update(cx, |this, _| match follow {
+                Ok(follow) => this.follow = Some(follow),
+                Err(e) => tracing::info!(error = %e, "the repository is not followed"),
+            });
+        })
+        .detach();
+    }
+
+    /// The references moved (a commit, a push, a fetch, made here or
+    /// elsewhere): the lists shown are read again.
+    fn refs_loaded(&mut self, refs: Option<String>, cx: &mut Context<Self>) {
+        let moved = refs.is_some() && self.refs.is_some() && self.refs != refs;
+        if refs.is_some() {
+            self.refs = refs;
+        }
+        if !moved {
+            return;
+        }
+        let (window, this) = (self.window, cx.entity().downgrade());
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                let _ = this.update(cx, |this, cx| this.refresh_lists(window, cx));
+            });
+        });
+    }
+
+    /// Reads again the lists already shown.
+    fn refresh_lists(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.history.loaded_once {
+            self.load_history(false, window, cx);
+        }
+        if self.tags.loaded_once {
+            self.load_tags(cx);
+        }
+        self.refresh_worktrees(window, cx);
+        if self.branches.list.ready().is_some() {
+            self.load_branches(window, cx);
+        }
+    }
+
     /// Reads the details again, soon (a burst of events gives one read).
     fn reload(&mut self, cx: &mut Context<Self>) {
         if self.loading {
@@ -401,9 +463,9 @@ impl GitView {
         self.loading = true;
         let epoch = self.index.epoch;
         let (service, id) = (self.service.clone(), self.id.clone());
-        let task = cx.background_spawn(async move { service.details(&id) });
+        let task = cx.background_spawn(async move { (service.details(&id), service.refs(&id).ok()) });
         cx.spawn(async move |this, cx| {
-            let result = task.await;
+            let (result, refs) = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.loading = false;
                 if epoch != this.index.epoch {
@@ -415,6 +477,7 @@ impl GitView {
                     Ok(details) => {
                         let details = Rc::new(details);
                         this.details_loaded(&details, cx);
+                        this.refs_loaded(refs, cx);
                         this.details = Loaded::Ready(details);
                     }
                     Err(e) => this.details = Loaded::Failed(e),
@@ -466,19 +529,8 @@ impl GitView {
     ) {
         self.work(window, cx, work, move |this, result, window, cx| {
             notify(result, done, cx);
-            // The commits may have changed: the history read again shows them.
-            if this.history.loaded_once {
-                this.load_history(false, window, cx);
-            }
-            // So may the tags: created, deleted or sent.
-            if this.tags.loaded_once {
-                this.load_tags(cx);
-            }
-            this.refresh_worktrees(window, cx);
-            // And the last commit of the branches (merge, rebase).
-            if this.branches.list.ready().is_some() {
-                this.load_branches(window, cx);
-            }
+            // The commits, the tags and the branches may have changed.
+            this.refresh_lists(window, cx);
         });
     }
 

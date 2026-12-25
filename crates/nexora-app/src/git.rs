@@ -69,6 +69,10 @@ const SIZE_TTL: Duration = Duration::from_mins(10);
 const AUTO_FETCH_FIRST: Duration = Duration::from_mins(2);
 /// How often the automatic fetch checks its setting.
 const AUTO_FETCH_CHECK: Duration = Duration::from_mins(1);
+/// Quiet time awaited before reading the status of a project followed.
+const FOLLOW_DEBOUNCE: Duration = Duration::from_millis(150);
+/// How often a project whose folder tells nothing is read.
+const FOLLOW_POLL: Duration = Duration::from_secs(4);
 /// Git processes run at the same time.
 const PROCESS_LIMIT: usize = 8;
 /// Start of a stash made when leaving a branch with changes (never
@@ -188,6 +192,14 @@ struct Inner {
     background: Mutex<Option<(CancelToken, Vec<JoinHandle<()>>)>>,
     last_fetch: Mutex<Option<Instant>>,
     last_refresh: Mutex<Option<Duration>>,
+    /// The projects followed ([`GitService::follow`]).
+    followed: Mutex<HashMap<String, std::sync::Weak<Follow>>>,
+}
+
+/// A project whose status follows its files.
+#[derive(Debug)]
+pub struct Follow {
+    _watcher: Option<nexora_files::Watcher>,
 }
 
 /// The Git operations. Clones share the same service. Every method blocks:
@@ -255,6 +267,7 @@ impl GitService {
                 background: Mutex::new(None),
                 last_fetch: Mutex::new(None),
                 last_refresh: Mutex::new(None),
+                followed: Mutex::default(),
             }),
         }
     }
@@ -535,6 +548,65 @@ impl GitService {
         if check_project(project_id).is_ok() {
             self.inner.queue.request(Priority::Active, &[project_id]);
         }
+    }
+
+    /// Reads the status of a project again whenever something changes it,
+    /// in NEXORA or elsewhere (a terminal, another editor), until the value
+    /// returned is dropped. Those who follow the same project share it.
+    /// Blocks: called from a background task.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, `GIT_NOT_A_REPO`.
+    pub fn follow(&self, project_id: &str) -> Result<Arc<Follow>, AppError> {
+        let dir = PathBuf::from(self.dir(project_id)?);
+        let mut followed = self.inner.followed.lock().unwrap_or_else(PoisonError::into_inner);
+        followed.retain(|_, f| f.strong_count() > 0);
+        if let Some(known) = followed.get(project_id).and_then(std::sync::Weak::upgrade) {
+            return Ok(known);
+        }
+        let outside: Vec<PathBuf> = self
+            .inner
+            .discovery
+            .git_folders(project_id)?
+            .into_iter()
+            .filter(|folder| !folder.starts_with(&dir) && folder.is_dir())
+            .collect();
+        let queue = self.inner.queue.clone();
+        let id = project_id.to_string();
+        let ask = move || queue.request(Priority::Active, &[&id]);
+        // The folders of WSL and of some networks tell nothing.
+        let told = !dir.to_string_lossy().starts_with(r"\\");
+        let watcher = told
+            .then(|| nexora_files::Watcher::repository(&dir, &outside, FOLLOW_DEBOUNCE, ask.clone()))
+            .and_then(|w| {
+                w.inspect_err(|e| tracing::warn!(error = %e, "the repository is not watched"))
+                    .ok()
+            });
+        let polled = watcher.is_none();
+        let follow = Arc::new(Follow { _watcher: watcher });
+        if polled {
+            let alive = Arc::downgrade(&follow);
+            let _ = std::thread::Builder::new()
+                .name("git-poll".into())
+                .spawn(move || {
+                    while alive.strong_count() > 0 {
+                        std::thread::sleep(FOLLOW_POLL);
+                        ask();
+                    }
+                });
+        }
+        followed.insert(project_id.to_string(), Arc::downgrade(&follow));
+        Ok(follow)
+    }
+
+    /// The references of a project's repository, to know whether they moved.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND`, `GIT_*`.
+    pub(crate) fn refs(&self, project_id: &str) -> Result<String, AppError> {
+        self.git().all_refs(&self.dir(project_id)?, &CancelToken::new())
     }
 
     /// Reads the status of every repository in a background job and

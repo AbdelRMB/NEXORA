@@ -66,6 +66,27 @@ impl Service {
     }
 }
 
+impl Service {
+    /// The Git folders of a project: its own and, for another working tree,
+    /// the shared one.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn git_folders(&self, project_id: &str) -> Result<Vec<PathBuf>, AppError> {
+        let row = self
+            .cfg
+            .db
+            .read(|conn| gq::get_git_folders(conn, project_id).db())?;
+        Ok([Some(row.git_dir), row.common_dir]
+            .into_iter()
+            .flatten()
+            .filter(|dir| !dir.is_empty())
+            .map(PathBuf::from)
+            .collect())
+    }
+}
+
 /// What a watched folder holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DirKind {

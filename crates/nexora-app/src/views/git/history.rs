@@ -180,13 +180,17 @@ impl GitView {
         {
             return;
         }
+        // The same list read again stays shown meanwhile.
+        let same = self.history.read.1 == query && matches!(self.history.commits, Loaded::Ready(_));
         let number = self.history.read.0 + 1;
         self.history.read = (number, query);
         self.history.loaded_once = true;
         let skip = if let (Loaded::Ready(c), true) = (&self.history.commits, more) {
             c.len()
         } else {
-            self.history.commits = Loaded::Loading;
+            if !same {
+                self.history.commits = Loaded::Loading;
+            }
             0
         };
         let options = LogOptions {

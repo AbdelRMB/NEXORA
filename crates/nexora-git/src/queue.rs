@@ -170,7 +170,7 @@ impl Queue {
                 }
                 continue;
             };
-            self.read(&id, cancel);
+            self.read(&id, p, cancel);
             if p == Priority::Rest {
                 let until = Instant::now() + REST_PACE;
                 while !cancel.is_cancelled() && Instant::now() < until {
@@ -180,7 +180,7 @@ impl Queue {
         }
     }
 
-    fn read(&self, id: &str, cancel: &CancelToken) {
+    fn read(&self, id: &str, asked: Priority, cancel: &CancelToken) {
         let row = self.statuses.db().read(|c| q::get_status_repository(c, id).db());
         if let Ok(row) = row
             && readable(&row)
@@ -195,7 +195,12 @@ impl Queue {
             state.push(id, p);
         }
         state.changed.push(id.to_string());
-        state.flush_at.get_or_insert_with(|| Instant::now() + FLUSH_DELAY);
+        if asked == Priority::Active {
+            // The user looks at it: told at once.
+            state.flush_at = Some(Instant::now());
+        } else {
+            state.flush_at.get_or_insert_with(|| Instant::now() + FLUSH_DELAY);
+        }
         drop(state);
         self.wake.notify_all();
     }

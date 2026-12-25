@@ -69,6 +69,30 @@ pub fn get_status_repository(conn: &Connection, id: &str) -> rusqlite::Result<Ge
     })
 }
 
+/// Row of [`get_git_folders`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GetGitFoldersRow {
+    pub git_dir: String,
+    pub common_dir: Option<String>,
+}
+
+const GET_GIT_FOLDERS: &str = r"SELECT git_dir, common_dir FROM git_repositories WHERE project_id = ?";
+
+/// `GetGitFolders` (`:one`).
+///
+/// # Errors
+///
+/// SQLite errors; `QueryReturnedNoRows` when no row matches.
+pub fn get_git_folders(conn: &Connection, project_id: &str) -> rusqlite::Result<GetGitFoldersRow> {
+    let mut stmt = conn.prepare_cached(GET_GIT_FOLDERS)?;
+    stmt.query_row(rusqlite::params![project_id], |r| {
+        Ok(GetGitFoldersRow {
+            git_dir: r.get(0)?,
+            common_dir: r.get(1)?,
+        })
+    })
+}
+
 /// Row of [`list_git_remotes`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ListGitRemotesRow {
@@ -280,6 +304,7 @@ pub(crate) const ALL: &[(&str, &str)] = &[
     ("GetGitRepositoryID", GET_GIT_REPOSITORY_ID),
     ("GetLastCommit", GET_LAST_COMMIT),
     ("GetStatusRepository", GET_STATUS_REPOSITORY),
+    ("GetGitFolders", GET_GIT_FOLDERS),
     ("ListGitRemotes", LIST_GIT_REMOTES),
     ("ListStatusRepositories", LIST_STATUS_REPOSITORIES),
     ("ListWatchTargets", LIST_WATCH_TARGETS),
