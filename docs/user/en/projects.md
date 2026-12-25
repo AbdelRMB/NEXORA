@@ -12,17 +12,19 @@ At each start, NEXORA searches your fixed drives for Git repositories that have 
 
 The *Projects* page can be searched, filtered, sorted and grouped, as a list or as cards. Save a set of filters as a view. Star a project to pin it in the sidebar. Tags have a name and a colour, and can be merged in *Settings › Projects*.
 
-Right-click a project, or press *…*, to open it in your code editor or in the Explorer, archive it, remove it from NEXORA, move it to your repositories folder or open it in its own window.
+Right-click a project, or press *…*, to show it in the Explorer, archive it, remove it from NEXORA, move it to your repositories folder or open it in its own window.
 
 > [!WARNING]
 > *Delete from this computer…* sends the folder of the project to the Recycle Bin, after you type its name. Removing it from NEXORA does not touch the folder; check *Do not detect them again* to keep it out of the list.
 
 ## The page of a project
 
+When you open a project, the sidebar becomes its own. At the top of the window, the name of the project lets you change to another one, and *Global view* goes back to every page. The terminals go on running.
+
 | Tab | What is in it |
 |---|---|
 | Overview | Description, saved commands, recent activity |
-| Files | The tree of the project, and the editor ([Files](./files.md)) |
+| Editor | The tree of the project, and the editor ([Files](./files.md)) |
 | Git | Changes, history, branches ([Git](./git.md)) |
 | Terminals | The terminals and saved commands of the project ([Terminals](./terminals.md)) |
 | Tasks, Notes | Those of this project |

@@ -10,6 +10,8 @@ NEXORA uses the Git installed on your computer, with your configuration, your ho
 
 NEXORA warns you about a file that is very large or that looks like it holds credentials, and about a commit on a protected branch. With your own Gemini key (*Settings › Git*), the ✨ button writes the message from the staged changes, which are then sent to Google. Nothing is sent without that button. In the history, the ✨ button of a commit sums it up; it first shows what will be sent.
 
+The view follows the repository: a commit or a push made in a terminal, or in another program, shows at once.
+
 ## Fetch, pull and push
 
 The three buttons are at the top of the tab. A pull that would need a merge tells you so first. *Projects › Git* shows every repository, and fetches several at once.

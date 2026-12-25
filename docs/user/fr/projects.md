@@ -12,17 +12,19 @@
 
 La page *Projets* se cherche, se filtre, se trie et se regroupe, en liste ou en cartes. Un jeu de filtres s’enregistre comme une vue. Une étoile épingle un projet dans la barre latérale. Les tags ont un nom et une couleur ; *Paramètres › Projets* permet de les fusionner.
 
-Un clic droit sur un projet, ou le bouton *…*, permet de l’ouvrir dans votre éditeur ou dans l’Explorateur, de l’archiver, de le retirer de NEXORA, de le déplacer dans votre dossier de dépôts ou de l’ouvrir dans sa propre fenêtre.
+Un clic droit sur un projet, ou le bouton *…*, permet de l’afficher dans l’Explorateur, de l’archiver, de le retirer de NEXORA, de le déplacer dans votre dossier de dépôts ou de l’ouvrir dans sa propre fenêtre.
 
 > [!WARNING]
 > *Supprimer de cet ordinateur…* envoie le dossier du projet à la Corbeille, après avoir demandé son nom. Le retirer de NEXORA ne touche pas au dossier ; cochez *Ne plus les détecter* pour qu’il ne revienne pas dans la liste.
 
 ## La page d’un projet
 
+Quand vous ouvrez un projet, la barre latérale devient la sienne. En haut de la fenêtre, le nom du projet permet d’en changer, et *Vue globale* revient à toutes les pages. Les terminaux continuent de tourner.
+
 | Onglet | Ce qu’il contient |
 |---|---|
 | Vue d’ensemble | Description, commandes enregistrées, activité récente |
-| Fichiers | L’arbre du projet et l’éditeur ([Fichiers](./files.md)) |
+| Éditeur | L’arbre du projet et l’éditeur ([Fichiers](./files.md)) |
 | Git | Modifications, historique, branches ([Git](./git.md)) |
 | Terminaux | Les terminaux et les commandes enregistrées du projet ([Terminaux](./terminals.md)) |
 | Tâches, Notes | Celles de ce projet |

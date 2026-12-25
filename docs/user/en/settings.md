@@ -4,7 +4,7 @@
 
 | Section | What is in it |
 |---|---|
-| General | Language, start with Windows, first page, code editor |
+| General | Language, start with Windows, first page, options of the editor |
 | Appearance | Theme, accent colour, size of the interface and of the text, sidebar |
 | Projects | Where to search, exclusions, tags |
 | Workspaces | Create, order, copy, export |
@@ -18,16 +18,16 @@
 | Updates | Version, channel, what is new |
 | Advanced | Export and import of the settings, logs, diagnostic file |
 
-*Extensions* turns the parts of NEXORA you do not use off, and on those that wait for you to ask, like Docker. Their data is kept.
+The *Extensions* page installs and uninstalls the parts of NEXORA, like Docker. Their data is kept.
 
 ## Installing an extension
 
-In the *Extensions* page, *Install an extension…* opens a `.dwx` file. NEXORA shows its author and what it asks for before installing it. It runs apart and only gets what you accepted.
+In the *Extensions* page, select an extension under *Available*, then *Install*. *Install from a file…* opens a `.dwx` file. NEXORA shows its author and what it asks for before installing it. It runs apart and only gets what you accepted.
 
-- NEXORA does not check who the author is: only install files that come from a place you trust. "Sensitive" marks a permission to look at closely.
-- Its pages and commands are on its card and in the palette (`Ctrl+K`).
-- *Details* lets you take a permission back. *Remove* deletes the extension and its data.
-- To update it, install the new file: it must come from the same author.
+- NEXORA does not check who the author of a file is: only install files that come from a place you trust. "Sensitive" marks a permission to look at closely.
+- Its pages and commands are in its details and in the palette (`Ctrl+K`).
+- Its details let you take a permission back. *Uninstall* deletes the extension and its data.
+- *Update* appears when the catalogue has a newer version. For a file, install the new one: it must come from the same author.
 
 ## Main shortcuts
 

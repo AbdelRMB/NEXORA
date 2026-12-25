@@ -125,7 +125,6 @@ Devenir l'application que le développeur ouvre **en premier le matin**, et qui 
 - Remplacer un IDE : pas de débogueur ni d'outils propres à un langage au-delà de ce que donnent les serveurs de langage installés.
 - Collaboration en temps réel et serveur de synchronisation : le partage passe par un dossier chiffré.
 - Modification depuis NEXORA sur d'autres forges que GitHub (GitLab et Bitbucket : lecture seule).
-- Catalogue d'extensions tierces : une extension s'installe depuis un fichier signé.
 - Modification des installations système : le gestionnaire d'environnements **observe**, il n'installe rien.
 
 ## 5. État des fonctionnalités
@@ -147,7 +146,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Design System | Thèmes sombre/clair, couleur d'accent, composants, shell d'application (barre latérale personnalisable, panneaux redimensionnables, barre de statut), raccourcis clavier | ✅ |
 | Langues | Interface en anglais, traduction française complète, changement à chaud, aucun texte en dur (vérifié en CI) | ✅ |
 | Découverte | Recherche automatique des dépôts GitHub de tout l'ordinateur à chaque lancement (lecture seule, priorité basse), bouton pour relancer la recherche, ajout manuel d'un dossier, suppression d'un projet de l'ordinateur (Corbeille, confirmation), clones multiples, projets disparus ; exclusions personnalisées, vérification et surveillance des dépôts en arrière-plan, scan planifié et régulé, sous-modules, monorepos, langage principal | ✅ |
-| Projets | Liste des projets avec recherche floue, filtres, tris, regroupements, cartes et vues sauvegardées ; tags, archivage, ouverture dans l'éditeur ou l'Explorateur, déplacement dans le dossier des dépôts, vue projet ; liste des projets (langage, branche, état Git, dépôt GitHub, clones), favoris épinglés dans la barre latérale | ✅ |
+| Projets | Liste des projets avec recherche floue, filtres, tris, regroupements, cartes et vues sauvegardées ; tags, archivage, mode projet (barre latérale du projet, changement de projet), déplacement dans le dossier des dépôts, vue projet ; liste des projets (langage, branche, état Git, dépôt GitHub, clones), favoris épinglés dans la barre latérale | ✅ |
 | Git | Onglet Git d'un projet : modifications, diff coloré, stage, commit (brouillon, amend, avertissements, message rédigé par Gemini ✨ avec votre clé), fetch, pull, push, historique avec recherche, branches (Ctrl+Maj+B), stashes ; tableau de tous les dépôts avec fetch groupé ; statuts lus en arrière-plan par ordre de priorité | ✅ |
 | Terminal | Plusieurs terminaux en onglets et en splits (PowerShell, invite de commandes, Git Bash, WSL, shell personnalisé) dans le panneau inférieur, la vue *Terminals* et la vue projet ; profils, commandes enregistrées lancées après consentement, recherche dans la sortie, restauration au démarrage ; processus nettoyés à la fermeture | ✅ |
 | GitHub | Connexion par le navigateur, tous les dépôts GitHub de l'ordinateur avec leur synchronisation vérifiée, vue façon GitHub Desktop, cloner et créer dans un dossier commun, publier, forker | ✅ |
@@ -199,7 +198,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Paramètres | Export et import des paramètres, réinitialisation par section ou complète | ✅ | RC | Essentielle |
 | Mises à jour | Mise à jour signée intégrée | ✅ | RC | Essentielle |
 | Extensions tierces | Installation depuis un fichier signé, exécution isolée (WASM), permissions, SDK | ✅ | V1.x | Future |
-| Extensions tierces | Catalogue | 🔭 | V1.x | Future |
+| Extensions tierces | Catalogue signé | ✅ | V1.x | Future |
 | GitHub | GitHub Enterprise Server et `*.ghe.com`, un serveur à la fois | ✅ | V1.x | Future |
 | Git, Terminal | Résumé d'un commit et explication d'une sortie de terminal par Gemini, avec votre clé et votre accord | ✅ | V2+ | Future |
 | Outils | Client API : requêtes HTTP par projet, variables, import OpenAPI | ✅ | V2+ | Future |
@@ -246,7 +245,7 @@ La recherche est en lecture seule, ses résultats restent sur l'ordinateur et ri
 - **Exécution respectueuse** : scan en arrière-plan, en **priorité CPU et E/S basse**, pausable, annulable, reprenable après fermeture de l'application, avec progression détaillée par disque.
 - **Mises à jour incrémentales** : les dépôts connus sont surveillés et revérifiés en continu ; un re-scan complet léger est planifié périodiquement (par défaut hebdomadaire, ou à la demande) pour trouver les nouveaux clones ; les dépôts disparus sont marqués « introuvables » et ne sont jamais supprimés automatiquement.
 - **Fiche projet** : nom, chemin, description, langage principal, technologies, dates (création de la fiche, dernière ouverture, dernière modification), branche, remote, URL GitHub, état Git, favori, tags, notes.
-- **Actions** : ajouter manuellement, ouvrir, ouvrir le dossier, ouvrir dans l'éditeur externe, favoris, archiver, masquer, éditer, taguer, rechercher, filtrer, trier, regrouper (par disque, dossier, langage, propriétaire GitHub…), **retirer de l'application sans toucher au disque**.
+- **Actions** : ajouter manuellement, ouvrir, ouvrir le dossier, favoris, archiver, masquer, éditer, taguer, rechercher, filtrer, trier, regrouper (par disque, dossier, langage, propriétaire GitHub…), **retirer de l'application sans toucher au disque**.
 - **Vue projet** avec des onglets qui partagent le même contexte : *Overview, Files, Git, Terminals, Tasks, Notes, Dependencies, Requests, Settings* (GitHub a sa propre section).
 
 ### 6.3 Git Manager
@@ -299,7 +298,7 @@ Détection en lecture seule de Node.js, npm, pnpm, yarn, Go, Rust, Cargo, Python
 
 ### 6.10 File Explorer
 
-Arborescence du projet (chargement paresseux, liste virtualisée), recherche et filtrage, fichiers cachés en option, aperçu (texte, code coloré, Markdown, images), ouverture dans l'éditeur externe, copie de chemin, fichiers favoris, **indicateurs d'état Git** sur chaque fichier. Un fichier texte se modifie dans l'éditeur intégré ; rien d'autre n'est écrit dans le projet.
+Arborescence du projet (chargement paresseux, liste virtualisée), recherche et filtrage, fichiers cachés en option, aperçu (texte, code coloré, Markdown, images), copie de chemin, fichiers favoris, **indicateurs d'état Git** sur chaque fichier. Un fichier texte se modifie dans l'éditeur intégré ; rien d'autre n'est écrit dans le projet.
 
 ### 6.11 Recherche globale
 
@@ -768,7 +767,7 @@ Toute autre utilisation nécessite un accord écrit du titulaire, à demander vi
 - Les estimations de la roadmap sont **indicatives** et ne constituent pas des engagements de délai.
 - Le **scan de tout l'ordinateur** lit la structure de tous les disques locaux (en lecture seule) ; il peut être limité à des dossiers choisis.
 - Le support **Linux et macOS** est prévu dans l'architecture mais **pas garanti** avant une version ultérieure à la V1.0.
-- Les **extensions tierces** s'installent depuis un fichier : il n'y a ni catalogue, ni revue. NEXORA ne vérifie pas qui est leur auteur.
+- Les **extensions tierces** s'installent depuis le catalogue de NEXORA ou depuis un fichier. NEXORA ne vérifie pas qui est l'auteur d'un fichier.
 - L'application **ne modifie jamais** les fichiers des projets découverts sans action explicite de l'utilisateur (opérations Git demandées).
 - Les fonctionnalités GitHub dépendent de l'API GitHub, de ses limites et de ses conditions d'utilisation.
 

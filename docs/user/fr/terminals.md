@@ -32,4 +32,4 @@ Avec votre clé Gemini (*Paramètres › Git*), le bouton ✨ de la barre expliq
 Activée dans *Paramètres › Terminal*, elle montre si chaque commande a réussi, suit le dossier courant et vous prévient quand une longue commande se termine. Elle n’est automatique que pour PowerShell et Git Bash.
 
 > [!NOTE]
-> Fermer un terminal arrête les programmes qu’il a lancés. NEXORA demande d’abord si l’un d’eux tourne encore.
+> Fermer un terminal arrête les programmes qu’il a lancés. NEXORA demande d’abord si l’un d’eux tourne encore, et toujours avant de fermer la fenêtre avec des terminaux ouverts.

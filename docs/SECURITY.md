@@ -71,7 +71,7 @@ Le terminal est le seul endroit où l'utilisateur fait exécuter ce qu'il veut, 
 - la saisie et la sortie restent dans le processus de NEXORA (aucun port réseau, rien n'est joignable depuis un autre processus) ; le tampon de sortie reste en mémoire et disparaît avec le terminal ; les programmes ne peuvent ni lire ni écrire le presse-papiers ;
 - la sortie et la saisie ne sont jamais écrites dans les logs ;
 - les liens de la sortie ne s'ouvrent que s'ils sont en `http` ou `https` ; un collage de plusieurs lignes demande une confirmation (option activée par défaut) ;
-- un chemin ouvert depuis la sortie (`Ctrl`+clic) doit exister (`pathguard`) ; rien n'est jamais exécuté : un fichier s'ouvre dans l'éditeur détecté (son `.exe`, jamais un script `.cmd`, que `cmd.exe` interpréterait), sinon le fichier ou le dossier est montré dans l'Explorateur.
+- un chemin ouvert depuis la sortie (`Ctrl`+clic) doit exister (`pathguard`) ; rien n'est jamais exécuté : un fichier d'un projet s'ouvre dans l'éditeur de NEXORA, un autre fichier ou un dossier est montré dans l'Explorateur.
 
 ### Serveurs de langage
 
@@ -211,7 +211,7 @@ Revue du 2026-12-18, faite sur le code et par les outils :
 |---|---|---|
 | `unsafe` | `unsafe_code = "deny"` dans tout le workspace, levé par `nexora-platform` seul ; lint `undocumented_unsafe_blocks` en refus : chaque bloc porte son commentaire `SAFETY` | 82 emplois de `unsafe`, tous dans `nexora-platform` (coffre, fichiers, instance unique, jonctions, clavier, langue, alimentation, priorité, arbre de processus, ConPTY, shell, système) |
 | Exécution de processus | `std::process::Command` utilisé par `nexora-process` seul ; ConPTY (`CreateProcessW`) par `nexora-platform` seul ; Git par un constructeur à arguments séparés | Références validées (`validate_ref`), empreintes de commit vérifiées (`is_hash`), URL de clone vérifiées, chemins utilisateur après `--` ou par `--pathspec-from-file` |
-| Chemins | Écritures de l'application : fichiers d'état sous le dossier de données, fichiers des modèles GitHub sous le dossier créé ; ouverture dans l'éditeur par `pathguard` | Aucun chemin externe écrit sans garde |
+| Chemins | Écritures de l'application : fichiers d'état sous le dossier de données, fichiers des modèles GitHub sous le dossier créé ; fichiers des projets par `pathguard` | Aucun chemin externe écrit sans garde |
 | Secrets | Jeton GitHub dans le coffre seulement ; `Debug` des types qui le portent masqué ; jetons masqués dans les logs (test) | Conforme |
 | Consentement | Commandes enregistrées et de démarrage approuvées par empreinte SHA-256 du texte | Conforme |
 | Markdown | HTML brut ignoré, images non chargées, liens `http`, `https` et `mailto` seulement | Conforme |

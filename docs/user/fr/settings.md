@@ -4,7 +4,7 @@ Le champ de recherche des paramètres cherche dans toutes les sections. Un param
 
 | Section | Ce qu’elle contient |
 |---|---|
-| Général | Langue, démarrage avec Windows, première page, éditeur de code |
+| Général | Langue, démarrage avec Windows, première page, options de l’éditeur |
 | Apparence | Thème, couleur d’accent, taille de l’interface et du texte, barre latérale |
 | Projets | Où chercher, exclusions, tags |
 | Espaces de travail | Créer, ordonner, copier, exporter |
@@ -18,16 +18,16 @@ Le champ de recherche des paramètres cherche dans toutes les sections. Un param
 | Mises à jour | Version, canal, nouveautés |
 | Avancé | Export et import des paramètres, logs, fichier de diagnostic |
 
-*Extensions* désactive les parties de NEXORA que vous n’utilisez pas, et active celles qui attendent votre demande, comme Docker. Leurs données sont conservées.
+La page *Extensions* installe et désinstalle les parties de NEXORA, comme Docker. Leurs données sont conservées.
 
 ## Installer une extension
 
-Dans la page *Extensions*, *Installer une extension…* ouvre un fichier `.dwx`. NEXORA montre son auteur et ce qu’elle demande avant de l’installer. Elle s’exécute à part et n’obtient que ce que vous avez accepté.
+Dans la page *Extensions*, choisissez une extension sous *Disponibles*, puis *Installer*. *Installer depuis un fichier…* ouvre un fichier `.dwx`. NEXORA montre son auteur et ce qu’elle demande avant de l’installer. Elle s’exécute à part et n’obtient que ce que vous avez accepté.
 
-- NEXORA ne vérifie pas qui est l’auteur : n’installez que des fichiers dont la provenance est sûre. La mention « sensible » signale une autorisation à regarder de près.
-- Ses pages et ses commandes sont dans sa carte et dans la palette (`Ctrl+K`).
-- *Détails* permet de retirer une autorisation. *Supprimer* efface l’extension et ses données.
-- Pour la mettre à jour, installez le nouveau fichier : il doit venir du même auteur.
+- NEXORA ne vérifie pas qui est l’auteur d’un fichier : n’installez que des fichiers dont la provenance est sûre. La mention « sensible » signale une autorisation à regarder de près.
+- Ses pages et ses commandes sont dans son détail et dans la palette (`Ctrl+K`).
+- Son détail permet de retirer une autorisation. *Désinstaller* efface l’extension et ses données.
+- *Mettre à jour* apparaît quand le catalogue a une version plus récente. Pour un fichier, installez le nouveau : il doit venir du même auteur.
 
 ## Raccourcis principaux
 

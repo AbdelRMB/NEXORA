@@ -32,4 +32,4 @@ With your Gemini key (*Settings › Git*), the ✨ button of the bar explains th
 Turned on in *Settings › Terminal*, it shows whether each command succeeded, follows the current folder and tells you when a long command ends. It is automatic for PowerShell and Git Bash only.
 
 > [!NOTE]
-> Closing a terminal ends the programs it started. NEXORA asks first when one is still running.
+> Closing a terminal ends the programs it started. NEXORA asks first when one is still running, and always before closing the window with terminals open.

@@ -5,7 +5,7 @@
 1. In *Settings › GitHub*, select *Connect to GitHub*, then *Get a code*.
 2. Select *Copy the code and open GitHub*, paste the code on github.com and approve.
 
-You never type your password in NEXORA. The connection is kept in the Windows Credential Manager.
+You never type your password in NEXORA. The connection is kept in the Windows Credential Manager, and stays valid from one start to the next.
 
 ### Permissions
 

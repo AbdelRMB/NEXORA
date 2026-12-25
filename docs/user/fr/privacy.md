@@ -16,6 +16,7 @@ Tout : la liste des projets, les tâches, les notes, les snippets, les paramètr
 - Le serveur des mises à jour, pour chercher une nouvelle version. Cela se désactive dans *Paramètres › Mises à jour*.
 - deps.dev (Google), seulement si vous avez accepté et appuyez sur *Vérifier les versions* : les noms et versions des dépendances publiques du projet.
 - Google Gemini, seulement si vous avez ajouté une clé et appuyez sur ✨ : les modifications indexées pour rédiger un message, ou un commit ou une sortie de terminal qui vous est montré avant l’envoi.
+- Le même serveur, pour le catalogue, quand vous ouvrez la page *Extensions*.
 - Les domaines demandés par une extension que vous avez installée, si vous l’avez accepté.
 - GitLab, Bitbucket ou le serveur GitLab de vos projets, si vous avez activé ce module.
 - Le dossier de synchronisation, si vous en avez choisi un : vos données y sont chiffrées avec une clé que seuls vos ordinateurs ou votre équipe ont.

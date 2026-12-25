@@ -39,7 +39,7 @@ Le client est écrit dans le projet (`nexora-github`, [ADR-0008](./adr/0008-clie
   | Cause | Code |
   |---|---|
   | Réseau | `GITHUB_OFFLINE` (3 essais, backoff exponentiel avec gigue) |
-  | 401 | `GITHUB_AUTH_EXPIRED` (le compte passe à « expiré ») |
+  | 401 | Vérifié par `GET /user`, jusqu'à 3 fois. Jeton encore accepté : `GITHUB_UNAVAILABLE`, le compte reste connecté. Refusé : `GITHUB_AUTH_EXPIRED`, le compte passe à « expiré » ; NEXORA réessaie seul avec le jeton du coffre après 15 min, puis toutes les 6 h |
   | 403 | `GITHUB_FORBIDDEN`, `GITHUB_ORG_RESTRICTED` (organisation qui restreint les OAuth Apps) |
   | 404 | `GITHUB_NOT_FOUND` |
   | 409, 422 | `GITHUB_VALIDATION`, avec le message de GitHub |
@@ -116,8 +116,8 @@ Le rafraîchissement est manuel (« Rafraîchir », « Tout rafraîchir ») ou p
   - Hors connexion, un bandeau invite à se connecter.
 - **Dépôt courant** (GitHub Desktop), affiché en premier sur le dernier dépôt ouvert : sélecteur de dépôt (aussi ceux qui ne sont pas sur GitHub), menus *Dépôt* et *Branche*, sélecteur de branche, et un bouton unique selon l'état (*Publish branch*, *Pull n*, *Push n*, *Fetch origin*). En dessous, la vue Git (Phase 05) et ses ajouts :
   - **Changes** : co-auteurs choisis parmi les collaborateurs (trailer reconnu par GitHub) ; annulation du dernier commit non poussé (`GIT_COMMIT_PUSHED` sinon) ; avertissement si l'e-mail de l'identité Git n'est pas lié au compte, avec l'adresse `noreply` proposée.
-  - **Conflits** : assistant bloc par bloc (ma version, l'origine, la leur, résultat modifiable), garder un fichier entier, ouvrir dans l'éditeur, continuer ou abandonner le merge, le rebase, le cherry-pick ou le revert (abandon confirmé), passer un commit pendant un rebase (confirmé).
-  - **Fichiers** : ouvrir dans l'éditeur, afficher dans l'Explorateur (fichier sélectionné, ou son dossier s'il a été supprimé), copier le chemin complet ou relatif, voir le fichier sur GitHub (branche courante, adresse échappée et confirmée avant ouverture), ignorer un fichier ou une extension (`.gitignore`). Annuler des modifications en garde une copie dans `<données>/discarded/`.
+  - **Conflits** : assistant bloc par bloc (ma version, l'origine, la leur, résultat modifiable), garder un fichier entier, ouvrir dans l'onglet *Éditeur*, continuer ou abandonner le merge, le rebase, le cherry-pick ou le revert (abandon confirmé), passer un commit pendant un rebase (confirmé).
+  - **Fichiers** : ouvrir dans l'onglet *Éditeur*, afficher dans l'Explorateur (fichier sélectionné, ou son dossier s'il a été supprimé), copier le chemin complet ou relatif, voir le fichier sur GitHub (branche courante, adresse échappée et confirmée avant ouverture), ignorer un fichier ou une extension (`.gitignore`). Annuler des modifications en garde une copie dans `<données>/discarded/`.
   - **History** : copier le hash, reset ou checkout sur un commit, le monter ou le descendre, squash dans le précédent, modifier son message, le retirer, cherry-pick, revert, nouvelle branche ou tag depuis un commit, voir le commit sur GitHub.
   - **Tags** (menu *Branche › Tags…*) : liste des tags locaux, du plus récent au plus ancien (annotés signalés), filtre par nom ou message, tags absents du remote marqués « non poussé » (`git ls-remote --tags --refs`, rien n'est marqué hors ligne) ; nouveau tag sur le commit courant (léger, ou annoté avec un message), pousser un tag ou tous (`git push <remote> --tags`), supprimer après confirmation, aussi sur le remote si demandé.
   - **Paramètres du dépôt** (menu *Dépôt*) : URL du remote (`origin`, sinon le premier ; affichée sans mot de passe ni jeton, adresse HTTPS ou SSH vérifiée) et fichiers ignorés (`.gitignore` à la racine, 1 Mo au plus ; vide, il est supprimé). Seul ce qui a changé est écrit.

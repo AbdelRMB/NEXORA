@@ -6,6 +6,26 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Mode projet : ouvrir un projet donne à la barre latérale ses propres onglets (éditeur, Git, terminaux…). La barre du haut permet de changer de projet et de revenir à la vue globale, sans arrêter les terminaux.
+- Extensions : la page ressemble à celle d’un éditeur de code, avec recherche, extensions installées et à installer, et détail de chacune. Un catalogue signé propose des extensions à installer d’un clic.
+
+### Modifié
+
+- Git : ce qui est fait dans un terminal ou un autre programme (stage, commit, push, branche) apparaît aussitôt, sans changer d’onglet.
+- Terminaux : défilement au pixel, et une sortie continue n’occupe plus toute l’application.
+- Terminaux : ouvrir une page de terminaux permet de taper aussitôt.
+- Fermer la fenêtre avec des terminaux ouverts demande toujours une confirmation.
+
+### Supprimé
+
+- Ouverture dans un éditeur externe, et ses réglages : les fichiers s’ouvrent dans l’éditeur de NEXORA.
+
+### Corrigé
+
+- GitHub : un refus passager de GitHub ne déconnecte plus le compte.
+
 ## [0.1.0-alpha.20] - 2026-12-25
 
 ### Ajouté

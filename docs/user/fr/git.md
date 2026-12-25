@@ -10,6 +10,8 @@ NEXORA utilise le Git installé sur votre ordinateur, avec votre configuration, 
 
 NEXORA vous avertit d’un fichier très volumineux ou qui semble contenir des identifiants, et d’un commit sur une branche protégée. Avec votre propre clé Gemini (*Paramètres › Git*), le bouton ✨ rédige le message à partir des modifications indexées, qui sont alors envoyées à Google. Rien n’est envoyé sans ce bouton. Dans l’historique, le bouton ✨ d’un commit le résume ; il montre d’abord ce qui sera envoyé.
 
+La vue suit le dépôt : un commit ou un push fait dans un terminal, ou dans un autre programme, s’y voit aussitôt.
+
 ## Fetch, pull et push
 
 Les trois boutons sont en haut de l’onglet. Un pull qui demanderait un merge vous le dit d’abord. *Projets › Git* montre tous les dépôts et permet d’en mettre plusieurs à jour d’un coup.

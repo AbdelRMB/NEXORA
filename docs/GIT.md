@@ -23,6 +23,8 @@ Une file à priorités lit le statut des dépôts, 4 à la fois. L'ordre des pri
 - Au démarrage, tous les dépôts sont mis en file, la lecture étalée dans le temps (150 ms de pause entre deux dépôts de priorité basse).
 - Les changements sont annoncés par lots (`git.statusChanged`).
 
+Le dépôt affiché est surveillé (dossier de travail et dossier Git) : ce qu'un terminal ou un autre programme y fait (stage, commit, push, changement de branche) met la vue à jour sans la quitter.
+
 Le dernier commit est relu seulement quand HEAD a bougé et enregistré avec le statut (migration 00009). Les remotes vus par Git (`insteadOf` appliqué) sont synchronisés à l'ouverture de la vue et après chaque fetch (`git.remotesChanged`).
 
 ## Vue Git d'un projet

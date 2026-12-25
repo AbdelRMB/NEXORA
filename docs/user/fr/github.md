@@ -5,7 +5,7 @@
 1. Dans *Paramètres › GitHub*, choisissez *Se connecter à GitHub*, puis *Obtenir un code*.
 2. Choisissez *Copier le code et ouvrir GitHub*, collez le code sur github.com et approuvez.
 
-Vous ne saisissez jamais votre mot de passe dans NEXORA. La connexion est gardée dans le Gestionnaire d’identification de Windows.
+Vous ne saisissez jamais votre mot de passe dans NEXORA. La connexion est gardée dans le Gestionnaire d’identification de Windows ; elle reste valable d’un démarrage à l’autre.
 
 ### Autorisations
 

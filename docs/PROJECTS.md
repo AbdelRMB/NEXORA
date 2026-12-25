@@ -15,15 +15,15 @@ Le catalogue entier (tous statuts) est lu une fois, page par page, puis filtré,
 | Regroupements | Aucun, langage, tag (le premier), disque, dossier parent, propriétaire GitHub, statut |
 | Affichage | Liste dense (colonnes redimensionnables) ou cartes |
 | Vues sauvegardées | Filtres, tri et regroupement sous un nom (menu *Views*) |
-| Sélection multiple | Ctrl et Maj ; barre d'actions groupées (favoris, tags, archiver, masquer, restaurer, retirer, ouvrir dans l'éditeur ou l'explorateur) |
+| Sélection multiple | Ctrl et Maj ; barre d'actions groupées (favoris, tags, archiver, masquer, restaurer, retirer, afficher dans l'explorateur) |
 
 La disposition, les filtres, le tri, le regroupement et les vues sauvegardées sont gardés d'une session à l'autre (`localStorage`, clé `nexora.projects.list`) ; le texte de recherche ne l'est pas.
 
-**Menu d'un projet** (clic droit, bouton « ⋯ », cartes) : ouvrir dans l'éditeur, afficher dans l'explorateur, ouvrir dans le terminal, favori, tags (cocher, « New tag… »), archiver, masquer, restaurer, exclure le dossier des analyses, retirer de NEXORA, supprimer de l'ordinateur. Un projet disparu propose « Locate the folder… » (choisir le dossier où il a été déplacé : `Relocate`) et le retrait.
+**Menu d'un projet** (clic droit, bouton « ⋯ », cartes) : afficher dans l'explorateur, ouvrir dans le terminal, favori, tags (cocher, « New tag… »), archiver, masquer, restaurer, exclure le dossier des analyses, retirer de NEXORA, supprimer de l'ordinateur. Un projet disparu propose « Locate the folder… » (choisir le dossier où il a été déplacé : `Relocate`) et le retrait.
 
 **États** : liste vide au premier lancement ou pendant la recherche, aucun résultat (bouton « Clear the filters »), vue vide, badge *Drive unplugged* pour un disque débranché, badge *Missing*.
 
-**Raccourcis** : `Ctrl+P` (aller à un projet, recherche floue), et sur la ligne active : `Entrée` (ouvrir), `F` (favori), `Ctrl+Entrée` (ouvrir dans l'éditeur), ``Ctrl+` `` (terminal). `Alt+←` / `Alt+→` reviennent en arrière et en avant dans la navigation.
+**Raccourcis** : `Ctrl+P` (aller à un projet, recherche floue), et sur la ligne active : `Entrée` (ouvrir), `F` (favori), `Ctrl+Entrée` (onglet *Éditeur*), ``Ctrl+` `` (terminal). `Alt+←` / `Alt+→` reviennent en arrière et en avant dans la navigation.
 
 ## Retrait
 
@@ -44,37 +44,21 @@ Nom unique sans tenir compte de la casse (40 caractères au plus), couleur facul
 
 ## Ouverture
 
-L'ouverture d'un projet dans l'éditeur ou l'Explorateur vérifie que le dossier existe, puis :
-
-- **éditeur** : celui du projet (onglet *Settings*), sinon l'éditeur par défaut (*Settings › General › Code editor*), sinon le premier trouvé ; `EDITOR_NOT_FOUND` s'il n'y en a aucun ;
-- **explorateur** : le dossier est montré dans l'Explorateur de Windows (`SHOpenFolderAndSelectItems`).
+NEXORA est l'éditeur : un projet, ou un fichier trouvé dans la palette, dans Git ou dans un terminal, s'ouvre dans l'onglet *Éditeur* du projet. *Afficher dans l'explorateur* vérifie que le dossier existe, puis le montre dans l'Explorateur de Windows (`SHOpenFolderAndSelectItems`).
 
 L'ouverture met à jour la dernière ouverture, écrit l'activité et publie `projects.opened`.
 
-**Éditeurs détectés** (`nexora-projects`, module `editors`, détection relancée à chaque usage) :
-
-| Éditeur | Recherche | Arguments |
-|---|---|---|
-| Visual Studio Code | `%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe`, `%ProgramFiles%\Microsoft VS Code\Code.exe` | dossier ; fichier : `dossier --goto fichier:ligne:colonne` |
-| Cursor | `%LOCALAPPDATA%\Programs\cursor\Cursor.exe` | comme VS Code |
-| IDE JetBrains (IntelliJ IDEA, GoLand, WebStorm, PyCharm, Rider, CLion, PhpStorm, RustRover, RubyMine, DataGrip) | `%ProgramFiles%\JetBrains\*\bin`, `%LOCALAPPDATA%\Programs\*\bin`, applications de la Toolbox ; la version la plus récente | dossier ; fichier : `dossier --line N --column C fichier` |
-| Visual Studio | `%ProgramFiles%\Microsoft Visual Studio\*\*\Common7\IDE\devenv.exe` | dossier ; fichier : `/Edit fichier` |
-| Sublime Text | `%ProgramFiles%\Sublime Text\sublime_text.exe` | dossier ; fichier : `dossier fichier:ligne:colonne` |
-| Ligne de commande personnalisée | `editor.customCommand` : chemin absolu d'un `.exe`, puis les arguments avec `{path}` (dossier), `{file}`, `{line}`, `{column}` ; sans variable, le dossier est ajouté à la fin | celle de l'utilisateur |
-
-Le script `code.cmd` n'est jamais utilisé : un fichier batch passe par `cmd.exe`, qui interpréterait un chemin piégé. Les programmes sont lancés détachés (`process.Runner.Launch`), sans shell, arguments séparés. Les chemins de fichiers cliqués dans le terminal s'ouvrent avec le même éditeur.
-
 ## Vue d'un projet
 
-`/projects/$id/<onglet>` : en-tête (logo du langage, nom, favori, statut, dépôt GitHub, langage, chemin avec copie, branche ; ouvrir dans l'éditeur, l'explorateur, le terminal ; menu du projet) et onglets. Le projet est partagé par tous les onglets (`ProjectContext`). Le dernier onglet de chaque projet est retenu (`nexora.projects.tabs`) et rouvert depuis la liste ou `Ctrl+P`.
+Ouvrir un projet passe la fenêtre en **mode projet** : la barre latérale devient celle du projet, un onglet par ligne. La barre du haut permet de changer de projet (recherche, projets récents d'abord, même onglet gardé) et de revenir à la *Vue globale*. Les terminaux et leurs programmes continuent de tourner. Le dernier onglet de chaque projet est retenu et rouvert depuis la liste ou `Ctrl+P`. Dans sa propre fenêtre, un projet garde ses onglets en haut.
 
 | Onglet | Contenu |
 |---|---|
 | *Overview* | Description, technologies et langage, monorepo, état Git (branche, avance, retard), dépôt GitHub (lien), activité récente |
-| *Files* | Arbre du projet avec l'état Git, recherche, favoris, aperçu des fichiers ; un fichier texte se modifie dans l'éditeur intégré et s'enregistre avec `Ctrl+S`, rien d'autre n'est écrit |
+| *Éditeur* | Arbre du projet avec l'état Git, recherche, favoris, aperçu des fichiers ; un fichier texte se modifie dans l'éditeur intégré et s'enregistre avec `Ctrl+S`, rien d'autre n'est écrit |
 | *Git*, *Tasks*, *Notes* | Les pages de ces modules, pour ce seul projet |
 | *Terminals* | Ouvre le terminal dans le dossier du projet |
-| *Settings* | Nom affiché (le dossier reste la référence), description, éditeur, couleur ; tags ; statut (actif, archivé, masqué) ; retrait. Profils de terminal, commandes et variables d'environnement : à venir |
+| *Settings* | Nom affiché (le dossier reste la référence), description, couleur ; tags ; statut (actif, archivé, masqué) ; retrait. Profils de terminal, commandes et variables d'environnement : à venir |
 
 ## Activité et dernière modification
 

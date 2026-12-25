@@ -16,6 +16,7 @@ Everything: the list of projects, tasks, notes, snippets, settings and statistic
 - The update server, to look for a new version. Turn it off in *Settings › Updates*.
 - deps.dev (Google), only if you agreed and press *Check the versions*: the names and versions of the public dependencies of the project.
 - Google Gemini, only if you added a key and press ✨: the staged changes to write a message, or a commit or a terminal output shown to you before it is sent.
+- The same server, for the catalogue, when you open the *Extensions* page.
 - The domains asked for by an extension you installed, if you accepted it.
 - GitLab, Bitbucket or the GitLab server of your projects, if you turned this module on.
 - The synchronization folder, if you chose one: your data there are encrypted with a key that only your computers or your team have.
