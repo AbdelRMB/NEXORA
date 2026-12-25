@@ -139,6 +139,8 @@ pub const TERMINAL_COPY_ON_SELECT: &str = "terminal.copyOnSelect";
 pub const TERMINAL_RIGHT_CLICK: &str = "terminal.rightClick";
 /// Confirm a paste of several lines.
 pub const TERMINAL_WARN_PASTE: &str = "terminal.warnMultilinePaste";
+/// The shells tell of their commands (experimental).
+pub const TERMINAL_INTEGRATION: &str = "terminal.shellIntegration";
 /// Identifier of the default shell (empty: automatic).
 pub const TERMINAL_DEFAULT_SHELL: &str = "terminal.defaultShell";
 /// Terminals open at once.
@@ -391,6 +393,7 @@ pub fn all() -> Vec<Definition> {
             "terminal",
         ),
         boolean(TERMINAL_WARN_PASTE, true, "terminal"),
+        boolean(TERMINAL_INTEGRATION, false, "terminal"),
         text(TERMINAL_DEFAULT_SHELL, "", 128, "terminal"),
         int(TERMINAL_MAX_SESSIONS, 50, 1, 100, "terminal"),
         int(TERMINAL_SCROLLBACK, 2, 1, 16, "terminal"),

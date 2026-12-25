@@ -299,7 +299,8 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         crate::environments::EnvService::new(db.clone(), store.clone(), projects.clone(), bus.clone());
     let terminals = Arc::new({
         let environments = environments.clone();
-        terminal_manager(&settings, &bus).with_project_env(move |project| environments.for_project(project))
+        terminal_manager(&settings, &bus, &paths)
+            .with_project_env(move |project| environments.for_project(project))
     });
     let terminal = crate::terminals::TerminalService::new(
         Arc::new(nexora_terminal::store::Store::new(
@@ -387,16 +388,25 @@ fn updates_service(
 }
 
 /// The terminal sessions, reading the settings at each use.
-fn terminal_manager(settings: &Arc<Registry>, bus: &Bus) -> nexora_terminal::Manager {
+fn terminal_manager(settings: &Arc<Registry>, bus: &Bus, paths: &AppPaths) -> nexora_terminal::Manager {
     use nexora_settings::definitions as keys;
     let runner = Arc::new(nexora_process::Runner::new());
     let detector = nexora_terminal::Detector::new(nexora_terminal::System::real(runner));
     let (custom, default_shell, limits) = (settings.clone(), settings.clone(), settings.clone());
+    let (integration, scripts) = (settings.clone(), paths.data.join("shell"));
     let count = |s: &Registry, key: &str| usize::try_from(s.int(key)).unwrap_or(1);
     nexora_terminal::Manager::new(detector, bus.clone(), Arc::new(SystemClock))
         .with_custom(move || nexora_terminal::CustomShell {
             path: custom.string(keys::TERMINAL_CUSTOM_SHELL_PATH),
             args: custom.string(keys::TERMINAL_CUSTOM_SHELL_ARGS),
+        })
+        .with_integration(move || {
+            integration.bool(keys::TERMINAL_INTEGRATION).then(|| {
+                if let Err(e) = nexora_terminal::integration::write_scripts(&scripts) {
+                    tracing::warn!(error = %e, "cannot write the shell scripts");
+                }
+                scripts.clone()
+            })
         })
         .with_default_shell(move || default_shell.string(keys::TERMINAL_DEFAULT_SHELL))
         .with_limits(move || nexora_terminal::Limits {

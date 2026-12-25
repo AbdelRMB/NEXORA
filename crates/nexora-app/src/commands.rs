@@ -559,6 +559,7 @@ pub fn rank(texts: &[String], query: &str) -> Vec<usize> {
 }
 
 /// The commands of the terminals.
+#[allow(clippy::too_many_lines, reason = "one command after the other")]
 fn terminal_commands() -> Vec<Command> {
     let group = || msg!("commands-groups-terminal");
     let t = |id: &str, title: Msg, icon: IconName, command: TerminalCommand| {
@@ -618,6 +619,22 @@ fn terminal_commands() -> Vec<Command> {
             TerminalCommand::PreviousTab,
         )
         .keys("Ctrl+Shift+Tab")
+        .in_terminal(),
+        t(
+            "terminal.previousCommand",
+            msg!("terminal-shortcuts-previousCommand"),
+            IconName::ArrowUp,
+            TerminalCommand::PreviousCommand,
+        )
+        .keys("Mod+Shift+Up")
+        .in_terminal(),
+        t(
+            "terminal.nextCommand",
+            msg!("terminal-shortcuts-nextCommand"),
+            IconName::ArrowDown,
+            TerminalCommand::NextCommand,
+        )
+        .keys("Mod+Shift+Down")
         .in_terminal(),
         t(
             "terminal.paneLeft",

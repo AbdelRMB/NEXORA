@@ -420,6 +420,13 @@ impl Render for TerminalSettings {
                 false,
                 cx,
             ));
+        let integration = self.switch(
+            keys::TERMINAL_INTEGRATION,
+            "settings-terminal-integration",
+            Some(msg!("settings-terminal-integrationDescription")),
+            false,
+            cx,
+        );
         div()
             .flex()
             .flex_col()
@@ -437,5 +444,11 @@ impl Render for TerminalSettings {
             ))
             .child(section(&msg!("settings-terminal-sessions"), None, sessions, cx))
             .child(section(&msg!("settings-terminal-behaviour"), None, paste, cx))
+            .child(section(
+                &msg!("settings-terminal-experimental"),
+                None,
+                integration,
+                cx,
+            ))
     }
 }

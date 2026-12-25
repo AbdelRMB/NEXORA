@@ -18,6 +18,25 @@ pub const SESSION_EXITED: EventName = EventName::new("terminal.sessionExited");
 /// A session was closed. Payload: [`SessionEvent`].
 pub const SESSION_CLOSED: EventName = EventName::new("terminal.sessionClosed");
 
+/// A command ended in a shell that tells of its commands.
+pub const COMMAND_ENDED: EventName = EventName::new("terminal.commandEnded");
+
+/// Payload of [`COMMAND_ENDED`]. What was typed after the name of the
+/// program stays in the terminal.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CommandEnded {
+    /// The session.
+    pub id: String,
+    /// Its project, if any.
+    pub project_id: String,
+    /// The program.
+    pub program: String,
+    /// The exit code, when the shell gives one.
+    pub exit: Option<i32>,
+    /// How long it ran, in milliseconds.
+    pub duration: i64,
+}
+
 /// Payload of the session events.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SessionEvent {
@@ -108,6 +127,8 @@ pub struct Manager {
     home: Provider<Option<PathBuf>>,
     /// The variables of a project, given to its terminals and never kept.
     project_env: ProjectEnv,
+    /// The scripts of the shell integration, when it is on.
+    integration: Provider<Option<PathBuf>>,
     shells: Mutex<Option<Vec<Shell>>>,
     sessions: Arc<Mutex<Vec<Arc<Session>>>>,
 }
@@ -131,6 +152,7 @@ impl Manager {
             limits: Box::new(Limits::default),
             home: Box::new(|| std::env::var_os("USERPROFILE").map(PathBuf::from)),
             project_env: Box::new(|_| Vec::new()),
+            integration: Box::new(|| None),
             shells: Mutex::new(None),
             sessions: Arc::new(Mutex::new(Vec::new())),
         }
@@ -161,6 +183,13 @@ impl Manager {
     #[must_use]
     pub fn with_home(mut self, f: impl Fn() -> Option<PathBuf> + Send + Sync + 'static) -> Self {
         self.home = Box::new(f);
+        self
+    }
+
+    /// The folder of the scripts of the shell integration; `None`: off.
+    #[must_use]
+    pub fn with_integration(mut self, f: impl Fn() -> Option<PathBuf> + Send + Sync + 'static) -> Self {
+        self.integration = Box::new(f);
         self
     }
 
@@ -246,6 +275,16 @@ impl Manager {
                 startup.clone_from(&options.command);
             }
         }
+        // A profile with its own arguments is started as it asks.
+        let start = (!origin.runs_command && options.args.is_empty())
+            .then(&self.integration)
+            .flatten()
+            .and_then(|scripts| crate::integration::arguments(&shell, &scripts));
+        let integrated = start.is_some();
+        let told = start.map_or_default(|start| {
+            args = start.args;
+            start.env
+        });
         args.extend(options.args.iter().cloned());
         let (cols, rows) = (options.cols, options.rows);
         let mut env = full_screen_env(|k| std::env::var_os(k).is_some());
@@ -253,6 +292,7 @@ impl Manager {
             env.extend((self.project_env)(&origin.project_id));
         }
         env.extend(options.env.clone());
+        env.extend(told);
         let pty = PtyCmd {
             program: shell.path.clone(),
             args: args.into_iter().map(Into::into).collect(),
@@ -286,6 +326,10 @@ impl Manager {
                 },
             );
         });
+        if integrated {
+            session.set_tells();
+        }
+        self.follow_commands(&session);
         if !startup.trim().is_empty() {
             session.write(format!("{}\r", startup.trim_end()).as_bytes())?;
         }
@@ -359,6 +403,22 @@ impl Manager {
         Ok(())
     }
 
+    /// Announces the commands that end in `session`.
+    fn follow_commands(&self, session: &Session) {
+        let bus = self.bus.clone();
+        let (id, project_id) = (session.id.clone(), session.origin.project_id.clone());
+        session.on_command(move |c| {
+            let ended = CommandEnded {
+                id: id.clone(),
+                project_id: project_id.clone(),
+                program: c.program(),
+                exit: c.exit,
+                duration: c.duration().unwrap_or(0),
+            };
+            bus.publish(COMMAND_ENDED, ended);
+        });
+    }
+
     /// Closes every session (the application ends).
     pub fn close_all(&self) {
         let sessions = std::mem::take(&mut *self.sessions.lock().unwrap_or_else(PoisonError::into_inner));
@@ -368,7 +428,8 @@ impl Manager {
     }
 
     /// Resolves a path printed in a terminal: a relative path is taken
-    /// from the folder where the terminal started. Nothing is run: the
+    /// from the folder of the shell (the one it started in, when it does
+    /// not tell). Nothing is run: the
     /// path must exist, and is never given to a shell.
     ///
     /// # Errors
@@ -383,7 +444,7 @@ impl Manager {
         let full = if raw.is_absolute() {
             raw.to_path_buf()
         } else {
-            session.dir.join(raw)
+            session.folder().join(raw)
         };
         let clean = pathguard::clean(&full.to_string_lossy())?;
         let meta = std::fs::metadata(&clean).map_err(|e| {
@@ -502,5 +563,66 @@ mod tests {
             ErrorCode::PathNotFound
         );
         m.close_all();
+    }
+
+    /// Runs a failing then a succeeding command in `shell`, with its
+    /// integration, and checks what the terminal learnt.
+    fn told_by(shell: &str, fails: &str, folder_of: &str) {
+        let scripts = tempfile::tempdir().unwrap();
+        crate::integration::write_scripts(scripts.path()).unwrap();
+        let folder = scripts.path().to_path_buf();
+        let bus = Bus::default();
+        let detector = Detector::new(System::real(Arc::new(nexora_process::Runner::new())));
+        let m = Manager::new(detector, bus.clone(), Arc::new(SystemClock))
+            .with_integration(move || Some(folder.clone()));
+        if !m.shells().iter().any(|s| s.id == shell) {
+            // Not installed on this computer.
+            return;
+        }
+        let events = bus.subscribe(nexora_core::events::names(&[COMMAND_ENDED]), 16);
+        let session = m
+            .open(&Options {
+                shell_id: shell.into(),
+                dir: Some(scripts.path().to_path_buf()),
+                cols: 100,
+                rows: 30,
+                startup: fails.into(),
+                ..Options::default()
+            })
+            .unwrap();
+        let screen = || -> String {
+            let term = session.term().lock();
+            term.renderable_content().display_iter.map(|c| c.c).collect()
+        };
+        let next = || {
+            let event = events
+                .recv_timeout(Duration::from_secs(40))
+                .unwrap_or_else(|e| panic!("{e:?}: {} {:?}", screen(), session.commands()));
+            event.payload::<CommandEnded>().unwrap().clone()
+        };
+        let failed = next();
+        assert_eq!(failed.exit, Some(3), "{:?}", session.commands());
+        session.write(b"cd /\r").unwrap();
+        assert_eq!(next().exit, Some(0));
+        session.write(b"echo done\r").unwrap();
+        let ended = next();
+        assert_eq!((ended.program.as_str(), ended.exit), ("echo", Some(0)));
+        let texts: Vec<String> = session.commands().into_iter().map(|c| c.text).collect();
+        assert_eq!(texts, [fails, "cd /", "echo done"], "{}", screen());
+        let now = session.folder().to_string_lossy().replace('\\', "/");
+        assert!(now.to_lowercase().starts_with(folder_of), "{now}");
+        assert!(session.show_command(0));
+        session.close();
+    }
+
+    #[test]
+    fn powershell_tells_of_its_commands() {
+        told_by("powershell", "cmd /c exit 3", "c:/");
+        told_by("pwsh", "cmd /c exit 3", "c:/");
+    }
+
+    #[test]
+    fn git_bash_tells_of_its_commands() {
+        told_by("gitbash", "(exit 3)", "c:/");
     }
 }

@@ -47,6 +47,8 @@ pub const RATE_WINDOW: i64 = 10_000;
 const QUOTA_WINDOW: i64 = 60 * 60 * 1000;
 /// A command that ran longer is announced when it ends.
 const LONG_COMMAND: i64 = 30_000;
+/// The end of a command is on screen within this time, if it is shown.
+const DRAWN_WITHIN: Duration = Duration::from_millis(300);
 /// More folders refused than this in a search is announced.
 const MANY_DENIED: i64 = 100;
 
@@ -59,6 +61,7 @@ pub const RULE_EVENTS: &[EventName] = &[
     crate::github::WORKFLOW_COMPLETED,
     crate::github::PULL_NEWS,
     nexora_terminal::manager::SESSION_EXITED,
+    nexora_terminal::COMMAND_ENDED,
     nexora_discovery::events::COMPLETED,
     nexora_discovery::events::FAILED,
     crate::tasks::TASKS_DUE,
@@ -385,6 +388,8 @@ pub trait Lookup {
     /// A session: its name, whether NEXORA started a command in it, and
     /// when it started (Unix milliseconds).
     fn session(&self, id: &str) -> Option<(String, bool, i64)>;
+    /// The user looks at a session.
+    fn watched(&self, id: &str) -> bool;
 }
 
 /// The notification of `event`, if any.
@@ -425,6 +430,8 @@ pub fn draft_of(event: &Event, now: i64, lookup: &dyn Lookup) -> Option<Draft> {
         Some(pull_news(event.payload()?))
     } else if name == nexora_terminal::manager::SESSION_EXITED {
         terminal_exit(event.payload()?, now, lookup)
+    } else if name == nexora_terminal::COMMAND_ENDED {
+        command_ended(event.payload()?, lookup)
     } else if name == crate::tasks::TASKS_DUE {
         tasks_due(event.payload()?)
     } else if name == nexora_discovery::events::COMPLETED {
@@ -670,6 +677,33 @@ fn git_operation(done: &crate::git::OperationCompleted, lookup: &dyn Lookup) -> 
     })
 }
 
+/// A long command typed in a terminal nobody looks at.
+fn command_ended(ended: &nexora_terminal::CommandEnded, lookup: &dyn Lookup) -> Option<Draft> {
+    if ended.duration < LONG_COMMAND || ended.program.is_empty() || lookup.watched(&ended.id) {
+        return None;
+    }
+    let name = ended.program.clone();
+    let failed = ended.exit.filter(|code| *code != 0);
+    Some(Draft {
+        key: format!("terminal.command.{}", ended.id),
+        category: Category::Terminal,
+        severity: if failed.is_some() {
+            Severity::Error
+        } else {
+            Severity::Success
+        },
+        message: match failed {
+            Some(code) => msg!("notifications-terminal-failed", command = name, code = code),
+            None => msg!("notifications-terminal-done", command = name),
+        },
+        many: None,
+        description: None,
+        target: Some(Target::Terminal(ended.id.clone())),
+        persistent: false,
+        source: nexora_terminal::COMMAND_ENDED,
+    })
+}
+
 fn terminal_exit(
     exit: &nexora_terminal::manager::SessionEvent,
     now: i64,
@@ -821,6 +855,12 @@ impl Lookup for AppLookup {
     fn session(&self, id: &str) -> Option<(String, bool, i64)> {
         let s = self.terminals.get(id).ok()?;
         Some((s.name(), s.origin.runs_command, s.created_at))
+    }
+
+    fn watched(&self, id: &str) -> bool {
+        // The time for the interface to draw the end of the command.
+        std::thread::sleep(DRAWN_WITHIN);
+        self.terminals.get(id).is_ok_and(|s| s.is_watched())
     }
 }
 

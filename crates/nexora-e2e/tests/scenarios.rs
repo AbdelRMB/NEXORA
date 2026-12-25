@@ -2031,6 +2031,46 @@ fn two_files_are_shown_at_once() {
 
 #[test]
 #[ignore = "opens a window: cargo xtask e2e"]
+fn a_terminal_marks_its_commands() {
+    let world = World::new();
+    world.repository("demo");
+    let app = world.start();
+    page(&app, &msg!("shell-nav-settings"));
+    page(&app, &msg!("settings-sections-terminal"));
+    app.scroll(-30);
+    app.click(Control::BUTTON, &msg!("settings-terminal-integration"));
+    app.shot("terminal-integration-setting");
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-terminals"));
+    app.click(Control::BUTTON, &msg!("terminal-new-label"));
+    app.find(Control::BUTTON, &app.t(&msg!("terminal-history-label")));
+    std::thread::sleep(Duration::from_secs(4));
+    for (name, line) in [
+        ("Status", "git status"),
+        ("Fail", "cmd /c exit 3"),
+        ("Folder", "mkdir sub; cd sub"),
+        ("Log", "git log --oneline"),
+    ] {
+        app.click(Control::RADIO, &msg!("terminal-project-commands"));
+        app.click(Control::BUTTON, &msg!("terminal-commands-new"));
+        app.fill(&app.t(&msg!("terminal-commands-name")), name);
+        app.fill(&app.t(&msg!("terminal-commands-command")), line);
+        app.click(Control::BUTTON, &msg!("terminal-commands-save"));
+        app.click(Control::BUTTON, &msg!("terminal-commands-run", name = name));
+        app.click(Control::RADIO, &msg!("terminal-consent-activeTerminal"));
+        app.click(Control::BUTTON, &msg!("terminal-consent-run"));
+        std::thread::sleep(Duration::from_millis(1500));
+    }
+    app.click(Control::RADIO, &msg!("terminal-project-terminals"));
+    app.shot("terminal-marks");
+    app.click(Control::BUTTON, &msg!("terminal-history-label"));
+    app.shot("terminal-integration");
+    app.press(Key::Escape);
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
 fn a_shortcut_is_changed() {
     let world = World::new();
     let app = world.start();

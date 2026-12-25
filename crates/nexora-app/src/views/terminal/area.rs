@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, AppContext, Context, ElementId, Empty, Entity, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
+    AnyElement, App, AppContext, Context, ElementId, Empty, Entity, Focusable, InteractiveElement,
+    IntoElement, KeyDownEvent, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
     Subscription, Window, div, relative,
 };
 use nexora_i18n::{Msg, Text, msg};
@@ -76,9 +76,16 @@ pub enum TerminalCommand {
     NextTab,
     /// The previous tab.
     PreviousTab,
+    /// Shows the command before.
+    PreviousCommand,
+    /// Shows the command after.
+    NextCommand,
     /// The pane in a direction.
     Pane(super::panes::Direction),
 }
+
+/// Commands listed in the menu of a terminal.
+const HISTORY: usize = 20;
 
 /// A pane border being dragged: tab, split path, border index.
 #[derive(Clone, Debug)]
@@ -101,6 +108,8 @@ pub struct TerminalArea {
     tab_menu: Entity<Menu>,
     menu_tab: Option<String>,
     new_menu: Entity<Menu>,
+    /// The commands run in the active terminal.
+    history_menu: Entity<Menu>,
     started: bool,
     /// The accessible name of the pane dividers, in the current language.
     divider: SharedString,
@@ -126,10 +135,12 @@ impl TerminalArea {
     ) -> Self {
         let tab_menu = cx.new(|cx| Menu::new(msg!("terminal-tabs-label"), Vec::new(), cx));
         let new_menu = cx.new(|cx| Menu::new(msg!("terminal-new-label"), Vec::new(), cx));
+        let history_menu = cx.new(|cx| Menu::new(msg!("terminal-history-label"), Vec::new(), cx));
         let subscriptions = vec![
             cx.observe(&workspace, |_, _, cx| cx.notify()),
             cx.subscribe_in(&tab_menu, window, Self::on_tab_menu),
             cx.subscribe_in(&new_menu, window, Self::on_new_menu),
+            cx.subscribe_in(&history_menu, window, Self::on_history_menu),
         ];
         if surface != Surface::Bottom {
             let me = cx.entity().downgrade();
@@ -142,6 +153,7 @@ impl TerminalArea {
             tab_menu,
             menu_tab: None,
             new_menu,
+            history_menu,
             started: false,
             divider: SharedString::default(),
             _subscriptions: subscriptions,
@@ -181,6 +193,12 @@ impl TerminalArea {
             TerminalCommand::Zoom => w.toggle_zoom(surface, window, cx),
             TerminalCommand::NextTab => w.cycle_tab(surface, true, window, cx),
             TerminalCommand::PreviousTab => w.cycle_tab(surface, false, window, cx),
+            TerminalCommand::PreviousCommand | TerminalCommand::NextCommand => {
+                if let Some(view) = w.active_view(surface).cloned() {
+                    let back = command == TerminalCommand::PreviousCommand;
+                    view.update(cx, |v, cx| v.step_command(back, cx));
+                }
+            }
             TerminalCommand::Pane(direction) => w.focus_neighbour(surface, direction, window, cx),
         });
     }
@@ -485,7 +503,86 @@ impl TerminalArea {
             })
             .into_any_element(),
         );
+        let tells = self.workspace.read(cx).active_view(surface).is_some_and(|v| {
+            // The marks of the shell: without them there is no list.
+            v.read(cx).session().tells()
+        });
+        if tells {
+            let this = cx.entity().downgrade();
+            out.push(
+                div()
+                    .child(
+                        button(
+                            "terminal-history",
+                            IconName::History,
+                            msg!("terminal-history-label"),
+                            None,
+                        )
+                        .on_click(move |e: &gpui::ClickEvent, window, cx| {
+                            let keyboard = e.is_keyboard();
+                            let _ = this.update(cx, |a, cx| a.open_history(keyboard, window, cx));
+                        }),
+                    )
+                    .child(self.history_menu.clone())
+                    .into_any_element(),
+            );
+        }
         out
+    }
+
+    /// The last commands of the active terminal, newest first; one no
+    /// longer in the output cannot be shown.
+    fn open_history(&mut self, keyboard: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.workspace.read(cx).active_view(self.surface).cloned() else {
+            return;
+        };
+        let session = view.read(cx).session().clone();
+        let kept = session.commands_kept();
+        let mut entries: Vec<MenuEntry> = session
+            .commands()
+            .iter()
+            .rev()
+            .take(HISTORY)
+            .map(|c| {
+                let icon = match c.exit {
+                    _ if c.ended.is_none() => IconName::LoaderCircle,
+                    Some(code) if code != 0 => IconName::X,
+                    _ => IconName::Check,
+                };
+                MenuEntry::Item(
+                    MenuItem::new(
+                        SharedString::from(c.id.to_string()),
+                        super::view::command_text(c, cx),
+                    )
+                    .icon(icon)
+                    .disabled(!kept.contains(&c.id)),
+                )
+            })
+            .collect();
+        if entries.is_empty() {
+            entries.push(MenuEntry::Label(msg!("terminal-history-empty").into()));
+        }
+        self.history_menu.update(cx, |m, cx| {
+            m.set_entries(entries, cx);
+            m.open_below(keyboard, window, cx);
+        });
+    }
+
+    fn on_history_menu(
+        &mut self,
+        _: &Entity<Menu>,
+        chosen: &MenuChosen,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(view) = self.workspace.read(cx).active_view(self.surface).cloned() else {
+            return;
+        };
+        if let Ok(id) = chosen.0.parse() {
+            view.update(cx, |v, cx| v.show_command(id, cx));
+        }
+        let handle = view.read(cx).focus_handle(cx);
+        window.focus(&handle, cx);
     }
 
     fn pane(

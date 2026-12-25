@@ -154,8 +154,10 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 ### Fonctionnalités expérimentales
 
-> Aucune pour le moment. Les fonctionnalités suivantes sont **prévues comme expérimentales** à leur arrivée (désactivées par défaut, derrière une option dans *Settings › Advanced*) :
-> - Intégration shell : détection des commandes et des codes de sortie par commande dans le terminal.
+> Disponible, désactivée par défaut :
+> - Intégration du shell (*Settings › Terminal*) : réussite ou échec de chaque commande dans le terminal, navigation entre elles, dossier courant suivi, notification des commandes longues.
+>
+> **Prévues comme expérimentales** à leur arrivée (désactivées par défaut) :
 > - Suivi du temps passé par projet (opt-in strict).
 > - Rebase interactif assisté.
 > - Scan accéléré NTFS (lecture de la table MFT, nécessite des droits administrateur) : après V1.0.

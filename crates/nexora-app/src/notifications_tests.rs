@@ -20,6 +20,9 @@ impl Lookup for Fake {
     fn session(&self, id: &str) -> Option<(String, bool, i64)> {
         self.sessions.get(id).cloned()
     }
+    fn watched(&self, id: &str) -> bool {
+        id == "watched"
+    }
 }
 
 /// `payload` as an event of the bus named `name`.
@@ -52,6 +55,29 @@ fn git_operations_notify_success_and_failure() {
     assert_eq!(failed.target, Some(Target::ProjectGit("p1".into())));
     assert!(draft_of(&git("push", Some(ErrorCode::Cancelled)), 0, &fake).is_none());
     assert!(draft_of(&git("stage", None), 0, &fake).is_none());
+}
+
+#[test]
+fn a_long_command_is_announced_when_nobody_looks() {
+    let draft = |id: &str, duration, exit| {
+        let ended = nexora_terminal::CommandEnded {
+            id: id.into(),
+            program: "cargo".into(),
+            exit,
+            duration,
+            ..Default::default()
+        };
+        draft_of(&event(nexora_terminal::COMMAND_ENDED, ended), 0, &Fake::default())
+    };
+    let done = draft("s1", 30_000, Some(0)).unwrap();
+    assert_eq!(
+        (done.message.key(), done.severity),
+        ("notifications-terminal-done", Severity::Success)
+    );
+    assert_eq!(done.target, Some(Target::Terminal("s1".into())));
+    assert_eq!(draft("s1", 40_000, Some(3)).unwrap().severity, Severity::Error);
+    assert!(draft("s1", 29_999, Some(0)).is_none(), "a short one");
+    assert!(draft("watched", 90_000, Some(0)).is_none());
 }
 
 #[test]

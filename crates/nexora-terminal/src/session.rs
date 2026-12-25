@@ -4,21 +4,25 @@
 //! The grid keeps a bounded history, and a slow interface slows the
 //! reading, then the program: memory stays bounded whatever it prints.
 
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use alacritty_terminal::event::{Event, EventListener};
-use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::grid::{Dimensions, Scroll};
+use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::sync::FairMutex;
-use alacritty_terminal::term::{Config, Term};
-use alacritty_terminal::vte::ansi::Processor;
-use nexora_core::{AppError, ErrorCode};
+use alacritty_terminal::term::cell::Flags;
+use alacritty_terminal::term::{Config, Term, TermMode};
+use alacritty_terminal::vte::ansi::{Color, Processor, Rgb};
+use nexora_core::{AppError, Clock, ErrorCode, SystemClock};
 use nexora_process::pty::Pty;
 
+use crate::marks::{self, Command, Commands, Mark, Scanner};
 use crate::ring::Ring;
 use crate::shells::Shell;
 
@@ -26,6 +30,9 @@ use crate::shells::Shell;
 const READ_CHUNK: usize = 32 << 10;
 /// How long a closed terminal may take to end by itself before it is killed.
 pub const GRACEFUL_CLOSE: Duration = Duration::from_secs(2);
+
+/// The most rows a prompt and what is typed after it take.
+const MAX_PROMPT: i32 = 200;
 
 /// The size of a terminal, in cells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +132,9 @@ pub struct Origin {
     pub runs_command: bool,
 }
 
+/// Told of a command that ended.
+type OnCommand = Box<dyn Fn(&Command) + Send + Sync>;
+
 /// A shell running in a pseudo terminal.
 pub struct Session {
     /// Identifier.
@@ -144,6 +154,13 @@ pub struct Session {
     history: Arc<Mutex<Ring>>,
     exit: Arc<Mutex<Option<i32>>>,
     closed: AtomicBool,
+    /// What the integration of the shell told.
+    commands: Mutex<Commands>,
+    ended: OnceLock<OnCommand>,
+    /// The shell tells of its commands.
+    tells: AtomicBool,
+    /// The window that shows it is the one in use.
+    watched: AtomicBool,
 }
 
 impl std::fmt::Debug for Session {
@@ -223,6 +240,10 @@ impl Session {
             history: Arc::new(Mutex::new(history)),
             exit: Arc::new(Mutex::new(None)),
             closed: AtomicBool::new(false),
+            commands: Mutex::default(),
+            ended: OnceLock::new(),
+            tells: AtomicBool::new(false),
+            watched: AtomicBool::new(false),
         });
         let reader = output.map(|output| {
             let s = session.clone();
@@ -249,6 +270,7 @@ impl Session {
 
     fn read(&self, mut output: File) {
         let mut parser: Processor = Processor::new();
+        let mut scanner = Scanner::default();
         let mut buf = vec![0u8; READ_CHUNK];
         loop {
             let n = match output.read(&mut buf) {
@@ -260,11 +282,23 @@ impl Session {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .write(chunk);
+            let marks = scanner.scan(chunk);
+            let mut ended = Vec::new();
             {
                 let mut term = self.term.lock();
-                parser.advance(&mut *term, chunk);
+                let mut from = 0;
+                // Each mark is applied where the cursor is at that point.
+                for (at, mark) in marks {
+                    parser.advance(&mut *term, &chunk[from..at]);
+                    from = at;
+                    ended.extend(self.mark(&mut term, mark));
+                }
+                parser.advance(&mut *term, &chunk[from..]);
             }
             self.listener.wake();
+            if let Some(told) = self.ended.get() {
+                ended.iter().for_each(told);
+            }
         }
     }
 
@@ -280,9 +314,18 @@ impl Session {
         self.listener.pending.store(false, Ordering::Release);
     }
 
-    /// The interface has drawn: the next output wakes it again.
-    pub fn drawn(&self) {
+    /// The interface has drawn: the next output wakes it again. `watched`:
+    /// in the window in use.
+    pub fn drawn(&self, watched: bool) {
+        self.watched.store(watched, Ordering::Release);
         self.listener.pending.store(false, Ordering::Release);
+    }
+
+    /// Someone looks at the terminal: all of its output is drawn, in the
+    /// window in use (a moment after the output).
+    #[must_use]
+    pub fn is_watched(&self) -> bool {
+        self.watched.load(Ordering::Acquire) && !self.listener.pending.load(Ordering::Acquire)
     }
 
     /// Whether the bell rang since the last call.
@@ -406,6 +449,184 @@ impl Session {
     }
 }
 
+/// The colour of an underline that is not drawn keeps the number of the
+/// command typed on a line, in its first cell: it follows the line when it
+/// scrolls or wraps again, and is not copied with the text.
+fn tag(id: u32) -> Color {
+    let [_, r, g, b] = id.to_be_bytes();
+    Color::Spec(Rgb { r, g, b })
+}
+
+/// The number of the command typed on `line`, if any.
+#[must_use]
+pub fn command_on(term: &Term<Listener>, line: Line) -> Option<u32> {
+    let cell = &term.grid()[line][Column(0)];
+    if cell.flags.intersects(Flags::ALL_UNDERLINES) {
+        return None;
+    }
+    match cell.underline_color()? {
+        Color::Spec(Rgb { r, g, b }) => Some(u32::from_be_bytes([0, r, g, b])),
+        _ => None,
+    }
+}
+
+/// What is typed from `column` of `line`, on the rows it wraps on.
+fn typed_text(term: &Term<Listener>, line: Line, column: usize) -> String {
+    let grid = term.grid();
+    let mut out = String::new();
+    let mut at = line;
+    let mut from = column;
+    loop {
+        let row = &grid[at];
+        for col in from..term.columns() {
+            let cell = &row[Column(col)];
+            if !cell
+                .flags
+                .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+            {
+                out.push(cell.c);
+            }
+        }
+        let wraps = row[Column(term.columns() - 1)].flags.contains(Flags::WRAPLINE);
+        if !wraps || at >= term.bottommost_line() || out.len() >= marks::MAX_TEXT {
+            return out;
+        }
+        at += 1;
+        from = 0;
+    }
+}
+
+impl Session {
+    /// Applies a mark of the shell where the cursor is; the command it ends.
+    fn mark(&self, term: &mut Term<Listener>, mark: Mark) -> Option<Command> {
+        let now = nexora_core::clock::unix_millis(SystemClock.now());
+        let mut commands = self.commands.lock().unwrap_or_else(PoisonError::into_inner);
+        match mark {
+            Mark::Prompt => {
+                self.set_tells();
+                if !term.mode().contains(TermMode::ALT_SCREEN) {
+                    let at = term.grid().cursor.point;
+                    let id = commands.prompt(at.column.0);
+                    term.grid_mut()[at.line][Column(0)].set_underline_color(Some(tag(id)));
+                }
+                None
+            }
+            Mark::Start => {
+                let waiting = commands.waiting().map(|c| (c.id, c.column))?;
+                let cursor = term.grid().cursor.point.line;
+                let first = term.topmost_line().max(cursor - MAX_PROMPT);
+                let line = (first.0..=cursor.0)
+                    .rev()
+                    .map(Line)
+                    .find(|l| command_on(term, *l) == Some(waiting.0));
+                // The line was drawn again since (a new width): the one
+                // left by Enter.
+                let line = line.unwrap_or_else(|| {
+                    let line = first.max(cursor - 1);
+                    term.grid_mut()[line][Column(0)].set_underline_color(Some(tag(waiting.0)));
+                    line
+                });
+                commands.start(&typed_text(term, line, waiting.1), now);
+                None
+            }
+            Mark::End(exit) => commands.end(exit, now),
+            Mark::Folder(folder) => {
+                // A network path is never followed: any program can print it.
+                let local = !folder.starts_with(['\\', '/']);
+                let folder = PathBuf::from(folder);
+                if local && folder.is_absolute() {
+                    commands.set_folder(folder);
+                }
+                None
+            }
+        }
+    }
+
+    /// What is told of each command that ends (shell integration).
+    pub fn on_command(&self, f: impl Fn(&Command) + Send + Sync + 'static) {
+        let _ = self.ended.set(Box::new(f));
+    }
+
+    /// The shell tells of its commands: their marks have a place.
+    #[must_use]
+    pub fn tells(&self) -> bool {
+        self.tells.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn set_tells(&self) {
+        self.tells.store(true, Ordering::Release);
+    }
+
+    /// The commands run, oldest first (shell integration).
+    #[must_use]
+    pub fn commands(&self) -> Vec<Command> {
+        let commands = self.commands.lock().unwrap_or_else(PoisonError::into_inner);
+        commands.list().filter(|c| c.ran()).cloned().collect()
+    }
+
+    /// The command numbered `id`, when it was run.
+    #[must_use]
+    pub fn command(&self, id: u32) -> Option<Command> {
+        let commands = self.commands.lock().unwrap_or_else(PoisonError::into_inner);
+        commands.get(id).filter(|c| c.ran()).cloned()
+    }
+
+    /// The folder the shell is in, or the one it started in.
+    #[must_use]
+    pub fn folder(&self) -> PathBuf {
+        let commands = self.commands.lock().unwrap_or_else(PoisonError::into_inner);
+        commands.folder().unwrap_or(&self.dir).clone()
+    }
+
+    /// Scrolls to the command before (or after) the first line shown; false
+    /// without one.
+    pub fn step_command(&self, back: bool) -> bool {
+        let mut term = self.term.lock();
+        let top = Line(-i32::try_from(term.grid().display_offset()).unwrap_or(0));
+        let found = if back {
+            (term.topmost_line().0..top.0)
+                .rev()
+                .map(Line)
+                .find(|l| command_on(&term, *l).is_some())
+        } else {
+            (top.0 + 1..=term.bottommost_line().0)
+                .map(Line)
+                .find(|l| command_on(&term, *l).is_some())
+        };
+        found.is_some_and(|line| {
+            show_line(&mut term, line);
+            true
+        })
+    }
+
+    /// The commands whose line is still in the output.
+    #[must_use]
+    pub fn commands_kept(&self) -> HashSet<u32> {
+        let term = self.term.lock();
+        (term.topmost_line().0..=term.bottommost_line().0)
+            .filter_map(|l| command_on(&term, Line(l)))
+            .collect()
+    }
+
+    /// Scrolls to the command numbered `id`; false once its line is gone.
+    pub fn show_command(&self, id: u32) -> bool {
+        let mut term = self.term.lock();
+        let line = (term.topmost_line().0..=term.bottommost_line().0)
+            .map(Line)
+            .find(|l| command_on(&term, *l) == Some(id));
+        line.is_some_and(|line| {
+            show_line(&mut term, line);
+            true
+        })
+    }
+}
+
+/// Puts `line` at the top, or the end of the output when it is close.
+fn show_line(term: &mut Term<Listener>, line: Line) {
+    let offset = i32::try_from(term.grid().display_offset()).unwrap_or(0);
+    term.scroll_display(Scroll::Delta((-line.0).max(0) - offset));
+}
+
 #[cfg(test)]
 #[cfg(windows)]
 mod tests {
@@ -507,7 +728,7 @@ mod tests {
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         while !screen(&session).contains("nexora-session\n") && std::time::Instant::now() < deadline {
             let _ = wake_rx.recv_timeout(Duration::from_millis(100));
-            session.drawn();
+            session.drawn(true);
         }
         assert!(
             screen(&session).contains("nexora-session"),

@@ -10,13 +10,14 @@ use std::time::Duration;
 use futures::StreamExt;
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, AppContext, Bounds, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, Font,
-    InteractiveElement, IntoElement, KeyDownEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point as PxPoint, Render, Role, ScrollDelta,
-    ScrollEvent, Styled, StyledText, Subscription, Task, Window, canvas, div, px,
+    AnyElement, App, AppContext, Bounds, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
+    Focusable, Font, InteractiveElement, IntoElement, KeyDownEvent, ModifiersChangedEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point as PxPoint, Render, Role,
+    ScrollDelta, ScrollEvent, StatefulInteractiveElement, Styled, StyledText, Subscription, Task, Window,
+    canvas, div, px,
 };
 use nexora_core::{AppError, ErrorCode};
-use nexora_i18n::{Msg, msg};
+use nexora_i18n::{Msg, Text, msg};
 use nexora_settings::definitions as keys;
 use nexora_terminal::alacritty_terminal::grid::{Dimensions, Scroll};
 use nexora_terminal::alacritty_terminal::index::Side;
@@ -24,18 +25,18 @@ use nexora_terminal::alacritty_terminal::selection::{Selection, SelectionType};
 use nexora_terminal::alacritty_terminal::term::TermMode;
 use nexora_terminal::alacritty_terminal::vte::ansi::CursorShape;
 use nexora_terminal::links::{find_paths, find_urls};
-use nexora_terminal::{Session, TermSize};
+use nexora_terminal::{RunCommand, Session, TermSize};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::{Changed, Submitted};
 use nexora_ui::theme::Theme;
-use nexora_widgets::IconName;
 use nexora_widgets::button::{ButtonSize, ButtonVariant, IconButton};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::navigation::{Lines, ScrollSource, Scrollbar};
 use nexora_widgets::toast::{ToastOptions, Toasts};
+use nexora_widgets::{Icon, IconName, IconSize};
 
 use super::grid::{self, Colours, Frame, Marks};
 use super::keys as input;
@@ -47,6 +48,8 @@ const NOTCH: f32 = 3.0;
 
 /// Space around the grid.
 const PADDING: f32 = 6.0;
+/// Width of the marks of the commands, on the left.
+const MARKS: f32 = 10.0;
 /// Half period of the blinking cursor.
 const BLINK: Duration = Duration::from_millis(530);
 
@@ -414,7 +417,7 @@ impl TerminalView {
             spec.consequences = text
                 .lines()
                 .take(5)
-                .map(|l| nexora_i18n::Text::data(l.chars().take(120).collect::<String>()))
+                .map(|l| Text::data(l.chars().take(120).collect::<String>()))
                 .collect();
             let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
             self.subscriptions.push(cx.subscribe_in(
@@ -882,6 +885,81 @@ impl TerminalView {
     }
 }
 
+/// A command and how it went, in a line.
+pub(super) fn command_text(command: &RunCommand, cx: &App) -> Text {
+    let name = command.text.clone();
+    let Some(ms) = command.duration() else {
+        return msg!("terminal-history-running", command = name).into();
+    };
+    #[allow(clippy::cast_precision_loss, reason = "milliseconds, rounded when shown")]
+    let time = nexora_i18n::format::duration(ms as f64, nexora_ui::i18n::language(cx));
+    match command.exit {
+        Some(code) if code != 0 => msg!(
+            "terminal-history-failed",
+            command = name,
+            code = code,
+            time = time
+        )
+        .into(),
+        _ => msg!("terminal-history-done", command = name, time = time).into(),
+    }
+}
+
+impl TerminalView {
+    /// Shows the command before, or after, the first line.
+    pub fn step_command(&mut self, back: bool, cx: &mut Context<Self>) {
+        if self.session.step_command(back) {
+            cx.notify();
+        }
+    }
+
+    /// Shows a command by its number.
+    pub fn show_command(&mut self, id: u32, cx: &mut Context<Self>) {
+        if self.session.show_command(id) {
+            cx.notify();
+        }
+    }
+
+    /// Beside each command run: a dot, or a cross when it failed.
+    fn command_marks(&self, frame: &Frame, line_h: f32, theme: &Theme, cx: &App) -> Vec<AnyElement> {
+        let palette = theme.palette;
+        let mark = |(row, id): &(usize, u32)| {
+            let command = self.session.command(*id)?;
+            let failed = command.exit.is_some_and(|c| c != 0);
+            let sign = if failed {
+                Icon::new(IconName::X)
+                    .size(IconSize::Xs)
+                    .color(palette.danger)
+                    .into_any_element()
+            } else {
+                let colour = if command.ended.is_some() {
+                    palette.success
+                } else {
+                    palette.text_faint
+                };
+                div().size(px(6.0)).rounded_full().bg(colour).into_any_element()
+            };
+            Some(
+                div()
+                    .id(("terminal-command", *id))
+                    .absolute()
+                    .left(px(2.0))
+                    .top(px(PADDING + cells(*row) * line_h))
+                    .w(px(MARKS + 2.0))
+                    .h(px(line_h))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_default()
+                    .tooltip(nexora_widgets::tooltip::tooltip(command_text(&command, cx), None))
+                    .child(sign)
+                    .into_any_element(),
+            )
+        };
+        frame.commands.iter().filter_map(mark).collect()
+    }
+}
+
 /// Opens a path printed in a terminal: a folder in the file explorer, a
 /// file in the editor (at its line). The file of a project opens in NEXORA
 /// when it is the editor chosen, or when no other is installed (`Some`:
@@ -943,7 +1021,7 @@ impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let m = self.metrics(window);
-        self.session.drawn();
+        self.session.drawn(window.is_window_active());
         self.measure_frame(window, cx);
         let colours = Colours::new(theme.palette, theme.accent.color);
         let frame = self.read_frame(&colours, &m.font);
@@ -962,6 +1040,7 @@ impl Render for TerminalView {
                 .child(StyledText::new(text).with_runs(runs))
         });
         let search = self.search_bar(&theme, cx);
+        let commands = self.command_marks(&frame, line_h, &theme, cx);
         let scrollbar = self.scrollbar(frame.history, frame.display_offset, line_h);
         div()
             .id(gpui::ElementId::Name(
@@ -998,6 +1077,7 @@ impl Render for TerminalView {
                     .flex_1()
                     .min_h_0()
                     .m(px(PADDING))
+                    .when(self.session.tells(), |d| d.ml(px(PADDING + MARKS)))
                     .overflow_hidden()
                     .font(m.font.clone())
                     .text_size(m.size)
@@ -1021,6 +1101,7 @@ impl Render for TerminalView {
                     .children(rows)
                     .when_some(cursor, ParentElement::child),
             )
+            .children(commands)
             .when_some(scrollbar, ParentElement::child)
             .when_some(exited, |d, code| {
                 d.child(

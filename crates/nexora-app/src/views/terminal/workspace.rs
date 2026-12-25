@@ -451,7 +451,7 @@ impl TerminalWorkspace {
                     shell_id: s.shell.id.clone(),
                     profile_id: s.origin.profile_id.clone(),
                     project_id: s.origin.project_id.clone(),
-                    dir: s.dir.display().to_string(),
+                    dir: s.folder().display().to_string(),
                     exited: s.exit_code().is_some(),
                     content,
                 });
@@ -613,7 +613,7 @@ impl TerminalWorkspace {
             |_| Options::default(),
             |s| Options {
                 shell_id: s.shell.id.clone(),
-                dir: Some(s.dir.clone()),
+                dir: Some(s.folder()),
                 origin: nexora_terminal::Origin {
                     project_id: s.origin.project_id.clone(),
                     profile_id: s.origin.profile_id.clone(),

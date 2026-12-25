@@ -71,6 +71,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Éditeur : indentation par défaut (espaces ou tabulations, taille), nettoyage à l’enregistrement (espaces en fin de ligne, saut de ligne final) ; la police et la taille de l’éditeur valent aussi pour les snippets et l’édition sur GitHub, la taille pour les notes.
 - Éditeur : deux fichiers à la fois, côte à côte ou l’un au-dessus de l’autre (`Ctrl+\`), avec des onglets à glisser d’un volet à l’autre.
 - Paramètres : raccourcis clavier modifiables, avec recherche, touches partagées signalées, réinitialisation, export et import.
+- Terminal : intégration du shell, expérimentale et désactivée par défaut (*Paramètres › Terminal*). Chaque commande est marquée réussie ou échouée, `Ctrl+Maj+Haut` et `Ctrl+Maj+Bas` passent de l’une à l’autre, un menu les liste, et les nouveaux volets s’ouvrent dans le dossier courant.
+- Notifications : avec cette intégration, une commande de plus de 30 secondes qui se termine sans que vous la regardiez est annoncée.
 
 ### Corrigé
 

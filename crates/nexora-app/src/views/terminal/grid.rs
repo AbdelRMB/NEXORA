@@ -15,7 +15,7 @@ use nexora_terminal::alacritty_terminal::term::{Term, TermMode};
 use nexora_terminal::alacritty_terminal::vte::ansi::{
     Color as AnsiColor, CursorShape, NamedColor, Rgb as AnsiRgb,
 };
-use nexora_terminal::session::Listener;
+use nexora_terminal::session::{Listener, command_on};
 use nexora_ui::theme::{Palette, Rgb};
 
 /// One visible line.
@@ -82,6 +82,8 @@ pub struct Frame {
     pub display_offset: usize,
     /// Lines of history above the screen.
     pub history: usize,
+    /// The commands typed on the visible rows: row, number.
+    pub commands: Vec<(usize, u32)>,
     /// The terminal modes (bracketed paste, application cursor…).
     pub mode: TermMode,
 }
@@ -353,6 +355,9 @@ pub fn frame(term: &Term<Listener>, colours: &Colours, font: &Font, marks: &Mark
         shape: (cursor.shape != CursorShape::Block).then_some(cursor.shape),
         display_offset: offset,
         history: term.history_size(),
+        commands: (0..screen)
+            .filter_map(|r| Some((r, command_on(term, point(r, 0, offset).line)?)))
+            .collect(),
         mode: content.mode,
     }
 }

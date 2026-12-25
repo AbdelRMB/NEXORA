@@ -23,7 +23,7 @@ Décision technique : [ADR-0010](./adr/0010-pty-et-transport-du-terminal.md).
 - Sélection à la souris (mot au double-clic, ligne au triple-clic, extension avec `Maj`). Copier : `Ctrl+Shift+C`, ou `Ctrl+C` avec une sélection (ou la copie automatique de la sélection, si l'option est activée). Coller : `Ctrl+V` ou `Maj+Inser`. Clic droit : copie la sélection, sinon colle (réglable).
 - Coller plusieurs lignes demande une confirmation (option activée par défaut) : chaque ligne peut s'exécuter comme une commande.
 - `Ctrl`+survol souligne les liens et les chemins ; `Ctrl`+clic ouvre un lien `http` ou `https` dans le navigateur ; les autres schémas sont ignorés.
-- Les **chemins de fichiers** de la sortie s'ouvrent de la même façon : chemins absolus (`C:\code\app\main.go`) et relatifs avec un dossier et une extension (`src/app.ts`, `.\build.ps1`), suivis ou non d'une position (`main.go:12:5`, `Program.cs(7,13)`). Un chemin relatif est cherché dans le dossier où le terminal a démarré. `Ctrl`+clic ouvre le fichier dans l'éditeur par défaut à la ligne indiquée, sinon le montre dans l'Explorateur ; un dossier est toujours montré dans l'Explorateur. Rien n'est jamais exécuté.
+- Les **chemins de fichiers** de la sortie s'ouvrent de la même façon : chemins absolus (`C:\code\app\main.go`) et relatifs avec un dossier et une extension (`src/app.ts`, `.\build.ps1`), suivis ou non d'une position (`main.go:12:5`, `Program.cs(7,13)`). Un chemin relatif est cherché dans le dossier où le terminal a démarré (ou dans le dossier courant avec l’intégration du shell). `Ctrl`+clic ouvre le fichier dans l'éditeur par défaut à la ligne indiquée, sinon le montre dans l'Explorateur ; un dossier est toujours montré dans l'Explorateur. Rien n'est jamais exécuté.
 - Dans un terminal, seuls la palette (`Ctrl+K`), l'aide des raccourcis (`Ctrl+/`), le panneau inférieur (`Ctrl+J`) et les raccourcis des terminaux ci-dessus restent des raccourcis de l'application, ainsi que le zoom (`Ctrl++`, `Ctrl+-`, `Ctrl+0`) ; toutes les autres touches vont au shell.
 - Les couleurs suivent le thème de l'interface (16 couleurs ANSI du thème, 256 couleurs et truecolor).
 
@@ -47,6 +47,24 @@ Un profil décrit un terminal type : nom, type (général, frontend, backend, te
 ### Restauration au démarrage
 
 La disposition (onglets, splits, terminal actif) et les terminaux sont enregistrés une seconde après chaque changement ; leur sortie (500 000 octets au plus chacun) toutes les 60 s et à la fermeture. Au lancement suivant, chaque terminal est rouvert avec un **nouveau processus**, le même shell, profil, projet, titre et dossier (dossier du projet si l'ancien a disparu), et son ancienne sortie réaffichée sous la mention « restored output ». Aucune commande n'est relancée : un terminal ouvert par une commande n'est pas restauré, et les commandes de démarrage approuvées ne sont saisies que si `terminal.runStartupOnRestore` est activé. La restauration et le réaffichage du contenu se désactivent dans *Settings › Terminal*.
+
+### Intégration du shell (expérimentale)
+
+Désactivée par défaut ; *Settings › Terminal › Shell integration* (`terminal.shellIntegration`) l’active pour les terminaux ouverts ensuite. Le shell signale alors le début et la fin de chaque commande, son code de sortie et son dossier :
+
+- **Marques** : un point vert devant une commande réussie, une croix rouge devant une commande échouée, un point gris pendant qu’elle tourne ; l’info-bulle donne la commande, son code et sa durée.
+- **Navigation** : `Ctrl+Shift+Haut` et `Ctrl+Shift+Bas` ; le bouton de la barre des onglets liste les 20 dernières commandes, un clic montre leur sortie. 500 commandes sont gardées par terminal, en mémoire seulement.
+- **Dossier courant** : un split, une copie, la restauration et les chemins relatifs cliqués partent du dossier où se trouve le shell. Un chemin réseau annoncé par la sortie est ignoré.
+- **Commande longue** : une commande de plus de 30 s qui se termine alors que son terminal n’est pas affiché, ou que NEXORA n’est pas la fenêtre active, est annoncée. La notification nomme le programme, jamais ses arguments.
+
+| Shell | Mise en place |
+|---|---|
+| PowerShell 7 et 5.1 | Automatique : le script est passé avec `-NoExit -Command`, après le profil de l’utilisateur ; aucune politique d’exécution n’est changée |
+| Git Bash | Automatique : `--init-file` avec `shell\nexora.bash` du dossier de données, qui lit d’abord `/etc/profile` et le profil de l’utilisateur |
+| bash et zsh sous WSL | À la main : `source` de `nexora.bash` ou `nexora.zsh` (dossier `shell` des données, écrit à l’ouverture d’un terminal quand l’option est active) à la fin de `~/.bashrc` ou `~/.zshrc`. Le dossier Linux n’est pas suivi |
+| Invite de commandes, shell personnalisé | Pas d’intégration |
+
+Un profil qui donne ses propres arguments démarre sans intégration. Aucun fichier de l’utilisateur n’est modifié. Les marques des lignes affichées peuvent disparaître quand la largeur du terminal change.
 
 ## Shells détectés
 
@@ -92,6 +110,7 @@ La sortie n'est jamais écrite dans les logs ; seuls le démarrage (type de shel
 | `terminal.copyOnSelect` | Booléen | `false` |
 | `terminal.rightClick` | `copyPaste`, `paste`, `none` | `copyPaste` |
 | `terminal.warnMultilinePaste` | Booléen | `true` |
+| `terminal.shellIntegration` | Booléen (expérimental) | `false` |
 | `terminal.defaultShell` | Identifiant d'un shell détecté ; vide : automatique | vide |
 | `terminal.maxSessions` | Entier, 1 à 100 | `50` |
 | `terminal.scrollbackMB` | Entier, 1 à 16 | `2` |
