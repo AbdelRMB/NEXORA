@@ -1232,3 +1232,54 @@ github-actions-newFile = Nouveau workflow…
 github-actions-newFileTitle = Nouveau workflow
 github-actions-newFileHint = Un fichier est écrit dans .github/workflows, sur cet ordinateur. GitHub le lit une fois commité et poussé.
 github-actions-newFileCreate = Créer
+github-page-gists = Gists
+github-gists-filter = Filtrer les gists
+github-gists-mine = Les miens
+github-gists-starred = Étoilés
+github-gists-new = Nouveau gist
+github-gists-edit = Modifier le gist
+github-gists-editAction = Modifier
+github-gists-delete = Supprimer le gist
+github-gists-star = Mettre une étoile
+github-gists-copyLink = Copier le lien
+github-gists-linkCopied = Lien copié
+github-gists-keep = Enregistrer comme snippets
+github-gists-kept =
+    { $count ->
+        [one] { $count } snippet enregistré
+       *[other] { $count } snippets enregistrés
+    }
+github-gists-copy = Copier { $name }
+github-gists-copied = Fichier copié
+github-gists-files =
+    { $count ->
+        [one] { $count } fichier
+       *[other] { $count } fichiers
+    }
+github-gists-none = Aucun gist pour l’instant.
+github-gists-noneStarred = Aucun gist étoilé.
+github-gists-noMatch = Aucun gist ne correspond.
+github-gists-pick = Sélectionnez un gist pour le lire.
+github-gists-connectHint = Vos gists s’affichent une fois votre compte connecté.
+github-gists-scope = Pour voir les gists secrets et en écrire, ajoutez la permission gist dans Paramètres › GitHub.
+github-gists-truncated = GitHub ne donne que le début de ce fichier : ouvrez le gist sur GitHub, ou clonez-le.
+github-gists-description = Description
+github-gists-descriptionHint = De quoi parle ce gist
+github-gists-visibility = Qui le voit
+github-gists-secret = Secret
+github-gists-public = Public
+github-gists-secretHint = Il n’est pas listé, mais toute personne qui a son adresse peut le lire.
+github-gists-publicHint = Listé sur GitHub et trouvé par les recherches. Il ne pourra plus redevenir secret.
+github-gists-file = Nom du fichier
+github-gists-content = Contenu
+github-gists-addFile = Ajouter un fichier
+github-gists-removeFile = Retirer le fichier
+github-gists-twice = Un autre fichier porte ce nom.
+github-gists-badName = Un nom de fichier, sans dossier.
+github-gists-saved = Gist enregistré
+github-gists-deleteTitle = Supprimer ce gist ?
+github-gists-deleteWhat = Ses fichiers, son historique et ses commentaires sont supprimés de GitHub. C’est irréversible.
+github-gists-deleted = Gist supprimé
+github-gists-leaveTitle = Quitter sans enregistrer ?
+github-gists-leaveAction = Quitter
+github-gists-leaveWhat = Ce que vous avez saisi est perdu.

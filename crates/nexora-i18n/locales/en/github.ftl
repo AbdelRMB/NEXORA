@@ -1231,3 +1231,54 @@ github-actions-newFile = New workflow…
 github-actions-newFileTitle = New workflow
 github-actions-newFileHint = A file is written in .github/workflows, on this computer. GitHub reads it once it is committed and pushed.
 github-actions-newFileCreate = Create
+github-page-gists = Gists
+github-gists-filter = Filter the gists
+github-gists-mine = Mine
+github-gists-starred = Starred
+github-gists-new = New gist
+github-gists-edit = Edit the gist
+github-gists-editAction = Edit
+github-gists-delete = Delete the gist
+github-gists-star = Star
+github-gists-copyLink = Copy the link
+github-gists-linkCopied = Link copied
+github-gists-keep = Save as snippets
+github-gists-kept =
+    { $count ->
+        [one] { $count } snippet saved
+       *[other] { $count } snippets saved
+    }
+github-gists-copy = Copy { $name }
+github-gists-copied = File copied
+github-gists-files =
+    { $count ->
+        [one] { $count } file
+       *[other] { $count } files
+    }
+github-gists-none = No gist yet.
+github-gists-noneStarred = No starred gist.
+github-gists-noMatch = No gist matches.
+github-gists-pick = Select a gist to read it.
+github-gists-connectHint = Your gists are shown once your account is connected.
+github-gists-scope = To see the secret gists and to write, add the gist permission in Settings › GitHub.
+github-gists-truncated = GitHub only gives the beginning of this file: open the gist on GitHub, or clone it.
+github-gists-description = Description
+github-gists-descriptionHint = What this gist is about
+github-gists-visibility = Who sees it
+github-gists-secret = Secret
+github-gists-public = Public
+github-gists-secretHint = Not listed, but anyone who has its address can read it.
+github-gists-publicHint = Listed on GitHub and found by the searches. It cannot be made secret again.
+github-gists-file = File name
+github-gists-content = Content
+github-gists-addFile = Add a file
+github-gists-removeFile = Remove the file
+github-gists-twice = Another file has this name.
+github-gists-badName = A file name, without folder.
+github-gists-saved = Gist saved
+github-gists-deleteTitle = Delete this gist?
+github-gists-deleteWhat = Its files, its history and its comments are deleted from GitHub. This cannot be undone.
+github-gists-deleted = Gist deleted
+github-gists-leaveTitle = Leave without saving?
+github-gists-leaveAction = Leave
+github-gists-leaveWhat = What you typed is lost.

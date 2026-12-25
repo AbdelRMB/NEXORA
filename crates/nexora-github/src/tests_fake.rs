@@ -1782,3 +1782,41 @@ fn secrets_are_sealed_and_the_rest_is_managed() {
             "deployment_branch_policy": {"protected_branches": true, "custom_branch_policies": false}})
     );
 }
+
+#[test]
+fn gists_are_read_written_and_starred() {
+    use crate::GistDraft;
+    use serde_json::json;
+    let gh = github(1);
+    gh.with(|s| {
+        let gist = json!({"id": "ab12", "description": "Notes", "public": false,
+            "files": {"a.md": {"filename": "a.md", "content": "text", "size": 4}}});
+        s.routes.insert("/gists".into(), json!([gist.clone()]));
+        s.routes.insert("/gists/ab12".into(), gist.clone());
+        for route in ["POST /gists", "PATCH /gists/ab12"] {
+            s.write_routes.insert(route.into(), (200, gist.clone()));
+        }
+        for route in ["DELETE /gists/ab12", "PUT /gists/ab12/star"] {
+            s.write_routes
+                .insert(route.into(), (204, serde_json::Value::Null));
+        }
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    assert_eq!(f.client.gists(false, false).unwrap()[0].title(), "Notes");
+    let (gist, starred) = f.client.gist("ab12").unwrap();
+    assert!(gist.whole() && !starred);
+    let draft = GistDraft {
+        description: "Other".into(),
+        public: true,
+        files: vec![(Some("a.md".into()), "b.md".into(), "new".into())],
+    };
+    f.client.save_gist(Some(&gist), &draft).unwrap();
+    f.client.save_gist(None, &draft).unwrap();
+    f.client.star_gist("ab12", true).unwrap();
+    f.client.delete_gist("ab12").unwrap();
+    let writes = gh.with(|s| s.writes.clone());
+    assert_eq!(writes[0].2["files"]["a.md"]["filename"], "b.md");
+    assert_eq!(writes[1].2["public"], true);
+    assert_eq!(writes.len(), 4);
+}

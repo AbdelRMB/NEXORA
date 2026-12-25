@@ -1453,3 +1453,68 @@ fn a_workflow_is_written_and_checked() {
     assert!(written.starts_with("name: Release build\n"));
     app.close();
 }
+
+/// Connects the account from the GitHub page.
+fn connected(app: &App) {
+    page(app, &msg!("shell-nav-github"));
+    app.click(Control::TAB, &msg!("github-page-repositories"));
+    app.click(Control::BUTTON, &msg!("github-settings-connect"));
+    app.click(Control::BUTTON, &msg!("github-connect-start"));
+    app.gone(&app.t(&msg!("github-settings-connect")));
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn gists_are_read_and_written() {
+    let world = World::new();
+    world.repository("demo");
+    let gist = |full: bool| {
+        let file = |name: &str, language: &str, text: &str| {
+            let content = if full { json!(text) } else { json!(null) };
+            json!({"filename": name, "language": language, "size": text.len(), "content": content})
+        };
+        json!({"id": "ab12", "description": "Retry a request with a delay that grows", "public": true,
+            "html_url": "https://gist.github.com/octo/ab12", "git_pull_url": "https://gist.github.com/ab12.git",
+            "owner": {"login": "octo"}, "updated_at": "2026-12-20T10:00:00Z",
+            "files": {"retry.rs": file("retry.rs", "Rust", "fn retry(times: u32) -> bool {\n    // Wait a little longer each time.\n    times < 5\n}\n"),
+                "README.md": file("README.md", "Markdown", "# Retry\n\nCall `retry` in a loop.\n")}})
+    };
+    world.github.with(|s| {
+        s.scopes = "repo, read:org, user:email, gist".into();
+        let other = json!({"id": "cd34", "description": "", "public": false, "owner": {"login": "octo"},
+            "updated_at": "2026-11-20T10:00:00Z", "files": {"todo.txt": {"filename": "todo.txt", "size": 12}}});
+        s.routes.insert("/gists".into(), json!([gist(false), other]));
+        s.routes.insert("/gists/starred".into(), json!([]));
+        s.routes.insert("/gists/ab12".into(), gist(true));
+        s.write_routes.insert("POST /gists".into(), (201, gist(true)));
+        s.write_routes
+            .insert("PUT /gists/ab12/star".into(), (204, serde_json::Value::Null));
+    });
+    let app = world.start();
+    connected(&app);
+    app.click(Control::TAB, &msg!("github-page-gists"));
+    app.click_named(Control::LIST_ITEM, "Retry a request with a delay that grows");
+    app.find(Control::BUTTON, &app.t(&msg!("github-gists-editAction")));
+    app.shot("gist");
+    app.click(Control::BUTTON, &msg!("github-gists-star"));
+    app.find(Control::BUTTON, &app.t(&msg!("github-star-remove")));
+    app.click(Control::BUTTON, &msg!("github-gists-keep"));
+    app.click(Control::BUTTON, &msg!("github-gists-new"));
+    app.fill(&app.t(&msg!("github-gists-description")), "A note");
+    app.fill(&app.t(&msg!("github-gists-file")), "note.md");
+    app.click_named(Control::EDIT, &app.t(&msg!("github-gists-content")));
+    app.type_text("# Title");
+    app.shot("gist-new");
+    app.click(Control::BUTTON, &msg!("ui-confirm-cancel"));
+    app.shot("gist-leave");
+    app.press(Key::Escape);
+    app.click(Control::BUTTON, &msg!("github-pulls-editSave"));
+    wait_for("the gist is sent", || {
+        world.github.with(|s| {
+            s.writes
+                .iter()
+                .any(|w| w.2["files"]["note.md"]["content"] == "# Title")
+        })
+    });
+    app.close();
+}

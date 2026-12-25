@@ -12,6 +12,7 @@ pub mod create;
 pub mod current;
 pub mod dialogs;
 pub mod external;
+pub mod gists;
 pub mod issues;
 mod menus;
 pub mod meta;

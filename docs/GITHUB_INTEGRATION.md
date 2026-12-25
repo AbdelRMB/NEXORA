@@ -169,7 +169,7 @@ La liste des projets et la page des dépôts montrent une icône pour le dernier
 | Pull Requests et issues : lire, créer, commenter, modifier, trier, fermer, rouvrir, fusionner une PR | Fait |
 | Actions : lire les exécutions, les jobs et les logs, relancer, annuler, lancer, activer ou désactiver un workflow | Fait |
 | Releases, notifications, code distant, création d'un dépôt | Fait |
-| Gists | Pas encore (Bêta) |
+| Gists : lire, créer, modifier, étoiler, cloner, supprimer | Fait |
 | Facturation, sécurité du compte (2FA, mot de passe, sessions) | Impossible par l'API : lien vers github.com |
 
 ## Implémentation (`nexora-github`)

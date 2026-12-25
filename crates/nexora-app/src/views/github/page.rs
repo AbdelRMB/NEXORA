@@ -15,6 +15,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use super::create::{CloneDialog, CreateDialog, Done};
 use super::current::{CurrentRepository, OpenTerminal};
+use super::gists::GistsView;
 use super::my_pulls::MyPulls;
 use super::notifications::{Inbox, OpenSubject};
 use super::repositories::{OpenHere, OpenProject, RepositoriesTable};
@@ -24,6 +25,7 @@ use crate::github::GitHubService;
 use crate::nav::{Page, ProjectTab, Route};
 use crate::projects::Projects;
 use crate::shell::Shell;
+use crate::snippets::Snippets;
 use crate::startup::Services;
 
 /// A part of the page.
@@ -33,6 +35,7 @@ enum Section {
     Repositories,
     MyPulls,
     Stars,
+    Gists,
     Notifications,
 }
 
@@ -43,6 +46,7 @@ impl Section {
             Self::Repositories => "repositories",
             Self::MyPulls => "pulls",
             Self::Stars => "stars",
+            Self::Gists => "gists",
             Self::Notifications => "notifications",
         }
     }
@@ -52,6 +56,7 @@ impl Section {
             "repositories" => Self::Repositories,
             "pulls" => Self::MyPulls,
             "stars" => Self::Stars,
+            "gists" => Self::Gists,
             "notifications" => Self::Notifications,
             _ => Self::Current,
         }
@@ -69,6 +74,8 @@ pub struct GitHubPage {
     current: Option<Entity<CurrentRepository>>,
     pulls: Option<Entity<MyPulls>>,
     stars: Option<Entity<StarsView>>,
+    snippets: Snippets,
+    gists: Option<Entity<GistsView>>,
     inbox: Option<Entity<Inbox>>,
     section: Section,
     clone: Option<Entity<CloneDialog>>,
@@ -120,6 +127,8 @@ impl GitHubPage {
             current: None,
             pulls: None,
             stars: None,
+            snippets: services.snippets.clone(),
+            gists: None,
             inbox: None,
             section: Section::Current,
             clone: None,
@@ -257,6 +266,16 @@ impl GitHubPage {
             );
             self.stars = Some(stars);
         }
+        if section == Section::Gists && self.gists.is_none() {
+            let (github, snippets) = (self.github.clone(), self.snippets.clone());
+            let gists = cx.new(|cx| GistsView::new(github, snippets, window, cx));
+            self.subscriptions.push(
+                cx.subscribe_in(&gists, window, |this, _, e: &CloneUrl, window, cx| {
+                    this.open_clone(Some(e.0.clone()), window, cx);
+                }),
+            );
+            self.gists = Some(gists);
+        }
         if section == Section::Current && self.current.is_none() {
             let (github, git, projects, data) = (
                 self.github.clone(),
@@ -283,6 +302,7 @@ impl GitHubPage {
             TabItem::new("repositories", msg!("github-page-repositories")),
             TabItem::new("pulls", msg!("github-page-pulls")),
             TabItem::new("stars", msg!("github-page-stars")),
+            TabItem::new("gists", msg!("github-page-gists")),
             TabItem::new("notifications", msg!("github-page-notifications")),
         ];
         let this = cx.entity().downgrade();
@@ -304,6 +324,7 @@ impl Render for GitHubPage {
         let body: gpui::AnyElement = match self.section {
             Section::Current => self.current.clone().map(IntoElement::into_any_element),
             Section::Stars => self.stars.clone().map(IntoElement::into_any_element),
+            Section::Gists => self.gists.clone().map(IntoElement::into_any_element),
             Section::MyPulls => self.pulls.clone().map(IntoElement::into_any_element),
             Section::Notifications => self.inbox.clone().map(IntoElement::into_any_element),
             Section::Repositories => None,
