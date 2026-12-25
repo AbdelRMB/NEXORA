@@ -74,6 +74,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "nexora-git",
         ],
     ),
+    ("nexora-lsp", &["nexora-core", "nexora-process"]),
     (
         "nexora-terminal",
         &[
@@ -126,6 +127,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "nexora-db",
             "nexora-settings",
             "nexora-jobs",
+            "nexora-lsp",
             "nexora-i18n",
             "nexora-discovery",
             "nexora-projects",

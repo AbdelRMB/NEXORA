@@ -559,3 +559,6 @@ settings-keys-editor-minimap = Minicarte
 settings-keyDescriptions-editor-minimap = Montre tout le fichier en petit à droite de l’éditeur intégré.
 settings-keys-editor-inlineBlame = Auteur de la ligne courante
 settings-keyDescriptions-editor-inlineBlame = Indique après la ligne du curseur qui l’a modifiée en dernier, quand et dans quel commit. Ctrl+clic ouvre le commit.
+settings-keys-editor-languageServers = Autres serveurs de langage
+settings-keyDescriptions-editor-languageServers = Extensions, puis commande : lua: lua-language-server; zig: "C:\Outils\zls.exe". Ils remplacent ceux que NEXORA connaît.
+settings-keys-editor-trustedProjects = Projets autorisés à lancer des serveurs de langage

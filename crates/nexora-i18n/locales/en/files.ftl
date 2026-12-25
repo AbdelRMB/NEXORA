@@ -204,3 +204,33 @@ files-split-below = Panes one above the other
 files-split-move = Move this file to the other pane (Ctrl+\)
 files-split-size = Size of the first pane
 files-blame-inline = { $author }, { $when } · { $title }
+files-help-ask = { $server } can check this code while you write. It may run programs of the project, such as build scripts: only allow it for a project you trust.
+files-help-yes = Allow for this project
+files-help-no = No
+files-help-starting = { $server }: starting
+files-help-missing = { $server }: not installed
+files-help-failed = { $server }: stopped
+files-help-busy = { $server }: { $work }
+files-help-off = { $server }: off
+files-help-menu = Language server
+files-help-install = Copy the command that installs it
+files-help-copied = Copied: { $command }
+files-help-restart = Start again
+files-help-log = Messages of the server
+files-help-noLog = It said nothing.
+files-help-closeLog = Close the messages
+files-help-stop = Turn off for this project
+files-help-start = Allow for this project
+files-problems-title = Problems of the project
+files-problems-none = No problem found
+files-places-close = Close the panel
+files-problems-count =
+    { $errors ->
+        [one] 1 error
+       *[other] { $errors } errors
+    }, { $warnings ->
+        [one] 1 warning
+       *[other] { $warnings } warnings
+    }
+files-problems-error = Error: { $text }
+files-problems-warning = Warning: { $text }

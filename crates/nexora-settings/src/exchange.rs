@@ -17,6 +17,8 @@ const VERSION: u64 = 1;
 /// The settings that never leave the computer nor come from a file.
 const LOCAL: &[&str] = &[
     definitions::EDITOR_CUSTOM,
+    definitions::EDITOR_LANGUAGE_SERVERS,
+    definitions::EDITOR_TRUSTED,
     definitions::GIT_PATH,
     definitions::GITHUB_FOLDER,
     definitions::TERMINAL_CUSTOM_SHELL_PATH,

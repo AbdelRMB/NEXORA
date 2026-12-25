@@ -271,6 +271,10 @@ impl App {
 
     /// Looks until `test` gives something; fails with what is on screen.
     pub fn until<T>(&self, what: &str, test: impl Fn(&[Element]) -> Option<T>) -> T {
+        self.until_within(what, PATIENCE, test)
+    }
+
+    fn until_within<T>(&self, what: &str, patience: Duration, test: impl Fn(&[Element]) -> Option<T>) -> T {
         let start = Instant::now();
         loop {
             let elements = self.elements();
@@ -278,7 +282,7 @@ impl App {
                 return found;
             }
             assert!(
-                start.elapsed() < PATIENCE,
+                start.elapsed() < patience,
                 "not found: {what}\n{}",
                 describe(&elements)
             );
@@ -306,6 +310,14 @@ impl App {
             list.iter()
                 .any(|e| e.name.contains(text) || e.value.contains(text))
                 .then_some(())
+        });
+    }
+
+    /// Waits for a text as long as `patience`: a program of another author
+    /// works.
+    pub fn see_within(&self, text: &str, patience: Duration) {
+        self.until_within(&format!("text {text:?}"), patience, |list| {
+            list.iter().any(|e| e.name.contains(text)).then_some(())
         });
     }
 

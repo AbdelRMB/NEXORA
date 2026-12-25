@@ -98,6 +98,10 @@ pub const EDITOR_TAB_SIZE: &str = "editor.tabSize";
 /// Saving removes the spaces at the end of lines and ends the file with a
 /// line break, where `.editorconfig` says nothing.
 pub const EDITOR_TIDY: &str = "editor.tidyOnSave";
+/// Language servers of the user: `ext, ext: command; …`.
+pub const EDITOR_LANGUAGE_SERVERS: &str = "editor.languageServers";
+/// The projects whose language servers may run or not, as JSON.
+pub const EDITOR_TRUSTED: &str = "editor.trustedProjects";
 /// The keys the user changed, by command, as JSON.
 pub const SHORTCUTS: &str = "shortcuts.custom";
 /// The outline of the file beside its text.
@@ -339,6 +343,8 @@ pub fn all() -> Vec<Definition> {
         // Editors.
         text(EDITOR_DEFAULT, "", 64, "editor"),
         text(EDITOR_CUSTOM, "", 1024, "editor"),
+        text(EDITOR_LANGUAGE_SERVERS, "", 4096, "editor"),
+        hidden(text(EDITOR_TRUSTED, "", 65_536, "editor")),
         choice(EDITOR_AUTO_SAVE, "off", &["off", "delay", "focus"], "editor"),
         int(EDITOR_AUTO_SAVE_DELAY, 1000, 200, 60_000, "editor"),
         text(EDITOR_FONT_FAMILY, "", 128, "editor"),

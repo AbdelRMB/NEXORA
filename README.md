@@ -119,7 +119,7 @@ Devenir l'application que le développeur ouvre **en premier le matin**, et qui 
 
 ### Non-objectifs (volontairement exclus de la V1)
 
-- Remplacer un IDE : pas d'édition de code avancée, pas de LSP, pas de débogueur.
+- Remplacer un IDE : pas de débogueur ni d'outils propres à un langage au-delà de ce que donnent les serveurs de langage installés.
 - Collaboration temps réel et synchronisation multi-appareils.
 - Support d'autres forges que GitHub (GitLab, Bitbucket : versions futures).
 - Exécution d'extensions tierces (seules l'architecture et les extensions internes sont prévues en V1).
@@ -189,7 +189,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Snippets | Bibliothèque, coloration, langage deviné, catégories, copie depuis la palette, import/export, variables ✅ | ✅ | Beta | Secondaire |
 | Environnements | Détection d'outils et de leurs versions, gestionnaires de versions, variables du système et par projet | ✅ | Beta | Secondaire |
 | Fichiers | Arborescence, aperçu, état Git, recherche, favoris | ✅ | Beta | Importante |
-| Éditeur | Modification des fichiers texte, coloration, curseurs multiples, rechercher et remplacer, `.editorconfig`, marge Git, onglets, deux volets ✅ ; LSP, `tree-sitter` 📋 | 🚧 | Beta | Importante |
+| Éditeur | Modification des fichiers texte, coloration, curseurs multiples, rechercher et remplacer, `.editorconfig`, marge Git, onglets, deux volets, `tree-sitter`, problèmes trouvés par les serveurs de langage (LSP) ✅ ; complétion et navigation dans le code 📋 | 🚧 | Beta | Importante |
 | Recherche | Palette multi-sources : commandes, commandes enregistrées, projets, snippets | ✅ | MVP | Importante |
 | Recherche | Fichiers, tâches, notes, commits, branches, paramètres, outils, pull requests et issues déjà lues ; page de recherche avec filtres | ✅ | Beta | Importante |
 | Workspaces | Espaces de travail, sauvegarde et restauration de disposition, raccourcis, export et import | ✅ | Beta | Importante |

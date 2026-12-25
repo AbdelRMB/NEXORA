@@ -80,6 +80,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Lecteurs d’écran : le texte des champs et de l’éditeur se lit par caractère, mot et ligne, et suit le curseur.
 - Éditeur : après la ligne du curseur, qui l’a modifiée en dernier, quand et dans quel commit (`Ctrl`+clic pour l’ouvrir).
 - Éditeur : minicarte du fichier et ligatures, au choix dans *Paramètres › Général*.
+- Éditeur : les serveurs de langage installés (rust-analyzer, TypeScript, Pyright, gopls, clangd, C#) vérifient le code pendant la frappe. Les problèmes sont soulignés et listés pour tout le projet (`Ctrl+Maj+M`). NEXORA demande votre accord pour chaque projet avant de lancer un serveur.
 
 ### Corrigé
 

@@ -204,3 +204,33 @@ files-split-below = Volets l’un au-dessus de l’autre
 files-split-move = Déplacer ce fichier dans l’autre volet (Ctrl+\)
 files-split-size = Taille du premier volet
 files-blame-inline = { $author }, { $when } · { $title }
+files-help-ask = { $server } peut vérifier ce code pendant la frappe. Il peut lancer des programmes du projet, comme ses scripts de compilation : autorisez-le seulement pour un projet de confiance.
+files-help-yes = Autoriser pour ce projet
+files-help-no = Non
+files-help-starting = { $server } : démarrage
+files-help-missing = { $server } : non installé
+files-help-failed = { $server } : arrêté
+files-help-busy = { $server } : { $work }
+files-help-off = { $server } : désactivé
+files-help-menu = Serveur de langage
+files-help-install = Copier la commande qui l’installe
+files-help-copied = Copié : { $command }
+files-help-restart = Redémarrer
+files-help-log = Messages du serveur
+files-help-noLog = Il n’a rien dit.
+files-help-closeLog = Fermer les messages
+files-help-stop = Désactiver pour ce projet
+files-help-start = Autoriser pour ce projet
+files-problems-title = Problèmes du projet
+files-problems-none = Aucun problème trouvé
+files-places-close = Fermer le panneau
+files-problems-count =
+    { $errors ->
+        [one] { $errors } erreur
+       *[other] { $errors } erreurs
+    }, { $warnings ->
+        [one] { $warnings } avertissement
+       *[other] { $warnings } avertissements
+    }
+files-problems-error = Erreur : { $text }
+files-problems-warning = Avertissement : { $text }

@@ -3438,6 +3438,7 @@ dependencies = [
  "nexora-github",
  "nexora-i18n",
  "nexora-jobs",
+ "nexora-lsp",
  "nexora-notes",
  "nexora-platform",
  "nexora-process",
@@ -3602,6 +3603,18 @@ name = "nexora-jobs"
 version = "0.1.0-alpha.19"
 dependencies = [
  "nexora-core",
+ "tracing",
+]
+
+[[package]]
+name = "nexora-lsp"
+version = "0.1.0-alpha.19"
+dependencies = [
+ "futures",
+ "nexora-core",
+ "nexora-process",
+ "serde_json",
+ "tempfile",
  "tracing",
 ]
 

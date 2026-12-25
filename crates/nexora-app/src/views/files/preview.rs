@@ -30,6 +30,7 @@ use nexora_widgets::editor::{Editor, EditorEvent, LineMark};
 use nexora_widgets::feedback::{EmptyState, ErrorState, Spinner};
 use nexora_widgets::input::SearchInput;
 use nexora_widgets::markdown::Markdown;
+use nexora_widgets::menu::Menu;
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
@@ -53,6 +54,8 @@ pub(super) enum PreviewEvent {
     Favorite,
     /// Show its changes.
     Changes,
+    /// Show the problems of the project, or hide them.
+    Problems,
     /// Show a commit in the Git tab.
     Commit(String),
     /// Back to the tree, in a narrow window.
@@ -326,6 +329,16 @@ pub(super) struct FilePreview {
     /// They were asked when read last.
     pub(super) authors_on: bool,
     pub(super) reading_authors: Option<Task<()>>,
+    pub(super) code_help: crate::code_help::CodeHelp,
+    /// The path shown to the language server.
+    pub(super) helped: Option<String>,
+    /// The text to give it once typing pauses.
+    pub(super) sending: Option<Task<()>>,
+    /// The problems it found in the file.
+    pub(super) found: Vec<nexora_lsp::Problem>,
+    pub(super) help_menu: Entity<Menu>,
+    /// What it said, when shown.
+    pub(super) server_log: Option<SharedString>,
     saving: bool,
     /// Changed on the disk while changed here too.
     conflict: bool,
@@ -385,8 +398,10 @@ fn is_document(path: &str) -> bool {
 }
 
 impl FilePreview {
+    #[allow(clippy::too_many_lines, reason = "the parts of the view and their events")]
     pub(super) fn new(
         files: Files,
+        code_help: crate::code_help::CodeHelp,
         project: String,
         settings: Arc<Registry>,
         window: &mut Window,
@@ -407,8 +422,12 @@ impl FilePreview {
                 if this.settings.bool(keys::EDITOR_INLINE_BLAME) != this.authors_on {
                     this.read_authors(cx);
                 }
+                this.follow_choice(cx);
             },
         );
+        nexora_ui::state::observe_events(cx, &[crate::code_help::CODE_CHANGED], Self::on_code_changed);
+        cx.on_release(|this, _| this.leave_server()).detach();
+        let help_menu = cx.new(|cx| Menu::new(msg!("files-help-menu"), Vec::new(), cx));
         let subscriptions = vec![
             cx.subscribe(&editor, |this: &mut Self, _, e: &EditorEvent, cx| match e {
                 EditorEvent::Save => this.save(cx),
@@ -420,6 +439,7 @@ impl FilePreview {
                     this.outline_later(cx);
                     this.mark_later(cx);
                     this.follow_authors(cx);
+                    this.send_text_soon(cx);
                     this.save_later(cx);
                     cx.notify();
                 }
@@ -443,6 +463,12 @@ impl FilePreview {
                     this.save_changes(cx);
                 }
             }),
+            cx.subscribe(
+                &help_menu,
+                |this: &mut Self, _, e: &nexora_widgets::menu::MenuChosen, cx| {
+                    this.on_server_menu(e, cx);
+                },
+            ),
             cx.subscribe(&code, |_, _, e: &LineActivated, cx| {
                 cx.emit(PreviewEvent::Editor(e.0));
             }),
@@ -472,6 +498,12 @@ impl FilePreview {
             authors: None,
             authors_on: false,
             reading_authors: None,
+            code_help,
+            helped: None,
+            sending: None,
+            found: Vec::new(),
+            help_menu,
+            server_log: None,
             marking: None,
             saving: false,
             conflict: false,
@@ -535,6 +567,8 @@ impl FilePreview {
         self.editor.update(cx, |e, cx| {
             e.open("", "", true, &nexora_editor::Format::default(), cx);
         });
+        self.leave_server();
+        self.found.clear();
         self.committed = None;
         self.block = None;
         self.clashes.clear();
@@ -657,6 +691,7 @@ impl FilePreview {
                         this.find_clashes(cx);
                         this.find_problems(cx);
                         this.read_outline(Duration::ZERO, cx);
+                        this.follow_server(cx);
                         if let Some((line, column)) = this.at.take() {
                             this.go_to(line, column, cx);
                         }
@@ -830,6 +865,8 @@ impl FilePreview {
                         }
                         this.text = text.into();
                         this.read_authors(cx);
+                        this.send_text(cx);
+                        this.code_help.saved(&this.project, &this.path);
                     }
                     Err(e) if e.code() == ErrorCode::Conflict => this.conflict = true,
                     Err(e) => crate::views::tasks::detail::failed(&e, cx),
@@ -1460,6 +1497,7 @@ impl FilePreview {
                 d.child(RelativeTime::new("file-modified", modified).now(now_millis()))
             })
             .child(div().flex_1())
+            .children(self.server_state(cx))
             .children(changes)
     }
 
@@ -1672,6 +1710,7 @@ impl Render for FilePreview {
             .when(self.conflict, |d| d.child(self.conflict_bar(&theme, cx)))
             .children(self.clash_bar(&theme, cx))
             .children(self.workflow_bar(&theme, cx))
+            .children(self.server_bar(&theme, cx))
             .when_some(self.block.clone(), |d, block| {
                 d.child(self.block_bar(&block, &theme, cx))
             })
@@ -1709,6 +1748,9 @@ impl Render for FilePreview {
                         .into_any_element(),
                 }),
             )
+            .children(self.log_panel(&theme, cx))
+            .child(nexora_ui::a11y::announcer(self.problem_told(cx)))
+            .child(self.help_menu.clone())
     }
 }
 

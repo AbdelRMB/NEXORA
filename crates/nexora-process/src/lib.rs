@@ -8,6 +8,7 @@
 
 mod output;
 pub mod pty;
+mod session;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -22,6 +23,7 @@ use nexora_core::pathguard;
 use nexora_core::{AppError, CancelToken, ErrorCode};
 
 pub use output::{Encoding, Output, Stream};
+pub use session::{Reader, Session};
 
 /// Longest time a command may run when none is given.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);

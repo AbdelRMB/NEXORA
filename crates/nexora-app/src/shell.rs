@@ -375,6 +375,7 @@ impl Shell {
             nexora_ui::i18n::set_language(language_from(&this.settings), cx);
             this.refresh_theme(None, cx);
             this.refresh_editors(cx);
+            this.services.code_help.read_settings();
             let changed = keymap::read(&this.settings.string(definitions::SHORTCUTS));
             keymap::apply(&this.commands, &changed, cx);
         });

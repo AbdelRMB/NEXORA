@@ -2190,3 +2190,44 @@ fn a_line_tells_who_changed_it() {
     app.shot("line-author");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window, needs rust-analyzer: cargo xtask e2e"]
+fn a_language_server_checks_the_code() {
+    let installed = std::process::Command::new("rust-analyzer")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success());
+    if !installed {
+        return;
+    }
+    let world = World::new();
+    let dir = world.repository("demo");
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(
+        dir.join("Cargo.toml"),
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("src").join("main.rs"),
+        "struct Point {\n    x: i32,\n}\n\n/// Adds one.\nfn next(p: &Point) -> i32 {\n    p.x + 1\n}\n\nfn main() {\n    let p = Point { x: 1 };\n    let n: String = next(&p);\n    println!(\"{}\", n);\n}\n",
+    )
+    .unwrap();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-projects"));
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-files"));
+    app.open(&app.find(Control::TREE_ITEM, "src"));
+    app.open(&app.find(Control::TREE_ITEM, "main.rs"));
+    app.find(Control::BUTTON, &app.t(&msg!("files-help-yes")));
+    app.shot("server-ask");
+    app.click(Control::BUTTON, &msg!("files-help-yes"));
+    let count = msg!("files-problems-count", errors = 1, warnings = 0);
+    // The server reads the standard library, then compiles.
+    app.see_within(&app.t(&count), Duration::from_secs(120));
+    app.click(Control::BUTTON, &count);
+    std::thread::sleep(Duration::from_millis(500));
+    app.shot("server-problems");
+    app.close();
+}

@@ -7,6 +7,7 @@ mod element;
 mod layout;
 mod minimap;
 mod shown;
+mod squiggle;
 
 use std::ops::Range;
 use std::rc::Rc;
@@ -37,6 +38,7 @@ use crate::style::{theme, tr};
 use element::EditorElement;
 use layout::Rows;
 use shown::Shown;
+pub use squiggle::{Level, Note, Squiggle};
 
 /// Height of a line.
 const ROW: f32 = 20.0;
@@ -340,7 +342,9 @@ pub struct Editor {
     map: ScrollBar,
     map_left: Pixels,
     /// Told after the line of the cursor, and where it was drawn.
-    note: Option<SharedString>,
+    note: Option<Note>,
+    /// The problems of the text.
+    squiggles: Vec<Squiggle>,
     note_at: Option<gpui::Bounds<Pixels>>,
     /// The rows drawn last: row, piece of line, as drawn.
     drawn: Vec<(usize, layout::Piece, Shown, ShapedLine)>,
@@ -420,6 +424,7 @@ fn kept(key: &gpui::Keystroke) -> bool {
 
 impl Editor {
     /// An empty editor, named `label` for screen readers.
+    #[allow(clippy::too_many_lines, reason = "one field after the other")]
     pub fn new(label: impl Into<Text>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle().tab_stop(true);
         count_as_field(&focus, cx);
@@ -497,6 +502,7 @@ impl Editor {
             map: ScrollBar::default(),
             map_left: Pixels::ZERO,
             note: None,
+            squiggles: Vec::new(),
             note_at: None,
             drawn: Vec::new(),
             folded: std::collections::BTreeSet::new(),
@@ -923,8 +929,16 @@ impl Editor {
         cx.notify();
     }
 
+    /// The problems to draw under the text.
+    pub fn set_squiggles(&mut self, squiggles: Vec<Squiggle>, cx: &mut Context<Self>) {
+        if self.squiggles != squiggles {
+            self.squiggles = squiggles;
+            cx.notify();
+        }
+    }
+
     /// Tells `note` after the line of the cursor.
-    pub fn set_note(&mut self, note: Option<SharedString>, cx: &mut Context<Self>) {
+    pub fn set_note(&mut self, note: Option<Note>, cx: &mut Context<Self>) {
         if self.note != note {
             self.note = note;
             cx.notify();

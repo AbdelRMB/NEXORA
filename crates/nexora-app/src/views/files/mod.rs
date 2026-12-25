@@ -2,6 +2,7 @@
 //! name, and the file chosen beside it, edited; files and folders created,
 //! renamed, copied or sent to the recycle bin.
 
+mod assist;
 mod authors;
 mod changes;
 mod clash;
@@ -9,6 +10,7 @@ mod content;
 mod menus;
 mod moves;
 pub(crate) mod outline;
+mod places;
 mod preview;
 mod run;
 pub(crate) mod session;
@@ -105,6 +107,9 @@ pub struct FilesView {
     search: Entity<SearchInput>,
     tree: Entity<TreeView>,
     panel: Entity<PanelState>,
+    code_help: crate::code_help::CodeHelp,
+    /// The panel under the files.
+    places: Option<places::Places>,
     /// The files open.
     tabs: Vec<tabs::Tab>,
     /// The tab on screen, in the active pane.
@@ -262,8 +267,14 @@ impl FilesView {
         let mine = project.clone();
         observe_events(
             cx,
-            &[FILES_CHANGED, STATUS_CHANGED],
+            &[FILES_CHANGED, STATUS_CHANGED, crate::code_help::CODE_CHANGED],
             move |this: &mut Self, event: &Event, cx| {
+                if let Some(change) = event.payload::<nexora_lsp::Changed>() {
+                    if change.project == mine {
+                        this.refresh_problems(cx);
+                    }
+                    return;
+                }
                 if let Some(change) = event.payload::<FilesChanged>()
                     && change.project_id == mine
                 {
@@ -296,6 +307,8 @@ impl FilesView {
             search,
             tree,
             panel,
+            code_help: services.code_help.clone(),
+            places: None,
             tabs: Vec::new(),
             active: 0,
             split: None,
@@ -650,6 +663,7 @@ impl FilesView {
             PreviewEvent::Menu(at) => self.open_menu(path, *at, window, cx),
             PreviewEvent::Favorite => self.set_favorite(path, cx),
             PreviewEvent::Changes => cx.emit(FilesEvent::Changes(path)),
+            PreviewEvent::Problems => self.toggle_problems(cx),
             PreviewEvent::Commit(hash) => {
                 let target = crate::deep::Target::Commit(hash.clone());
                 crate::shell::open_in_git(&self.project, target, window, cx);
@@ -865,9 +879,12 @@ impl Render for FilesView {
         div()
             .id("files-view")
             .on_key_down(cx.listener(Self::on_tab_key))
+            .flex()
+            .flex_col()
             .size_full()
             .min_h_0()
-            .child(body)
+            .child(div().flex_1().min_h_0().child(body))
+            .children(self.places_panel(&theme, cx))
             .child(self.menu.clone())
             .child(self.options.clone())
             .child(self.run_menu.clone())

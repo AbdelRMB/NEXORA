@@ -3,6 +3,7 @@
 use gpui::{AppContext, Context};
 use nexora_i18n::msg;
 use nexora_settings::definitions as keys;
+use nexora_widgets::editor::Note;
 
 use super::preview::{FilePreview, PreviewEvent};
 use crate::views::blame::Origin;
@@ -96,12 +97,20 @@ impl FilePreview {
         self.authors.as_ref()?.at(line).filter(|o| !o.commit.is_empty())
     }
 
-    /// Tells the commit of the line of the cursor after it.
+    /// Tells the problem of the line of the cursor after it, or its commit.
     pub(super) fn tell_author(&self, cx: &mut Context<Self>) {
+        if let Some(problem) = self.problem_here(cx) {
+            let note = Note {
+                text: super::assist::first_line(&problem.message).into(),
+                level: Some(super::assist::level(problem.severity)),
+            };
+            self.editor.update(cx, |e, cx| e.set_note(Some(note), cx));
+            return;
+        }
         let note = self.origin_here(cx).map(|o| {
             let format = nexora_ui::i18n::Format::of(cx);
             let when = format.relative(o.at, nexora_widgets::data::now_millis());
-            nexora_ui::i18n::t(
+            let text = nexora_ui::i18n::t(
                 &msg!(
                     "files-blame-inline",
                     author = o.author.to_string(),
@@ -109,13 +118,18 @@ impl FilePreview {
                     title = o.title.to_string()
                 ),
                 cx,
-            )
+            );
+            Note { text, level: None }
         });
         self.editor.update(cx, |e, cx| e.set_note(note, cx));
     }
 
     /// Shows the commit of the line of the cursor.
     pub(super) fn open_author(&self, cx: &mut Context<Self>) {
+        if self.problem_here(cx).is_some() {
+            cx.emit(PreviewEvent::Problems);
+            return;
+        }
         if let Some(commit) = self.origin_here(cx).map(|o| o.commit.clone()) {
             cx.emit(PreviewEvent::Commit(commit));
         }

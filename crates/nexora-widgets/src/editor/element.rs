@@ -37,7 +37,11 @@ pub(super) struct Frame {
     gutter: Vec<PaintQuad>,
     numbers: Vec<(Point<Pixels>, ShapedLine)>,
     bar: Vec<PaintQuad>,
+    waves: Vec<Wave>,
 }
+
+/// A wavy line: where it starts, its width and its colour.
+type Wave = (Point<Pixels>, Pixels, Hsla);
 
 impl Element for EditorElement {
     type RequestLayoutState = ();
@@ -93,6 +97,7 @@ impl Element for EditorElement {
             gutter: frame.gutter,
             numbers: frame.numbers,
             bar: frame.bar,
+            waves: frame.waves,
         }
     }
 
@@ -122,6 +127,14 @@ impl Element for EditorElement {
                 if let Err(e) = line.paint(at, row, gpui::TextAlign::Left, None, window, cx) {
                     tracing::warn!(error = %e, "editor line not painted");
                 }
+            }
+            for (at, width, color) in frame.waves.drain(..) {
+                let style = gpui::UnderlineStyle {
+                    thickness: px(1.0),
+                    color: Some(color),
+                    wavy: true,
+                };
+                window.paint_underline(at, width, &style);
             }
             for quad in frame.above.drain(..) {
                 window.paint_quad(quad);
@@ -189,6 +202,7 @@ pub(super) struct Parts {
     gutter: Vec<PaintQuad>,
     numbers: Vec<(Point<Pixels>, ShapedLine)>,
     bar: Vec<PaintQuad>,
+    waves: Vec<Wave>,
 }
 
 impl Editor {
@@ -373,6 +387,7 @@ impl Editor {
             gutter: Vec::new(),
             numbers: Vec::new(),
             bar: Vec::new(),
+            waves: Vec::new(),
         };
         let found = self.found.clone();
         self.read_depths(last_line);
@@ -505,6 +520,24 @@ impl Editor {
                     ));
                 }
             }
+            let waves = self.squiggles_of(i);
+            for (range, level, pale) in &waves {
+                let (start, end) = (range.start.max(from), range.end.min(to));
+                if start >= end {
+                    continue;
+                }
+                let (a, b) = (x_of(start), x_of(end));
+                if *pale {
+                    // Under a veil of the background.
+                    parts.above.push(fill(
+                        Bounds::from_corners(point(a, top), point(b, top + row)),
+                        p.bg.alpha(0.45),
+                    ));
+                } else {
+                    let under = top + row / 2.0 + px(self.look.size * 0.55);
+                    parts.waves.push((point(a, under), b - a, level.color(&theme)));
+                }
+            }
             let folded = self.folded.contains(&i);
             if folded && ends_line {
                 // What the fold hides, as a mark after the line.
@@ -529,15 +562,27 @@ impl Editor {
                 && cursors.len() == 1
                 && let Some(note) = &self.note
             {
-                let shaped = Self::shape(note.clone(), &plain(note.len(), p.text_faint.into()), window);
+                let color = note
+                    .level
+                    .map_or_else(|| p.text_faint.into(), |l| l.color(&theme));
+                let shaped = Self::shape(note.text.clone(), &plain(note.text.len(), color), window);
                 let at = point(left + line.width + self.char_width * 4.0, top);
                 parts.note = Some(Bounds::new(at, size(shaped.width, row)));
                 parts.lines.push((at, shaped));
             }
             if from == 0 && margin {
                 let number: SharedString = (i + 1).to_string().into();
-                let color = if here { p.text } else { p.text_faint };
-                let shaped = Self::shape(number.clone(), &plain(number.len(), color.into()), window);
+                let worst = waves
+                    .iter()
+                    .map(|(_, l, _)| *l)
+                    .filter(|l| *l < super::Level::Info)
+                    .min();
+                let color: Hsla = match worst {
+                    Some(level) => level.color(&theme),
+                    None if here => p.text.into(),
+                    None => p.text_faint.into(),
+                };
+                let shaped = Self::shape(number.clone(), &plain(number.len(), color), window);
                 parts
                     .numbers
                     .push((point(numbers_right - shaped.width, top), shaped));

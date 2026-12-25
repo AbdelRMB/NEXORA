@@ -111,6 +111,16 @@ impl LineSplitter {
     }
 }
 
+/// Reads the lines of `pipe` to its end.
+pub(crate) fn follow(mut pipe: impl Read, mut emit: impl FnMut(&str)) {
+    let mut splitter = LineSplitter::default();
+    let mut buf = vec![0_u8; 8 * 1024];
+    while let Ok(n @ 1..) = pipe.read(&mut buf) {
+        splitter.write(&buf[..n], &mut emit);
+    }
+    splitter.flush(emit);
+}
+
 /// Reads `pipe` to its end, keeping at most `max` bytes. Beyond, sets
 /// `overflow` (the runner then stops the command) and keeps reading to
 /// release the pipe.

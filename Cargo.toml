@@ -27,6 +27,7 @@ nexora-editor = { path = "crates/nexora-editor" }
 nexora-files = { path = "crates/nexora-files" }
 nexora-discovery = { path = "crates/nexora-discovery" }
 nexora-settings = { path = "crates/nexora-settings" }
+nexora-lsp = { path = "crates/nexora-lsp" }
 nexora-jobs = { path = "crates/nexora-jobs" }
 nexora-ui = { path = "crates/nexora-ui" }
 nexora-i18n = { path = "crates/nexora-i18n" }

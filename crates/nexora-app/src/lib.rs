@@ -2,6 +2,7 @@
 
 pub mod assistant;
 mod chrome;
+pub mod code_help;
 pub mod commands;
 pub mod deep;
 pub mod dialogs;

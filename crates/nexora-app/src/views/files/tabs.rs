@@ -79,7 +79,8 @@ impl FilesView {
     /// A new tab after the one on screen; its place.
     fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) -> usize {
         let (files, project, settings) = (self.files.clone(), self.project.clone(), self.settings.clone());
-        let preview = cx.new(|cx| FilePreview::new(files, project, settings, window, cx));
+        let help = self.code_help.clone();
+        let preview = cx.new(|cx| FilePreview::new(files, help, project, settings, window, cx));
         let subscriptions = vec![
             cx.subscribe_in(&preview, window, Self::on_preview),
             // Changed: kept when another file is chosen.
@@ -201,7 +202,7 @@ impl FilesView {
     }
 
     /// Ctrl+W closes the tab, Ctrl+Tab and Ctrl+Shift+Tab go through them,
-    /// Ctrl+Shift+S saves them all, Ctrl+\ sends the file to the other pane.
+    /// Ctrl+Shift+S saves them all, Ctrl+Shift+M shows the problems, Ctrl+\ sends the file to the other pane.
     pub(super) fn on_tab_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let m = event.keystroke.modifiers;
         if !m.control || m.alt || self.tabs.is_empty() {
@@ -218,6 +219,7 @@ impl FilesView {
             "\\" => self.move_tab(self.active, !side, cx),
             "w" if !m.shift => self.ask_close(self.active, window, cx),
             "s" if m.shift => self.save_all(cx),
+            "m" if m.shift => self.toggle_problems(cx),
             "f" if m.shift => self.toggle_content(true, window, cx),
             "h" if m.shift => self.toggle_replace(window, cx),
             "tab" => {

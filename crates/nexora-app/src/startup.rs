@@ -186,6 +186,8 @@ pub struct Services {
     pub notes: crate::notes::Notes,
     /// The files of the projects, read-only.
     pub files: crate::files::Files,
+    /// The language servers of the projects.
+    pub code_help: crate::code_help::CodeHelp,
     /// The snippets.
     pub snippets: crate::snippets::Snippets,
     /// Tools of the computer, versions and variables of projects.
@@ -331,6 +333,12 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         tasks: crate::tasks::Tasks::new(db.clone(), projects.clone(), bus.clone()),
         notes: crate::notes::Notes::new(db.clone(), projects.clone(), bus.clone()),
         files: crate::files::Files::new(db.clone(), projects.clone(), git.clone(), bus.clone()),
+        code_help: crate::code_help::CodeHelp::new(
+            Arc::new(nexora_process::Runner::new()),
+            settings.clone(),
+            projects.clone(),
+            bus.clone(),
+        ),
         snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
         environments,
         workspaces: crate::workspaces::WorkspaceService::new(

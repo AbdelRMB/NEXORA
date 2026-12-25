@@ -31,6 +31,13 @@ Le terminal est le seul endroit où l'utilisateur fait exécuter ce qu'il veut, 
 - les liens de la sortie ne s'ouvrent que s'ils sont en `http` ou `https` ; un collage de plusieurs lignes demande une confirmation (option activée par défaut) ;
 - un chemin ouvert depuis la sortie (`Ctrl`+clic) doit exister (`pathguard`) ; rien n'est jamais exécuté : un fichier s'ouvre dans l'éditeur détecté (son `.exe`, jamais un script `.cmd`, que `cmd.exe` interpréterait), sinon le fichier ou le dossier est montré dans l'Explorateur.
 
+### Serveurs de langage
+
+- un serveur peut lancer du code du projet (scripts de compilation, outils locaux) : aucun ne démarre avant l'accord de l'utilisateur, demandé et gardé projet par projet, jamais exporté ;
+- le programme vient du `PATH` ou des paramètres de l'utilisateur, jamais du dépôt, et n'est jamais téléchargé ;
+- il est arrêté avec tout son arbre de processus quand il ne sert plus ou quand NEXORA se ferme ;
+- ses réponses sont lues comme du contenu externe : tailles limitées, parties illisibles ignorées.
+
 ### GitHub
 
 - **Jeton** : il est gardé uniquement dans le coffre système (`github:<id du compte>`). Il n'apparaît ni en base, ni dans les logs, ni dans les événements, ni dans l'interface ; des tests le vérifient. Le client l'injecte seulement dans l'en-tête `Authorization`, et les erreurs réseau sont réduites à leur nature.
