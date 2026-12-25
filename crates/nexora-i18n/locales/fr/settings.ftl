@@ -457,3 +457,35 @@ settings-keys-editor-tabSize = Taille de l’indentation
 settings-keyDescriptions-editor-tabSize = Colonnes d’un niveau et largeur d’une tabulation, quand le fichier ne le dit pas.
 settings-keys-editor-tidyOnSave = Nettoyer à l’enregistrement
 settings-keyDescriptions-editor-tidyOnSave = Retire les espaces en fin de ligne (sauf en Markdown) et termine le fichier par un saut de ligne. Un .editorconfig passe avant.
+settings-sections-shortcuts = Raccourcis clavier
+settings-shortcuts-title = Raccourcis clavier
+settings-shortcuts-description = Choisissez les touches de chaque commande. Un raccourci est une combinaison, ou deux tapées l’une après l’autre.
+settings-shortcuts-search = Chercher une commande ou des touches
+settings-shortcuts-none = Aucune commande trouvée.
+settings-shortcuts-type = Tapez les touches, puis Entrée. Échap annule.
+settings-shortcuts-enter = Entrée garde ces touches, Échap annule.
+settings-shortcuts-alone = Ajoutez Ctrl, Alt ou la touche Windows, ou prenez une touche de fonction.
+settings-shortcuts-taken = Ces touches servent déjà à copier, coller, annuler ou zoomer.
+settings-shortcuts-shared =
+    { $more ->
+        [0] Mêmes touches que « { $name } »
+        [one] Mêmes touches que « { $name } » et 1 autre
+       *[other] Mêmes touches que « { $name } » et { $more } autres
+    }
+settings-shortcuts-accept = Garder ces touches (Entrée)
+settings-shortcuts-cancel = Annuler (Échap)
+settings-shortcuts-edit = Changer le raccourci de « { $name } »
+settings-shortcuts-clear = Retirer le raccourci de « { $name } »
+settings-shortcuts-reset = Rendre à « { $name } » son raccourci d’origine
+settings-shortcuts-resetAll = Tout réinitialiser
+settings-shortcuts-resetAllTitle = Réinitialiser tous les raccourcis ?
+settings-shortcuts-resetAllDescription =
+    { $count ->
+        [one] { $count } raccourci modifié retrouve ses touches d’origine.
+       *[other] { $count } raccourcis modifiés retrouvent leurs touches d’origine.
+    }
+settings-shortcuts-import = Importer…
+settings-shortcuts-export = Exporter…
+settings-shortcuts-exported = Raccourcis exportés
+settings-shortcuts-notAFile = Ce fichier ne contient pas de raccourcis NEXORA
+settings-shortcuts-imported = Raccourcis importés : { $count }, laissés de côté : { $ignored }

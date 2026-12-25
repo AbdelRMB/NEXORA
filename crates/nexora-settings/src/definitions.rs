@@ -92,6 +92,8 @@ pub const EDITOR_TAB_SIZE: &str = "editor.tabSize";
 /// Saving removes the spaces at the end of lines and ends the file with a
 /// line break, where `.editorconfig` says nothing.
 pub const EDITOR_TIDY: &str = "editor.tidyOnSave";
+/// The keys the user changed, by command, as JSON.
+pub const SHORTCUTS: &str = "shortcuts.custom";
 /// The outline of the file beside its text.
 pub const EDITOR_OUTLINE: &str = "editor.outline";
 /// The pause, in milliseconds, before an automatic save.
@@ -195,6 +197,12 @@ const fn matching(
 }
 
 /// The channels of a category: chosen in a table of their own.
+/// Shown by a view of its own, not in the search.
+const fn hidden(mut definition: Definition) -> Definition {
+    definition.hidden = true;
+    definition
+}
+
 const fn channels(key: &'static str) -> Definition {
     let mut definition = matching(
         key,
@@ -283,6 +291,7 @@ pub fn all() -> Vec<Definition> {
         ),
         int(SCALE, 100, 80, 150, "appearance"),
         boolean(TRANSPARENCY, false, "appearance"),
+        hidden(text(SHORTCUTS, "", 16_384, "shortcuts")),
         choice(LOG_LEVEL, "info", &["debug", "info", "warn", "error"], "advanced"),
         // Backups.
         boolean(BACKUP_DAILY, true, "backup"),

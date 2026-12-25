@@ -70,6 +70,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Éditeur : plan du fichier (fonctions, types, titres…) à côté du texte, et `Ctrl+Maj+O` pour aller à un symbole. Rust, TypeScript, JavaScript, Python, Go, C, C++, C#, Java, CSS, Markdown, JSON, YAML, TOML, SQL, Bash et PowerShell.
 - Éditeur : indentation par défaut (espaces ou tabulations, taille), nettoyage à l’enregistrement (espaces en fin de ligne, saut de ligne final) ; la police et la taille de l’éditeur valent aussi pour les snippets et l’édition sur GitHub, la taille pour les notes.
 - Éditeur : deux fichiers à la fois, côte à côte ou l’un au-dessus de l’autre (`Ctrl+\`), avec des onglets à glisser d’un volet à l’autre.
+- Paramètres : raccourcis clavier modifiables, avec recherche, touches partagées signalées, réinitialisation, export et import.
 
 ### Corrigé
 

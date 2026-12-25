@@ -102,6 +102,8 @@ pub enum Key {
     Backspace,
     /// Space.
     Space,
+    /// F9, which no shortcut uses by default.
+    F9,
 }
 
 impl Key {
@@ -109,6 +111,7 @@ impl Key {
         match self {
             Self::Backspace => 0x08,
             Self::Space => 0x20,
+            Self::F9 => 0x78,
             Self::Tab => 0x09,
             Self::Enter => 0x0D,
             Self::Escape => 0x1B,

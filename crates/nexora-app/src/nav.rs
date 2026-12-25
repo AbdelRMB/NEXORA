@@ -164,6 +164,8 @@ pub enum SettingsSection {
     Git,
     /// Account, quota, refresh.
     GitHub,
+    /// The keys of the commands.
+    Shortcuts,
     /// How each category is announced, do not disturb.
     Notifications,
     /// Version, automatic updates.
@@ -178,7 +180,7 @@ pub enum SettingsSection {
 
 impl SettingsSection {
     /// Every section, in order.
-    pub const ALL: [SettingsSection; 12] = [
+    pub const ALL: [SettingsSection; 13] = [
         SettingsSection::General,
         SettingsSection::Appearance,
         SettingsSection::Projects,
@@ -186,6 +188,7 @@ impl SettingsSection {
         SettingsSection::Terminal,
         SettingsSection::Git,
         SettingsSection::GitHub,
+        SettingsSection::Shortcuts,
         SettingsSection::Notifications,
         SettingsSection::Updates,
         SettingsSection::Privacy,
@@ -204,6 +207,7 @@ impl SettingsSection {
             SettingsSection::Terminal => "terminal",
             SettingsSection::Git => "git",
             SettingsSection::GitHub => "github",
+            SettingsSection::Shortcuts => "shortcuts",
             SettingsSection::Notifications => "notifications",
             SettingsSection::Updates => "updates",
             SettingsSection::Privacy => "privacy",
@@ -223,6 +227,7 @@ impl SettingsSection {
             SettingsSection::Terminal => IconName::SquareTerminal,
             SettingsSection::Git => IconName::GitBranch,
             SettingsSection::GitHub => IconName::GitPullRequest,
+            SettingsSection::Shortcuts => IconName::Keyboard,
             SettingsSection::Notifications => IconName::Bell,
             SettingsSection::Updates => IconName::CloudDownload,
             SettingsSection::Privacy => IconName::ShieldCheck,
@@ -242,6 +247,7 @@ impl SettingsSection {
             SettingsSection::Terminal => msg!("settings-sections-terminal"),
             SettingsSection::Git => msg!("settings-sections-git"),
             SettingsSection::GitHub => msg!("settings-sections-github"),
+            SettingsSection::Shortcuts => msg!("settings-sections-shortcuts"),
             SettingsSection::Notifications => msg!("settings-sections-notifications"),
             SettingsSection::Updates => msg!("settings-sections-updates"),
             SettingsSection::Privacy => msg!("settings-sections-privacy"),

@@ -17,7 +17,7 @@ use nexora_i18n::{Text, msg};
 use nexora_settings::{Registry, definitions};
 use nexora_ui::layers::{self, Modals};
 use nexora_ui::scale::{Density, Scale, text_px};
-use nexora_ui::shortcuts::{CHORD_TIMEOUT, KeyPress, Outcome, Registry as Shortcuts, Scope, Shortcut};
+use nexora_ui::shortcuts::{CHORD_TIMEOUT, KeyPress, Outcome, Registry as Shortcuts, Scope};
 use nexora_ui::state::observe_events;
 use nexora_ui::theme::{Accent, Preference, Rgb, Theme};
 use nexora_ui::window::{self as win, CloseGuard};
@@ -30,6 +30,7 @@ use nexora_widgets::{IconName, Msg};
 
 use crate::commands::{self, Action, Command, TerminalCommand, Zoom};
 use crate::dialogs::{CustomizeSidebar, DialogDone, ShortcutsHelp};
+use crate::keymap;
 use crate::layout::{self, Layout};
 use crate::nav::{History, Page, Route};
 use crate::palette::Palette;
@@ -324,6 +325,8 @@ impl Shell {
             nexora_ui::i18n::set_language(language_from(&this.settings), cx);
             this.refresh_theme(None, cx);
             this.refresh_editors(cx);
+            let changed = keymap::read(&this.settings.string(definitions::SHORTCUTS));
+            keymap::apply(&this.commands, &changed, cx);
         });
         observe_events(
             cx,
@@ -403,7 +406,8 @@ impl Shell {
         let workspace_menu = cx.new(|cx| Menu::new(msg!("shell-workspace-title"), Vec::new(), cx));
         subscriptions.push(cx.subscribe_in(&workspace_menu, window, Self::on_workspace_menu));
         let commands = Rc::new(commands::all());
-        register_shortcuts(&commands, cx);
+        let changed = keymap::read(&services.settings.string(definitions::SHORTCUTS));
+        keymap::apply(&commands, &changed, cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         // What had the focus is gone (a result that opened a page): without
@@ -1403,6 +1407,14 @@ impl Shell {
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        // A shortcut is being typed in the settings: every key goes there.
+        if let Some(listener) = cx.try_global::<keymap::Capture>().and_then(|c| c.0.clone()) {
+            cx.stop_propagation();
+            let press = KeyPress::from_keystroke(&event.keystroke);
+            // The settings may read the shell.
+            window.defer(cx, move |window, cx| listener(&press, window, cx));
+            return;
+        }
         // Ctrl with +, - or 0 zooms everywhere, even in a terminal or a
         // dialog. Read from the typed character: the registry matches
         // physical keys, and `-` is on the 6 key of an AZERTY keyboard.
@@ -1597,25 +1609,6 @@ pub(crate) fn busy_terminals(services: &Services) -> usize {
         .iter()
         .filter(|s| s.exit_code().is_none() && s.activity().is_some())
         .count()
-}
-
-/// Registers the shortcuts of the commands.
-fn register_shortcuts(commands: &[Command], cx: &mut App) {
-    let mac = cfg!(target_os = "macos");
-    let registry = &mut cx.default_global::<AppShortcuts>().0;
-    for command in commands {
-        let Some(keys) = command.keys else {
-            continue;
-        };
-        match Shortcut::new(&command.id, keys, command.scope, command.title.key(), mac) {
-            // Back and forward: no text field uses Alt and an arrow.
-            Ok(shortcut) if matches!(command.action, Action::Back | Action::Forward) => {
-                registry.register(shortcut.in_input());
-            }
-            Ok(shortcut) => registry.register(shortcut),
-            Err(e) => tracing::warn!(error = %e, id = %command.id, "shortcut ignored"),
-        }
-    }
 }
 
 impl Render for Shell {

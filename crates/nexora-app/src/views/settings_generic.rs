@@ -39,6 +39,7 @@ pub fn section_of(definition: &Definition) -> SettingsSection {
         "git" => SettingsSection::Git,
         "github" => SettingsSection::GitHub,
         "notifications" => SettingsSection::Notifications,
+        "shortcuts" => SettingsSection::Shortcuts,
         "search" => SettingsSection::Privacy,
         "updates" => SettingsSection::Updates,
         _ => SettingsSection::Advanced,

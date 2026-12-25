@@ -123,7 +123,15 @@ pub fn parse_sequence(sequence: &str, mac: bool) -> Result<Vec<String>, InvalidK
 pub fn display_sequence(sequence: &str, mac: bool) -> Result<Vec<Vec<String>>, InvalidKeys> {
     Ok(parse_sequence(sequence, mac)?
         .iter()
-        .map(|c| c.split('+').map(String::from).collect())
+        .map(|c| {
+            // `ctrl++`: the last key is `+` itself.
+            let (held, plus) = c.strip_suffix('+').map_or((c.as_str(), None), |h| (h, Some("+")));
+            held.split('+')
+                .filter(|k| !k.is_empty())
+                .chain(plus)
+                .map(String::from)
+                .collect()
+        })
         .collect())
 }
 
@@ -474,6 +482,7 @@ mod tests {
         assert_eq!(normalize_combo("Shift+Mod+k", false).unwrap(), "ctrl+shift+k");
         assert_eq!(normalize_combo("Mod+K", true).unwrap(), "meta+k");
         assert_eq!(normalize_combo("Mod++", false).unwrap(), "ctrl++");
+        assert_eq!(display_sequence("Mod++", false).unwrap(), [["ctrl", "+"]]);
         assert_eq!(
             parse_sequence("Mod+K  Mod+S", false).unwrap(),
             ["ctrl+k", "ctrl+s"]

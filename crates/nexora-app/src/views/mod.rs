@@ -18,6 +18,7 @@ pub mod settings_gemini;
 pub mod settings_generic;
 pub mod settings_notifications;
 pub mod settings_projects;
+pub mod settings_shortcuts;
 pub mod settings_storage;
 pub mod settings_tags;
 pub mod settings_terminal;

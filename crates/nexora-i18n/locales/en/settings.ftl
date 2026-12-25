@@ -457,3 +457,35 @@ settings-keys-editor-tabSize = Indent size
 settings-keyDescriptions-editor-tabSize = Columns of a level and width of a tab, when the file does not tell.
 settings-keys-editor-tidyOnSave = Tidy on save
 settings-keyDescriptions-editor-tidyOnSave = Removes the spaces at the end of lines (except in Markdown) and ends the file with a line break. An .editorconfig comes first.
+settings-sections-shortcuts = Keyboard shortcuts
+settings-shortcuts-title = Keyboard shortcuts
+settings-shortcuts-description = Choose the keys of each command. A shortcut is one combination, or two typed one after the other.
+settings-shortcuts-search = Search a command or keys
+settings-shortcuts-none = No command found.
+settings-shortcuts-type = Type the keys, then Enter. Escape cancels.
+settings-shortcuts-enter = Enter keeps these keys, Escape cancels.
+settings-shortcuts-alone = Add Ctrl, Alt or the Windows key, or use a function key.
+settings-shortcuts-taken = These keys already copy, paste, undo or zoom.
+settings-shortcuts-shared =
+    { $more ->
+        [0] Same keys as “{ $name }”
+        [one] Same keys as “{ $name }” and 1 other
+       *[other] Same keys as “{ $name }” and { $more } others
+    }
+settings-shortcuts-accept = Keep these keys (Enter)
+settings-shortcuts-cancel = Cancel (Escape)
+settings-shortcuts-edit = Change the shortcut of “{ $name }”
+settings-shortcuts-clear = Remove the shortcut of “{ $name }”
+settings-shortcuts-reset = Give “{ $name }” its default shortcut back
+settings-shortcuts-resetAll = Reset all
+settings-shortcuts-resetAllTitle = Reset all the shortcuts?
+settings-shortcuts-resetAllDescription =
+    { $count ->
+        [one] 1 shortcut you changed gets its default keys back.
+       *[other] { $count } shortcuts you changed get their default keys back.
+    }
+settings-shortcuts-import = Import…
+settings-shortcuts-export = Export…
+settings-shortcuts-exported = Shortcuts exported
+settings-shortcuts-notAFile = This file does not hold NEXORA shortcuts
+settings-shortcuts-imported = Shortcuts imported: { $count }, left out: { $ignored }

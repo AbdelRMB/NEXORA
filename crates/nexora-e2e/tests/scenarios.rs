@@ -2028,3 +2028,26 @@ fn two_files_are_shown_at_once() {
     app.shot("split-again");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_shortcut_is_changed() {
+    let world = World::new();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-settings"));
+    page(&app, &msg!("settings-sections-shortcuts"));
+    app.shot("shortcuts");
+    let edit = |title: Msg| {
+        let name = app.t(&title);
+        app.fill(&app.t(&msg!("settings-shortcuts-search")), &name);
+        app.click(Control::BUTTON, &msg!("settings-shortcuts-edit", name = name));
+        app.press(Key::F9);
+    };
+    edit(msg!("commands-shortcuts-help"));
+    app.shot("shortcuts-typing");
+    app.press(Key::Enter);
+    app.press(Key::F9);
+    app.see(&app.t(&msg!("shell-shortcutsHelp-title")));
+    app.press(Key::Escape);
+    app.close();
+}

@@ -196,7 +196,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Extensions | Manifest, permissions, modules internes activables | 📋 | RC | Secondaire |
 | Statistiques | Statistiques locales, monitoring des ressources | 📋 | RC | Secondaire |
 | Paramètres | Recherche, sections Git, Confidentialité et Avancé, apparence complète, réinitialisation par paramètre | ✅ | MVP | Essentielle |
-| Paramètres | Raccourcis modifiables, notifications, import/export, stockage | 📋 | Beta → RC | Essentielle |
+| Paramètres | Raccourcis modifiables, notifications, stockage | ✅ | Beta | Essentielle |
+| Paramètres | Export et import des paramètres | 📋 | RC | Essentielle |
 | Mises à jour | Mise à jour signée intégrée | 📋 | RC | Essentielle |
 | Extensions tierces | Runtime isolé (WASM via wazero), catalogue | 🔭 | V1.x | Future |
 | Forges | GitLab, Bitbucket, GitHub Enterprise | 🔭 | V1.x / V2 | Future |

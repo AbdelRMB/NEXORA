@@ -70,6 +70,7 @@ pub struct SettingsView {
     gemini: Option<Entity<super::settings_gemini::GeminiSettings>>,
     terminal: Option<Entity<super::settings_terminal::TerminalSettings>>,
     editor: Option<Entity<super::settings_editor::EditorSettings>>,
+    shortcuts: Option<Entity<super::settings_shortcuts::ShortcutSettings>>,
     notifications: Option<Entity<super::settings_notifications::NotificationSettings>>,
     updates: Option<Entity<super::settings_updates::UpdateSettings>>,
     storage: Option<Entity<super::settings_storage::StorageSettings>>,
@@ -183,6 +184,10 @@ impl SettingsView {
             }),
             terminal: (section == SettingsSection::Terminal).then(|| {
                 cx.new(|cx| super::settings_terminal::TerminalSettings::new(services.clone(), window, cx))
+            }),
+            shortcuts: (section == SettingsSection::Shortcuts).then(|| {
+                let settings = services.settings.clone();
+                cx.new(|cx| super::settings_shortcuts::ShortcutSettings::new(settings, window, cx))
             }),
             notifications: (section == SettingsSection::Notifications).then(|| {
                 cx.new(|cx| {
@@ -1045,6 +1050,19 @@ impl Render for SettingsView {
                     .chain(self.generic_section(&msg!("settings-git-title"), cx))
                     .collect()
             }
+            SettingsSection::Shortcuts => self
+                .shortcuts
+                .clone()
+                .map(|list| {
+                    section(
+                        &msg!("settings-shortcuts-title"),
+                        Some(&msg!("settings-shortcuts-description")),
+                        list,
+                        cx,
+                    )
+                })
+                .into_iter()
+                .collect(),
             SettingsSection::Notifications => {
                 let table = self.notifications.clone().map(|table| {
                     section(

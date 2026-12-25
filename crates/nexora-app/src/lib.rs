@@ -13,6 +13,7 @@ pub mod git;
 pub mod github;
 mod gitignore_presets;
 pub mod jobs;
+mod keymap;
 pub mod layout;
 pub mod logging;
 pub mod nav;

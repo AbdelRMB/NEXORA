@@ -142,6 +142,8 @@ Détails : [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md).
 
 ### Raccourcis
 
+Touches par défaut ; *Settings › Keyboard shortcuts* les change commande par commande (touches tapées, une combinaison ou deux à la suite), signale celles que deux commandes partagent, les retire, les rend, les exporte et les importe en JSON (`{"version": 1, "shortcuts": {"<commande>": "<touches>"}}`). Les touches de copie, collage, annulation et zoom sont refusées, comme une touche seule qui n’est pas une touche de fonction. Code : `crates/nexora-app/src/keymap.rs`, `views/settings_shortcuts.rs`.
+
 | Raccourci | Action |
 |---|---|
 | `Ctrl+K` | Palette : commandes, projets, snippets, tâches, notes, fichiers, commits, branches et paramètres |
@@ -262,6 +264,7 @@ Stockés dans la table `settings` de la base (valeurs différentes du défaut un
 | `editor.fontFamily` · `editor.fontSize` · `editor.lineHeight` | Texte · Entier · Entier | Police (vide : celle de NEXORA), taille (8 à 32) et hauteur de ligne (100 à 300 %) des éditeurs de code et des snippets ; les notes suivent la taille | vide · `13` · `150` |
 | `editor.insertSpaces` · `editor.tabSize` | Booléen · Entier | Indentation (1 à 8 colonnes) d’un fichier dont ni les lignes ni `.editorconfig` ne la disent | `true` · `4` |
 | `editor.tidyOnSave` | Booléen | À l’enregistrement, retirer les espaces en fin de ligne (sauf Markdown) et finir par un saut de ligne, là où `.editorconfig` ne dit rien ; un enregistrement automatique laisse la ligne du curseur | `false` |
+| `shortcuts.custom` | Texte | Raccourcis modifiés, en JSON (`{"<commande>": "<touches>"}`, touches vides : raccourci retiré) ; réglage masqué de la recherche | vide |
 | `backup.daily` · `backup.keep` | Booléen · Entier | Sauvegarde quotidienne de la base · nombre de sauvegardes quotidiennes gardées (1 à 60) | `true` · `7` |
 | `terminal.customShellPath` · `terminal.customShellArgs` | Texte | Shell proposé en plus des shells détectés : chemin absolu d'un `.exe` ou `.com`, arguments (1 024 caractères au plus) | vide |
 | `terminal.fontFamily` | Texte | Police du terminal (sans `;`, `{`, `}`, `<`, `>`, `\`) ; vide : police de l'interface | vide |
@@ -614,3 +617,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-25 | 0.1.0-alpha.19 | Plan du fichier (EDIT-013) : `nexora-syntax::outline`, panneau de l’aperçu, portée `#` de la palette (`Scope::Symbols`), commande `editor.goToSymbol` (`Ctrl+Maj+O`), réglage `editor.outline`. |
 | 2026-12-25 | 0.1.0-alpha.19 | Réglages des éditeurs (EDIT-082, SET-012) : `EditorLook` partagé par tous les éditeurs (fichiers, GitHub, snippets, notes), `editor.insertSpaces`, `editor.tabSize`, `editor.tidyOnSave`. |
 | 2026-12-25 | 0.1.0-alpha.19 | Éditeur en deux volets (EDIT-032) : `views/files/split.rs`, `TabBar::on_receive`, volets dans la session des fichiers. |
+| 2026-12-25 | 0.1.0-alpha.19 | Raccourcis modifiables (SET-018) : `keymap.rs`, section *Keyboard shortcuts*, réglage `shortcuts.custom`, export et import en JSON. |
