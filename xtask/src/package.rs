@@ -1,6 +1,6 @@
 //! `cargo xtask package`: the NSIS installer of the release build.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::tools;
@@ -9,13 +9,113 @@ use crate::tools;
 /// (`--user`: a per-user installer, without administrator rights).
 pub fn run(user: bool) -> Result<(), String> {
     let version = version()?;
-    tools::cargo(&["build", "--release", "--locked", "--package", "nexora-app"])?;
+    build()?;
     let out = installer(&version, user)?;
     println!("{}", out.display());
     Ok(())
 }
 
-/// The installer of the release build already in `target/release`.
+/// The release build of `nexora.exe`: the same sources give the same file,
+/// and the folders of this computer are not in it.
+pub fn build() -> Result<(), String> {
+    let home = |var: &str, name: &str| {
+        std::env::var_os(var)
+            .map(PathBuf::from)
+            .or_else(|| Some(PathBuf::from(std::env::var_os("USERPROFILE")?).join(name)))
+    };
+    let mut flags = vec!["-Clink-arg=/Brepro".to_string()];
+    let mut trimmed = Vec::new();
+    for (folder, name) in [
+        (home("CARGO_HOME", ".cargo"), "cargo"),
+        (
+            tools::output("rustc", &["--print", "sysroot"]).map(PathBuf::from),
+            "rust",
+        ),
+        (Some(tools::root()), "nexora"),
+    ] {
+        let Some(folder) = folder else { continue };
+        flags.push(format!("--remap-path-prefix={}={name}", folder.display()));
+        // The same for the grammars, written in C. A path with a space
+        // would be cut by the `cc` crate.
+        if !folder.to_string_lossy().contains(' ') {
+            trimmed.push(format!("/d1trimfile:{}\\", folder.display()));
+        }
+    }
+    let env = [
+        ("CARGO_ENCODED_RUSTFLAGS", flags.join("\x1f")),
+        ("CFLAGS_x86_64_pc_windows_msvc", trimmed.join(" ")),
+        ("CXXFLAGS_x86_64_pc_windows_msvc", trimmed.join(" ")),
+    ];
+    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    tools::cargo_with(
+        &["build", "--release", "--locked", "--package", "nexora-app"],
+        &env,
+    )
+}
+
+/// Signs `file` with the certificate whose thumbprint is in
+/// `NEXORA_SIGN_THUMBPRINT` (Windows certificate store, or a hardware key
+/// shown there), with a timestamp. Without it, nothing is signed.
+fn sign(file: &Path) -> Result<(), String> {
+    let Some(command) = sign_command()? else {
+        return Ok(());
+    };
+    let (program, args) = command.split_first().ok_or("no signing command")?;
+    let path = file.to_string_lossy();
+    let mut args: Vec<&str> = args.iter().map(String::as_str).collect();
+    args.push(&path);
+    tools::run(program, &args)
+}
+
+/// The signing command, to which the file is added; `None`: not signed.
+fn sign_command() -> Result<Option<Vec<String>>, String> {
+    let Some(thumbprint) = tools::publish_var("NEXORA_SIGN_THUMBPRINT") else {
+        return Ok(None);
+    };
+    if thumbprint.len() != 40 || !thumbprint.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("NEXORA_SIGN_THUMBPRINT is not the SHA-1 thumbprint of a certificate".into());
+    }
+    let timestamp =
+        tools::publish_var("NEXORA_SIGN_TIMESTAMP").unwrap_or_else(|| "http://timestamp.digicert.com".into());
+    if timestamp.contains(['"', '\'', ' ']) {
+        return Err("NEXORA_SIGN_TIMESTAMP is not an address".into());
+    }
+    let tool = signtool()?.to_string_lossy().into_owned();
+    let args = [
+        "sign",
+        "/q",
+        "/sha1",
+        &thumbprint,
+        "/fd",
+        "SHA256",
+        "/tr",
+        &timestamp,
+        "/td",
+        "SHA256",
+    ];
+    Ok(Some(
+        std::iter::once(tool).chain(args.map(str::to_string)).collect(),
+    ))
+}
+
+/// `signtool.exe` of the newest Windows SDK.
+fn signtool() -> Result<PathBuf, String> {
+    let bin = Path::new(r"C:\Program Files (x86)\Windows Kits\10\bin");
+    let mut found: Vec<PathBuf> = std::fs::read_dir(bin)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path().join("x64").join("signtool.exe"))
+        .filter(|f| f.is_file())
+        .collect();
+    found.sort();
+    found
+        .pop()
+        .ok_or_else(|| "signtool.exe not found: install the Windows SDK".into())
+}
+
+/// The installer of the release build already in `target/release`, both
+/// signed when a certificate is set.
 pub fn installer(version: &str, user: bool) -> Result<PathBuf, String> {
     let root = tools::root();
     let binary = root.join("target").join("release").join("nexora.exe");
@@ -25,23 +125,37 @@ pub fn installer(version: &str, user: bool) -> Result<PathBuf, String> {
         format!("nexora-{version}-x64-setup.exe")
     };
     let out = root.join("target").join("release").join(name);
+    sign(&binary)?;
+    let scope = if user { &["SCOPE=user"][..] } else { &[] };
+    make(numeric(version), &binary, &out, scope)?;
+    sign(&out)?;
+    Ok(out)
+}
+
+/// Builds the installer `out` of `binary`, with more NSIS `defines`.
+pub fn make(version: &str, binary: &Path, out: &Path, defines: &[&str]) -> Result<(), String> {
     let mut cmd = Command::new(makensis()?);
     cmd.arg("/V2")
-        .arg(format!("/DVERSION={}", numeric(version)))
+        .arg("/WX")
+        // Without it, the script is read in the code page of the computer.
+        .args(["/INPUTCHARSET", "UTF8"])
+        .arg(format!("/DVERSION={version}"))
         .arg(format!("/DBINARY={}", binary.display()))
-        .arg(format!("/DOUTFILE={}", out.display()));
-    if user {
-        cmd.arg("/DSCOPE=user");
+        .arg(format!("/DOUTFILE={}", out.display()))
+        .args(defines.iter().map(|d| format!("/D{d}")));
+    if let Some(command) = sign_command()? {
+        let quoted: Vec<String> = command.iter().map(|a| format!("\"{a}\"")).collect();
+        cmd.arg(format!("/DSIGN={}", quoted.join(" ")));
     }
     let status = cmd
         .arg("nexora.nsi")
-        .current_dir(root.join("build").join("windows"))
+        .current_dir(tools::root().join("build").join("windows"))
         .status()
         .map_err(|e| format!("cannot run makensis: {e}"))?;
     if !status.success() {
         return Err("makensis failed".into());
     }
-    Ok(out)
+    Ok(())
 }
 
 /// `makensis` from the `PATH`, else from its default folder.

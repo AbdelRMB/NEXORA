@@ -11,8 +11,9 @@ Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md
 | Avec un programme réel | Tests qui lancent `git`, `cmd.exe`… dans un dossier temporaire | `cargo xtask test` | Ignorés si le programme n'est pas installé ; jamais la configuration de l'utilisateur (`nexora-git`, module `testgit`) |
 | Compatibilité | `crates/nexora-db/tests/old_database.rs` | `cargo xtask test` | Une base d'une ancienne version (`tests/fixtures/v11.db`) s'ouvre, se lit et se modifie ; seules les migrations ajoutées depuis s'y appliquent |
 | Interface | Tests de `nexora-app`, `nexora-ui`, `nexora-widgets` | `cargo xtask test` | `TestAppContext` de GPUI, sans fenêtre visible : frappes et clics simulés, éléments trouvés par rôle et nom d'accessibilité |
-| De bout en bout | `crates/nexora-e2e/tests/scenarios.rs` | `cargo xtask e2e` (ouvre des fenêtres ; ignorés par `cargo xtask test`) | La vraie application, compilée en développement, sur des données temporaires et un faux GitHub : trente-six parcours, joués en anglais, en français et en pseudo-langue, et un contrôle des clés brutes et des libellés coupés |
+| De bout en bout | `crates/nexora-e2e/tests/scenarios.rs` | `cargo xtask e2e` (ouvre des fenêtres ; ignorés par `cargo xtask test`) | La vraie application, compilée en développement, sur des données temporaires et un faux GitHub : cinquante et un parcours, joués en anglais, en français et en pseudo-langue, et un contrôle des clés brutes et des libellés coupés |
 | Longue session | `crates/nexora-e2e/tests/endurance.rs` | `cargo test -p nexora-e2e --test endurance -- --ignored --nocapture` | Le même travail en boucle ; la mémoire, les threads et les handles ne doivent pas croître (`NEXORA_ENDURANCE_MINUTES`) |
+| Installateur | `xtask/src/installer.rs` | `cargo xtask installer-test` | Un produit d’essai installé, mis à jour et retiré à côté de NEXORA ; fichiers, raccourcis, registre et données vérifiés |
 | Fuzzing | Tests `fuzz_*` (`proptest`) | `cargo test --release --workspace fuzz_` | Chaque parseur d'entrée externe reçoit des exemples de son corpus (`crates/<crate>/fuzz/corpus/<cible>/`) mutés octet par octet, et des octets quelconques : sorties et fichiers de Git, chemins, `.env`, `package.json`, manifeste de mise à jour, `layout.json`, `dashboard.json`, sortie du terminal, Markdown, adresses GitHub, lignes de commande ; quelques centaines de cas dans `cargo xtask test`, 200 000 chaque nuit en CI (`fuzz.yml`) |
 | Couverture | `cargo xtask coverage` | Manuel, CI (non bloquant) | Lignes couvertes par crate : 80 % pour `core`, `discovery`, `git`, `github`, `process`, `secrets`, `db`, 60 % ailleurs ; bloquant avec `--strict` à partir des RC |
 
@@ -47,6 +48,8 @@ Relevé du 2026-12-18 (`cargo xtask coverage`, lignes) : `nexora-core` 94,4 %, `
 ## 5. Vérifications manuelles
 
 Les parcours qu'un test sans fenêtre ne couvre pas (rendu réel, Narrateur, ConPTY dans l'application, installateur) sont vérifiés sur la vraie application, avec un dossier de données séparé (`NEXORA_DATA_DIR`) : parcours à Tab et lecture par UI Automation de chaque vue, mesures de [PERFORMANCE.md](./PERFORMANCE.md).
+
+La campagne à dérouler avant une version est dans [testing/REGRESSION.md](./testing/REGRESSION.md).
 
 ## 6. Bêta-test
 

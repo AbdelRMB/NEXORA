@@ -73,6 +73,17 @@ NEXORA_UPDATE_URL=https://updates.example.com
 
 `cargo xtask build`, `package` et `release` lisent cette variable à la compilation.
 
+## Signer l'application (Authenticode)
+
+Sans signature, Windows SmartScreen avertit à l'installation. Pour signer :
+
+1. Obtenir un certificat de signature de code (OV ou EV, sur clé matérielle ou dans un coffre qui l'expose au magasin de certificats de Windows).
+2. Mettre son empreinte SHA-1 dans `.env` : `NEXORA_SIGN_THUMBPRINT=…`. L'horodatage vient de `http://timestamp.digicert.com`, ou de `NEXORA_SIGN_TIMESTAMP`.
+3. `cargo xtask package`, `release` et `publish` signent alors `nexora.exe`, le désinstallateur et les installateurs, et s'arrêtent si une signature échoue.
+4. Vérifier : `signtool verify /pa /all nexora-…-setup.exe`.
+
+La clé privée du certificat ne va jamais dans le dépôt, ni dans `.env`. La réputation SmartScreen se construit avec les téléchargements : l'avertissement peut rester un temps après la première version signée. En cas de détection à tort par Windows Defender, envoyer le fichier à <https://www.microsoft.com/wdsi/filesubmission>.
+
 ## Publier une version
 
 1. Vérifier que la section `[Non publié]` de `CHANGELOG.md` décrit tout ce qui change ; `cargo xtask changelog` affiche le brouillon des commits depuis la dernière version pour n'oublier rien.
@@ -101,6 +112,7 @@ cargo xtask publish --channel beta --notes-en notes-en.md --notes-fr notes-fr.md
 - construit et signe avec `cargo xtask release` : `target/release/update/` contient les deux installateurs et le manifeste, `latest.json` et `beta.json` pour une version (les testeurs du canal bêta la reçoivent aussi), `beta.json` seul pour une préversion ;
 - refuse d'écraser un installateur déjà présent sur le serveur (il est mis en cache pour toujours) ;
 - envoie **d'abord les installateurs** par `scp`, vérifie leur taille sur le serveur, **puis le manifeste** (écrit sous un nom temporaire puis renommé), pour qu'un manifeste n'annonce jamais un fichier absent ou incomplet ;
+- envoie l'inventaire des composants `nexora-<version>.cdx.json` (CycloneDX) ;
 - relit le manifeste à `NEXORA_UPDATE_URL` pour confirmer que la version est annoncée.
 
 La destination vient de `.env`, jamais commité et jamais embarqué dans le build :

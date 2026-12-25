@@ -117,7 +117,8 @@ pub fn replace_block(text: &str, block: &str) -> Result<String, String> {
     Ok(format!("{}{block}{}", &text[..start], &text[end + END.len()..]))
 }
 
-pub fn run(check: bool) -> Result<(), String> {
+/// The crates linked into the application now.
+pub fn current() -> Result<Vec<Crate>, String> {
     let text = tools::output(
         "cargo",
         &[
@@ -131,7 +132,11 @@ pub fn run(check: bool) -> Result<(), String> {
     )
     .ok_or("cargo metadata failed")?;
     let meta: Value = serde_json::from_str(&text).map_err(|e| format!("cargo metadata: {e}"))?;
-    let crates = linked_crates(&meta)?;
+    linked_crates(&meta)
+}
+
+pub fn run(check: bool) -> Result<(), String> {
+    let crates = current()?;
     let path = tools::root().join(FILE);
     let current = std::fs::read_to_string(&path).map_err(|e| format!("{FILE}: {e}"))?;
     let updated = replace_block(&current, &render(&crates))?;

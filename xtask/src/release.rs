@@ -9,7 +9,7 @@ use nexora_secrets::{Secret, Store};
 use nexora_updates::manifest::{self, Channel, Installer, Installers, Notes, Release, SecretKey};
 use nexora_updates::server::sha256_file;
 
-use crate::{package, tools};
+use crate::{package, sbom, tools};
 
 /// Vault entry of the private key, on the computer that publishes.
 const KEY_SERVICE: &str = "NEXORA-release";
@@ -80,6 +80,8 @@ struct Built {
     version: String,
     dir: PathBuf,
     installers: Vec<Installer>,
+    /// The list of the crates of this version (`CycloneDX`).
+    inventory: String,
     manifests: Vec<&'static str>,
 }
 
@@ -110,7 +112,7 @@ fn build(args: &[String]) -> Result<Built, String> {
         en: read_notes(args, "--notes-en")?,
         fr: read_notes(args, "--notes-fr")?,
     };
-    tools::cargo(&["build", "--release", "--locked", "--package", "nexora-app"])?;
+    package::build()?;
     let out = tools::root().join("target").join("release").join("update");
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     let machine = publish_installer(&package::installer(&version, false)?, &out)?;
@@ -133,8 +135,12 @@ fn build(args: &[String]) -> Result<Built, String> {
     for file in &manifests {
         std::fs::write(out.join(file), &signed).map_err(|e| e.to_string())?;
     }
+    let inventory = sbom::write()?;
+    let name = inventory.file_name().ok_or("inventory without a name")?;
+    std::fs::copy(&inventory, out.join(name)).map_err(|e| e.to_string())?;
     Ok(Built {
         version,
+        inventory: name.to_string_lossy().into_owned(),
         dir: out,
         installers,
         manifests,
@@ -214,6 +220,13 @@ pub fn publish(args: &[String]) -> Result<(), String> {
         }
         println!("sent {} ({} bytes)", installer.file, installer.size);
     }
+    let local = built.dir.join(&built.inventory);
+    let local = local.to_str().ok_or("inventory path is not UTF-8")?;
+    tools::run(
+        "scp",
+        &["-q", local, &format!("{host}:{}", remote(&built.inventory))],
+    )?;
+    println!("sent {}", built.inventory);
     for manifest in &built.manifests {
         let local = built.dir.join(manifest);
         let local = local.to_str().ok_or("manifest path is not UTF-8")?;

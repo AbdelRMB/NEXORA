@@ -91,6 +91,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Tableau de bord : widgets des commits de la semaine, des langages et des projets actifs.
 - Page *Extensions* : désactivez GitHub, Tâches, Notes, Snippets, Environnements ou Statistiques si vous ne les utilisez pas. Leurs pages, commandes et widgets disparaissent, vos données restent.
 - Liens `nexora://` : ouvrir un projet ou une page de NEXORA depuis une note, un document ou un navigateur. Un bouton à côté du chemin d’un projet copie son lien.
+- Installateur : choix du raccourci sur le bureau et des liens vers NEXORA.
+- Désinstallation : une case permet de supprimer aussi vos données et vos connexions. Sans elle, tout est conservé.
 
 ### Corrigé
 
@@ -103,6 +105,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - GitHub : les listes d’issues, de pull requests, d’exécutions et de releases s’utilisent au clavier et avec un lecteur d’écran.
 - Une infobulle ne recouvre plus un dialogue qui vient de s’ouvrir.
 - Les emojis s’affichent en couleur.
+- Installateur en français : les accents s’affichent correctement.
 - Mémoire : changer souvent de page n’en consomme plus un peu à chaque fois.
 
 ### Modifié
@@ -116,6 +119,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 - Git : un dépôt récupéré ailleurs ne peut plus lancer un programme quand NEXORA lit son état ou télécharge ses commits en arrière-plan.
 - Un nom qui cache sa vraie fin par des caractères invisibles est affiché tel qu’il est.
+- L’application ne contient plus les chemins des dossiers de l’ordinateur qui l’a compilée.
 
 ## [0.1.0-alpha.19] - 2026-12-23
 

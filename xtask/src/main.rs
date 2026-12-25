@@ -7,10 +7,12 @@
 
 mod coverage;
 mod i18n;
+mod installer;
 mod layers;
 mod licenses;
 mod package;
 mod release;
+mod sbom;
 mod tools;
 mod version;
 
@@ -23,6 +25,8 @@ Tasks:
   build          Release build of nexora.exe (target/release)
   run            Build and run the release application
   package        NSIS installer of the release build (--user: per-user, no administrator rights)
+  installer-test Install, update and remove a test product beside NEXORA, without administrator rights
+  sbom           Inventory of the linked crates (CycloneDX), target/release/nexora-<version>.cdx.json
   keygen         Signing key of the updates (--backup <file outside the repository>)
   release        Installers and signed update manifest in target/release/update (--channel, --notes-en, --notes-fr)
   publish        lint, tests, release, then send the installers and the manifest to NEXORA_PUBLISH_TARGET (--skip-checks)
@@ -52,9 +56,11 @@ fn main() -> ExitCode {
     };
     let rest = &args[1..];
     let result = match task.as_str() {
-        "build" => tools::cargo(&["build", "--release", "--locked", "--package", "nexora-app"]),
+        "build" => package::build(),
         "run" => tools::cargo(&["run", "--release", "--locked", "--package", "nexora-app"]),
         "package" => package::run(rest.iter().any(|a| a == "--user")),
+        "installer-test" => installer::run(),
+        "sbom" => sbom::write().map(|file| println!("{}", file.display())),
         "keygen" => release::keygen(rest),
         "release" => release::release(rest),
         "publish" => release::publish(rest),
