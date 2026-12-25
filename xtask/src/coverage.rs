@@ -8,6 +8,10 @@ use std::path::Path;
 
 use crate::tools;
 
+/// What the tests without a window cannot reach: the views and what drives
+/// them. Only `--screens` holds them to their threshold.
+const SCREENS: [&str; 2] = ["nexora-app", "nexora-e2e"];
+
 /// Crates held to 80 % of their lines.
 const STRICT_CRATES: [&str; 7] = [
     "nexora-core",
@@ -100,8 +104,10 @@ pub fn below(crates: &BTreeMap<String, Lines>) -> Vec<String> {
         .collect()
 }
 
-/// `cargo xtask coverage [--strict]`: runs the tests with coverage and
-/// prints the table; with `--strict`, a crate under its threshold fails.
+/// `cargo xtask coverage [--strict] [--screens]`: runs the tests with
+/// coverage and prints the table; with `--strict`, a crate under its
+/// threshold fails; with `--screens`, the end-to-end scenarios count too
+/// (they open windows).
 ///
 /// # Errors
 ///
@@ -109,6 +115,7 @@ pub fn below(crates: &BTreeMap<String, Lines>) -> Vec<String> {
 /// a crate under its threshold.
 pub fn run(args: &[String]) -> Result<(), String> {
     let strict = args.iter().any(|a| a == "--strict");
+    let screens = args.iter().any(|a| a == "--screens");
     if !tools::has_cargo_subcommand("llvm-cov") {
         return Err(
             "cargo-llvm-cov is required: rustup component add llvm-tools-preview, \
@@ -120,21 +127,63 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if let Some(dir) = summary.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    tools::cargo(&[
-        "llvm-cov",
-        "--workspace",
-        "--exclude",
-        "xtask",
-        "--locked",
-        "--json",
-        "--summary-only",
-        "--output-path",
-        SUMMARY,
-    ])?;
-    report(&summary, strict)
+    if screens {
+        with_screens()?;
+    } else {
+        tools::cargo(&[
+            "llvm-cov",
+            "--workspace",
+            "--exclude",
+            "xtask",
+            "--locked",
+            "--json",
+            "--summary-only",
+            "--output-path",
+            SUMMARY,
+        ])?;
+    }
+    report(&summary, strict, screens)
 }
 
-fn report(summary: &Path, strict: bool) -> Result<(), String> {
+/// The tests, then the end-to-end scenarios on an application that counts
+/// its lines too.
+fn with_screens() -> Result<(), String> {
+    let target = tools::root().join("target/llvm-cov-target");
+    let target = target.to_string_lossy().into_owned();
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let output = std::process::Command::new(cargo)
+        .args(["llvm-cov", "show-env"])
+        .env("CARGO_TARGET_DIR", &target)
+        .current_dir(tools::root())
+        .output()
+        .map_err(|e| format!("cannot run cargo: {e}"))?;
+    let mut env = variables(&String::from_utf8_lossy(&output.stdout));
+    if !output.status.success() || env.is_empty() {
+        return Err("`cargo llvm-cov show-env` failed".into());
+    }
+    env.push(("CARGO_TARGET_DIR".into(), target));
+    env.push(("NEXORA_E2E_LANG".into(), "en".into()));
+    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let cargo = |line: &str| tools::cargo_with(&line.split(' ').collect::<Vec<_>>(), &env);
+    cargo("llvm-cov clean --workspace")?;
+    cargo("test --workspace --exclude xtask --locked")?;
+    cargo("build --locked --package nexora-app")?;
+    cargo("test --locked --package nexora-e2e --test scenarios -- --ignored --test-threads=3")?;
+    cargo(&format!(
+        "llvm-cov report --json --summary-only --output-path {SUMMARY}"
+    ))
+}
+
+/// The variables of `cargo llvm-cov show-env`: `NAME=value` or
+/// `NAME='value'`.
+fn variables(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|line| line.trim().split_once('='))
+        .map(|(name, value)| (name.to_string(), value.trim_matches('\'').to_string()))
+        .collect()
+}
+
+fn report(summary: &Path, strict: bool, screens: bool) -> Result<(), String> {
     let text = std::fs::read_to_string(summary).map_err(|e| format!("{}: {e}", summary.display()))?;
     let crates = summarize(&text)?;
     println!(
@@ -154,17 +203,21 @@ fn report(summary: &Path, strict: bool) -> Result<(), String> {
             threshold(name)
         );
     }
-    let below = below(&crates);
+    let mut below = below(&crates);
+    if !screens {
+        let seen = below.len();
+        below.retain(|name| !SCREENS.contains(&name.as_str()));
+        if below.len() < seen {
+            println!("{} count only with --screens", SCREENS.join(" and "));
+        }
+    }
     if below.is_empty() {
         println!("every crate reaches its threshold");
         Ok(())
     } else if strict {
         Err(format!("coverage below the threshold: {}", below.join(", ")))
     } else {
-        println!(
-            "warning: coverage below the threshold (not blocking before the release candidates): {}",
-            below.join(", ")
-        );
+        println!("warning: coverage below the threshold: {}", below.join(", "));
         Ok(())
     }
 }
@@ -172,6 +225,17 @@ fn report(summary: &Path, strict: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_variables_lose_their_quotes() {
+        assert_eq!(
+            variables("CARGO_LLVM_COV=1\nRUSTC_WRAPPER='C:\\a b\\x.exe'\n\n"),
+            [
+                ("CARGO_LLVM_COV".to_string(), "1".to_string()),
+                ("RUSTC_WRAPPER".to_string(), "C:\\a b\\x.exe".to_string()),
+            ]
+        );
+    }
 
     #[test]
     fn lines_are_summed_per_crate_against_their_threshold() {

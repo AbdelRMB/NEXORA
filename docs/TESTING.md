@@ -15,7 +15,7 @@ Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md
 | Longue session | `crates/nexora-e2e/tests/endurance.rs` | `cargo test -p nexora-e2e --test endurance -- --ignored --nocapture` | Le même travail en boucle ; la mémoire, les threads et les handles ne doivent pas croître (`NEXORA_ENDURANCE_MINUTES`) |
 | Installateur | `xtask/src/installer.rs` | `cargo xtask installer-test` | Un produit d’essai installé, mis à jour et retiré à côté de NEXORA ; fichiers, raccourcis, registre et données vérifiés |
 | Fuzzing | Tests `fuzz_*` (`proptest`) | `cargo test --release --workspace fuzz_` | Chaque parseur d'entrée externe reçoit des exemples de son corpus (`crates/<crate>/fuzz/corpus/<cible>/`) mutés octet par octet, et des octets quelconques : sorties et fichiers de Git, chemins, `.env`, `package.json`, manifeste de mise à jour, `layout.json`, `dashboard.json`, sortie du terminal, Markdown, adresses GitHub, lignes de commande ; quelques centaines de cas dans `cargo xtask test`, 200 000 chaque nuit en CI (`fuzz.yml`) |
-| Couverture | `cargo xtask coverage` | Manuel, CI (non bloquant) | Lignes couvertes par crate : 80 % pour `core`, `discovery`, `git`, `github`, `process`, `secrets`, `db`, 60 % ailleurs ; bloquant avec `--strict` à partir des RC |
+| Couverture | `cargo xtask coverage [--strict] [--screens]` | Manuel, CI (`--strict`) | Lignes couvertes par crate : 80 % pour `core`, `discovery`, `git`, `github`, `process`, `secrets`, `db`, 60 % ailleurs ; `nexora-app` et `nexora-e2e` ne sont tenus à leur seuil qu’avec `--screens`, qui ouvre des fenêtres |
 
 ## 2. Règles d'écriture
 
@@ -43,11 +43,25 @@ Conventions et outils de test du projet. Les commandes sont dans [DEVELOPMENT.md
 
 ## 4. Couverture
 
-Relevé du 2026-12-18 (`cargo xtask coverage`, lignes) : `nexora-core` 94,4 %, `nexora-db` 89,5 %, `nexora-discovery` 84,3 %, `nexora-git` 94,5 %, `nexora-github` 83,5 %, `nexora-process` 89,2 %, `nexora-secrets` 91,8 % (seuil 80 %) ; `nexora-i18n` 87,7 %, `nexora-jobs` 86,6 %, `nexora-platform` 83,3 %, `nexora-projects` 94,8 %, `nexora-settings` 96,8 %, `nexora-terminal` 92,4 %, `nexora-ui` 88,6 %, `nexora-updates` 89,8 %, `nexora-widgets` 72,7 % (seuil 60 %). Sous le seuil : `nexora-app` 46,9 % (vues dessinées, couvertes en partie par les tests sans fenêtre), à remonter avant les RC.
+Relevé du 2026-12-25 (`cargo xtask coverage --screens`, lignes) : tous les crates atteignent leur seuil. À 80 % : `nexora-core` 95,3 %, `nexora-db` 92,7 %, `nexora-discovery` 87,5 %, `nexora-git` 95,6 %, `nexora-github` 91,6 %, `nexora-process` 88,4 %, `nexora-secrets` 91,9 %. À 60 %, les plus bas : `nexora-app` 68,1 % (48,8 % sans les parcours de bout en bout), `nexora-platform` 79,5 %, `nexora-widgets` 80,9 %, `nexora-jobs` 86,9 %.
 
 ## 5. Vérifications manuelles
 
 Les parcours qu'un test sans fenêtre ne couvre pas (rendu réel, Narrateur, ConPTY dans l'application, installateur) sont vérifiés sur la vraie application, avec un dossier de données séparé (`NEXORA_DATA_DIR`) : parcours à Tab et lecture par UI Automation de chaque vue, mesures de [PERFORMANCE.md](./PERFORMANCE.md).
+
+### Compatibilité essayée
+
+Le 2026-12-25, sur Windows 11 (build 26300, x64, compte en français) :
+
+| Outil | Résultat |
+|---|---|
+| Git 2.30.0 | Tests de `nexora-git` et `nexora-app` réussis, sauf deux : réécrire l'historique demande Git 2.40, et l'application le dit (`GIT_VERSION_UNSUPPORTED`) |
+| Git 2.52.0 et 2.56.1 | Tous les tests réussis |
+| PowerShell 5.1 et 7.7, Git Bash, `cmd` | Utilisés par les tests des terminaux et les parcours |
+| WSL | **Non essayé** avec une vraie distribution : seulement avec une fausse |
+| Windows Defender | Protection en temps réel active pendant toutes les mesures ; analyse à la demande de `nexora.exe` : aucune menace |
+
+Restent à essayer sur d'autres ordinateurs : Windows 10, Windows 11 23H2 et 24H2, ARM64, plusieurs écrans, profil sur un autre disque, installation sur une machine vierge.
 
 La campagne à dérouler avant une version est dans [testing/REGRESSION.md](./testing/REGRESSION.md).
 

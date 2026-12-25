@@ -38,9 +38,8 @@ jobs:
           retention-days: 14
 
   coverage:
-    name: Test coverage (not blocking before the release candidates)
+    name: Test coverage
     runs-on: windows-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - name: Toolchain
@@ -50,7 +49,7 @@ jobs:
         with:
           tool: cargo-llvm-cov
       - name: Coverage per crate
-        run: cargo xtask coverage
+        run: cargo xtask coverage --strict
       - uses: actions/upload-artifact@v7
         with:
           name: coverage-summary
