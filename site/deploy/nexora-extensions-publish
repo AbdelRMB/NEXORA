@@ -1,0 +1,72 @@
+#!/bin/bash
+# Publishes the extensions accepted on the site, at the request of Jenkins; run on the host by systemd.
+#
+# Jenkins only asks and reads the log: the key that signs is in a file it cannot read, and the code that signs
+# (installed by install.sh) is not replaced by a push. That key signs no update of NEXORA.
+set -euo pipefail
+umask 022
+
+BOX=/var/lib/docker/volumes/jenkins_jenkins_home/_data/nexora-extensions
+KEY=/etc/nexora/extensions.key
+CODE=/usr/local/lib/nexora-extensions
+STATE=/var/lib/nexora-extensions
+WEB=/srv/sites/updatenexora.abdelrahimriche.com
+IMAGE=node:24-bookworm-slim
+
+exec 9>/run/nexora-extensions-publish.lock
+flock -n 9 || exit 0
+req=$BOX/inbox/request
+[[ -f $req && ! -L $req ]] || exit 0
+id=$(head -c 80 "$req" | tr -cd 'a-f0-9-')
+rm -f -- "${req:?}"
+[[ $id =~ ^[0-9]+-[a-f0-9]{64}$ ]] || exit 0
+
+status=$BOX/out/$id.status
+echo running >"$status"
+exec >"$BOX/out/$id.log" 2>&1
+work=$(mktemp -d "$STATE/work.XXXXXX")
+done=no
+finish() {
+  rm -rf -- "${work:?}"
+  [[ $done == yes ]] || echo failed >"$status"
+}
+trap finish EXIT
+
+# The container reaches the accounts by their own network, and nothing of the host but the folder of the result.
+install -d -o 1000 -g 1000 -m 700 "$work/out"
+if [[ -s $STATE/authors.json ]]; then install -m 644 "$STATE/authors.json" "$work/"; else echo '{}' >"$work/authors.json"; fi
+docker run --rm -i --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges --memory 512m --cpus 1 \
+  --pids-limit 64 --network container:nexora-site-api -v "$CODE:/app:ro" -v "$work/out:/out" \
+  -v "$work/authors.json:/authors.json:ro" -e API=http://127.0.0.1:4180 -e OUT=/out -e AUTHORS=/authors.json \
+  "$IMAGE" node --disable-warning=ExperimentalWarning /app/publish.ts <"$KEY"
+if [[ -n $(find "$work/out" -mindepth 1 ! -type f) || ! -s $work/out/community.json || ! -s $work/out/authors.json ]]; then
+  echo "FAILED: incomplete result"
+  exit 1
+fi
+
+# The files first, then the catalogue that names them.
+cd "$work/out"
+shopt -s nullglob
+names=(*.dwx)
+for name in "${names[@]}"; do
+  if [[ ! $name =~ ^[a-z0-9][a-z0-9.-]+\.dwx$ || $name =~ ^(app|com)\.nexora\. ]]; then
+    echo "FAILED: $name"
+    exit 1
+  fi
+done
+put() { install -m 644 -- "$1" "$WEB/.$1.new" && chown --reference="$WEB" -- "$WEB/.$1.new" && mv -f -- "$WEB/.$1.new" "$WEB/$1"; }
+for name in "${names[@]}"; do put "$name"; done
+put community.json
+
+# What this script published before and the catalogue names no more.
+touch "$STATE/published"
+while read -r old; do
+  if [[ $old =~ ^[a-z0-9][a-z0-9.-]+\.dwx$ && ! -e $old ]]; then rm -f -- "${WEB:?}/${old:?}"; fi
+done <"$STATE/published"
+printf '%s\n' "${names[@]}" >"$STATE/published"
+install -m 600 authors.json "$STATE/authors.json"
+
+echo "${id#*-}" >"$BOX/out/published"
+done=yes
+echo "Published."
+echo succeeded >"$status"

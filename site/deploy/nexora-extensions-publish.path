@@ -1,0 +1,9 @@
+[Unit]
+Description=NEXORA extensions: watches the requests of Jenkins
+
+[Path]
+PathExists=/var/lib/docker/volumes/jenkins_jenkins_home/_data/nexora-extensions/inbox/request
+Unit=nexora-extensions-publish.service
+
+[Install]
+WantedBy=multi-user.target

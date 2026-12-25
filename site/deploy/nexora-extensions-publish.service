@@ -1,0 +1,13 @@
+[Unit]
+Description=NEXORA extensions: signature and publication
+After=docker.service nexora-site-api.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/nexora-extensions-publish
+TimeoutStartSec=5min
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=read-only
+Environment=DOCKER_CONFIG=/var/lib/nexora-site-deploy/docker
