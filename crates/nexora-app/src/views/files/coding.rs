@@ -20,6 +20,10 @@ use super::preview::{FilePreview, PreviewEvent};
 const MAX_OFFERED: usize = 200;
 /// Saving waits this long for the server to lay the file out.
 const LAYOUT: Duration = Duration::from_secs(3);
+/// The pause in typing before the hints are read again.
+const HINTS: Duration = Duration::from_millis(600);
+/// Most lines of a file with hints.
+const MAX_HINTED: usize = 5000;
 
 /// What is asked to the server, and what it offered.
 #[derive(Default)]
@@ -29,6 +33,10 @@ pub(super) struct Coding {
     calling: Option<Task<()>>,
     telling: Option<Task<()>>,
     asking: Option<Task<()>>,
+    hinting: Option<Task<()>>,
+    /// The version of the text whose hints are shown, and that of the text.
+    hinted: Option<u64>,
+    version: u64,
     /// The fixes of the menu.
     actions: Vec<Action>,
 }
@@ -381,6 +389,57 @@ impl FilePreview {
                     .take(first.line);
                 if !more.is_empty() && same.into_iter().all(|(a, b)| a.trim_end() == b.trim_end()) {
                     this.editor.update(cx, |e, cx| e.apply_edits(&more, cx));
+                }
+            });
+        }));
+    }
+
+    /// The text changed: its hints are read again once typing pauses.
+    pub(super) fn hints_later(&mut self, cx: &mut Context<Self>) {
+        self.coding.version += 1;
+        self.ask_hints(cx);
+    }
+
+    /// Reads the types and the names told in the text, when asked for and
+    /// not known yet.
+    pub(super) fn ask_hints(&mut self, cx: &mut Context<Self>) {
+        let on = self.settings.bool(keys::EDITOR_INLAY_HINTS);
+        let count = self.editor.read(cx).lines().len();
+        let status = self
+            .helped
+            .as_ref()
+            .and_then(|p| self.code_help.status(&self.project, p));
+        let Some(status) = status.filter(|_| on && count <= MAX_HINTED) else {
+            self.coding.hinting = None;
+            self.coding.hinted = None;
+            self.editor.update(cx, |e, cx| e.set_hints(Vec::new(), cx));
+            return;
+        };
+        let version = self.coding.version;
+        // Asked again when the server is done reading the project.
+        if status.phase != Phase::Ready || status.busy.is_some() || self.coding.hinted == Some(version) {
+            return;
+        }
+        self.coding.hinted = Some(version);
+        self.coding.hinting = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(HINTS).await;
+            let answer = this.update(cx, |this, cx| {
+                this.send_text(cx);
+                // Servers refuse a place after the end.
+                let last = count.saturating_sub(1);
+                let end = this.place(Pos::new(last, usize::MAX), cx);
+                this.code_help
+                    .hints(&this.project, &this.path, &(Place::default()..end))
+            });
+            let Ok(answer) = answer else { return };
+            let Ok(hints) = answer.await else { return };
+            let _ = this.update(cx, |this, cx| {
+                if this.coding.version == version {
+                    let hints = hints
+                        .into_iter()
+                        .map(|h| ((h.at.line, h.at.unit), h.label))
+                        .collect();
+                    this.editor.update(cx, |e, cx| e.set_hints(hints, cx));
                 }
             });
         }));

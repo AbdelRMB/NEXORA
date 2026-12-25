@@ -70,7 +70,7 @@ const fn key(source: Source) -> &'static str {
         Source::Commit => "commits",
         Source::Branch => "branches",
         Source::Tool => "tools",
-        Source::Command | Source::Saved | Source::Setting | Source::Symbol => "",
+        Source::Command | Source::Saved | Source::Setting | Source::Symbol | Source::Name => "",
     }
 }
 
@@ -740,6 +740,7 @@ impl Target {
             Target::Pull(..) => IconName::GitPullRequest,
             Target::Issue(..) => IconName::CircleDot,
             Target::Tool(_) => IconName::FileKey,
+            Target::Name(..) => IconName::Braces,
         }
     }
 }

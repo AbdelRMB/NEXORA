@@ -8,12 +8,21 @@ use gpui::{Font, HighlightStyle, Hsla, SharedString, TextRun, UnderlineStyle, px
 /// Bytes drawn of a line; the rest of a minified file is not.
 pub(super) const MAX_SHOWN: usize = 10_000;
 
+/// Something drawn that is not in the line, or not as it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Extra {
+    /// The tab at this column.
+    Tab(usize),
+    /// A hint of so many bytes, before this column.
+    Hint(usize, usize),
+}
+
 /// A line as drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Shown {
     pub text: SharedString,
-    /// Where its tabs are, in the line.
-    tabs: Vec<usize>,
+    /// Its tabs and hints, in order.
+    extras: Vec<Extra>,
     /// Columns drawn for a tab.
     tab: usize,
     /// Bytes of the line drawn.
@@ -22,21 +31,42 @@ pub(super) struct Shown {
 
 impl Shown {
     pub fn new(line: &str, tab: usize) -> Self {
+        Self::with_hints(line, tab, &[])
+    }
+
+    /// The line with `hints` told in it, each before a column, in order.
+    pub fn with_hints(line: &str, tab: usize, hints: &[(usize, SharedString)]) -> Self {
         let tab = tab.max(1);
         let mut cut = line.len().min(MAX_SHOWN);
         while !line.is_char_boundary(cut) {
             cut -= 1;
         }
         let part = &line[..cut];
-        let tabs: Vec<usize> = part.match_indices('\t').map(|(at, _)| at).collect();
-        let text = if tabs.is_empty() {
-            part.to_string()
-        } else {
-            part.replace('\t', &" ".repeat(tab))
+        let mut extras = Vec::new();
+        let mut text = String::with_capacity(part.len());
+        let mut done = 0;
+        let mut upto = |to: usize, text: &mut String, extras: &mut Vec<Extra>| {
+            for (i, c) in part[done..to].char_indices() {
+                if c == '\t' {
+                    extras.push(Extra::Tab(done + i));
+                    text.extend(std::iter::repeat_n(' ', tab));
+                } else {
+                    text.push(c);
+                }
+            }
+            done = to;
         };
+        for (at, hint) in hints {
+            if *at <= cut && part.is_char_boundary(*at) {
+                upto(*at, &mut text, &mut extras);
+                extras.push(Extra::Hint(*at, hint.len()));
+                text.push_str(hint);
+            }
+        }
+        upto(cut, &mut text, &mut extras);
         Self {
             text: text.into(),
-            tabs,
+            extras,
             tab,
             cut,
         }
@@ -47,35 +77,70 @@ impl Shown {
         self.cut
     }
 
-    /// Where the column `col` of the line is drawn.
+    /// Where the column `col` of the line is drawn: before its hint.
     pub fn to_drawn(&self, col: usize) -> usize {
+        self.drawn(col, false)
+    }
+
+    fn drawn(&self, col: usize, after_hint: bool) -> usize {
         let col = col.min(self.cut);
-        col + self.tabs.iter().take_while(|t| **t < col).count() * (self.tab - 1)
+        let extra = |e: &Extra| match *e {
+            Extra::Tab(at) if at < col => self.tab - 1,
+            Extra::Hint(at, len) if at < col || (after_hint && at == col) => len,
+            _ => 0,
+        };
+        col + self.extras.iter().map(extra).sum::<usize>()
     }
 
     /// The column of the line drawn at `drawn`.
     pub fn col_at(&self, drawn: usize) -> usize {
         let mut extra = 0;
-        for &t in &self.tabs {
-            let start = t + extra;
-            if drawn <= start {
-                break;
+        for e in &self.extras {
+            match *e {
+                Extra::Tab(at) => {
+                    let start = at + extra;
+                    if drawn <= start {
+                        break;
+                    }
+                    if drawn < start + self.tab {
+                        // Inside a tab: the nearest edge.
+                        return if drawn - start <= self.tab / 2 { at } else { at + 1 };
+                    }
+                    extra += self.tab - 1;
+                }
+                Extra::Hint(at, len) => {
+                    if drawn <= at + extra {
+                        break;
+                    }
+                    if drawn < at + extra + len {
+                        return at;
+                    }
+                    extra += len;
+                }
             }
-            if drawn < start + self.tab {
-                // Inside a tab: the nearest edge.
-                return if drawn - start <= self.tab / 2 { t } else { t + 1 };
-            }
-            extra += self.tab - 1;
         }
         (drawn - extra).min(self.cut)
     }
 
+    /// Where its hints are drawn.
+    fn hints(&self) -> impl Iterator<Item = Range<usize>> {
+        self.extras.iter().filter_map(|e| match *e {
+            Extra::Hint(at, len) => {
+                // Several before the same column: one after the other.
+                let end = self.drawn(at, true);
+                Some(self.to_drawn(at)..end.max(self.to_drawn(at) + len))
+            }
+            Extra::Tab(_) => None,
+        })
+    }
+
     /// The runs of the line: `tokens` (columns of the line, in order) in
-    /// their colours, and `underline` (the text being composed).
+    /// their colours, the hints in `faint`, and `underline` (the text being
+    /// composed).
     pub fn runs(
         &self,
         font: &Font,
-        color: Hsla,
+        (color, faint): (Hsla, Hsla),
         tokens: &[(Range<usize>, HighlightStyle)],
         underline: Option<Range<usize>>,
     ) -> Vec<TextRun> {
@@ -88,10 +153,20 @@ impl Shown {
             underline: None,
             strikethrough: None,
         };
-        let styled: Vec<(Range<usize>, &HighlightStyle)> = tokens
-            .iter()
-            .map(|(r, s)| (self.to_drawn(r.start)..self.to_drawn(r.end), s))
-            .filter(|(r, _)| !r.is_empty())
+        let hint = HighlightStyle {
+            color: Some(faint),
+            ..HighlightStyle::default()
+        };
+        // The hints first: a token around one does not colour it.
+        let styled: Vec<(Range<usize>, &HighlightStyle)> = self
+            .hints()
+            .map(|r| (r, &hint))
+            .chain(
+                tokens
+                    .iter()
+                    .map(|(r, s)| (self.drawn(r.start, true)..self.to_drawn(r.end), s)),
+            )
+            .filter(|(r, _)| r.start < r.end)
             .collect();
         let underline = underline.map(|r| self.to_drawn(r.start)..self.to_drawn(r.end));
         let mut cuts: Vec<usize> = vec![0, len];
@@ -160,5 +235,22 @@ mod tests {
         let s = Shown::new(&line, 4);
         assert_eq!(s.text.len(), MAX_SHOWN);
         assert_eq!(s.to_drawn(line.len()), MAX_SHOWN);
+    }
+
+    #[test]
+    fn hints_are_drawn_but_are_not_in_the_line() {
+        let hints = [(1, ": u8".into()), (3, "x: ".into())];
+        let s = Shown::with_hints("a\tbc", 2, &hints);
+        assert_eq!(s.text.as_ref(), "a: u8  bx: c");
+        assert_eq!([0, 1, 2, 3, 4].map(|c| s.to_drawn(c)), [0, 1, 7, 8, 12]);
+        assert_eq!(s.drawn(3, true), 11);
+        assert_eq!(
+            [0, 1, 3, 7, 8, 9, 11, 12].map(|d| s.col_at(d)),
+            [0, 1, 1, 2, 3, 3, 3, 4]
+        );
+        let faint = gpui::red();
+        let runs = s.runs(&nexora_ui::fonts::mono(), (gpui::blue(), faint), &[], None);
+        let pale: Vec<usize> = runs.iter().filter(|r| r.color == faint).map(|r| r.len).collect();
+        assert_eq!(pale, [4, 3]);
     }
 }

@@ -102,6 +102,8 @@ pub const EDITOR_TIDY: &str = "editor.tidyOnSave";
 pub const EDITOR_SUGGEST: &str = "editor.suggest";
 /// The language server lays a file out before it is saved.
 pub const EDITOR_FORMAT_ON_SAVE: &str = "editor.formatOnSave";
+/// Types and names of parameters told in the text.
+pub const EDITOR_INLAY_HINTS: &str = "editor.inlayHints";
 /// Language servers of the user: `ext, ext: command; …`.
 pub const EDITOR_LANGUAGE_SERVERS: &str = "editor.languageServers";
 /// The projects whose language servers may run or not, as JSON.
@@ -362,6 +364,7 @@ pub fn all() -> Vec<Definition> {
         boolean(EDITOR_INLINE_BLAME, true, "editor"),
         boolean(EDITOR_SUGGEST, true, "editor"),
         boolean(EDITOR_FORMAT_ON_SAVE, false, "editor"),
+        boolean(EDITOR_INLAY_HINTS, false, "editor"),
         boolean(EDITOR_OUTLINE, false, "editor"),
         boolean(EDITOR_INSERT_SPACES, true, "editor"),
         int(EDITOR_TAB_SIZE, 4, 1, 8, "editor"),

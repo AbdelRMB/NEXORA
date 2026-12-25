@@ -968,6 +968,7 @@ fn generic_keys(section: SettingsSection) -> Option<&'static [&'static str]> {
             definitions::EDITOR_INLINE_BLAME,
             definitions::EDITOR_SUGGEST,
             definitions::EDITOR_FORMAT_ON_SAVE,
+            definitions::EDITOR_INLAY_HINTS,
             definitions::EDITOR_LANGUAGE_SERVERS,
             definitions::EDITOR_INSERT_SPACES,
             definitions::EDITOR_TAB_SIZE,

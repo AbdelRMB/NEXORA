@@ -43,6 +43,8 @@ pub enum Source {
     Tool,
     /// Symbols of the file shown.
     Symbol,
+    /// Symbols of the project, from its language servers.
+    Name,
 }
 
 /// What the query is limited to.
@@ -68,7 +70,7 @@ pub enum Scope {
     Branches,
     /// `@`: settings.
     Settings,
-    /// `#`: symbols of the file shown.
+    /// `#`: symbols of the file shown, then of its project.
     Symbols,
 }
 
@@ -78,7 +80,7 @@ impl Scope {
     pub fn includes(self, source: Source) -> bool {
         match self {
             // The symbols of a file would hide everything else.
-            Scope::All => source != Source::Symbol,
+            Scope::All => !matches!(source, Source::Symbol | Source::Name),
             Scope::Commands => matches!(source, Source::Command | Source::Saved),
             Scope::Projects => source == Source::Project,
             Scope::Snippets => source == Source::Snippet,
@@ -88,7 +90,7 @@ impl Scope {
             Scope::Commits => source == Source::Commit,
             Scope::Branches => source == Source::Branch,
             Scope::Settings => source == Source::Setting,
-            Scope::Symbols => source == Source::Symbol,
+            Scope::Symbols => matches!(source, Source::Symbol | Source::Name),
         }
     }
 

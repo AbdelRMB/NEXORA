@@ -59,6 +59,8 @@ const MAX_SNIPPETS: usize = 50;
 const MAX_RECENT: usize = 6;
 /// Tasks and notes listed, at most.
 const MAX_INDEXED: usize = 30;
+/// Symbols of a project listed, at most.
+const MAX_NAMES: usize = 100;
 
 /// A result.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -177,6 +179,7 @@ pub(crate) fn source_title(source: Source) -> Msg {
         Source::GitHub => msg!("commands-palette-groups-github"),
         Source::Tool => msg!("commands-palette-groups-tools"),
         Source::Symbol => msg!("commands-palette-groups-symbols"),
+        Source::Name => msg!("commands-palette-groups-names"),
     }
 }
 
@@ -308,6 +311,10 @@ impl Palette {
     fn search_deep(&mut self, query: &Query, cx: &mut Context<Self>) {
         self.running = None;
         self.deep_found.clear();
+        if query.scope == Scope::Symbols && !query.text.is_empty() {
+            self.search_names(&query.text, cx);
+            return;
+        }
         // Without the catalogue there is nowhere to search yet.
         if !Deep::wanted(query) || self.projects.is_empty() {
             return;
@@ -338,6 +345,45 @@ impl Palette {
             let _ = this.update(cx, |this, cx| this.add_deep(found, cx));
         });
         self.running = Some(Running { cancel, _task: task });
+    }
+
+    /// Asks the language servers of the project shown for its symbols.
+    fn search_names(&mut self, text: &str, cx: &mut Context<Self>) {
+        let (help, project, text) = (
+            self.services.code_help.clone(),
+            self.shown_project.clone(),
+            text.to_string(),
+        );
+        if help.allowed(&project) != Some(true) {
+            return;
+        }
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(DEEP_DELAY).await;
+            let names = help.symbols(&project, &text).await;
+            let found = names
+                .into_iter()
+                .filter_map(|s| {
+                    let path = help.inside(&project, &s.location.path)?;
+                    let at = s.location.range.start;
+                    Some(deep::Found {
+                        place: deep::Place {
+                            id: project.clone(),
+                            title: path.clone(),
+                        },
+                        target: deep::Target::Name(path, at.line + 1, at.unit + 1),
+                        title: s.name,
+                        detail: s.container,
+                        at: 0,
+                    })
+                })
+                .take(MAX_NAMES)
+                .collect();
+            let _ = this.update(cx, |this, cx| this.add_deep(found, cx));
+        });
+        self.running = Some(Running {
+            cancel: CancelToken::new(),
+            _task: task,
+        });
     }
 
     /// Adds the files, commits and branches found under the other results.

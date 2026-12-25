@@ -768,13 +768,13 @@ impl Shell {
                     files.update(cx, |f, cx| f.go_to_place(line, column, window, cx));
                 }
             }
-            Action::Palette | Action::PaletteCommands | Action::GoToSymbol => {
+            Action::Palette | Action::PaletteCommands | Action::GoToSymbol | Action::GoToName => {
                 if self.overlay_kind() == Some(OverlayKind::Palette) {
                     self.close_overlay(window, cx);
                 } else {
                     let scope = match action {
                         Action::PaletteCommands => crate::search::Scope::Commands,
-                        Action::GoToSymbol => crate::search::Scope::Symbols,
+                        Action::GoToSymbol | Action::GoToName => crate::search::Scope::Symbols,
                         _ => crate::search::Scope::All,
                     };
                     let mut saved = self.saved_commands();
@@ -1910,6 +1910,10 @@ pub(crate) fn open_found(found: &crate::deep::Found, window: &mut Window, cx: &m
     match &target {
         Target::File(path) => {
             open_in_files(&found.place.id, path.clone(), None, window, cx);
+            return;
+        }
+        Target::Name(path, line, column) => {
+            open_in_files(&found.place.id, path.clone(), Some((*line, *column)), window, cx);
             return;
         }
         Target::Tool(_) => {

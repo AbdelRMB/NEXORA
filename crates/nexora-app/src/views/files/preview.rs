@@ -434,6 +434,7 @@ impl FilePreview {
                     this.read_authors(cx);
                 }
                 this.follow_choice(cx);
+                this.ask_hints(cx);
             },
         );
         nexora_ui::state::observe_events(cx, &[crate::code_help::CODE_CHANGED], Self::on_code_changed);
@@ -1252,6 +1253,7 @@ impl FilePreview {
                 self.mark_later(cx);
                 self.follow_authors(cx);
                 self.send_text_soon(cx);
+                self.hints_later(cx);
                 self.follow_words(cx);
                 self.save_later(cx);
                 cx.notify();

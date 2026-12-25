@@ -67,6 +67,7 @@ impl FilePreview {
             self.read_found(cx);
         }
         if change.project == self.project {
+            self.ask_hints(cx);
             cx.notify();
         }
     }
@@ -86,6 +87,7 @@ impl FilePreview {
             }
         }
         self.read_found(cx);
+        self.hints_later(cx);
     }
 
     /// The file is not shown any more.

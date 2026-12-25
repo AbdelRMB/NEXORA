@@ -360,6 +360,8 @@ pub struct Editor {
     /// The problems of the text.
     squiggles: Vec<Squiggle>,
     popups: popup::Popups,
+    /// Types and names told in the lines, by line.
+    hints: std::collections::HashMap<usize, Vec<(usize, SharedString)>>,
     note_at: Option<gpui::Bounds<Pixels>>,
     /// The rows drawn last: row, piece of line, as drawn.
     drawn: Vec<(usize, layout::Piece, Shown, ShapedLine)>,
@@ -519,6 +521,7 @@ impl Editor {
             note: None,
             squiggles: Vec::new(),
             popups: popup::Popups::default(),
+            hints: std::collections::HashMap::new(),
             note_at: None,
             drawn: Vec::new(),
             folded: std::collections::BTreeSet::new(),
@@ -1045,6 +1048,7 @@ impl Editor {
         if let Some(line) = self.doc.take_changed() {
             // The folds below the change follow the lines added or removed.
             let count = self.doc.buffer().len();
+            self.move_hints(line, count.cast_signed() - self.line_count.cast_signed());
             if count != self.line_count && !self.folded.is_empty() {
                 let delta = count.cast_signed() - self.line_count.cast_signed();
                 let tab = self.doc.indent.size;
@@ -1399,7 +1403,7 @@ impl Editor {
         let piece = self.rows.get(r);
         let text = buffer.line(piece.line);
         let to = piece.to.min(text.len());
-        let shown = Shown::new(&text[piece.from..to], self.doc.indent.size);
+        let shown = self.shown_of(piece.line, piece.from, to);
         let shaped = shape_plain(&shown, window);
         Pos::new(
             piece.line,
@@ -2185,7 +2189,7 @@ fn top_of(line: usize, row: Pixels) -> Pixels {
 /// `shown` laid out in the font of the text, without colours.
 fn shape_plain(shown: &Shown, window: &Window) -> ShapedLine {
     let style = window.text_style();
-    let runs = shown.runs(&style.font(), style.color, &[], None);
+    let runs = shown.runs(&style.font(), (style.color, style.color), &[], None);
     window.text_system().shape_line(
         shown.text.clone(),
         style.font_size.to_pixels(window.rem_size()),

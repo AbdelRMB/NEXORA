@@ -10,7 +10,7 @@ use gpui::{
 };
 use nexora_ui::scale::px;
 
-use super::{BAR, Editor, FOLD, GAP, LineMark, MARK, PAD, ScrollBar, Shown, minimap, shape_plain};
+use super::{BAR, Editor, FOLD, GAP, LineMark, MARK, PAD, ScrollBar, minimap, shape_plain};
 use crate::code::style_of;
 use crate::style::theme;
 
@@ -240,7 +240,7 @@ impl Editor {
             self.scroll.x = Pixels::ZERO;
             return;
         }
-        let shown = Shown::new(self.doc.buffer().line(head.line), self.doc.indent.size);
+        let shown = self.shown_of(head.line, 0, self.doc.buffer().line(head.line).len());
         let x = shape_plain(&shown, window).x_for_index(shown.to_drawn(head.col));
         let margin = self.char_width * 4.0;
         let width = self.area.size.width - px(PAD) - px(BAR);
@@ -415,14 +415,14 @@ impl Editor {
             let to = piece.to.min(full.len());
             let ends_line = to == full.len();
             let top = area.top() + row * r as f32 - self.scroll.y;
-            let shown = Shown::new(&full[from..to], tab);
+            let shown = self.shown_of(i, from, to);
             let tokens = self.piece_tokens(i, from, to, &theme, &pairs);
             let underline = self
                 .marked
                 .as_ref()
                 .filter(|m| m.start.line == i && m.end.col > from && m.start.col < to.max(from + 1))
                 .map(|m| m.start.col.max(from) - from..m.end.col.min(to) - from);
-            let runs = shown.runs(&font, text_color, &tokens, underline);
+            let runs = shown.runs(&font, (text_color, p.text_faint.into()), &tokens, underline);
             let line = Self::shape(shown.text.clone(), &runs, window);
             let x_of = |col: usize| left + line.x_for_index(shown.to_drawn(col.clamp(from, to) - from));
             let holds = |col: usize| from <= col && (col < to || (col == to && ends_line));

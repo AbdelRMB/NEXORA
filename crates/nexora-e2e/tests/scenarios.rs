@@ -2211,10 +2211,15 @@ fn a_language_server_checks_the_code() {
     .unwrap();
     std::fs::write(
         dir.join("src").join("main.rs"),
-        "struct Point {\n    x: i32,\n}\n\n/// Adds one.\nfn next(p: &Point) -> i32 {\n    p.x + 1\n}\n\nfn main() {\n    let p = Point { x: 1 };\n    let n: String = next(&p);\n    println!(\"{}\", n);\n}\n",
+        "struct Point {\n    x: i32,\n}\n\n/// Adds one.\nfn next(p: &Point) -> i32 {\n    p.x + 1\n}\n\nfn main() {\n    let p = Point { x: 1 };\n    let n: String = next(&p);\n    println!(\"{}\", n);\n    let total = p.x;\n    println!(\"{total}\");\n}\n",
     )
     .unwrap();
     let app = world.start();
+    page(&app, &msg!("shell-nav-settings"));
+    page(&app, &msg!("settings-sections-general"));
+    app.scroll(-16);
+    app.click(Control::BUTTON, &msg!("settings-keys-editor-inlayHints"));
+    app.shot("server-settings");
     page(&app, &msg!("shell-nav-projects"));
     open_project(&app, "demo");
     app.click(Control::TAB, &msg!("views-project-tabs-files"));
@@ -2276,5 +2281,13 @@ fn a_language_server_checks_the_code() {
     app.press(Key::Escape);
     app.click(Control::BUTTON, &msg!("files-save"));
     app.gone(&app.t(&msg!("files-unsaved")));
+
+    // The symbols of the project in the palette.
+    app.click(Control::BUTTON, &msg!("shell-palette-trigger"));
+    app.type_text("#Poi");
+    std::thread::sleep(Duration::from_secs(2));
+    app.shot("server-names");
+    app.press(Key::Escape);
+
     app.close();
 }

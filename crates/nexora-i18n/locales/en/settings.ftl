@@ -566,3 +566,5 @@ settings-keys-editor-suggest = Suggest code while typing
 settings-keyDescriptions-editor-suggest = With a language server. Ctrl+Space asks at any time.
 settings-keys-editor-formatOnSave = Format on save
 settings-keyDescriptions-editor-formatOnSave = The language server lays the file out when you save it with Ctrl+S.
+settings-keys-editor-inlayHints = Types and parameter names in the text
+settings-keyDescriptions-editor-inlayHints = With a language server. They are shown, never written; not with long lines wrapped.

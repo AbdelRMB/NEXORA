@@ -46,6 +46,8 @@ pub enum Target {
     Issue(u64, String),
     /// A development tool, by its identifier.
     Tool(String),
+    /// A symbol: its file, its line and its column (from 1).
+    Name(String, usize, usize),
 }
 
 /// A result.
@@ -74,6 +76,7 @@ impl Found {
             Target::Branch(_) => Source::Branch,
             Target::Pull(..) | Target::Issue(..) => Source::GitHub,
             Target::Tool(_) => Source::Tool,
+            Target::Name(..) => Source::Name,
         }
     }
 }

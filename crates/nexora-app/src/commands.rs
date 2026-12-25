@@ -61,6 +61,8 @@ pub enum Action {
     GoToFile,
     /// Lists the symbols of the file shown.
     GoToSymbol,
+    /// Lists the symbols of the project.
+    GoToName,
     /// Puts the cursor in the file shown: line and column, from 1.
     GoToPlace(usize, usize),
     /// Opens "Go to a project".
@@ -461,6 +463,17 @@ pub fn all() -> Vec<Command> {
         )
         .keys("Mod+Shift+O")
         .keywords(&["outline", "symbol", "function", "heading"]),
+    );
+    list.push(
+        Command::new(
+            "editor.goToName",
+            msg!("commands-editor-goToName"),
+            projects(),
+            IconName::Braces,
+            Action::GoToName,
+        )
+        .keys("Mod+T")
+        .keywords(&["symbol", "function", "type", "class", "workspace"]),
     );
     list.push(
         Command::new(

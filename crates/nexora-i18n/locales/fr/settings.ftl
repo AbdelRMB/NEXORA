@@ -566,3 +566,5 @@ settings-keys-editor-suggest = Proposer du code pendant la frappe
 settings-keyDescriptions-editor-suggest = Avec un serveur de langage. Ctrl+Espace demande à tout moment.
 settings-keys-editor-formatOnSave = Formater à l’enregistrement
 settings-keyDescriptions-editor-formatOnSave = Le serveur de langage met le fichier en forme quand vous l’enregistrez avec Ctrl+S.
+settings-keys-editor-inlayHints = Types et noms des paramètres dans le texte
+settings-keyDescriptions-editor-inlayHints = Avec un serveur de langage. Affichés, jamais écrits ; pas quand les lignes longues reviennent à la ligne.
