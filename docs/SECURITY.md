@@ -175,6 +175,8 @@ Le fichier `.env` local (jamais versionné) n'est lu que par les builds de déve
 
 Assistant de commit : le seul contenu de dépôt envoyé hors de GitHub est le patch indexé, à la demande (bouton ✨), à l'API Gemini de Google avec la clé de l'utilisateur, en HTTPS et sans redirection. Les fichiers qui peuvent contenir des identifiants (`.env`, clés privées, certificats, jetons de gestionnaires de paquets) en sont retirés et le patch est coupé à 64 Kio ; ni le patch ni la réponse ne sont journalisés. Avec une clé gratuite, Google peut utiliser ce contenu pour améliorer ses produits : les paramètres le disent. La clé est dans le coffre du système, jamais en base, dans les logs (motifs masqués par `redact`) ni affichée de nouveau. Sans clé, rien n'est envoyé.
 
+Vérification des dépendances : après accord (`privacy.checkDependencies`) et à la demande, les noms et versions des paquets publics partent vers `api.deps.dev`, en HTTPS et sans redirection. Les paquets du projet, locaux, d'un dépôt Git ou d'un registre nommé par `.npmrc`, `Cargo.toml`, `requirements.txt`, `pyproject.toml` ou `pom.xml` ne sont jamais demandés ; un registre privé configuré ailleurs (variable d'environnement, configuration de l'utilisateur) n'est pas vu. Les titres reçus sont bornés et la page d'une faille est ouverte à une adresse construite par NEXORA.
+
 ## Chaîne d'approvisionnement
 
 - `cargo deny` : licences acceptées, failles RustSec, sources autorisées, crates interdits ; `cargo audit` chaque semaine.

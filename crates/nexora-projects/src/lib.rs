@@ -7,6 +7,7 @@ mod glob;
 pub mod language;
 pub mod markers;
 pub mod model;
+pub mod packages;
 pub mod repository;
 pub mod workspace;
 

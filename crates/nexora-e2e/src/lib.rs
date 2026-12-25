@@ -213,6 +213,7 @@ impl World {
             .current_dir(root)
             .env("NEXORA_E2E", run)
             .env("NEXORA_E2E_GITHUB", self.github.url())
+            .env("NEXORA_E2E_REGISTRY", self.github.url())
             .env("NEXORA_E2E_LANGUAGE", language().tag())
             .env("NEXORA_E2E_WSL", "Ubuntu")
             .env("NEXORA_DATA_DIR", root.join("data"))

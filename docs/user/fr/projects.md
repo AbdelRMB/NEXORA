@@ -26,7 +26,7 @@ Un clic droit sur un projet, ou le bouton *…*, permet de l’ouvrir dans votre
 | Git | Modifications, historique, branches ([Git](./git.md)) |
 | Terminaux | Les terminaux et les commandes enregistrées du projet ([Terminaux](./terminals.md)) |
 | Tâches, Notes | Celles de ce projet |
-| Dépendances | Les dépendances directes déclarées par ses manifestes. Rien n’est installé |
+| Dépendances | Les dépendances directes déclarées par ses manifestes. Rien n’est installé. *Vérifier les versions* cherche, avec votre accord, les nouvelles versions et les failles connues |
 | Paramètres | Nom, description, variables d’environnement, etc. |
 
 Les deux boutons à côté du chemin le copient, et copient un lien `nexora://` vers le projet, à coller dans une note ou un document de cet ordinateur.

@@ -204,6 +204,8 @@ pub const STATS_TERMINALS: &str = "statistics.terminals";
 pub const STATS_TIME: &str = "statistics.time";
 /// Keeps the texts searched in the palette.
 pub const SEARCH_HISTORY: &str = "search.history";
+/// The names of the dependencies may be asked to a public service.
+pub const CHECK_DEPENDENCIES: &str = "privacy.checkDependencies";
 
 const fn matching(
     key: &'static str,
@@ -405,6 +407,7 @@ pub fn all() -> Vec<Definition> {
         boolean(QUIET_LETS_ERRORS, true, "notifications"),
         // Search.
         boolean(SEARCH_HISTORY, true, "search"),
+        boolean(CHECK_DEPENDENCIES, false, "privacy"),
         boolean(STATS_COMMITS, true, "statistics"),
         boolean(STATS_TASKS, true, "statistics"),
         boolean(STATS_TERMINALS, true, "statistics"),

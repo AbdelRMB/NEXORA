@@ -370,8 +370,9 @@ impl ProjectView {
     fn ensure_dependencies(&mut self, project: &Project, window: &mut Window, cx: &mut Context<Self>) {
         if self.tab == ProjectTab::Dependencies && self.dependencies.is_none() && present(project) {
             let root = std::path::PathBuf::from(&project.path);
+            let service = self.actions.dependencies().clone();
             self.dependencies =
-                Some(cx.new(|cx| super::dependencies::DependenciesView::new(root, window, cx)));
+                Some(cx.new(|cx| super::dependencies::DependenciesView::new(root, service, window, cx)));
         }
     }
 

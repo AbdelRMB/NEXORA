@@ -5,6 +5,7 @@ mod chrome;
 pub mod code_help;
 pub mod commands;
 pub mod deep;
+pub mod dependency_check;
 pub mod dialogs;
 pub mod discovery;
 pub mod discovery_status;

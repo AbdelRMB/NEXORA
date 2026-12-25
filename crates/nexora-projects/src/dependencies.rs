@@ -65,6 +65,11 @@ pub struct Dependency {
     pub version: String,
     /// What it is for.
     pub scope: Scope,
+    /// Its name in the registry, when the manifest gives it another one.
+    pub package: Option<String>,
+    /// It comes from somewhere else than the public registry: a folder, a
+    /// repository, a registry named by the manifest.
+    pub elsewhere: bool,
 }
 
 /// A manifest and what it declares.
@@ -81,6 +86,8 @@ fn dependency(name: &str, version: &str, scope: Scope) -> Dependency {
         name: name.trim().to_string(),
         version: version.trim().to_string(),
         scope,
+        package: None,
+        elsewhere: false,
     }
 }
 
@@ -152,7 +159,13 @@ fn toml_table(value: Option<&toml::Value>, scope: Scope, out: &mut Vec<Dependenc
     for (name, v) in value.and_then(toml::Value::as_table).into_iter().flatten() {
         let optional = v.get("optional").and_then(toml::Value::as_bool) == Some(true);
         let scope = if optional { Scope::Optional } else { scope };
-        out.push(dependency(name, &toml_version(v), scope));
+        let field = |key: &str| v.get(key).and_then(toml::Value::as_str);
+        let mut found = dependency(name, &toml_version(v), scope);
+        found.package = field("package").map(String::from);
+        found.elsewhere = ["path", "git", "url", "registry", "registry-index", "source"]
+            .iter()
+            .any(|k| field(k).is_some());
+        out.push(found);
     }
 }
 

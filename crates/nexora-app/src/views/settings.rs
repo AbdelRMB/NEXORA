@@ -1049,7 +1049,7 @@ fn generic_keys(section: SettingsSection) -> Option<&'static [&'static str]> {
             definitions::GIT_PROTECTED_BRANCHES,
         ]),
         SettingsSection::Advanced => Some(&[definitions::LOG_LEVEL]),
-        SettingsSection::Privacy => Some(&[definitions::SEARCH_HISTORY]),
+        SettingsSection::Privacy => Some(&[definitions::SEARCH_HISTORY, definitions::CHECK_DEPENDENCIES]),
         SettingsSection::Notifications => Some(&[
             definitions::NOTIFY_SYSTEM_ALWAYS,
             definitions::DO_NOT_DISTURB,

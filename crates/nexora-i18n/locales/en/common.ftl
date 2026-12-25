@@ -101,3 +101,4 @@ common-startup-failed = NEXORA could not start
 common-errors-PLUGIN_INCOMPATIBLE = This extension was written for another version of NEXORA.
 common-errors-PLUGIN_PERMISSION_DENIED = This extension does not have the permission it needs ({ $permission }).
 common-errors-PLUGIN_FAILED = The extension stopped because of an error.
+common-errors-REGISTRY_UNAVAILABLE = deps.dev could not be reached. Try again later.

@@ -3445,6 +3445,7 @@ dependencies = [
  "nexora-plugins",
  "nexora-process",
  "nexora-projects",
+ "nexora-registry",
  "nexora-search",
  "nexora-secrets",
  "nexora-settings",
@@ -3688,6 +3689,16 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "nexora-registry"
+version = "0.1.0-alpha.19"
+dependencies = [
+ "nexora-core",
+ "serde",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]

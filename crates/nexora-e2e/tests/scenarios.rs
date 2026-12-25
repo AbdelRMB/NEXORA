@@ -513,11 +513,49 @@ fn a_project_shows_what_its_manifests_declare() {
         "[dependencies]\nserde = \"1\"\nlocal = { path = \"../local\" }\n",
     );
     write("broken/composer.json", "{ not json");
+    world.github.with(|s| {
+        let latest = |v: &str| json!({"versions": [{"versionKey": {"version": v}, "isDefault": true}]});
+        for (path, answer) in [
+            ("systems/NPM/packages/react", latest("19.3.1")),
+            (
+                "systems/NPM/packages/react/versions/19.1.0",
+                json!({"advisoryKeys": []}),
+            ),
+            ("systems/NPM/packages/vite", latest("8.0.2")),
+            (
+                "systems/NPM/packages/vite/versions/7.2.0",
+                json!({"advisoryKeys": [{"id": "GHSA-one"}]}),
+            ),
+            (
+                "advisories/GHSA-one",
+                json!({"title": "A page can be read by anyone", "cvss3Score": 7.5}),
+            ),
+            ("systems/CARGO/packages/serde", latest("1.0.0")),
+            (
+                "systems/CARGO/packages/serde/versions/1.0.0",
+                json!({"advisoryKeys": []}),
+            ),
+        ] {
+            s.elsewhere.insert(format!("/v3/{path}"), answer);
+        }
+    });
     let app = world.start();
     open_project(&app, "demo");
     app.click(Control::TAB, &msg!("views-project-tabs-dependencies"));
     app.find(Control::LIST_ITEM, "react ^19.1.0");
     app.shot("dependencies");
+
+    // Nothing is asked before the user agrees.
+    app.click(Control::BUTTON, &msg!("views-dependencies-check"));
+    app.shot("dependencies-consent");
+    app.click(Control::BUTTON, &msg!("ui-confirm-cancel"));
+    app.click(Control::BUTTON, &msg!("views-dependencies-check"));
+    app.click(Control::BUTTON, &msg!("views-dependencies-consentConfirm"));
+    let summary = msg!("views-dependencies-summary", outdated = 2, vulnerable = 1);
+    app.see(&app.t(&summary));
+    app.find(Control::LINK, "GHSA-one A page can be read by anyone");
+    app.shot("dependencies-checked");
+
     app.fill(&app.t(&msg!("views-dependencies-search")), "serde");
     app.gone("react ^19.1.0");
     app.find(Control::LIST_ITEM, "serde 1");

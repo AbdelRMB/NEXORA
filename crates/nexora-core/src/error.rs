@@ -123,6 +123,8 @@ error_codes! {
     /// Parameter `branch`.
     GitBranchExists = "GIT_BRANCH_EXISTS",
     GitCommitPushed = "GIT_COMMIT_PUSHED",
+    // Registries of packages.
+    RegistryUnavailable = "REGISTRY_UNAVAILABLE",
     // GitHub.
     GitHubNotConnected = "GITHUB_NOT_CONNECTED",
     GitHubOffline = "GITHUB_OFFLINE",
@@ -197,6 +199,7 @@ impl ErrorCode {
                 | ErrorCode::GitHubUnavailable
                 | ErrorCode::UpdateUnavailable
                 | ErrorCode::AiUnavailable
+                | ErrorCode::RegistryUnavailable
                 | ErrorCode::AiQuota
         )
     }

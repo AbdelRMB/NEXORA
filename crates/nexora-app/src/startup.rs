@@ -66,6 +66,8 @@ fn portable_in(dir: &Path) -> Option<PathBuf> {
 pub const ENV_E2E: &str = "NEXORA_E2E";
 /// The simulated GitHub of an end-to-end test (`http://127.0.0.1:port`).
 pub const ENV_E2E_GITHUB: &str = "NEXORA_E2E_GITHUB";
+/// The simulated service asked about the dependencies in one.
+pub const ENV_E2E_REGISTRY: &str = "NEXORA_E2E_REGISTRY";
 /// The language of an end-to-end test, instead of that of Windows.
 pub const ENV_E2E_LANGUAGE: &str = "NEXORA_E2E_LANGUAGE";
 /// Set: the times of the last hour are shown as "now" (visual tests).
@@ -115,6 +117,17 @@ pub fn system_toasts(paths: &AppPaths) -> Option<nexora_platform::toast::Toasts>
     nexora_platform::toast::Toasts::register(&app_id(), APP_TITLE, &icon)
         .map_err(|e| tracing::warn!(error = %e, "no notifications of Windows"))
         .ok()
+}
+
+/// The service asked about the dependencies; tests never touch the real one.
+pub(crate) fn registry_server() -> String {
+    if cfg!(test) || e2e().is_some() {
+        return std::env::var(ENV_E2E_REGISTRY)
+            .ok()
+            .filter(|url| on_this_computer(url))
+            .unwrap_or_else(|| NOWHERE.to_string());
+    }
+    nexora_registry::SERVER.to_string()
 }
 
 /// The API used instead of GitHub's during an end-to-end test. Anything but

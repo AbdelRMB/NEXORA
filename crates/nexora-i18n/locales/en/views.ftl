@@ -421,3 +421,30 @@ views-extensions-offConfirm = Turn off
 views-extensions-api = Extension API { $version }
 views-project-copyLink = Copy the NEXORA link
 views-project-linkCopied = Link copied
+views-dependencies-check = Check the versions
+views-dependencies-consentTitle = Look for newer versions and vulnerabilities?
+views-dependencies-consentConfirm = Check
+views-dependencies-consentSent = The names and versions of the dependencies are sent to deps.dev, a public service of Google. No account, no code, no project name.
+views-dependencies-consentKept = Local packages, those of the project and those of a private registry it names are left out.
+views-dependencies-consentBack = It only happens when you ask for it. Settings › Privacy takes this agreement back.
+views-dependencies-notChecked = not checked
+views-dependencies-unknown = not published
+views-dependencies-upToDate = up to date
+views-dependencies-latest = latest: { $version }
+views-dependencies-newer = { $version } available
+views-dependencies-vulnerable = { $count ->
+        [one] { $count } vulnerability in { $version }
+       *[other] { $count } vulnerabilities in { $version }
+    }
+views-dependencies-score = severity { $score }
+views-dependencies-summary = { $outdated ->
+        [0] No newer version
+        [one] { $outdated } newer version
+       *[other] { $outdated } newer versions
+    }, { $vulnerable ->
+        [0] no known vulnerability
+        [one] { $vulnerable } vulnerable dependency
+       *[other] { $vulnerable } vulnerable dependencies
+    }
+views-dependencies-allGood = Everything checked is up to date, without any known vulnerability.
+views-dependencies-onlyLate = Only these

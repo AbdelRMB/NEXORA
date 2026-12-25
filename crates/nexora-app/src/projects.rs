@@ -14,6 +14,7 @@ use nexora_projects::repository::MAX_BATCH;
 use nexora_projects::{Filter, Metadata, Project, Repository, Status, Tag, TagInfo};
 use nexora_settings::{Registry, definitions as keys};
 
+use crate::dependency_check::DependencyCheck;
 use crate::discovery::{Discovery, MoveReport};
 
 /// A project was opened in the editor or the file explorer.
@@ -136,6 +137,7 @@ pub struct Projects {
     mover: Arc<Discovery>,
     settings: Arc<Registry>,
     bus: Bus,
+    dependencies: DependencyCheck,
 }
 
 impl std::fmt::Debug for Projects {
@@ -162,9 +164,16 @@ impl Projects {
             repo: Arc::new(Repository::new(db, Arc::new(SystemClock))),
             discovery: discovery.service().clone(),
             mover: discovery,
+            dependencies: DependencyCheck::new(settings.clone(), crate::startup::registry_server()),
             settings,
             bus,
         }
+    }
+
+    /// Looks for newer versions of the dependencies of a project.
+    #[must_use]
+    pub fn dependencies(&self) -> &DependencyCheck {
+        &self.dependencies
     }
 
     /// The catalogue.

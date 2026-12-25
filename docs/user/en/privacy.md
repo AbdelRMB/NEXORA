@@ -14,6 +14,7 @@ Everything: the list of projects, tasks, notes, snippets, settings and statistic
 
 - GitHub, when you use its features or once you are connected.
 - The update server, to look for a new version. Turn it off in *Settings › Updates*.
+- deps.dev (Google), only if you agreed and press *Check the versions*: the names and versions of the public dependencies of the project.
 - Google Gemini, only if you added a key and press ✨: the staged changes are sent to write the message.
 - The remotes of your repositories, by Git: fetch, pull and push.
 - What the programs you start in a terminal, and the language servers, do on their own.

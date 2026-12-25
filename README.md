@@ -496,7 +496,7 @@ NEXORA/
 │   ├── nexora-discovery/  nexora-projects/  nexora-git/  nexora-github/  nexora-terminal/
 │   ├── nexora-tasks/  nexora-notes/  nexora-snippets/  nexora-environments/  nexora-files/
 │   ├── nexora-editor/  nexora-syntax/  nexora-lsp/  nexora-search/  nexora-workspaces/
-│   ├── nexora-monitoring/  nexora-plugins/  nexora-updates/  nexora-ai/
+│   ├── nexora-monitoring/  nexora-plugins/  nexora-updates/  nexora-ai/  nexora-registry/
 │   ├── nexora-e2e/                # Tests de bout en bout
 │   ├── nexora-ui/                 # Intégration de GPUI : thème, textes traduits, raccourcis, tests
 │   ├── nexora-widgets/            # Composants écrits sur GPUI

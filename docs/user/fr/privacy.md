@@ -14,6 +14,7 @@ Tout : la liste des projets, les tâches, les notes, les snippets, les paramètr
 
 - GitHub, quand vous utilisez ses fonctions ou une fois connecté.
 - Le serveur des mises à jour, pour chercher une nouvelle version. Cela se désactive dans *Paramètres › Mises à jour*.
+- deps.dev (Google), seulement si vous avez accepté et appuyez sur *Vérifier les versions* : les noms et versions des dépendances publiques du projet.
 - Google Gemini, seulement si vous avez ajouté une clé et appuyez sur ✨ : les modifications indexées sont envoyées pour rédiger le message.
 - Les remotes de vos dépôts, par Git : fetch, pull et push.
 - Ce que font d’eux-mêmes les programmes lancés dans un terminal et les serveurs de langage.

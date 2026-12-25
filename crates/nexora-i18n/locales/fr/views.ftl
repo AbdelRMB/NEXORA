@@ -421,3 +421,30 @@ views-extensions-offConfirm = Désactiver
 views-extensions-api = API des extensions { $version }
 views-project-copyLink = Copier le lien NEXORA
 views-project-linkCopied = Lien copié
+views-dependencies-check = Vérifier les versions
+views-dependencies-consentTitle = Chercher les nouvelles versions et les failles ?
+views-dependencies-consentConfirm = Vérifier
+views-dependencies-consentSent = Les noms et les versions des dépendances sont envoyés à deps.dev, un service public de Google. Ni compte, ni code, ni nom de projet.
+views-dependencies-consentKept = Les paquets locaux, ceux du projet et ceux d’un registre privé qu’il nomme sont laissés de côté.
+views-dependencies-consentBack = Cela n’arrive que si vous le demandez. Paramètres › Confidentialité retire cet accord.
+views-dependencies-notChecked = non vérifiée
+views-dependencies-unknown = non publiée
+views-dependencies-upToDate = à jour
+views-dependencies-latest = dernière : { $version }
+views-dependencies-newer = { $version } disponible
+views-dependencies-vulnerable = { $count ->
+        [one] { $count } faille dans { $version }
+       *[other] { $count } failles dans { $version }
+    }
+views-dependencies-score = gravité { $score }
+views-dependencies-summary = { $outdated ->
+        [0] Aucune nouvelle version
+        [one] { $outdated } nouvelle version
+       *[other] { $outdated } nouvelles versions
+    }, { $vulnerable ->
+        [0] aucune faille connue
+        [one] { $vulnerable } dépendance avec une faille
+       *[other] { $vulnerable } dépendances avec une faille
+    }
+views-dependencies-allGood = Tout ce qui a été vérifié est à jour, sans faille connue.
+views-dependencies-onlyLate = Seulement celles-ci

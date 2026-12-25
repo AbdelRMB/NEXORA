@@ -14,8 +14,10 @@ pub const MAX_FILE: u64 = 1 << 20;
 const FORMAT: &str = "nexora-settings";
 const VERSION: u64 = 1;
 
-/// The settings that never leave the computer nor come from a file.
+/// The settings that never leave the computer nor come from a file: paths,
+/// command lines, and what the user agreed to send.
 const LOCAL: &[&str] = &[
+    definitions::CHECK_DEPENDENCIES,
     definitions::EDITOR_CUSTOM,
     definitions::EDITOR_LANGUAGE_SERVERS,
     definitions::EDITOR_TRUSTED,

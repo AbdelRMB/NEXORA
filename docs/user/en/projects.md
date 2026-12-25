@@ -26,7 +26,7 @@ Right-click a project, or press *…*, to open it in your code editor or in the 
 | Git | Changes, history, branches ([Git](./git.md)) |
 | Terminals | The terminals and saved commands of the project ([Terminals](./terminals.md)) |
 | Tasks, Notes | Those of this project |
-| Dependencies | The direct dependencies its manifests declare. Nothing is installed |
+| Dependencies | The direct dependencies its manifests declare. Nothing is installed. *Check the versions* looks, with your agreement, for newer versions and known vulnerabilities |
 | Settings | Name, description, environment variables, and more |
 
 The two buttons beside the path copy it, and copy a `nexora://` link to the project, to paste in a note or a document on this computer.

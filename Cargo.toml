@@ -37,6 +37,7 @@ nexora-widgets = { path = "crates/nexora-widgets" }
 nexora-terminal = { path = "crates/nexora-terminal" }
 nexora-updates = { path = "crates/nexora-updates" }
 nexora-ai = { path = "crates/nexora-ai" }
+nexora-registry = { path = "crates/nexora-registry" }
 nexora-environments = { path = "crates/nexora-environments" }
 nexora-search = { path = "crates/nexora-search" }
 nexora-syntax = { path = "crates/nexora-syntax" }

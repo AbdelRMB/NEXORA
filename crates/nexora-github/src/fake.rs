@@ -65,6 +65,8 @@ struct Scripted {
 
 /// The data and scenarios of the fake GitHub.
 pub struct State {
+    /// The answers of another service, by path: asked without a token.
+    pub elsewhere: HashMap<String, Value>,
     /// The account (`/user`).
     pub user: Value,
     /// Other accounts, by token.
@@ -104,6 +106,7 @@ pub struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
+            elsewhere: HashMap::new(),
             user: json!({"id": 42, "login": "octo", "name": "Octo Cat", "avatar_url": "https://avatars.test/42"}),
             others: HashMap::new(),
             asked: Vec::new(),
@@ -233,6 +236,9 @@ fn answer(s: &mut State, req: &Request) -> Reply {
         return reply;
     }
     let (path, params) = query(&req.path);
+    if let Some(found) = s.elsewhere.get(path) {
+        return Reply::json(200, &found.to_string());
+    }
     if path.starts_with("/login/") {
         return oauth(s, req, path);
     }
