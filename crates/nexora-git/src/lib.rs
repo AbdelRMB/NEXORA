@@ -16,6 +16,7 @@ mod desktop;
 mod diff;
 mod exec;
 mod graph;
+mod guard;
 mod lock;
 mod log;
 mod merge;

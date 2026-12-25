@@ -117,6 +117,8 @@ fn arguments_put_user_paths_after_the_separator() {
             "-c",
             "color.ui=false",
             "--no-optional-locks",
+            "-c",
+            "core.fsmonitor=",
             "-C",
             r"C:\repo",
             "status",

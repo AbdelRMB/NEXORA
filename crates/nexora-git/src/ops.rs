@@ -211,6 +211,23 @@ impl Git {
         self.write(&c, cancel).map(drop)
     }
 
+    /// Downloads the commits of every remote without being asked: no hook
+    /// and no program named by the repository runs, submodules are left
+    /// alone.
+    ///
+    /// # Errors
+    ///
+    /// The `GIT_*` codes.
+    pub fn fetch_in_background(&self, dir: &str, cancel: &CancelToken) -> Result<(), AppError> {
+        let c = Command::new(
+            OpKind::Network,
+            Some(dir),
+            &["fetch", "--prune", "--no-recurse-submodules", "--all"],
+        )
+        .background();
+        self.write(&c, cancel).map(drop)
+    }
+
     /// Fetches the upstream branch and joins it. With `autostash`, local
     /// changes are put aside and restored afterwards.
     ///

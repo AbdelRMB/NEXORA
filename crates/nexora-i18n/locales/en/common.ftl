@@ -44,6 +44,7 @@ common-errors-GIT_NOT_A_REPO = This folder is not a Git repository.
 common-errors-GIT_NOT_INSTALLED = Git was not found on this computer. Install Git { $minimum } or later from git-scm.com, then restart NEXORA.
 common-errors-GIT_NO_UPSTREAM = This branch is not published yet: it has no upstream branch.
 common-errors-GIT_REF_INVALID = “{ $ref }” is not a valid branch or reference name.
+common-errors-GIT_UNSAFE_CONFIG = NEXORA does not read this repository: its Git configuration names programs in a way that cannot be turned off. Look at its .git/config file.
 common-errors-GIT_VERSION_UNSUPPORTED = Git { $version } is too old. NEXORA needs Git { $minimum } or later.
 common-errors-INTERNAL = An unexpected error occurred. Details were written to the log file.
 common-errors-INVALID_ARGUMENT = The request contains an invalid value.

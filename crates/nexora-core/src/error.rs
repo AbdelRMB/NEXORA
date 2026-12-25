@@ -101,6 +101,7 @@ error_codes! {
     GitVersionUnsupported = "GIT_VERSION_UNSUPPORTED",
     GitNotARepo = "GIT_NOT_A_REPO",
     GitDubiousOwnership = "GIT_DUBIOUS_OWNERSHIP",
+    GitUnsafeConfig = "GIT_UNSAFE_CONFIG",
     GitLocked = "GIT_LOCKED",
     GitConflict = "GIT_CONFLICT",
     GitAuthRequired = "GIT_AUTH_REQUIRED",

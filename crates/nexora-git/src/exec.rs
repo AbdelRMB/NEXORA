@@ -7,6 +7,7 @@ use std::time::Duration;
 use nexora_core::{AppError, CancelToken, ErrorCode, pathguard};
 use nexora_process::{Cmd, Encoding, Output, Runner, Stream};
 
+use crate::guard::safe_options;
 use crate::lock::{RepoLocks, index_locked};
 use crate::version::{MIN_VERSION, Version, parse_version};
 
@@ -52,6 +53,7 @@ impl std::fmt::Debug for Progress {
 }
 
 /// One git invocation.
+#[allow(clippy::struct_excessive_bools, reason = "independent options of a command")]
 #[derive(Debug)]
 pub(crate) struct Command {
     pub kind: OpKind,
@@ -78,6 +80,9 @@ pub(crate) struct Command {
     /// Git may open an editor (merge, rebase, continue): it keeps the
     /// message git prepared instead.
     pub editor: bool,
+    /// Nobody asked for this command: no hook runs, and the programs named
+    /// by the repository are turned off as for a read.
+    pub background: bool,
 }
 
 impl Command {
@@ -94,6 +99,7 @@ impl Command {
             progress: None,
             literal: false,
             editor: false,
+            background: false,
         }
     }
 
@@ -127,6 +133,12 @@ impl Command {
     /// Keeps the messages git prepares instead of opening an editor.
     pub fn editor(mut self) -> Self {
         self.editor = true;
+        self
+    }
+
+    /// Started by the application itself (see [`Command::background`]).
+    pub fn background(mut self) -> Self {
+        self.background = true;
         self
     }
 
@@ -278,7 +290,10 @@ impl Git {
             .as_deref()
             .map(|d| pathguard::clean(d).map(|p| p.to_string_lossy().into_owned()))
             .transpose()?;
+        // Options of git itself: before everything else.
+        let guard = self.guard(c, cancel)?;
         let mut cmd = Cmd::new(info.path.to_string_lossy())
+            .args(guard)
             .args(argv(c, dir.as_deref()))
             .timeout(timeout(c.kind))
             .category(PROCESS_CATEGORY)
@@ -356,7 +371,8 @@ fn global_args(kind: OpKind, dir: Option<&str>) -> Vec<String> {
         .map(String::from)
         .to_vec();
     if kind == OpKind::Read {
-        args.push("--no-optional-locks".into());
+        // `core.fsmonitor` may name a program of the repository.
+        args.extend(["--no-optional-locks", "-c", "core.fsmonitor="].map(String::from));
     }
     if let Some(dir) = dir {
         args.push("-C".into());
@@ -402,7 +418,24 @@ pub(crate) fn timeout(kind: OpKind) -> Duration {
 /// The full argument list of `c`; `dir` must already be clean.
 pub(crate) fn argv(c: &Command, dir: Option<&str>) -> Vec<String> {
     let mut args = global_args(c.kind, dir);
-    args.extend(c.args.iter().cloned());
+    if c.background {
+        for off in [
+            "core.fsmonitor=",
+            "core.hooksPath=/dev/null",
+            "gc.auto=0",
+            "maintenance.auto=false",
+        ] {
+            args.extend(["-c", off].map(String::from));
+        }
+    }
+    let (at, safe) = if c.kind == OpKind::Read {
+        safe_options(&c.args)
+    } else {
+        (0, &[][..])
+    };
+    args.extend(c.args[..at].iter().cloned());
+    args.extend(safe.iter().map(|a| (*a).to_string()));
+    args.extend(c.args[at..].iter().cloned());
     if let Some(paths) = &c.paths {
         args.push("--".into());
         args.extend(paths.iter().cloned());

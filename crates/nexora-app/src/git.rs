@@ -1043,7 +1043,7 @@ impl GitService {
             "selection",
             PRIORITY_NORMAL,
             move |job| {
-                this.fetch_all(&ids, job.cancel_token(), &|done, total| {
+                this.fetch_all(&ids, true, job.cancel_token(), &|done, total| {
                     job.progress(done, total, "", "");
                 })
             },
@@ -1051,9 +1051,11 @@ impl GitService {
     }
 
     /// Fetches every remote of the repositories, a few at a time.
+    /// `asked`: by the user, git then runs as in a terminal.
     fn fetch_all(
         &self,
         project_ids: &[String],
+        asked: bool,
         cancel: &CancelToken,
         progress: &(dyn Fn(i64, i64) + Sync),
     ) -> Result<(), AppError> {
@@ -1068,7 +1070,11 @@ impl GitService {
                             break;
                         };
                         if let Ok(dir) = self.inner.statuses.dir(id) {
-                            let result = self.git().fetch(&dir, "", None, cancel);
+                            let result = if asked {
+                                self.git().fetch(&dir, "", None, cancel)
+                            } else {
+                                self.git().fetch_in_background(&dir, cancel)
+                            };
                             if result.as_ref().is_err_and(|e| e.code() == ErrorCode::Cancelled) {
                                 break;
                             }
@@ -1441,7 +1447,7 @@ impl GitService {
         if ids.is_empty() {
             return Ok(());
         }
-        self.fetch_all(&ids, cancel, &|_, _| {})
+        self.fetch_all(&ids, false, cancel, &|_, _| {})
     }
 
     /// Stops the background work (at the end of the application).
