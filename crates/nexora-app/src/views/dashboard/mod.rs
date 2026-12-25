@@ -760,10 +760,14 @@ impl Render for Dashboard {
         if gallery.is_some() {
             width -= gallery::WIDTH;
         }
-        let kinds: Vec<Kind> = self.layout.widgets.iter().map(|p| p.kind).collect();
-        let spans: Vec<u8> = self
+        let shown: Vec<_> = self
             .layout
             .widgets
+            .iter()
+            .filter(|p| crate::extensions::offers(nexora_plugins::Point::Widget, p.kind.id(), cx))
+            .collect();
+        let kinds: Vec<Kind> = shown.iter().map(|p| p.kind).collect();
+        let spans: Vec<u8> = shown
             .iter()
             .map(|p| layout::effective_span(p.span, width))
             .collect();

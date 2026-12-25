@@ -9,6 +9,7 @@ pub mod dialogs;
 pub mod discovery;
 pub mod discovery_status;
 pub mod environments;
+pub mod extensions;
 pub mod files;
 pub mod git;
 pub mod github;

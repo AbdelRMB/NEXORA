@@ -1,0 +1,29 @@
+{
+  "$schema": "../schema/manifest.schema.json",
+  "id": "com.nexora.environments",
+  "name": "Environments",
+  "version": "1.0.0",
+  "engine": "^1.0",
+  "description": "Development tools of the computer, versions and variables of the projects.",
+  "author": "NEXORA",
+  "license": "LicenseRef-PolyForm-Strict-1.0.0",
+  "permissions": [
+    "projects:read",
+    "files:read:project",
+    "storage:own"
+  ],
+  "contributes": {
+    "views": [
+      "environments"
+    ],
+    "commands": [
+      "nav.environments"
+    ],
+    "searchProviders": [
+      "tools"
+    ]
+  },
+  "activationEvents": [
+    "onStartup"
+  ]
+}

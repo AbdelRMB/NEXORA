@@ -15,6 +15,7 @@ use nexora_platform::paths::AppPaths;
 use nexora_settings::{DbStore, Registry, definitions};
 
 use crate::discovery::{Discovery, app_dirs, home_dir};
+use crate::extensions::ids;
 
 /// Identifies the application (single-instance lock, taskbar). Never
 /// changes: every version uses the same identifier. A development build is
@@ -210,6 +211,8 @@ pub struct Services {
     pub assistant: crate::assistant::Assistant,
     /// Sizes, clean-up, reset and diagnostics.
     pub storage: crate::storage::Storage,
+    /// The modules that can be turned off.
+    pub extensions: crate::extensions::Extensions,
     /// The statistics.
     pub stats: crate::stats::Stats,
     /// Automatic updates.
@@ -264,6 +267,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         settings.set(&[(definitions::LANGUAGE, serde_json::json!(language))])?;
     }
     let settings = Arc::new(settings);
+    let extensions = crate::extensions::Extensions::new(db.clone(), bus.clone())?;
     let jobs = Manager::new(bus.clone(), Arc::new(SystemClock), JOB_SLOTS);
     let discovery = Arc::new(Discovery::new(
         Arc::new(DiscoveryService::new(nexora_discovery::Config {
@@ -306,6 +310,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         git: git.clone(),
         discovery: discovery.service().clone(),
         api_url: e2e_github(),
+        extensions: extensions.clone(),
     });
     let environments =
         crate::environments::EnvService::new(db.clone(), store.clone(), projects.clone(), bus.clone());
@@ -342,7 +347,9 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
             github: github.clone(),
             tasks: tasks.clone(),
             terminals: terminals.clone(),
+            extensions: extensions.clone(),
         }),
+        extensions,
         storage: crate::storage::Storage::new(
             db.clone(),
             paths.clone(),
@@ -535,9 +542,14 @@ impl Services {
                 INTEGRITY_FIRST
             }),
         );
-        let tasks = self.tasks.clone();
+        let (tasks, extensions) = (self.tasks.clone(), self.extensions.clone());
         self.scheduler.add(
-            Task::new("tasks.reminders", || REMINDERS, move |_| tasks.remind()).first_delay(REMINDERS_FIRST),
+            Task::new(
+                "tasks.reminders",
+                || REMINDERS,
+                move |_| extensions.run(ids::TASKS, || tasks.remind()),
+            )
+            .first_delay(REMINDERS_FIRST),
         );
         let tasks = self.tasks.clone();
         self.scheduler.add(Task::new(
@@ -567,14 +579,16 @@ impl Services {
         self.stats.start_background(&self.scheduler);
         // The tools of the computer: read again a while after the start,
         // when the cache is older than a day or PATH changed.
-        let environments = self.environments.clone();
+        let (environments, extensions) = (self.environments.clone(), self.extensions.clone());
         self.scheduler.add(
             Task::new(
                 "environments.refresh",
                 || Duration::from_hours(1),
-                move |_| match environments.cached()? {
-                    Some(_) => Ok(()),
-                    None => environments.refresh().map(drop),
+                move |_| {
+                    extensions.run(ids::ENVIRONMENTS, || match environments.cached()? {
+                        Some(_) => Ok(()),
+                        None => environments.refresh().map(drop),
+                    })
                 },
             )
             .first_delay(Duration::from_secs(90)),

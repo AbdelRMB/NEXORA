@@ -315,6 +315,13 @@ fn panel(
     })
 }
 
+/// The commands of the application and of the extensions that are on.
+fn offered(extensions: &crate::extensions::Extensions) -> Rc<Vec<Command>> {
+    let mut all = commands::all();
+    all.retain(|c| extensions.offers(nexora_plugins::Point::Command, &c.id));
+    Rc::new(all)
+}
+
 impl Shell {
     /// The root view of the main window, its layout read from
     /// `files.layout`.
@@ -380,6 +387,20 @@ impl Shell {
             let changed = keymap::read(&this.settings.string(definitions::SHORTCUTS));
             keymap::apply(&this.commands, &changed, cx);
         });
+        crate::extensions::share(&services.extensions, cx);
+        let (handle, this) = (window.window_handle(), cx.entity().downgrade());
+        observe_events(
+            cx,
+            &[crate::extensions::EXTENSIONS_CHANGED],
+            move |_: &mut Self, _, cx| {
+                let this = this.clone();
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        let _ = this.update(cx, |this, cx| this.follow_extensions(window, cx));
+                    });
+                });
+            },
+        );
         let appearance = cx.observe_window_appearance(window, |this, window, cx| {
             this.refresh_theme(Some(window.appearance()), cx);
         });
@@ -442,7 +463,7 @@ impl Shell {
         subscriptions.push(cx.subscribe_in(&nav_menu, window, Self::on_nav_menu));
         let workspace_menu = cx.new(|cx| Menu::new(msg!("shell-workspace-title"), Vec::new(), cx));
         subscriptions.push(cx.subscribe_in(&workspace_menu, window, Self::on_workspace_menu));
-        let commands = Rc::new(commands::all());
+        let commands = offered(&services.extensions);
         let changed = keymap::read(&services.settings.string(definitions::SHORTCUTS));
         keymap::apply(&commands, &changed, cx);
         let focus = cx.focus_handle();
@@ -668,6 +689,19 @@ impl Shell {
         } else if rescaled || backdrop {
             cx.refresh_windows();
         }
+    }
+
+    /// An extension was turned on or off: its commands, its shortcuts and
+    /// its page come or go.
+    fn follow_extensions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.commands = offered(&self.services.extensions);
+        let changed = keymap::read(&self.settings.string(definitions::SHORTCUTS));
+        keymap::apply(&self.commands, &changed, cx);
+        let route = self.history.current();
+        if !self.is_apart() && !matches!(route, Route::Page(Page::Extensions) | Route::Settings(_)) {
+            self.show_current(window, cx);
+        }
+        cx.notify();
     }
 
     /// Its window is not the main one.

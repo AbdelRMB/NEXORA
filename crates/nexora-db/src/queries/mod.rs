@@ -10,6 +10,7 @@ pub mod models;
 pub mod moves;
 pub mod notes;
 pub mod notifications;
+pub mod plugins;
 pub mod projects;
 pub mod settings;
 pub mod snippets;
@@ -34,6 +35,7 @@ pub(crate) fn all() -> Vec<(&'static str, &'static str)> {
         files::ALL,
         snippets::ALL,
         stats::ALL,
+        plugins::ALL,
         tasks::ALL,
         task_links::ALL,
         terminal::ALL,

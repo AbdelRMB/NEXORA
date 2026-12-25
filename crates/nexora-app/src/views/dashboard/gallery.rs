@@ -146,7 +146,8 @@ impl Dashboard {
         let theme = cx.global::<Theme>().clone();
         let p = theme.palette;
         let title = t(&msg!("views-dashboard-gallery"), cx);
-        let missing = self.layout.missing();
+        let mut missing = self.layout.missing();
+        missing.retain(|k| crate::extensions::offers(nexora_plugins::Point::Widget, k.id(), cx));
         let all_shown = missing.is_empty();
         let cards: Vec<_> = missing
             .into_iter()

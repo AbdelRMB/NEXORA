@@ -421,7 +421,7 @@ impl Palette {
         use nexora_search::Kind;
         let kinds: Vec<Kind> = [(Source::Task, Kind::Task), (Source::Note, Kind::Note)]
             .into_iter()
-            .filter(|(s, _)| query.scope.includes(*s))
+            .filter(|(s, _)| query.scope.includes(*s) && self.services.extensions.searches(*s))
             .map(|(_, k)| k)
             .collect();
         if query.text.is_empty() || kinds.is_empty() {
@@ -590,7 +590,7 @@ impl Palette {
                 });
             }
         }
-        if query.scope.includes(Source::Snippet) {
+        if query.scope.includes(Source::Snippet) && self.services.extensions.searches(Source::Snippet) {
             self.find_snippets(&query.text, now, &mut hits);
         }
         if query.scope.includes(Source::Setting) {

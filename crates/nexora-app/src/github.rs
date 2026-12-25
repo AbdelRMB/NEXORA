@@ -23,6 +23,7 @@ use nexora_jobs::{Manager, PRIORITY_LOW, Scheduler, Spec, Task};
 use nexora_secrets::Store;
 use nexora_settings::{Registry, definitions as keys};
 
+use crate::extensions::ids;
 use crate::git::{GitService, OPERATION_COMPLETED, OperationCompleted, joined};
 
 /// OAuth App client ID of this build (`NEXORA_GITHUB_CLIENT_ID` when it
@@ -302,6 +303,8 @@ pub struct Deps {
     pub discovery: Arc<nexora_discovery::Service>,
     /// The API (`None`: GitHub's).
     pub api_url: Option<String>,
+    /// Whether GitHub is on.
+    pub extensions: crate::extensions::Extensions,
 }
 
 struct Inner {
@@ -314,6 +317,7 @@ struct Inner {
     jobs: Manager,
     git: GitService,
     discovery: Arc<nexora_discovery::Service>,
+    extensions: crate::extensions::Extensions,
     runner: nexora_process::Runner,
     background: Mutex<Option<(CancelToken, JoinHandle<()>)>>,
     watches: Mutex<actions::Watches>,
@@ -518,6 +522,7 @@ impl GitHubService {
                 jobs: deps.jobs,
                 git: deps.git,
                 discovery: deps.discovery,
+                extensions: deps.extensions,
                 runner: nexora_process::Runner::new(),
                 background: Mutex::new(None),
                 watches: Mutex::default(),
@@ -1083,12 +1088,19 @@ impl GitHubService {
                     move || this.sync_interval().unwrap_or(Duration::from_hours(1))
                 },
                 move |cancel| {
-                    this.resolve_aliases();
-                    this.sync_all(cancel, &|_, _| {})
+                    this.inner.extensions.run(ids::GITHUB, || {
+                        this.resolve_aliases();
+                        this.sync_all(cancel, &|_, _| {})
+                    })
                 },
             )
             .first_delay(Duration::from_mins(3))
-            .ready(move || due.sync_interval().is_some() && due.inner.client.online() && due.connected()),
+            .ready(move || {
+                due.inner.extensions.enabled(ids::GITHUB)
+                    && due.sync_interval().is_some()
+                    && due.inner.client.online()
+                    && due.connected()
+            }),
         );
         let (this, due) = (self.clone(), self.clone());
         scheduler.add(
@@ -1098,7 +1110,7 @@ impl GitHubService {
                 move |_| this.inner.auth.refresh_accounts(),
             )
             .first_delay(Duration::from_mins(1))
-            .ready(move || due.connected()),
+            .ready(move || due.inner.extensions.enabled(ids::GITHUB) && due.connected()),
         );
         let (this, due) = (self.clone(), self.clone());
         scheduler.add(
@@ -1108,7 +1120,9 @@ impl GitHubService {
                 move |_| this.inner.client.probe(),
             )
             .first_delay(Duration::from_mins(1))
-            .ready(move || !due.inner.client.online() && due.connected()),
+            .ready(move || {
+                due.inner.extensions.enabled(ids::GITHUB) && !due.inner.client.online() && due.connected()
+            }),
         );
         let this = self.clone();
         scheduler.add(

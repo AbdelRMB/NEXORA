@@ -139,6 +139,7 @@ pub struct Switch {
     description: Option<Text>,
     on: bool,
     disabled: bool,
+    bare: bool,
     on_change: Option<OnChange<bool>>,
     focus: Option<FocusHandle>,
 }
@@ -161,9 +162,18 @@ impl Switch {
             description: None,
             on,
             disabled: false,
+            bare: false,
             on_change: None,
             focus: None,
         }
+    }
+
+    /// Draws the switch alone: what it is about is written beside it, and
+    /// its label is only read by assistive tools.
+    #[must_use]
+    pub fn bare(mut self) -> Self {
+        self.bare = true;
+        self
     }
 
     /// A line below the label.
@@ -219,26 +229,28 @@ impl RenderOnce for Switch {
             .items_center()
             .justify_between()
             .gap(px(12.0))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(px(2.0))
-                    .child(
-                        text_size(div(), text::SM)
-                            .text_color(theme.palette.text)
-                            .child(label),
-                    )
-                    .when_some(self.description, |d, desc| {
-                        d.child(
-                            text_size(div(), text::XS)
-                                .text_color(theme.palette.text_muted)
-                                .child(tr(&desc, cx)),
+            .when(!self.bare, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(2.0))
+                        .child(
+                            text_size(div(), text::SM)
+                                .text_color(theme.palette.text)
+                                .child(label),
                         )
-                    }),
-            )
+                        .when_some(self.description, |d, desc| {
+                            d.child(
+                                text_size(div(), text::XS)
+                                    .text_color(theme.palette.text_muted)
+                                    .child(tr(&desc, cx)),
+                            )
+                        }),
+                )
+            })
             .child(
                 div()
                     .flex()

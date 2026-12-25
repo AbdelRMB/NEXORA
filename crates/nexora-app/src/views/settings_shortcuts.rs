@@ -88,6 +88,7 @@ impl ShortcutSettings {
             commands: commands::all()
                 .into_iter()
                 .filter(|c| !matches!(c.action, Action::Zoom(_)))
+                .filter(|c| crate::extensions::offers(nexora_plugins::Point::Command, &c.id, cx))
                 .collect(),
             search,
             typing: None,

@@ -137,6 +137,8 @@ pub struct Deps {
     pub tasks: Tasks,
     /// The terminals open.
     pub terminals: Arc<nexora_terminal::Manager>,
+    /// Whether the statistics are on.
+    pub extensions: crate::extensions::Extensions,
 }
 
 #[derive(Debug, Default)]
@@ -307,6 +309,12 @@ impl Stats {
     /// Whether the user wants this statistic.
     #[must_use]
     pub fn wants(&self, topic: Topic) -> bool {
+        self.deps.extensions.enabled(crate::extensions::ids::STATISTICS) && self.kept(topic)
+    }
+
+    /// Whether the user lets this statistic be kept: turned off, it is
+    /// forgotten, unlike when the whole extension is off.
+    fn kept(&self, topic: Topic) -> bool {
         self.deps.settings.bool(topic.key())
     }
 

@@ -1,0 +1,34 @@
+{
+  "$schema": "../schema/manifest.schema.json",
+  "id": "com.nexora.statistics",
+  "name": "Statistics",
+  "version": "1.0.0",
+  "engine": "^1.0",
+  "description": "Commits, tasks, terminals and time, counted on this computer.",
+  "author": "NEXORA",
+  "license": "LicenseRef-PolyForm-Strict-1.0.0",
+  "permissions": [
+    "projects:read",
+    "git:read",
+    "storage:own"
+  ],
+  "contributes": {
+    "views": [
+      "statistics"
+    ],
+    "commands": [
+      "nav.statistics"
+    ],
+    "widgets": [
+      "commits",
+      "languages",
+      "activeProjects"
+    ],
+    "statusBarItems": [
+      "resources"
+    ]
+  },
+  "activationEvents": [
+    "onStartup"
+  ]
+}

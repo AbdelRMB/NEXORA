@@ -133,7 +133,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 ### Fonctionnalités implémentées
 
-> Le socle de l'application, la découverte et la gestion des projets, Git, GitHub et les terminaux sont en place ; les tâches, les notes, les snippets, les fichiers des projets, les environnements, la recherche, les espaces de travail et les statistiques sont disponibles ; les extensions ne le sont pas encore.
+> Le socle de l'application, la découverte et la gestion des projets, Git, GitHub et les terminaux sont en place ; les tâches, les notes, les snippets, les fichiers des projets, les environnements, la recherche, les espaces de travail, les statistiques et les modules désactivables sont disponibles.
 
 | Module | Fonctionnalité | Statut |
 |---|---|---|
@@ -195,7 +195,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Workspaces | Espaces de travail, sauvegarde et restauration de disposition, raccourcis, export et import | ✅ | Beta | Importante |
 | Notifications | Toasts des opérations Git, des commandes, de GitHub et de la découverte, regroupés | ✅ | MVP | Importante |
 | Notifications | Centre de notifications, préférences, notifications système, ne pas déranger | ✅ | Beta | Importante |
-| Extensions | Manifest, permissions, modules internes activables | 📋 | RC | Secondaire |
+| Extensions | Manifest, permissions, modules internes activables | ✅ | RC | Secondaire |
 | Statistiques | Statistiques locales, monitoring des ressources | ✅ | RC | Secondaire |
 | Paramètres | Recherche, sections Git, Confidentialité et Avancé, apparence complète, réinitialisation par paramètre | ✅ | MVP | Essentielle |
 | Paramètres | Raccourcis modifiables, notifications, stockage | ✅ | Beta | Essentielle |
@@ -428,7 +428,7 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est écrite
 | **Design system** | `nexora-widgets` | Composants écrits dans le projet sur GPUI (boutons, champs, menus, dialogues, listes, onglets, code, Markdown) | — |
 | **Application** | `nexora-app` | Binaire `nexora.exe`, services, vues, routeur, palette | — |
 | **Monitoring** | `nexora-monitoring` | Statistiques locales, temps par projet, processeur et mémoire de l'application | N'envoie rien, n'observe rien hors de NEXORA |
-| Modules à venir | `nexora-plugins` | Voir [ROADMAP.md](./ROADMAP.md) | — |
+| **Plugins** | `nexora-plugins` | Manifests, permissions, registre des modules désactivables | N'exécute aucun code tiers |
 
 ### 8.3 Règles de dépendances
 

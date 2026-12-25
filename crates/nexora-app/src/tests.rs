@@ -21,7 +21,16 @@ struct Fixture<'a> {
     _dir: tempfile::TempDir,
 }
 
+/// The shell with the events of the services, as in the application.
+fn open_live(cx: &mut TestAppContext) -> Fixture<'_> {
+    open_with(cx, true)
+}
+
 fn open(cx: &mut TestAppContext) -> Fixture<'_> {
+    open_with(cx, false)
+}
+
+fn open_with(cx: &mut TestAppContext, live: bool) -> Fixture<'_> {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().to_string_lossy().into_owned();
     let paths = AppPaths::resolve(|key| (key == "NEXORA_DATA_DIR").then(|| root.clone())).unwrap();
@@ -32,6 +41,9 @@ fn open(cx: &mut TestAppContext) -> Fixture<'_> {
     let layout_file = files.layout.clone();
     let services = Arc::new(crate::startup::start(paths).unwrap());
     cx.update(|cx| {
+        if live {
+            nexora_ui::state::BusBridge::install(&services.bus, cx);
+        }
         cx.set_global(Theme::default());
         nexora_ui::i18n::set_language(Lang::En, cx);
     });
@@ -3284,4 +3296,43 @@ fn the_statistics_page_is_shown(cx: &mut TestAppContext) {
         "{:?}",
         tree.names(Role::Button)
     );
+}
+
+#[gpui::test]
+fn a_module_turned_off_leaves_the_interface(cx: &mut TestAppContext) {
+    const NOTES: &str = "com.nexora.notes";
+    let f = open_live(cx);
+    let link = |cx: &mut VisualTestContext| Tree::capture(cx).find(Role::Link, "Notes").is_some();
+    let command = |s: &Entity<Shell>, cx: &mut VisualTestContext| {
+        s.update(cx, |s, _| s.commands().iter().any(|c| c.id == "notes.new"))
+    };
+    assert!(link(f.cx) && command(&f.shell, f.cx));
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Page(Page::Notes), window, cx);
+    });
+    f.services.extensions.set(NOTES, false).unwrap();
+    f.cx.run_until_parked();
+    f.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    f.cx.run_until_parked();
+    assert!(!link(f.cx) && !command(&f.shell, f.cx));
+    assert!(!f.services.extensions.searches(crate::search::Source::Note));
+    // The page says so, and gives the module back.
+    assert!(testing::click(f.cx, Role::Button, "Turn on"));
+    f.cx.run_until_parked();
+    f.cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    f.cx.run_until_parked();
+    assert!(f.services.extensions.enabled(NOTES));
+    assert!(link(f.cx) && command(&f.shell, f.cx));
+
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Page(Page::Extensions), window, cx);
+    });
+    f.cx.run_until_parked();
+    // Turning off asks first.
+    assert!(testing::click(f.cx, Role::Switch, "Extension Snippets"));
+    f.cx.run_until_parked();
+    assert!(f.services.extensions.enabled("com.nexora.snippets"));
+    assert!(testing::click(f.cx, Role::Button, "Turn off"));
+    f.cx.run_until_parked();
+    assert!(!f.services.extensions.enabled("com.nexora.snippets"));
 }

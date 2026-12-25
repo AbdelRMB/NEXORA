@@ -162,6 +162,7 @@ pub struct Deep {
     environments: crate::environments::EnvService,
     subjects: Arc<std::sync::OnceLock<Vec<Found>>>,
     names: Arc<Mutex<HashMap<String, Arc<Vec<String>>>>>,
+    extensions: crate::extensions::Extensions,
 }
 
 impl std::fmt::Debug for Deep {
@@ -180,6 +181,7 @@ impl Deep {
             git: services.git.clone(),
             github: services.github.clone(),
             environments: services.environments.clone(),
+            extensions: services.extensions.clone(),
             subjects: Arc::default(),
             names: Arc::default(),
         }
@@ -215,7 +217,7 @@ impl Deep {
             (Source::Tool, places),
         ]
         .into_iter()
-        .filter(|(source, _)| query.scope.includes(*source))
+        .filter(|(source, _)| query.scope.includes(*source) && self.extensions.searches(*source))
         .flat_map(|(source, places)| self.of(source, places, &query.text, max, cancel))
         .collect()
     }

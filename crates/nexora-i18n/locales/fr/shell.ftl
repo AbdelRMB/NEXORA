@@ -52,7 +52,6 @@ shell-shortcutsHelp-view = Vue courante
 shell-sidebar-customize = Personnaliser la barre latérale…
 shell-sidebar-hide = Masquer { $item }
 shell-sidebar-label = Navigation principale
-shell-sidebar-soon = À venir
 shell-statusBar-detached = HEAD détachée
 shell-statusBar-label = Barre de statut
 shell-statusBar-noProject = Aucun projet actif

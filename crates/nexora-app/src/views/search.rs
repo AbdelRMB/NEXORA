@@ -313,7 +313,12 @@ impl SearchView {
         window.focus(&input.focus_handle(cx), cx);
         let kind = cx.new(|cx| {
             let mut options = vec![SelectOption::new(ANY, msg!("views-search-kind-any"))];
-            options.extend(KINDS.map(|k| SelectOption::new(key(k), crate::palette::source_title(k))));
+            options.extend(
+                KINDS
+                    .into_iter()
+                    .filter(|k| services.extensions.searches(*k))
+                    .map(|k| SelectOption::new(key(k), crate::palette::source_title(k))),
+            );
             let value = criteria.kind.map_or(ANY, key);
             Select::new(
                 "search-kind",
@@ -447,7 +452,8 @@ impl SearchView {
             cx.notify();
             return;
         }
-        let sources: Vec<Source> = self.criteria.kind.map_or_else(|| KINDS.to_vec(), |k| vec![k]);
+        let mut sources: Vec<Source> = self.criteria.kind.map_or_else(|| KINDS.to_vec(), |k| vec![k]);
+        sources.retain(|s| self.services.extensions.searches(*s));
         let limit = if self.criteria.kind.is_some() {
             self.limit
         } else {

@@ -182,7 +182,7 @@ impl CustomizeSidebar {
             reset: cx.focus_handle(),
             done: cx.focus_handle(),
         };
-        dialog::open(this.focus_order_of(layout), window, cx);
+        dialog::open(this.focus_order_of(layout, cx), window, cx);
         // The first handle (a grip) gets the focus; the switches are the
         // usual entry point.
         if let Some(first) = this.focus.first() {
@@ -202,12 +202,15 @@ impl CustomizeSidebar {
     }
 
     fn focus_order(&self, cx: &App) -> Vec<FocusHandle> {
-        self.focus_order_of(&self.layout(cx))
+        self.focus_order_of(&self.layout(cx), cx)
     }
 
-    fn focus_order_of(&self, layout: &Layout) -> Vec<FocusHandle> {
+    fn focus_order_of(&self, layout: &Layout, cx: &App) -> Vec<FocusHandle> {
         let mut handles = Vec::new();
         for page in layout.entries() {
+            if !crate::extensions::has_page(page, cx) {
+                continue;
+            }
             if let Some(f) = self.handles(page) {
                 handles.push(f.grip.clone());
                 if !page.locked() {
@@ -241,7 +244,9 @@ impl Render for CustomizeSidebar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let layout = self.layout(cx);
-        let rows = layout.entries().into_iter().filter_map(|page| {
+        let mut entries = layout.entries();
+        entries.retain(|p| crate::extensions::has_page(*p, cx));
+        let rows = entries.into_iter().filter_map(|page| {
             let focus = self.handles(page)?;
             let label = t(&page.label(), cx);
             let hidden = layout.is_hidden(page);

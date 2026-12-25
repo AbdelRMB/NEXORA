@@ -7,6 +7,7 @@ use gpui::{
     prelude::FluentBuilder,
 };
 use nexora_i18n::{Msg, Text, msg};
+use nexora_plugins::Point;
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
@@ -21,6 +22,7 @@ use nexora_widgets::tooltip::tooltip;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
 use crate::commands::Action;
+use crate::extensions;
 use crate::nav::{Page, ProjectTab, Route};
 use crate::shell::{AppShortcuts, Shell};
 
@@ -309,7 +311,8 @@ impl Shell {
 
     fn sidebar(&self, collapsed: bool, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.global::<Theme>().clone();
-        let visible = self.layout().visible();
+        let mut visible = self.layout().visible();
+        visible.retain(|p| extensions::has_page(*p, cx));
         let (settings, main): (Vec<Page>, Vec<Page>) =
             visible.into_iter().partition(|p| *p == Page::Settings);
         let pad = px(if collapsed { 6.0 } else { 8.0 });
@@ -319,19 +322,7 @@ impl Shell {
                 .map(|page| self.sidebar_link(page, collapsed, cx))
                 .collect()
         };
-        let (main, soon): (Vec<Page>, Vec<Page>) = main.into_iter().partition(|p| p.available());
         let main = links(main, cx);
-        let soon = links(soon, cx);
-        let soon = (!soon.is_empty()).then(|| {
-            sidebar_group(
-                "sidebar-soon",
-                &msg!("shell-sidebar-soon"),
-                collapsed,
-                soon,
-                &theme,
-                cx,
-            )
-        });
         let settings = links(settings, cx);
         let favorites = self.sidebar_favorites(collapsed, cx);
         div()
@@ -355,7 +346,6 @@ impl Shell {
                     .gap(px(2.0))
                     .children(main)
                     .children(favorites)
-                    .children(soon)
                     .scrollbar(),
             )
             .child(div().px(pad).flex().flex_col().gap(px(2.0)).children(settings))
@@ -468,10 +458,8 @@ impl Shell {
                     d.bg(theme.palette.surface)
                         .text_color(theme.palette.text)
                         .font_weight(FontWeight::MEDIUM)
-                } else if page.available() {
-                    d.text_color(theme.palette.text_muted)
                 } else {
-                    d.text_color(theme.palette.text_faint)
+                    d.text_color(theme.palette.text_muted)
                 }
             })
             .hover(|s| s.bg(theme.palette.surface_hover).text_color(theme.palette.text))
@@ -600,14 +588,18 @@ impl Shell {
                 cx,
             ))
             .child(self.discovery_status.clone())
-            .child(self.github_status.clone())
+            .when(extensions::offers(Point::StatusBarItem, "github", cx), |d| {
+                d.child(self.github_status.clone())
+            })
             .child(self.update_status.clone())
             .child(self.jobs.clone())
             .child(div().flex_1())
             .when_some(pending, |d, keys| {
                 d.child(div().px(px(8.0)).child(KbdSequence::new(keys)))
             })
-            .child(self.resource_status.clone())
+            .when(extensions::offers(Point::StatusBarItem, "resources", cx), |d| {
+                d.child(self.resource_status.clone())
+            })
     }
 }
 

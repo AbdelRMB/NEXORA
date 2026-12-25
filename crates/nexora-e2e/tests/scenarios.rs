@@ -2351,3 +2351,31 @@ fn the_statistics_tell_what_was_done() {
     app.shot("stats-widgets");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_module_is_turned_off_and_on() {
+    let world = World::new();
+    world.repository("demo");
+    let app = world.start();
+    page(&app, &msg!("shell-nav-extensions"));
+    app.shot("extensions");
+    app.click(Control::BUTTON, &msg!("views-extensions-details"));
+    app.shot("extensions-details");
+    let tasks = app.t(&msg!("shell-nav-tasks"));
+    let switch = msg!("views-extensions-switch", name = tasks.clone());
+    app.click(Control::BUTTON, &switch);
+    app.shot("extensions-ask");
+    app.click(Control::BUTTON, &msg!("views-extensions-offConfirm"));
+    app.gone(&app.t(&msg!("views-extensions-offConfirm")));
+    app.shot("extensions-off");
+    open_project(&app, "demo");
+    app.shot("extensions-project");
+    page(&app, &msg!("shell-nav-extensions"));
+    app.click(Control::BUTTON, &switch);
+    app.find(Control::LINK, &tasks);
+    app.shot("extensions-on");
+    page(&app, &msg!("shell-nav-settings"));
+    app.shot("extensions-link");
+    app.close();
+}

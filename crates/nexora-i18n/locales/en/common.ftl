@@ -96,3 +96,6 @@ common-errors-TRASH_FAILED = Windows could not move the folder to the Recycle Bi
 common-errors-UNKNOWN = An unexpected error occurred.
 common-errors-UNSUPPORTED_PLATFORM = This feature is not available on this system.
 common-startup-failed = NEXORA could not start
+common-errors-PLUGIN_INCOMPATIBLE = This extension was written for another version of NEXORA.
+common-errors-PLUGIN_PERMISSION_DENIED = This extension does not have the permission it needs ({ $permission }).
+common-errors-PLUGIN_FAILED = The extension stopped because of an error.

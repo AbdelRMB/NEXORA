@@ -112,25 +112,6 @@ impl Page {
         }
     }
 
-    /// Whether its module exists; the others only say they are coming.
-    #[must_use]
-    pub const fn available(self) -> bool {
-        matches!(
-            self,
-            Page::Dashboard
-                | Page::Projects
-                | Page::GitHub
-                | Page::Terminals
-                | Page::Tasks
-                | Page::Notes
-                | Page::Snippets
-                | Page::Environments
-                | Page::Search
-                | Page::Statistics
-                | Page::Settings
-        )
-    }
-
     /// A page that cannot be hidden.
     #[must_use]
     pub const fn locked(self) -> bool {

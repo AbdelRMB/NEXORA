@@ -1,0 +1,44 @@
+{
+  "$schema": "../schema/manifest.schema.json",
+  "id": "com.nexora.github",
+  "name": "GitHub",
+  "version": "1.0.0",
+  "engine": "^1.0",
+  "description": "Repositories, issues, pull requests, Actions and releases of the connected accounts.",
+  "author": "NEXORA",
+  "license": "LicenseRef-PolyForm-Strict-1.0.0",
+  "permissions": [
+    "projects:read",
+    "git:read",
+    "git:write",
+    "github:read",
+    "github:write",
+    "notifications:send",
+    "network:api.github.com",
+    "network:github.com",
+    "storage:own"
+  ],
+  "contributes": {
+    "views": [
+      "github"
+    ],
+    "commands": [
+      "nav.github"
+    ],
+    "widgets": [
+      "gitHub"
+    ],
+    "searchProviders": [
+      "github"
+    ],
+    "statusBarItems": [
+      "github"
+    ],
+    "settings": [
+      "github"
+    ]
+  },
+  "activationEvents": [
+    "onStartup"
+  ]
+}

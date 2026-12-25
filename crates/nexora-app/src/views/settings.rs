@@ -254,6 +254,11 @@ impl SettingsView {
         };
         self.results = SettingsSection::ALL
             .into_iter()
+            .filter(|s| {
+                services
+                    .extensions
+                    .offers(nexora_plugins::Point::Settings, s.id())
+            })
             .filter_map(|section| {
                 let keys: Vec<&'static str> = found
                     .iter()
@@ -334,6 +339,10 @@ impl SettingsView {
 
     fn nav(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
+        let sections: Vec<_> = SettingsSection::ALL
+            .into_iter()
+            .filter(|s| crate::extensions::has_section(*s, cx))
+            .collect();
         let searching = !self.results.is_empty() || !self.search.read(cx).text(cx).trim().is_empty();
         div()
             .id("settings-sections")
@@ -347,7 +356,7 @@ impl SettingsView {
             .border_r_1()
             .border_color(theme.palette.border)
             .child(div().mb(px(8.0)).child(self.search.clone()))
-            .children(SettingsSection::ALL.into_iter().map(|section| {
+            .children(sections.into_iter().map(|section| {
                 let active = section == self.section && !searching;
                 let label = t(&section.label(), cx);
                 let shell = self.shell.clone();
@@ -378,6 +387,35 @@ impl SettingsView {
                         let _ = shell.update(cx, |s, cx| s.navigate(Route::Settings(section), window, cx));
                     })
             }))
+            .child(self.extensions_link(&theme, cx))
+    }
+
+    /// The extensions have their own page: the same one opens from here.
+    fn extensions_link(&self, theme: &Theme, cx: &App) -> impl IntoElement + use<> {
+        let label = t(&Page::Extensions.label(), cx);
+        let shell = self.shell.clone();
+        let p = theme.palette;
+        div()
+            .id("section-extensions")
+            .accessible(Role::Link, label.clone())
+            .tab_index(0)
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .h(px(28.0))
+            .px(px(8.0))
+            .rounded(px(radius::MD))
+            .cursor_pointer()
+            .text_color(p.text_muted)
+            .hover(move |s| s.bg(p.surface_hover).text_color(p.text))
+            .focus_visible(|s| s.border_1().border_color(theme.accent.color))
+            .child(Icon::new(Page::Extensions.icon()).size(IconSize::Sm))
+            .child(label)
+            .child(div().flex_1())
+            .child(Icon::new(IconName::ArrowRight).size(IconSize::Sm))
+            .on_click(move |_, window, cx| {
+                let _ = shell.update(cx, |s, cx| s.navigate(Route::Page(Page::Extensions), window, cx));
+            })
     }
 
     #[allow(clippy::too_many_lines, reason = "one builder per section, in screen order")]

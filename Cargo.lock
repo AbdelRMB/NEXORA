@@ -3442,6 +3442,7 @@ dependencies = [
  "nexora-monitoring",
  "nexora-notes",
  "nexora-platform",
+ "nexora-plugins",
  "nexora-process",
  "nexora-projects",
  "nexora-search",
@@ -3651,6 +3652,19 @@ dependencies = [
  "proptest",
  "tempfile",
  "windows 0.101.0",
+]
+
+[[package]]
+name = "nexora-plugins"
+version = "0.1.0-alpha.19"
+dependencies = [
+ "nexora-core",
+ "nexora-db",
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
 ]
 
 [[package]]

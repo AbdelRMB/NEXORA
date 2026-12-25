@@ -142,6 +142,13 @@ error_codes! {
     /// Parameter `limit`.
     TerminalLimitReached = "TERMINAL_LIMIT_REACHED",
     TerminalConsentRequired = "TERMINAL_CONSENT_REQUIRED",
+    // Extensions.
+    /// Parameter `engine`: the versions of the extension API it asks for.
+    PluginIncompatible = "PLUGIN_INCOMPATIBLE",
+    /// Parameter `permission`.
+    PluginPermissionDenied = "PLUGIN_PERMISSION_DENIED",
+    /// It stopped on a defect.
+    PluginFailed = "PLUGIN_FAILED",
     // Updates.
     /// The update server cannot be reached.
     UpdateUnavailable = "UPDATE_UNAVAILABLE",

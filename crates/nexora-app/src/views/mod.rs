@@ -3,6 +3,7 @@
 mod blame;
 pub mod dashboard;
 pub mod environments;
+pub mod extensions;
 pub mod files;
 pub mod git;
 pub mod github;
@@ -64,6 +65,14 @@ pub fn build(
     window: &mut Window,
     cx: &mut gpui::App,
 ) -> AnyView {
+    if !matches!(route, Route::Project(..))
+        && let Some(extension) = services.extensions.missing(route)
+    {
+        let extensions = services.extensions.clone();
+        return cx
+            .new(|_| module::ModuleView::new(route, extension, extensions))
+            .into();
+    }
     match route {
         Route::Page(Page::Dashboard) => {
             let services = services.clone();
@@ -116,6 +125,11 @@ pub fn build(
         Route::Page(Page::Search) => cx
             .new(|cx| search::SearchView::new(services.clone(), window, cx))
             .into(),
-        other @ Route::Page(_) => cx.new(|_| module::ModuleView::new(other.page())).into(),
+        // The settings have their own route: this one is never made.
+        Route::Page(Page::Extensions | Page::Settings) => {
+            let services = services.clone();
+            cx.new(|cx| extensions::ExtensionsView::new(services, shell, cx))
+                .into()
+        }
     }
 }

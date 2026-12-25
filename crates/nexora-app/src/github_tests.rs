@@ -355,6 +355,7 @@ fn a_pull_request_is_opened_after_the_push_of_its_branch() {
         git: services.git.clone(),
         discovery: services.discovery.service().clone(),
         api_url: Some(url),
+        extensions: services.extensions.clone(),
     });
     gh.inner.auth.login_with_token("test-token").unwrap();
 
@@ -503,6 +504,7 @@ fn a_pull_request_is_read_side_by_side() {
         git: services.git.clone(),
         discovery: services.discovery.service().clone(),
         api_url: Some(url),
+        extensions: services.extensions.clone(),
     });
     gh.inner.auth.login_with_token("test-token").unwrap();
     let repo = tempfile::tempdir().unwrap();
@@ -584,6 +586,7 @@ fn connected_to(url: String, data: &Path, repo: &Path) -> (GitHubService, String
         git: services.git.clone(),
         discovery: services.discovery.service().clone(),
         api_url: Some(url),
+        extensions: services.extensions.clone(),
     });
     gh.inner.auth.login_with_token("test-token").unwrap();
     git(repo, &["init", "-q", "-b", "main"]);

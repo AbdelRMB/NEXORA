@@ -36,6 +36,7 @@ use super::menus::project_entries;
 use super::name_dialog::NameDialog;
 use super::state::TabMemory;
 use super::{RELOAD_ON, cells};
+use crate::extensions::ids;
 use crate::nav::{ProjectTab, Route};
 use crate::projects::{OpenTarget, Projects, UserStatus};
 use crate::shell::Shell;
@@ -127,6 +128,7 @@ pub struct ProjectView {
     /// variables).
     environment: Option<Entity<super::environment::ProjectEnvironment>>,
     terminal: crate::terminals::TerminalService,
+    extensions: crate::extensions::Extensions,
     /// The saved commands with a launch button: identifier and name.
     launchers: Vec<(String, String)>,
     subscriptions: Vec<Subscription>,
@@ -213,6 +215,7 @@ impl ProjectView {
         let mut view = Self {
             shell,
             actions: services.projects.clone(),
+            extensions: services.extensions.clone(),
             id,
             tab,
             loaded: Loaded::Loading,
@@ -249,28 +252,38 @@ impl ProjectView {
                 crate::views::terminal::project::ProjectTerminals::new(&services, uuid, window, cx)
             }));
         }
-        if tab == ProjectTab::Tasks {
+        let off = services
+            .extensions
+            .missing(Route::Project(uuid::Uuid::nil(), tab))
+            .is_some();
+        if tab == ProjectTab::Tasks && !off {
             let id = Some(view.id.clone());
             view.tasks = Some(cx.new(|cx| crate::views::tasks::TasksView::new(id, &services, window, cx)));
         }
-        if tab == ProjectTab::Notes {
+        if tab == ProjectTab::Notes && !off {
             let id = Some(view.id.clone());
             view.notes = Some(cx.new(|cx| crate::views::notes::NotesView::new(id, &services, window, cx)));
         }
         if tab == ProjectTab::Files {
             view.open_files(&services, window, cx);
         }
-        if matches!(tab, ProjectTab::Overview | ProjectTab::Settings) {
-            use super::environment::{Part, ProjectEnvironment};
-            let part = if tab == ProjectTab::Overview {
-                Part::Versions
-            } else {
-                Part::Variables
-            };
-            let (service, id) = (services.environments.clone(), view.id.clone());
-            view.environment = Some(cx.new(|cx| ProjectEnvironment::new(service, id, part, window, cx)));
-        }
+        view.open_environment(&services, window, cx);
         view
+    }
+
+    /// The tools and variables of the project, in the tabs that show them.
+    fn open_environment(&mut self, services: &Arc<Services>, window: &mut Window, cx: &mut Context<Self>) {
+        use super::environment::{Part, ProjectEnvironment};
+        let part = match self.tab {
+            ProjectTab::Overview => Part::Versions,
+            ProjectTab::Settings => Part::Variables,
+            _ => return,
+        };
+        if !services.extensions.enabled(ids::ENVIRONMENTS) {
+            return;
+        }
+        let (service, id) = (services.environments.clone(), self.id.clone());
+        self.environment = Some(cx.new(|cx| ProjectEnvironment::new(service, id, part, window, cx)));
     }
 
     fn open_files(&mut self, services: &Arc<Services>, window: &mut Window, cx: &mut Context<Self>) {
@@ -774,6 +787,7 @@ impl ProjectView {
         let current = self.tab;
         let items = ProjectTab::ALL
             .into_iter()
+            .filter(|tab| *tab == current || crate::extensions::has_tab(*tab, cx))
             .map(|tab| TabItem::new(tab.id(), tab.label()))
             .collect();
         let this = cx.entity().downgrade();
@@ -984,7 +998,9 @@ impl ProjectView {
                     .flex_none()
                     .w(px(320.0))
                     .child(card(&msg!("views-project-git"), git, theme, cx))
-                    .child(card(&msg!("views-project-github"), github, theme, cx))
+                    .when(self.extensions.enabled(ids::GITHUB), |d| {
+                        d.child(card(&msg!("views-project-github"), github, theme, cx))
+                    })
                     .child(card(&msg!("views-project-technologies"), technologies, theme, cx))
                     .when_some(self.environment.clone(), |d, env| {
                         d.child(card(&msg!("views-environments-expected"), env, theme, cx))
@@ -1245,6 +1261,21 @@ impl ProjectView {
             .into_any_element()
     }
 
+    /// The tab of an extension that is off.
+    fn turned_off(&self, cx: &App) -> Option<AnyElement> {
+        let extensions = &self.extensions;
+        let extension = extensions.missing(Route::Project(uuid::Uuid::nil(), self.tab))?;
+        Some(
+            div()
+                .flex()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .child(crate::views::module::turned_off(&extension, extensions, cx))
+                .into_any_element(),
+        )
+    }
+
     fn coming_soon(&self, cx: &App) -> impl IntoElement {
         let module = self.tab.id();
         let name = Msg::dynamic(nexora_i18n::msg_prefix!("views-project-tabs-"), module);
@@ -1313,7 +1344,9 @@ impl Render for ProjectView {
             },
             ProjectTab::Tasks => match &self.tasks {
                 Some(tasks) => tasks.clone().into_any_element(),
-                None => self.coming_soon(cx).into_any_element(),
+                None => self
+                    .turned_off(cx)
+                    .unwrap_or_else(|| self.coming_soon(cx).into_any_element()),
             },
             ProjectTab::Files if present(&project) => match &self.files {
                 Some(files) => files.clone().into_any_element(),
@@ -1325,7 +1358,9 @@ impl Render for ProjectView {
             },
             ProjectTab::Notes => match &self.notes {
                 Some(notes) => notes.clone().into_any_element(),
-                None => self.coming_soon(cx).into_any_element(),
+                None => self
+                    .turned_off(cx)
+                    .unwrap_or_else(|| self.coming_soon(cx).into_any_element()),
             },
             _ => self.coming_soon(cx).into_any_element(),
         };

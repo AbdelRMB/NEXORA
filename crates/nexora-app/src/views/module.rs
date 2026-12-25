@@ -1,44 +1,73 @@
-//! The view of a module that is not built yet: says so instead of showing
-//! made-up data.
+//! The view of a page whose extension is off: says so, and offers to turn
+//! it on.
 
 use gpui::{Context, IntoElement, ParentElement, Render, Styled, Window, div};
-use nexora_i18n::msg;
-use nexora_widgets::IconName;
+use nexora_i18n::{Msg, msg};
+use nexora_plugins::Extension;
+use nexora_ui::i18n::text as tr;
 use nexora_widgets::feedback::EmptyState;
 use nexora_widgets::navigation::ViewHeader;
+use nexora_widgets::toast::{ToastOptions, Toasts};
+use nexora_widgets::{Button, IconName};
 
-use crate::nav::Page;
+use super::extensions::name_of;
+use crate::extensions::Extensions;
+use crate::nav::{Page, Route};
 
-/// A module not available yet.
+/// Says that the extension of a page or of a tab is off.
+pub(crate) fn turned_off(extension: &Extension, extensions: &Extensions, cx: &gpui::App) -> EmptyState {
+    let (id, extensions) = (extension.manifest.id.clone(), extensions.clone());
+    EmptyState::new(
+        IconName::Blocks,
+        msg!(
+            "views-extensions-pageOff",
+            name = tr(&name_of(&extension.manifest), cx).to_string()
+        ),
+    )
+    .description(msg!("views-extensions-pageOffDescription"))
+    .action(
+        Button::new("extension-turn-on", msg!("views-extensions-turnOn")).on_click(move |_, _, cx| {
+            if let Err(e) = extensions.set(&id, true) {
+                Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+            }
+        }),
+    )
+}
+
+/// A page whose extension is off.
 #[derive(Debug)]
 pub struct ModuleView {
     page: Page,
+    extension: Extension,
+    extensions: Extensions,
 }
 
 impl ModuleView {
-    /// The view of `page`.
+    /// The view of `route`, which needs `extension`.
     #[must_use]
-    pub fn new(page: Page) -> Self {
-        Self { page }
+    pub fn new(route: Route, extension: Extension, extensions: Extensions) -> Self {
+        Self {
+            page: route.page(),
+            extension,
+            extensions,
+        }
     }
 }
 
 impl Render for ModuleView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let name = nexora_ui::i18n::t(&self.page.label(), cx).to_string();
         div()
             .size_full()
             .flex()
             .flex_col()
             .child(ViewHeader::new(self.page.icon(), self.page.label()))
             .child(
-                div().flex_1().flex().items_center().justify_center().child(
-                    EmptyState::new(
-                        IconName::Construction,
-                        msg!("views-module-notAvailable", module = name),
-                    )
-                    .description(msg!("views-module-notAvailableDescription")),
-                ),
+                div()
+                    .flex_1()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(turned_off(&self.extension, &self.extensions, cx)),
             )
     }
 }
