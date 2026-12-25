@@ -1582,3 +1582,92 @@ fn branches_are_protected() {
     let sent = gh.with(|s| s.writes[0].2.clone());
     assert_eq!(sent["enforcement"], "disabled");
 }
+
+#[test]
+fn webhooks_keys_and_the_site_are_managed() {
+    use crate::{PagesDraft, PagesSource, WebhookDraft};
+    use serde_json::json;
+    let gh = github(1);
+    let at = |rest: &str| format!("/repos/octo/repo-1{rest}");
+    gh.with(|s| {
+        s.routes.extend([
+            (
+                at("/hooks"),
+                json!([{"id": 3, "active": true, "events": ["push"], "last_response": {"code": 502},
+                    "config": {"url": "https://ci.test/hook", "secret": "********"}}]),
+            ),
+            (
+                at("/keys"),
+                json!([{"id": 4, "title": "server", "read_only": true, "created_at": "2026-12-01T10:00:00Z"}]),
+            ),
+            (
+                at("/pages"),
+                json!({"html_url": "https://octo.github.io/repo-1/", "status": "errored", "cname": null,
+                    "https_enforced": true, "build_type": "legacy", "source": {"branch": "main", "path": "/docs"}}),
+            ),
+            (
+                at("/pages/builds/latest"),
+                json!({"status": "errored", "error": {"message": "Page build failed."}}),
+            ),
+        ]);
+        for route in [
+            "POST /hooks",
+            "PATCH /hooks/3/config",
+            "PATCH /hooks/3",
+            "POST /hooks/3/pings",
+            "DELETE /hooks/3",
+            "POST /keys",
+            "DELETE /keys/4",
+            "POST /pages",
+            "PUT /pages",
+            "DELETE /pages",
+        ] {
+            let (method, path) = route.split_once(' ').unwrap();
+            s.write_routes
+                .insert(format!("{method} {}", at(path)), (200, json!({})));
+        }
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let (c, owner, name) = (&f.client, "octo", "repo-1");
+    let hooks = c.webhooks(owner, name).unwrap();
+    assert!(hooks[0].signed && hooks[0].last == Some(502));
+    let mut hook = WebhookDraft {
+        url: "https://ci.test/hook".into(),
+        active: false,
+        events: vec!["push".into()],
+        secret: "s3".into(),
+    };
+    c.save_webhook(owner, name, None, &hook).unwrap();
+    hook.secret.clear();
+    c.save_webhook(owner, name, Some(3), &hook).unwrap();
+    c.ping_webhook(owner, name, 3).unwrap();
+    c.delete_webhook(owner, name, 3).unwrap();
+    assert!(c.deploy_keys(owner, name).unwrap()[0].read_only);
+    let key = format!("ssh-ed25519 {}", "A".repeat(68));
+    c.add_deploy_key(owner, name, "server", &key, true).unwrap();
+    assert!(c.add_deploy_key(owner, name, "server", "private", true).is_err());
+    c.delete_deploy_key(owner, name, 4).unwrap();
+    let pages = c.pages(owner, name).unwrap().unwrap();
+    assert_eq!(pages.error, "Page build failed.");
+    let draft = PagesDraft {
+        source: PagesSource::Workflow,
+        domain: "docs.example.com".into(),
+        https: true,
+    };
+    c.save_pages(owner, name, Some(&pages), &draft).unwrap();
+    c.save_pages(owner, name, None, &draft).unwrap();
+    c.delete_pages(owner, name).unwrap();
+    let bodies = gh.with(|s| s.writes.iter().map(|w| w.2.clone()).collect::<Vec<_>>());
+    assert_eq!(bodies[0]["config"]["secret"], "s3");
+    // Not named: the secret there is stays.
+    assert_eq!(
+        bodies[1],
+        json!({"url": "https://ci.test/hook", "content_type": "json"})
+    );
+    let site = bodies.iter().find(|b| b["cname"] == "docs.example.com").unwrap();
+    assert_eq!(
+        *site,
+        json!({"build_type": "workflow", "cname": "docs.example.com"})
+    );
+}

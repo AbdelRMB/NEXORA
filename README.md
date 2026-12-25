@@ -178,7 +178,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | GitHub | Issues : liste, filtres, détail, création après confirmation, commentaires, labels, assignation, fermeture et réouverture | 🚧 | Beta | Importante |
 | GitHub | Actions : exécutions, filtres, jobs et étapes, logs, relance et annulation après confirmation, lancement manuel d'un workflow, notification après un push | 🚧 | Beta | Importante |
 | GitHub | Commits distants | ✅ | Beta | Importante |
-| GitHub | Administration d’un dépôt : réglages, archivage, transfert, suppression, collaborateurs et équipes, protection des branches, étoiles et suivi ✅ ; webhooks 📋 | 🚧 | Beta | Importante |
+| GitHub | Administration d’un dépôt : réglages, archivage, transfert, suppression, collaborateurs et équipes, protection des branches, webhooks, clés de déploiement, GitHub Pages, étoiles et suivi | ✅ | Beta | Importante |
 | Terminaux | Terminaux multiples, onglets, splits, profils, terminaux par projet | ✅ | Prototype → MVP | Essentielle |
 | Dashboard | Widgets (récents, favoris, Git, terminaux, raccourcis, découverte), personnalisation | ✅ | MVP | Importante |
 | Dashboard | Widgets tâches, notes épinglées, notifications et GitHub, galerie, préréglages ✅ ; statistiques 📋 | 🚧 | Beta → RC | Importante |

@@ -3,6 +3,7 @@
 
 use nexora_core::{AppError, ErrorCode};
 use nexora_github::{Attention, Invitation, Member, Priority, RepoSettings, Role, Stars, Watch, key};
+use nexora_github::{DeployKey, Pages, PagesDraft, Webhook, WebhookDraft};
 use nexora_github::{ProtectedBranch, Ruleset, RulesetDraft};
 
 use super::GitHubService;
@@ -105,6 +106,49 @@ pub enum ProtectionChange {
     Delete(i64),
     /// The older protection of a branch removed.
     Unprotect(String),
+}
+
+/// What a repository is connected to.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RepoIntegrations {
+    /// The account administers the repository; nothing is read otherwise.
+    pub admin: bool,
+    /// The webhooks.
+    pub hooks: Vec<Webhook>,
+    /// The deploy keys.
+    pub keys: Vec<DeployKey>,
+    /// The site, if any.
+    pub pages: Option<Pages>,
+    /// The branches, for the source of the site.
+    pub branches: Vec<String>,
+    /// The default one.
+    pub default_branch: String,
+}
+
+/// A change of what a repository is connected to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum IntegrationChange {
+    /// A webhook changed (its number), or a new one.
+    SaveHook(Option<i64>, WebhookDraft),
+    /// A test event asked.
+    PingHook(i64),
+    /// A webhook deleted.
+    DeleteHook(i64),
+    /// A new deploy key.
+    AddKey {
+        /// Its name.
+        title: String,
+        /// The public key.
+        key: String,
+        /// It cannot push.
+        read_only: bool,
+    },
+    /// A deploy key deleted.
+    DeleteKey(i64),
+    /// The site published or changed.
+    SavePages(PagesDraft),
+    /// The site taken down.
+    DeletePages,
 }
 
 impl GitHubService {
@@ -386,6 +430,62 @@ impl GitHubService {
             ProtectionChange::Save(ruleset, draft) => c.save_ruleset(owner, name, ruleset.as_deref(), draft),
             ProtectionChange::Delete(id) => c.delete_ruleset(owner, name, *id),
             ProtectionChange::Unprotect(branch) => c.unprotect_branch(owner, name, branch),
+        }
+    }
+
+    /// What the repository of a project is connected to; only an
+    /// administrator may read it.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GITHUB_*`.
+    pub fn repo_integrations(&self, project_id: &str) -> Result<RepoIntegrations, AppError> {
+        let item = self.project(project_id)?;
+        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let repo = c.repository(Priority::User, owner, name, false)?;
+        if !repo.permissions.admin {
+            return Ok(RepoIntegrations::default());
+        }
+        std::thread::scope(|s| {
+            let hooks = s.spawn(|| c.webhooks(owner, name));
+            let keys = s.spawn(|| c.deploy_keys(owner, name));
+            let pages = s.spawn(|| c.pages(owner, name));
+            let branches = c.branch_refs(owner, name, false).unwrap_or_default();
+            Ok(RepoIntegrations {
+                admin: true,
+                hooks: joined(hooks)?,
+                keys: joined(keys)?,
+                pages: joined(pages)?,
+                branches: branches.into_iter().map(|b| b.name).collect(),
+                default_branch: repo.default_branch.unwrap_or_default(),
+            })
+        })
+    }
+
+    /// Changes what the repository of a project is connected to. The
+    /// secret of a webhook goes to GitHub and is not kept.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT` (parameter `field`), `GITHUB_*`.
+    pub fn change_integrations(&self, project_id: &str, change: &IntegrationChange) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        match change {
+            IntegrationChange::SaveHook(id, draft) => c.save_webhook(owner, name, *id, draft),
+            IntegrationChange::PingHook(id) => c.ping_webhook(owner, name, *id),
+            IntegrationChange::DeleteHook(id) => c.delete_webhook(owner, name, *id),
+            IntegrationChange::AddKey {
+                title,
+                key,
+                read_only,
+            } => c.add_deploy_key(owner, name, title, key, *read_only),
+            IntegrationChange::DeleteKey(id) => c.delete_deploy_key(owner, name, *id),
+            IntegrationChange::SavePages(draft) => {
+                let was = c.pages(owner, name)?;
+                c.save_pages(owner, name, was.as_ref(), draft)
+            }
+            IntegrationChange::DeletePages => c.delete_pages(owner, name),
         }
     }
 }

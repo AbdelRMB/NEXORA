@@ -14,6 +14,7 @@ mod client;
 mod code;
 mod commits;
 mod history;
+mod hooks;
 mod issue_admin;
 mod issues;
 mod joblog;
@@ -64,6 +65,10 @@ pub use client::{
 pub use code::{BlameRange, Contributor, EntryKind, FileTree, GitRef, MAX_FILE, Readme, TreeEntry};
 pub use commits::{FileChange, FileCommit};
 pub use history::{COMMIT_PAGE, CommitFiles, CommitPage, CommitStats, Range, files_cut};
+pub use hooks::{
+    DeployKey, EVERY_EVENT, HOOK_EVENTS, Pages, PagesDraft, PagesSource, Webhook, WebhookDraft,
+    valid_public_key,
+};
 pub use issue_admin::{IssueFlags, IssueType, LockReason, SubIssues};
 pub use issues::{CloseReason, Issue, IssueEdit, IssueEvent, IssueFilter, IssueStatus, NewIssue, Rename};
 pub use joblog::{LogKind, LogLine, LogStyle, log_lines};

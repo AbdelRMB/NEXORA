@@ -53,6 +53,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - - GitHub : donner une étoile à un dépôt et choisir ses notifications depuis l’onglet « Code » ; onglet « Étoiles » pour retrouver, filtrer, classer et cloner les dépôts étoilés.
 - - GitHub : voir qui a accès à un dépôt, inviter quelqu’un, changer son rôle ou retirer son accès, et gérer les équipes d’une organisation.
 - - GitHub : protéger les branches d’un dépôt : rulesets créés, modifiés ou supprimés dans NEXORA, et protection classique affichée.
+- - GitHub : webhooks, clés de déploiement et site GitHub Pages d’un dépôt, gérés dans son administration.
 
 ### Corrigé
 

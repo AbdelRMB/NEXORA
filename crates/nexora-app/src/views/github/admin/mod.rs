@@ -1,7 +1,9 @@
 //! The administration of a repository on GitHub: its general settings, who
-//! has access to it, how its branches are protected and its danger zone. Only what changed is sent, and what
+//! has access to it, how its branches are protected, what it is
+//! connected to and its danger zone. Only what changed is sent, and what
 //! cannot be undone is confirmed first.
 
+mod integrations;
 mod people;
 mod protection;
 mod section;
@@ -29,6 +31,7 @@ use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant};
 
+use self::integrations::Integrations;
 use self::people::People;
 use self::protection::Protection;
 use self::section::{HEIGHT, error_line, notice};
@@ -44,17 +47,25 @@ enum Part {
     General,
     People,
     Protection,
+    Integrations,
     Danger,
 }
 
 impl Part {
-    const ALL: [Self; 4] = [Self::General, Self::People, Self::Protection, Self::Danger];
+    const ALL: [Self; 5] = [
+        Self::General,
+        Self::People,
+        Self::Protection,
+        Self::Integrations,
+        Self::Danger,
+    ];
 
     const fn key(self) -> &'static str {
         match self {
             Self::General => "general",
             Self::People => "people",
             Self::Protection => "protection",
+            Self::Integrations => "integrations",
             Self::Danger => "danger",
         }
     }
@@ -64,6 +75,7 @@ impl Part {
             Self::General => msg!("github-admin-general"),
             Self::People => msg!("github-admin-people"),
             Self::Protection => msg!("github-admin-protection"),
+            Self::Integrations => msg!("github-admin-integrations"),
             Self::Danger => msg!("github-admin-danger"),
         }
     }
@@ -102,6 +114,7 @@ pub struct AdminDialog {
     /// Read when first shown.
     people: Option<Entity<People>>,
     protection: Option<Entity<Protection>>,
+    integrations: Option<Entity<Integrations>>,
     loaded: Loading<RepoAdmin>,
     /// The settings chosen; the texts are in the fields.
     draft: RepoSettings,
@@ -206,6 +219,7 @@ impl AdminDialog {
             part: Part::General,
             people: None,
             protection: None,
+            integrations: None,
             loaded: Loading::Busy,
             draft: RepoSettings::default(),
             name,
@@ -693,6 +707,9 @@ impl AdminDialog {
             Part::Protection if self.protection.is_none() => {
                 self.protection = Some(cx.new(|cx| Protection::new(github, project, close, window, cx)));
             }
+            Part::Integrations if self.integrations.is_none() => {
+                self.integrations = Some(cx.new(|cx| Integrations::new(github, project, close, window, cx)));
+            }
             _ => {}
         }
         cx.notify();
@@ -747,7 +764,7 @@ impl Render for AdminDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
         let own = match (&self.loaded, self.part) {
-            (_, Part::People | Part::Protection) => None,
+            (_, Part::People | Part::Protection | Part::Integrations) => None,
             (Loading::Idle | Loading::Busy, _) => {
                 Some(div().p(px(16.0)).child(Spinner::new()).into_any_element())
             }
@@ -816,6 +833,11 @@ impl Render for AdminDialog {
                     }))
                     .children(self.people.clone().filter(|_| self.part == Part::People))
                     .children(self.protection.clone().filter(|_| self.part == Part::Protection))
+                    .children(
+                        self.integrations
+                            .clone()
+                            .filter(|_| self.part == Part::Integrations),
+                    )
                     .children(error),
             )
             .footer(footer)

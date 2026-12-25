@@ -1162,7 +1162,10 @@ mod code;
 pub use code::{CodeCommit, RepoHome, RepoRefs};
 #[path = "github_admin.rs"]
 mod admin;
-pub use admin::{PeopleChange, ProtectionChange, RepoAdmin, RepoPeople, RepoProtection};
+pub use admin::{
+    IntegrationChange, PeopleChange, ProtectionChange, RepoAdmin, RepoIntegrations, RepoPeople,
+    RepoProtection,
+};
 #[path = "github_mentions.rs"]
 mod mentions;
 #[path = "github_sorting.rs"]

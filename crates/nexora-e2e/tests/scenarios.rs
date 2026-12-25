@@ -1242,3 +1242,63 @@ fn the_branches_of_a_repository_are_protected() {
     app.shot("protection-new");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn what_a_repository_is_connected_to_is_managed() {
+    let world = World::new();
+    world.repository("demo");
+    shared(&world);
+    let at = |rest: &str| format!("/repos/octo/demo{rest}");
+    world.github.with(|s| {
+        s.routes.extend([
+            (
+                at("/hooks"),
+                json!([
+                    {"id": 3, "active": true, "events": ["push", "pull_request"], "last_response": {"code": 200},
+                        "config": {"url": "https://ci.example.com/github"}},
+                    {"id": 4, "active": true, "events": ["*"], "last_response": {"code": 502},
+                        "config": {"url": "https://a-service-with-a-long-name.example.com/hooks/github/octo/demo/0123456789", "secret": "********"}},
+                ]),
+            ),
+            (
+                at("/keys"),
+                json!([{"id": 5, "title": "Production server", "read_only": true, "created_at": "2026-12-01T10:00:00Z"},
+                    {"id": 6, "title": "Release bot", "read_only": false, "created_at": "2026-11-01T10:00:00Z"}]),
+            ),
+            (
+                at("/pages"),
+                json!({"html_url": "https://octo.github.io/demo/", "status": "built", "https_enforced": true,
+                    "build_type": "legacy", "source": {"branch": "main", "path": "/docs"}}),
+            ),
+        ]);
+        s.write_routes
+            .insert(format!("POST {}", at("/hooks")), (201, json!({})));
+    });
+    let app = world.start();
+    administration(&app);
+    app.click(Control::TAB, &msg!("github-admin-integrations"));
+    app.find(Control::BUTTON, &app.t(&msg!("github-pages-edit")));
+    app.shot("integrations");
+    app.click(Control::BUTTON, &msg!("github-hook-add"));
+    let url = app.t(&msg!("github-hook-url"));
+    app.fill(&url, "https://ci.example.com/hook");
+    // A masked field never gives its text back: nothing to wait for.
+    app.click_named(Control::EDIT, &app.t(&msg!("github-hook-secret")));
+    app.type_text("typed-secret");
+    app.shot("webhook");
+    app.click_last(Control::BUTTON, &app.t(&msg!("github-hook-add")));
+    wait_for("the webhook is sent", || {
+        world
+            .github
+            .with(|s| s.writes.iter().any(|w| w.2["config"]["secret"] == "typed-secret"))
+    });
+    app.click(Control::BUTTON, &msg!("github-key-add"));
+    app.fill(&app.t(&msg!("github-key-key")), "not a key");
+    app.shot("deploy-key");
+    app.click_last(Control::BUTTON, &app.t(&msg!("ui-confirm-cancel")));
+    app.click(Control::BUTTON, &msg!("github-pages-edit"));
+    app.find(Control::EDIT, &app.t(&msg!("github-pages-domain")));
+    app.shot("pages");
+    app.close();
+}
