@@ -5,6 +5,7 @@
 
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
+mod catalogue;
 mod coverage;
 mod i18n;
 mod installer;
@@ -69,6 +70,7 @@ fn main() -> ExitCode {
         "keygen" => release::keygen(rest),
         "release" => release::release(rest),
         "publish" => release::publish(rest),
+        "extensions" => catalogue::extensions(rest),
         "version" => version::bump(rest),
         "changelog" => version::changelog(rest),
         "dev" => tools::dev(),

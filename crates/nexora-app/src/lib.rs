@@ -1,6 +1,7 @@
 //! NEXORA desktop application: services, views and entry point.
 
 pub mod assistant;
+pub mod catalogue;
 mod chrome;
 pub mod code_help;
 pub mod commands;

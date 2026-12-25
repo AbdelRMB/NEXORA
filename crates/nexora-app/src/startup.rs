@@ -76,6 +76,11 @@ pub const ENV_E2E_FORGE: &str = "NEXORA_E2E_FORGE";
 pub const ENV_E2E_KUBECTL: &str = "NEXORA_E2E_KUBECTL";
 /// The file "chosen" in one, where the dialog of Windows would open.
 pub const ENV_E2E_PICK: &str = "NEXORA_E2E_PICK";
+/// The server of the catalogue of extensions in one, and the key that signs
+/// it.
+pub const ENV_E2E_CATALOGUE: &str = "NEXORA_E2E_CATALOGUE";
+/// See [`ENV_E2E_CATALOGUE`].
+pub const ENV_E2E_CATALOGUE_KEY: &str = "NEXORA_E2E_CATALOGUE_KEY";
 /// The language of an end-to-end test, instead of that of Windows.
 pub const ENV_E2E_LANGUAGE: &str = "NEXORA_E2E_LANGUAGE";
 /// Set: the times of the last hour are shown as "now" (visual tests).
@@ -280,6 +285,8 @@ pub struct Services {
     pub requests: crate::requests::RequestService,
     /// The extensions the user added.
     pub plugins: crate::plugins::Plugins,
+    /// The extensions that can be installed.
+    pub catalogue: crate::catalogue::Catalogue,
     /// The databases of the user.
     pub databases: crate::databases::DatabaseService,
     /// The Docker engine of this computer.
@@ -466,6 +473,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     Ok(Services {
         sync,
         plugins,
+        catalogue: catalogue(),
         stats: crate::stats::Stats::new(crate::stats::Deps {
             db: db.clone(),
             bus: bus.clone(),
@@ -559,6 +567,19 @@ fn vault() -> nexora_secrets::Store {
     } else {
         nexora_secrets::Store::system()
     }
+}
+
+/// The extensions that can be installed; tests never ask the real server.
+fn catalogue() -> crate::catalogue::Catalogue {
+    use nexora_updates::manifest::PublicKey;
+    if cfg!(test) || e2e().is_some() {
+        let url = std::env::var(ENV_E2E_CATALOGUE).ok();
+        let url = url.filter(|url| on_this_computer(url));
+        let key = std::env::var(ENV_E2E_CATALOGUE_KEY).ok();
+        let key = key.and_then(|key| PublicKey::from_hex(&key).ok());
+        return crate::catalogue::Catalogue::new(url.as_deref(), key);
+    }
+    crate::catalogue::Catalogue::new(nexora_updates::server_url(), nexora_updates::public_key())
 }
 
 /// The updates of this build and this copy.

@@ -328,7 +328,7 @@ fn offered(extensions: &crate::extensions::Extensions, cx: &App) -> Rc<Vec<Comma
             all.extend(
                 crate::plugins::entries(&e.manifest)
                     .iter()
-                    .map(|entry| Command::of_extension(entry, &e.manifest.name, title(&entry.id))),
+                    .map(|entry| Command::of_extension(entry, &title(&e.manifest.id), title(&entry.id))),
             );
         }
     }

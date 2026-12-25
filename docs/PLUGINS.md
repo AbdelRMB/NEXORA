@@ -2,7 +2,7 @@
 
 Une extension déclare ce qu'elle est, ce qu'elle peut faire et ce qu'elle ajoute à l'interface dans un **manifest** JSON. Les modules GitHub, Tâches, Notes, Snippets, Environnements, Statistiques, GitLab et Bitbucket, Docker, Kubernetes et Bases de données sont déclarés de cette façon et se désactivent dans la page *Extensions*. GitLab et Bitbucket, Docker, Kubernetes et Bases de données sont désactivés tant que l'utilisateur ne les active pas (`OPTIONAL` dans `registry.rs`). Projets, Git et Terminaux font partie du cœur de l'application et ne se désactivent pas.
 
-L'utilisateur peut aussi installer une extension depuis un fichier `.dwx`. Il n'y a pas de catalogue : chacun se procure les fichiers où il veut.
+La page *Extensions* montre ce qui est installé et ce qui peut l'être : les modules de l'application et les extensions du catalogue. L'utilisateur peut aussi installer une extension depuis un fichier `.dwx`.
 
 ## Manifest
 
@@ -17,7 +17,7 @@ Schéma : [`crates/nexora-plugins/schema/manifest.schema.json`](../crates/nexora
 | `author` · `license` | oui | Auteur · identifiant SPDX |
 | `permissions` | non | Voir plus bas |
 | `contributes` | non | `views`, `commands`, `widgets`, `searchProviders`, `statusBarItems`, `settings` : listes d'identifiants, 100 au plus chacune |
-| `titles` | pour une extension installée | Nom de chaque page et commande de `contributes` : `{ "<identifiant>": { "en": "…", "fr": "…" } }`, 60 caractères au plus, `fr` facultatif |
+| `titles` | pour une extension installée | Nom de chaque page et commande de `contributes`, et de l'extension elle-même sous son `id` (facultatif) : `{ "<identifiant>": { "en": "…", "fr": "…" } }`, 60 caractères au plus, `fr` facultatif |
 | `activationEvents` | non | `onStartup`, `onView:<id>`, `onCommand:<id>`. Lus et vérifiés ; les modules de l'application n'en dépendent pas |
 
 ```json
@@ -76,6 +76,18 @@ Les longueurs prennent quatre octets, le moins significatif d'abord. La signatur
 - **Suppression** : efface le fichier, les données, les permissions et le journal de l'extension.
 
 Le fichier est gardé dans la base (`plugin_packages`) et vérifié à chaque démarrage.
+
+### Le catalogue
+
+`extensions.json`, sur le serveur des mises à jour : pour chaque extension, son identifiant, son nom et sa description (anglais, français), sa version, `engine`, son auteur, ses permissions, et le nom, la taille et l'empreinte SHA-256 de son fichier `.dwx`. Le catalogue est signé par la clé des mises à jour (1 Mio au plus) ; une signature, une taille ou une empreinte fausse fait tout refuser. Il est relu au plus toutes les 30 minutes, ou avec le bouton *Actualiser*. Une extension du catalogue passe ensuite par les mêmes contrôles et le même accord qu'un fichier.
+
+`cargo xtask extensions` compile et signe les extensions de `sdk/extensions` ; `--publish` les envoie. Une extension y a un dossier avec `manifest.json`, `listing.json` (description en français) et son code :
+
+| Extension | Rôle | Permissions |
+|---|---|---|
+| `todos` | Commentaires TODO, FIXME et HACK d'un projet | `projects:read`, `files:read:project` |
+| `pending` | Projets avec des changements à commiter, à envoyer ou à récupérer | `projects:read`, `git:read` |
+| `toolbox` | JSON, Base64 et URL | aucune |
 
 ### Exécution
 

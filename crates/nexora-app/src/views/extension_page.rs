@@ -80,7 +80,7 @@ impl ExtensionPage {
         };
         let mut page = Self {
             plugins: services.plugins.clone(),
-            name: manifest.name.clone().into(),
+            name: title_of(manifest, &manifest.id, cx).into(),
             title: title_of(manifest, &entry.id, cx).into(),
             entry,
             blocks: Vec::new(),

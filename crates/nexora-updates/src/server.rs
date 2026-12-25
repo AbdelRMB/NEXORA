@@ -10,6 +10,7 @@ use nexora_core::{AppError, ErrorCode};
 use sha2::{Digest, Sha256};
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
+use crate::catalogue;
 use crate::manifest::{self, Channel, Installer, MAX_MANIFEST};
 
 /// Longest wait for an answer.
@@ -103,9 +104,42 @@ impl Server {
     /// `UPDATE_UNAVAILABLE` (network, server error), `UPDATE_INVALID`
     /// (too large).
     pub fn manifest(&self, channel: Channel) -> Result<Option<Vec<u8>>, AppError> {
+        self.small(channel.manifest_file(), MAX_MANIFEST)
+    }
+
+    /// The catalogue of extensions, unchecked (see [`catalogue::open`]);
+    /// `None` when the server has none.
+    ///
+    /// # Errors
+    ///
+    /// As [`Server::manifest`].
+    pub fn catalogue(&self) -> Result<Option<Vec<u8>>, AppError> {
+        self.small(catalogue::FILE, catalogue::MAX_CATALOGUE)
+    }
+
+    /// The file of an extension, once its size and fingerprint match.
+    ///
+    /// # Errors
+    ///
+    /// `UPDATE_UNAVAILABLE`, `UPDATE_INVALID`.
+    pub fn extension(&self, file: &Installer) -> Result<Vec<u8>, AppError> {
+        if !manifest::plain_name(&file.file, ".dwx") || file.size > catalogue::MAX_EXTENSION {
+            return Err(invalid("file"));
+        }
+        let bytes = self
+            .small(&file.file, file.size)?
+            .ok_or_else(|| unavailable("status 404"))?;
+        if bytes.len() as u64 != file.size || hex::encode(Sha256::digest(&bytes)) != file.sha256 {
+            return Err(invalid("sha256"));
+        }
+        Ok(bytes)
+    }
+
+    /// A file of `max` bytes at most, in memory; `None`: not there.
+    fn small(&self, file: &str, max: u64) -> Result<Option<Vec<u8>>, AppError> {
         let mut response = self
             .agent
-            .get(&self.url(channel.manifest_file()))
+            .get(&self.url(file))
             .header("Cache-Control", "no-cache")
             .call()
             .map_err(unavailable)?;
@@ -118,7 +152,7 @@ impl Server {
         response
             .body_mut()
             .with_config()
-            .limit(MAX_MANIFEST)
+            .limit(max)
             .read_to_vec()
             .map(Some)
             .map_err(|e| match e {

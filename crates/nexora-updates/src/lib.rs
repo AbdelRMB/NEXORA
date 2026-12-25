@@ -3,10 +3,12 @@
 //!
 //! - [`manifest`]: the signed envelope, its checks, and the signing used
 //!   by `cargo xtask release`;
+//! - [`catalogue`]: the extensions that can be installed;
 //! - [`server`]: reading the manifest and downloading an installer;
 //! - [`install`]: where this copy is installed, and the update in
 //!   progress across a restart.
 
+pub mod catalogue;
 pub mod install;
 pub mod manifest;
 pub mod server;

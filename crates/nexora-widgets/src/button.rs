@@ -115,6 +115,10 @@ pub struct Button {
     variant: ButtonVariant,
     size: ButtonSize,
     icon: Option<IconName>,
+    trailing: Option<IconName>,
+    /// Read by screen readers instead of the label.
+    name: Option<Text>,
+    tooltip: Option<Text>,
     loading: bool,
     disabled: bool,
     pressed: bool,
@@ -142,6 +146,9 @@ impl Button {
             variant: ButtonVariant::Secondary,
             size: ButtonSize::Sm,
             icon: None,
+            trailing: None,
+            name: None,
+            tooltip: None,
             loading: false,
             disabled: false,
             pressed: false,
@@ -176,6 +183,27 @@ impl Button {
     #[must_use]
     pub fn icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// An icon after the label, which is cut when it is long.
+    #[must_use]
+    pub fn trailing_icon(mut self, icon: IconName) -> Self {
+        self.trailing = Some(icon);
+        self
+    }
+
+    /// What screen readers say, when the label alone is not enough.
+    #[must_use]
+    pub fn accessible_name(mut self, name: impl Into<Text>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    /// More about the action, shown on hover.
+    #[must_use]
+    pub fn tooltip(mut self, about: impl Into<Text>) -> Self {
+        self.tooltip = Some(about.into());
         self
     }
 
@@ -237,7 +265,8 @@ impl RenderOnce for Button {
         } else {
             self.icon.map(|i| Icon::new(i).size(IconSize::Sm).color(c.fg))
         };
-        base(self.id, label.clone(), &theme, self.focus.as_ref(), inert)
+        let name = self.name.as_ref().map_or_else(|| label.clone(), |n| tr(n, cx));
+        base(self.id, name, &theme, self.focus.as_ref(), inert)
             .h(px(self.size.height()))
             .gap(px(gap))
             .px(px(pad))
@@ -248,7 +277,13 @@ impl RenderOnce for Button {
             .map(|d| text_size(d, size))
             .when_some(self.tab, |d, selected| d.role(Role::Tab).aria_selected(selected))
             .when_some(leading, ParentElement::child)
-            .child(label)
+            .map(|d| match self.trailing {
+                Some(icon) => d
+                    .child(div().max_w(px(260.0)).truncate().child(label))
+                    .child(Icon::new(icon).size(IconSize::Xs).color(c.fg)),
+                None => d.child(label),
+            })
+            .when_some(self.tooltip, |d, about| d.tooltip(tooltip(about, None)))
             .when_some(self.on_click.filter(|_| !inert), |d, handler| {
                 d.on_click(move |event, window, cx| handler(event, window, cx))
             })

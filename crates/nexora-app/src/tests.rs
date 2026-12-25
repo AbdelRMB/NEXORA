@@ -3303,7 +3303,7 @@ fn a_module_turned_off_leaves_the_interface(cx: &mut TestAppContext) {
     assert!(!link(f.cx) && !command(&f.shell, f.cx));
     assert!(!f.services.extensions.searches(crate::search::Source::Note));
     // The page says so, and gives the module back.
-    assert!(testing::click(f.cx, Role::Button, "Turn on"));
+    assert!(testing::click(f.cx, Role::Button, "Install"));
     f.cx.run_until_parked();
     f.cx.executor().advance_clock(std::time::Duration::from_secs(1));
     f.cx.run_until_parked();
@@ -3314,11 +3314,13 @@ fn a_module_turned_off_leaves_the_interface(cx: &mut TestAppContext) {
         s.navigate(Route::Page(Page::Extensions), window, cx);
     });
     f.cx.run_until_parked();
-    // Turning off asks first.
-    assert!(testing::click(f.cx, Role::Switch, "Extension Snippets"));
+    // Uninstalling asks first.
+    assert!(testing::click(f.cx, Role::ListItem, "Snippets"));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::Button, "Uninstall"));
     f.cx.run_until_parked();
     assert!(f.services.extensions.enabled("com.nexora.snippets"));
-    assert!(testing::click(f.cx, Role::Button, "Turn off"));
+    assert!(testing::click(f.cx, Role::Button, "Uninstall"));
     f.cx.run_until_parked();
     assert!(!f.services.extensions.enabled("com.nexora.snippets"));
 }

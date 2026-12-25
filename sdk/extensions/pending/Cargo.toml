@@ -1,0 +1,13 @@
+[package]
+name = "pending"
+description = "Shows the projects with changes to commit, or commits to push or pull."
+version = "1.0.0"
+edition = "2024"
+license = "LicenseRef-PolyForm-Strict-1.0.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+nexora-extension = { path = "../../nexora-extension" }

@@ -2,7 +2,7 @@
 # whose crates they never use.
 [workspace]
 resolver = "3"
-members = ["nexora-extension", "hello"]
+members = ["nexora-extension", "hello", "extensions/*"]
 
 [profile.release]
 opt-level = "s"

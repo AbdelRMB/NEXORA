@@ -1,0 +1,29 @@
+{
+  "$schema": "../../../crates/nexora-plugins/schema/manifest.schema.json",
+  "id": "app.nexora.pending",
+  "name": "Unfinished work",
+  "version": "1.0.0",
+  "engine": "^1.1",
+  "description": "Shows the projects with changes to commit, or commits to push or pull.",
+  "author": "NEXORA",
+  "license": "LicenseRef-PolyForm-Strict-1.0.0",
+  "permissions": [
+    "projects:read",
+    "git:read"
+  ],
+  "contributes": {
+    "views": [
+      "app.nexora.pending.page"
+    ]
+  },
+  "titles": {
+    "app.nexora.pending": {
+      "en": "Unfinished work",
+      "fr": "Travail en attente"
+    },
+    "app.nexora.pending.page": {
+      "en": "See what is left",
+      "fr": "Voir ce qui reste"
+    }
+  }
+}

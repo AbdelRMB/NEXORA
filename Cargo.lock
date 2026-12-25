@@ -8426,6 +8426,7 @@ name = "xtask"
 version = "0.1.0-alpha.20"
 dependencies = [
  "getrandom 0.3.4",
+ "nexora-plugins",
  "nexora-secrets",
  "nexora-updates",
  "serde_json",

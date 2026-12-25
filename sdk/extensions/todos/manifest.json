@@ -1,0 +1,29 @@
+{
+  "$schema": "../../../crates/nexora-plugins/schema/manifest.schema.json",
+  "id": "app.nexora.todos",
+  "name": "To-do finder",
+  "version": "1.0.0",
+  "engine": "^1.1",
+  "description": "Lists the TODO, FIXME and HACK comments left in the code of a project.",
+  "author": "NEXORA",
+  "license": "LicenseRef-PolyForm-Strict-1.0.0",
+  "permissions": [
+    "projects:read",
+    "files:read:project"
+  ],
+  "contributes": {
+    "views": [
+      "app.nexora.todos.page"
+    ]
+  },
+  "titles": {
+    "app.nexora.todos": {
+      "en": "To-do finder",
+      "fr": "Chercheur de TODO"
+    },
+    "app.nexora.todos.page": {
+      "en": "Find to-dos",
+      "fr": "Trouver les TODO"
+    }
+  }
+}

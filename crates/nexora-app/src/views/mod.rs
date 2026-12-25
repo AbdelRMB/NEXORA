@@ -148,7 +148,7 @@ pub fn build(
         // The settings have their own route: this one is never made.
         Route::Page(Page::Extensions | Page::Settings) => {
             let services = services.clone();
-            cx.new(|cx| extensions::ExtensionsView::new(services, shell, cx))
+            cx.new(|cx| extensions::ExtensionsView::new(services, shell, window, cx))
                 .into()
         }
     }

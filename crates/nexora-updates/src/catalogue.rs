@@ -1,0 +1,206 @@
+//! The catalogue of extensions: `extensions.json` on the update server,
+//! signed like the manifest of an update, and the `.dwx` files next to it.
+
+use std::collections::BTreeSet;
+
+use nexora_core::{AppError, ErrorCode};
+use serde::{Deserialize, Serialize};
+
+use crate::manifest::{Installer, Notes, PublicKey, SecretKey, is_sha256, plain_name, seal, unseal};
+
+/// Name of the catalogue on the server.
+pub const FILE: &str = "extensions.json";
+/// Largest catalogue read.
+pub const MAX_CATALOGUE: u64 = 1024 * 1024;
+/// Largest extension.
+pub const MAX_EXTENSION: u64 = 8 * 1024 * 1024;
+/// Most extensions listed.
+const MAX_LISTED: usize = 1_000;
+/// Longest text of an entry.
+const MAX_TEXT: usize = 500;
+
+fn invalid(reason: &str) -> AppError {
+    AppError::new(ErrorCode::UpdateInvalid).param("reason", reason)
+}
+
+/// What the signed text is: a manifest of update is never read as a
+/// catalogue, nor the other way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Extensions,
+}
+
+/// An extension that can be installed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listed {
+    /// Its identifier.
+    pub id: String,
+    /// Its name.
+    pub name: Notes,
+    /// Its version.
+    pub version: String,
+    /// The versions of the interface of extensions it accepts.
+    pub engine: String,
+    /// Its author.
+    pub author: String,
+    /// What it does.
+    pub description: Notes,
+    /// The permissions it asks for.
+    #[serde(default)]
+    pub permissions: Vec<String>,
+    /// Its file, next to the catalogue.
+    pub file: Installer,
+}
+
+impl Listed {
+    /// Whether this version of the application can run it; `api`: the
+    /// version of its interface of extensions.
+    #[must_use]
+    pub fn accepts(&self, api: &str) -> bool {
+        match (
+            semver::VersionReq::parse(&self.engine),
+            semver::Version::parse(api),
+        ) {
+            (Ok(engine), Ok(api)) => engine.matches(&api),
+            _ => false,
+        }
+    }
+
+    fn valid(&self) -> Result<(), AppError> {
+        let texts = [&self.name.en, &self.author, &self.description.en];
+        let short = |t: &&String| !t.trim().is_empty() && t.chars().count() <= MAX_TEXT;
+        if self.id.is_empty() || self.id.len() > 100 || !texts.iter().all(short) {
+            return Err(invalid("payload"));
+        }
+        let french = [&self.name.fr, &self.description.fr];
+        if french.iter().any(|t| t.chars().count() > MAX_TEXT) {
+            return Err(invalid("payload"));
+        }
+        if semver::Version::parse(&self.version).is_err() || semver::VersionReq::parse(&self.engine).is_err()
+        {
+            return Err(invalid("version"));
+        }
+        if !plain_name(&self.file.file, ".dwx") || self.file.size == 0 || self.file.size > MAX_EXTENSION {
+            return Err(invalid("file"));
+        }
+        if !is_sha256(&self.file.sha256) {
+            return Err(invalid("sha256"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Catalogue {
+    kind: Kind,
+    extensions: Vec<Listed>,
+}
+
+fn validate(list: &[Listed]) -> Result<(), AppError> {
+    let ids: BTreeSet<&str> = list.iter().map(|e| e.id.as_str()).collect();
+    if list.len() > MAX_LISTED || ids.len() != list.len() {
+        return Err(invalid("payload"));
+    }
+    list.iter().try_for_each(Listed::valid)
+}
+
+/// The signed catalogue of `extensions`.
+///
+/// # Errors
+///
+/// `UPDATE_INVALID` when an entry is not valid.
+pub fn sign(extensions: Vec<Listed>, key: &SecretKey) -> Result<String, AppError> {
+    validate(&extensions)?;
+    let catalogue = Catalogue {
+        kind: Kind::Extensions,
+        extensions,
+    };
+    seal(
+        serde_json::to_string_pretty(&catalogue).map_err(|_| invalid("payload"))?,
+        key,
+    )
+}
+
+/// The extensions of a catalogue, once its signature and content are
+/// checked.
+///
+/// # Errors
+///
+/// `UPDATE_INVALID`, as [`manifest::open`](crate::manifest::open).
+pub fn open(bytes: &[u8], key: &PublicKey) -> Result<Vec<Listed>, AppError> {
+    let payload = unseal(bytes, MAX_CATALOGUE, key)?;
+    let catalogue: Catalogue = serde_json::from_str(&payload).map_err(|_| invalid("payload"))?;
+    validate(&catalogue.extensions)?;
+    Ok(catalogue.extensions)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "tests")]
+
+    use super::*;
+
+    fn listed(id: &str) -> Listed {
+        Listed {
+            id: id.into(),
+            name: Notes {
+                en: "Tool".into(),
+                fr: String::new(),
+            },
+            version: "1.0.0".into(),
+            engine: "^1.1".into(),
+            author: "Example".into(),
+            description: Notes {
+                en: "A tool.".into(),
+                fr: String::new(),
+            },
+            permissions: vec!["projects:read".into()],
+            file: Installer {
+                file: format!("{id}-1.0.0.dwx"),
+                size: 10,
+                sha256: "a".repeat(64),
+            },
+        }
+    }
+
+    #[test]
+    fn only_what_was_signed_opens() {
+        let key = SecretKey::from_bytes(&[3; 32]);
+        let list = vec![listed("com.example.a"), listed("com.example.b")];
+        let signed = sign(list.clone(), &key).unwrap();
+        assert_eq!(open(signed.as_bytes(), &key.public_key()).unwrap(), list);
+        let other = SecretKey::from_bytes(&[4; 32]).public_key();
+        assert!(open(signed.as_bytes(), &other).is_err());
+        let changed = signed.replace("Tool", "Evil");
+        assert!(open(changed.as_bytes(), &key.public_key()).is_err());
+        // Signed too, but not a manifest of update.
+        assert!(crate::manifest::open(signed.as_bytes(), &key.public_key()).is_err());
+    }
+
+    #[test]
+    fn an_entry_out_of_the_rules_is_refused() {
+        let key = SecretKey::from_bytes(&[3; 32]);
+        assert!(sign(vec![listed("a"), listed("a")], &key).is_err(), "twice");
+        let bad: [fn(&mut Listed); 6] = [
+            |e| e.file.file = "../a.dwx".into(),
+            |e| e.file.file = "a.exe".into(),
+            |e| e.file.size = MAX_EXTENSION + 1,
+            |e| e.file.sha256 = "A".repeat(64),
+            |e| e.version = "one".into(),
+            |e| e.name.en = " ".into(),
+        ];
+        for change in bad {
+            let mut entry = listed("com.example.a");
+            change(&mut entry);
+            assert!(sign(vec![entry], &key).is_err());
+        }
+    }
+
+    #[test]
+    fn an_engine_says_which_version_runs_it() {
+        assert!(listed("a").accepts("1.1.0"));
+        assert!(!listed("a").accepts("1.0.0"));
+        assert!(!listed("a").accepts("2.0.0"));
+    }
+}

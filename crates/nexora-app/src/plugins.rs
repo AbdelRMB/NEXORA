@@ -11,6 +11,7 @@ use nexora_db::Db;
 use nexora_plugins::protocol::{Call, Event, HttpCall, Reply, answer};
 use nexora_plugins::{Host, Installed, Manifest, Package, Point, package};
 use nexora_requests::{Ready, Sender};
+use nexora_updates::catalogue::Listed;
 use serde_json::{Value, json};
 
 use crate::extensions::Extensions;
@@ -81,6 +82,8 @@ pub struct Candidate {
     pub package: Package,
     /// The version it replaces.
     pub replaces: Option<String>,
+    /// It comes from the catalogue of NEXORA.
+    pub listed: bool,
     file: Vec<u8>,
 }
 
@@ -171,6 +174,25 @@ impl Plugins {
             return Err(invalid("size"));
         }
         let file = std::fs::read(file).map_err(|e| invalid("format").with_cause(e.kind().to_string()))?;
+        self.candidate(file, false)
+    }
+
+    /// Reads an extension of the catalogue, downloaded. Nothing is
+    /// installed yet.
+    ///
+    /// # Errors
+    ///
+    /// As [`Plugins::read`]; `PLUGIN_INVALID` when it is not the one listed.
+    pub fn read_listed(&self, listed: &Listed, file: Vec<u8>) -> Result<Candidate, AppError> {
+        let candidate = self.candidate(file, true)?;
+        let manifest = &candidate.package.manifest;
+        if manifest.id != listed.id || manifest.version.to_string() != listed.version {
+            return Err(AppError::new(ErrorCode::PluginInvalid).param("reason", "catalogue"));
+        }
+        Ok(candidate)
+    }
+
+    fn candidate(&self, file: Vec<u8>, listed: bool) -> Result<Candidate, AppError> {
         let package = Package::open(&file)?;
         let current = self.package(&package.manifest.id);
         if let Some(current) = &current {
@@ -179,6 +201,7 @@ impl Plugins {
         Ok(Candidate {
             package,
             replaces: current.map(|c| c.manifest.version.to_string()),
+            listed,
             file,
         })
     }

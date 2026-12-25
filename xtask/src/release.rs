@@ -149,7 +149,7 @@ fn build(args: &[String]) -> Result<Built, String> {
 
 /// `host:/absolute/folder`, as `scp` takes it, without characters a
 /// remote shell would read.
-fn parse_target(target: &str) -> Result<(&str, &str), String> {
+pub(crate) fn parse_target(target: &str) -> Result<(&str, &str), String> {
     let bad = || format!("NEXORA_PUBLISH_TARGET `{target}` is not host:/absolute/folder");
     let (host, dir) = target.split_once(':').ok_or_else(bad)?;
     let safe = |s: &str| {
@@ -167,6 +167,18 @@ fn parse_target(target: &str) -> Result<(&str, &str), String> {
         return Err(bad());
     }
     Ok((host, dir.trim_end_matches('/')))
+}
+
+/// Sends `file` of `from` to the server under a temporary name, then
+/// renames it: never half a file is served.
+pub(crate) fn send(from: &Path, file: &str, host: &str, dir: &str) -> Result<(), String> {
+    let local = from.join(file);
+    let local = local.to_str().ok_or("path is not UTF-8")?;
+    let partial = format!("{dir}/.{file}.part");
+    tools::run("scp", &["-q", local, &format!("{host}:{partial}")])?;
+    tools::run("ssh", &[host, "mv", "-f", &partial, &format!("{dir}/{file}")])?;
+    println!("sent {file}");
+    Ok(())
 }
 
 /// `cargo xtask publish`: lint, tests, `release`, then the installers and
@@ -228,13 +240,7 @@ pub fn publish(args: &[String]) -> Result<(), String> {
     )?;
     println!("sent {}", built.inventory);
     for manifest in &built.manifests {
-        let local = built.dir.join(manifest);
-        let local = local.to_str().ok_or("manifest path is not UTF-8")?;
-        // Written under a temporary name then renamed: never half a file.
-        let partial = remote(&format!(".{manifest}.part"));
-        tools::run("scp", &["-q", local, &format!("{host}:{partial}")])?;
-        tools::run("ssh", &[host, "mv", "-f", &partial, &remote(manifest)])?;
-        println!("sent {manifest}");
+        send(&built.dir, manifest, host, dir)?;
     }
     let manifest = built.manifests.last().copied().unwrap_or("beta.json");
     let online = tools::output(
@@ -249,7 +255,7 @@ pub fn publish(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn signing_key() -> Result<SecretKey, String> {
+pub(crate) fn signing_key() -> Result<SecretKey, String> {
     let secret = store()
         .get(KEY_REF)
         .map_err(|_| "no signing key in the Windows vault: run cargo xtask keygen (or restore it)")?;
@@ -280,7 +286,7 @@ fn read_notes(args: &[String], name: &str) -> Result<String, String> {
     }
 }
 
-fn flag(args: &[String], name: &str) -> Option<String> {
+pub(crate) fn flag(args: &[String], name: &str) -> Option<String> {
     args.iter()
         .position(|a| a == name)
         .and_then(|i| args.get(i + 1))

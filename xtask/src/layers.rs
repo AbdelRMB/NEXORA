@@ -191,7 +191,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
         ],
     ),
     // Release tools: the update signing and the vault of the signing key.
-    ("xtask", &["nexora-secrets", "nexora-updates"]),
+    ("xtask", &["nexora-plugins", "nexora-secrets", "nexora-updates"]),
     // Throwaway prototypes (prototypes/): no NEXORA dependency, removed after their phase.
     ("proto-r01", &[]),
 ];

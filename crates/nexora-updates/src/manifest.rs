@@ -182,6 +182,11 @@ impl SecretKey {
 pub fn sign(release: &Release, key: &SecretKey) -> Result<String, AppError> {
     validate(release)?;
     let payload = serde_json::to_string_pretty(release).map_err(|_| invalid("payload"))?;
+    seal(payload, key)
+}
+
+/// `payload` with its signature.
+pub(crate) fn seal(payload: String, key: &SecretKey) -> Result<String, AppError> {
     let signature = key.0.sign(payload.as_bytes());
     let envelope = Envelope {
         payload,
@@ -190,14 +195,10 @@ pub fn sign(release: &Release, key: &SecretKey) -> Result<String, AppError> {
     serde_json::to_string_pretty(&envelope).map_err(|_| invalid("payload"))
 }
 
-/// The release of a manifest, once its signature and content are checked.
-///
-/// # Errors
-///
-/// `UPDATE_INVALID` with a `reason`: `size`, `format`, `signature`,
-/// `payload`, `version`, `file`, `sha256`.
-pub fn open(bytes: &[u8], key: &PublicKey) -> Result<Release, AppError> {
-    if bytes.len() as u64 > MAX_MANIFEST {
+/// The payload of [`seal`], once its signature is checked; `max`: the
+/// largest file read.
+pub(crate) fn unseal(bytes: &[u8], max: u64, key: &PublicKey) -> Result<String, AppError> {
+    if bytes.len() as u64 > max {
         return Err(invalid("size"));
     }
     let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| invalid("format"))?;
@@ -208,7 +209,18 @@ pub fn open(bytes: &[u8], key: &PublicKey) -> Result<Release, AppError> {
     key.0
         .verify_strict(envelope.payload.as_bytes(), &Signature::from_bytes(&signature))
         .map_err(|_| invalid("signature"))?;
-    let release: Release = serde_json::from_str(&envelope.payload).map_err(|_| invalid("payload"))?;
+    Ok(envelope.payload)
+}
+
+/// The release of a manifest, once its signature and content are checked.
+///
+/// # Errors
+///
+/// `UPDATE_INVALID` with a `reason`: `size`, `format`, `signature`,
+/// `payload`, `version`, `file`, `sha256`.
+pub fn open(bytes: &[u8], key: &PublicKey) -> Result<Release, AppError> {
+    let payload = unseal(bytes, MAX_MANIFEST, key)?;
+    let release: Release = serde_json::from_str(&payload).map_err(|_| invalid("payload"))?;
     validate(&release)?;
     Ok(release)
 }
@@ -217,7 +229,12 @@ pub fn open(bytes: &[u8], key: &PublicKey) -> Result<Release, AppError> {
 /// traversal, `.exe`.
 #[must_use]
 pub fn valid_file_name(name: &str) -> bool {
-    let Some(stem) = name.strip_suffix(".exe") else {
+    plain_name(name, ".exe")
+}
+
+/// Whether `name` is a plain file name that ends with `end`.
+pub(crate) fn plain_name(name: &str, end: &str) -> bool {
+    let Some(stem) = name.strip_suffix(end) else {
         return false;
     };
     !stem.is_empty()
@@ -229,6 +246,11 @@ pub fn valid_file_name(name: &str) -> bool {
         && !stem.contains("..")
 }
 
+/// Whether `text` is a SHA-256 in lower-case hexadecimal.
+pub(crate) fn is_sha256(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 fn validate(release: &Release) -> Result<(), AppError> {
     if semver::Version::parse(&release.version).is_err() {
         return Err(invalid("version"));
@@ -237,12 +259,7 @@ fn validate(release: &Release) -> Result<(), AppError> {
         if !valid_file_name(&installer.file) || installer.size == 0 || installer.size > MAX_INSTALLER {
             return Err(invalid("file"));
         }
-        if installer.sha256.len() != 64
-            || !installer
-                .sha256
-                .bytes()
-                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        {
+        if !is_sha256(&installer.sha256) {
             return Err(invalid("sha256"));
         }
     }

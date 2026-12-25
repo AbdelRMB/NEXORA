@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../crates/nexora-plugins/schema/manifest.schema.json",
+  "id": "app.nexora.toolbox",
+  "name": "Text toolbox",
+  "version": "1.0.0",
+  "engine": "^1.1",
+  "description": "Formats JSON, encodes and decodes Base64 and URLs. Works offline.",
+  "author": "NEXORA",
+  "license": "LicenseRef-PolyForm-Strict-1.0.0",
+  "permissions": [],
+  "contributes": {
+    "views": [
+      "app.nexora.toolbox.page"
+    ]
+  },
+  "titles": {
+    "app.nexora.toolbox": {
+      "en": "Text toolbox",
+      "fr": "Boîte à outils texte"
+    },
+    "app.nexora.toolbox.page": {
+      "en": "Open the toolbox",
+      "fr": "Ouvrir la boîte à outils"
+    }
+  }
+}

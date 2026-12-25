@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 getrandom.workspace = true
+nexora-plugins.workspace = true
 nexora-secrets.workspace = true
 nexora-updates.workspace = true
 serde_json.workspace = true
