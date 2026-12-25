@@ -99,7 +99,7 @@ Les objectifs de mémoire visaient cinq projets : avec cent fois plus, ils sont 
 
 `crates/nexora-e2e/tests/endurance.rs` refait le même travail en boucle (toutes les pages, tous les onglets d'un projet, un terminal ouvert puis fermé) et surveille le processus. Le test échoue si la fin dépasse le début de 40 Mo, 6 threads ou 150 handles.
 
-Session de 4 minutes, 56 tours : mémoire privée de 97 à 99 Mo, threads de 76 à 79, handles de 738 à 746. Aucune croissance.
+Session d'une heure, 640 tours : threads et handles stables (76 et 733), mais mémoire privée de 96 à 112 Mo, soit environ 4 Ko par page ouverte. Cause : les écouteurs d'événements d'une page fermée attendaient leur événement pour disparaître, et certains n'arrivent jamais. Corrigé (`nexora_ui::state`) : après 600 changements de page, 101 Mo au début comme à la fin. Le test `a_page_left_keeps_nothing` vérifie qu'aucune vue fermée ne reste.
 
 ### Taille du binaire
 

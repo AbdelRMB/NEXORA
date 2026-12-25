@@ -15,12 +15,34 @@ use futures::channel::mpsc;
 use gpui::{App, AppContext, Context, Global, Task, WeakEntity};
 use nexora_core::{AppError, Bus, Event, EventName};
 
-type Handler = Box<dyn FnMut(&Event, &mut App) -> bool>;
+type Run = Box<dyn FnMut(&Event, &mut App)>;
+
+struct Listener {
+    names: &'static [EventName],
+    /// Whether its view still exists.
+    alive: Box<dyn Fn() -> bool>,
+    run: Run,
+}
 
 #[derive(Default)]
 struct Listeners {
-    // (event names, handler returning false once its view is gone)
-    list: Vec<(&'static [EventName], Handler)>,
+    list: Vec<Listener>,
+    /// The length at which those of the views gone are looked for: some
+    /// events never come, and would never clean them.
+    crowded: usize,
+}
+
+/// Below this, the listeners of the views gone wait.
+const FEW: usize = 64;
+
+impl Listeners {
+    fn add(&mut self, listener: Listener) {
+        if self.list.len() >= self.crowded.max(FEW) {
+            self.list.retain(|l| (l.alive)());
+            self.crowded = self.list.len() * 2;
+        }
+        self.list.push(listener);
+    }
 }
 
 /// Forwards the events of the core bus to the views. Installed once per
@@ -93,7 +115,12 @@ fn dispatch(listeners: &Rc<RefCell<Listeners>>, event: &Event, cx: &mut gpui::As
     // Handlers run without the borrow: they may register others.
     let mut list = std::mem::take(&mut listeners.borrow_mut().list);
     cx.update(|cx| {
-        list.retain_mut(|(names, handler)| !names.contains(&event.name) || handler(event, cx));
+        for listener in &mut list {
+            if listener.names.contains(&event.name) {
+                (listener.run)(event, cx);
+            }
+        }
+        list.retain(|l| (l.alive)());
     });
     let mut current = listeners.borrow_mut();
     list.append(&mut current.list);
@@ -111,9 +138,15 @@ pub fn observe_events<V: 'static>(
     let Some(bridge) = cx.try_global::<BusBridge>() else {
         return;
     };
-    let boxed: Handler =
-        Box::new(move |event, cx| view.update(cx, |view, cx| handler(view, event, cx)).is_ok());
-    bridge.listeners.borrow_mut().list.push((names, boxed));
+    let there = view.clone();
+    let listener = Listener {
+        names,
+        alive: Box::new(move || there.is_upgradable()),
+        run: Box::new(move |event, cx| {
+            let _ = view.update(cx, |view, cx| handler(view, event, cx));
+        }),
+    };
+    bridge.listeners.borrow_mut().add(listener);
 }
 
 /// A value loaded in the background.
@@ -240,6 +273,28 @@ mod tests {
             cx.update(|cx| cx.global::<BusBridge>().listeners.borrow().list.len()),
             0
         );
+    }
+
+    #[gpui::test]
+    fn views_gone_are_forgotten_without_their_event(cx: &mut TestAppContext) {
+        let bus = Bus::default();
+        cx.update(|cx| BusBridge::install(&bus, cx));
+        let watch = |cx: &mut TestAppContext| {
+            cx.new(|cx| {
+                observe_events(cx, &[PING], |this: &mut Counter, _, _| this.pings += 1);
+                Counter::default()
+            })
+        };
+        let kept = watch(cx);
+        for _ in 0..FEW * 10 {
+            drop(watch(cx));
+            cx.run_until_parked();
+        }
+        let list = cx.update(|cx| cx.global::<BusBridge>().listeners.borrow().list.len());
+        assert!(list <= FEW, "{list} listeners");
+        bus.notify(PING);
+        settle(cx);
+        assert_eq!(kept.read_with(cx, |v, _| v.pings), 1);
     }
 
     #[gpui::test]

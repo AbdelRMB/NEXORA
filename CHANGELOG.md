@@ -102,6 +102,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - GitHub : les listes d’issues, de pull requests, d’exécutions et de releases s’utilisent au clavier et avec un lecteur d’écran.
 - Une infobulle ne recouvre plus un dialogue qui vient de s’ouvrir.
 - Les emojis s’affichent en couleur.
+- Mémoire : changer souvent de page n’en consomme plus un peu à chaque fois.
 
 ### Modifié
 

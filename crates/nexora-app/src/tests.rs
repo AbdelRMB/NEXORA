@@ -3,14 +3,14 @@
 
 use std::sync::Arc;
 
-use gpui::{Entity, Role, TestAppContext, VisualTestContext};
+use gpui::{AppContext as _, Entity, Role, TestAppContext, VisualTestContext};
 use nexora_i18n::Lang;
 use nexora_platform::paths::AppPaths;
 use nexora_ui::testing::{self, Tree};
 use nexora_ui::theme::Theme;
 
 use crate::layout::Layout;
-use crate::nav::{Page, Route, SettingsSection};
+use crate::nav::{Page, ProjectTab, Route, SettingsSection};
 use crate::shell::{Shell, ShellFiles};
 
 struct Fixture<'a> {
@@ -369,7 +369,7 @@ fn the_git_tab_shows_the_changes_and_stages_them(cx: &mut TestAppContext) {
         .unwrap();
     let uuid = uuid::Uuid::parse_str(&id).unwrap();
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Git), window, cx);
+        s.navigate(Route::Project(uuid, ProjectTab::Git), window, cx);
     });
     f.cx.run_until_parked();
     f.cx.executor().advance_clock(std::time::Duration::from_secs(1));
@@ -465,7 +465,7 @@ fn one_line_of_a_file_is_staged_from_its_diff(cx: &mut TestAppContext) {
         .unwrap();
     let uuid = uuid::Uuid::parse_str(&id).unwrap();
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Git), window, cx);
+        s.navigate(Route::Project(uuid, ProjectTab::Git), window, cx);
     });
     let settle = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
@@ -544,7 +544,7 @@ fn the_rows_of_the_changes_do_not_overlap(cx: &mut TestAppContext) {
         .unwrap();
     let uuid = uuid::Uuid::parse_str(&id).unwrap();
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Git), window, cx);
+        s.navigate(Route::Project(uuid, ProjectTab::Git), window, cx);
     });
     f.cx.run_until_parked();
     f.cx.executor().advance_clock(std::time::Duration::from_secs(1));
@@ -764,7 +764,7 @@ fn a_branch_is_merged_from_its_menu_and_the_commit_can_be_undone(cx: &mut TestAp
         .unwrap();
     let uuid = uuid::Uuid::parse_str(&id).unwrap();
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Git), window, cx);
+        s.navigate(Route::Project(uuid, ProjectTab::Git), window, cx);
     });
     let settle = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
@@ -841,7 +841,7 @@ fn a_branch_is_rebased_and_the_commit_in_conflict_skipped(cx: &mut TestAppContex
         .unwrap();
     let uuid = uuid::Uuid::parse_str(&id).unwrap();
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Git), window, cx);
+        s.navigate(Route::Project(uuid, ProjectTab::Git), window, cx);
     });
     let settle = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
@@ -869,10 +869,7 @@ fn a_branch_is_rebased_and_the_commit_in_conflict_skipped(cx: &mut TestAppContex
     // No event reaches the view here: it is opened again. The banner
     // offers to skip the commit.
     let reopen = |cx: &mut VisualTestContext| {
-        for route in [
-            Route::of(Page::Tasks),
-            Route::Project(uuid, crate::nav::ProjectTab::Git),
-        ] {
+        for route in [Route::of(Page::Tasks), Route::Project(uuid, ProjectTab::Git)] {
             f.shell
                 .update_in(cx, |s, window, cx| s.navigate(route, window, cx));
             settle(cx);
@@ -920,7 +917,7 @@ fn a_soft_reset_keeps_the_changes_staged(cx: &mut TestAppContext) {
         .unwrap();
     let uuid = uuid::Uuid::parse_str(&id).unwrap();
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Git), window, cx);
+        s.navigate(Route::Project(uuid, ProjectTab::Git), window, cx);
     });
     let settle = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
@@ -976,7 +973,7 @@ fn a_history_search_typed_quickly_shows_its_result(cx: &mut TestAppContext) {
         .unwrap();
     let uuid = uuid::Uuid::parse_str(&id).unwrap();
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Git), window, cx);
+        s.navigate(Route::Project(uuid, ProjectTab::Git), window, cx);
     });
     let settle = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
@@ -1660,7 +1657,7 @@ fn a_merge_conflict_is_resolved_in_the_editor(cx: &mut TestAppContext) {
         .unwrap();
     let uuid = uuid::Uuid::parse_str(&id).unwrap();
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Files), window, cx);
+        s.navigate(Route::Project(uuid, ProjectTab::Files), window, cx);
     });
     let settle = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
@@ -1723,7 +1720,7 @@ fn the_files_left_open_come_back_with_their_changes(cx: &mut TestAppContext) {
     .unwrap();
     let uuid = uuid::Uuid::parse_str(&id).unwrap();
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Files), window, cx);
+        s.navigate(Route::Project(uuid, ProjectTab::Files), window, cx);
     });
     let settle = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
@@ -1800,7 +1797,7 @@ fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
         .unwrap();
     let uuid = uuid::Uuid::parse_str(&id).unwrap();
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Overview), window, cx);
+        s.navigate(Route::Project(uuid, ProjectTab::Overview), window, cx);
     });
     let settle = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
@@ -2053,7 +2050,7 @@ fn the_tree_of_the_files_creates_moves_and_pastes(cx: &mut TestAppContext) {
         .unwrap();
     let uuid = uuid::Uuid::parse_str(&id).unwrap();
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Files), window, cx);
+        s.navigate(Route::Project(uuid, ProjectTab::Files), window, cx);
     });
     let settle = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
@@ -2255,7 +2252,7 @@ fn a_project_shows_its_expected_versions_and_keeps_its_variables(cx: &mut TestAp
         .unwrap();
     let uuid = uuid::Uuid::parse_str(&id).unwrap();
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Overview), window, cx);
+        s.navigate(Route::Project(uuid, ProjectTab::Overview), window, cx);
     });
     f.cx.run_until_parked();
     let tree = Tree::capture(f.cx);
@@ -2269,7 +2266,7 @@ fn a_project_shows_its_expected_versions_and_keeps_its_variables(cx: &mut TestAp
     // Settings: the .env file is imported, its token as a secret.
     f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(2400.0)));
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(Route::Project(uuid, crate::nav::ProjectTab::Settings), window, cx);
+        s.navigate(Route::Project(uuid, ProjectTab::Settings), window, cx);
     });
     f.cx.run_until_parked();
     assert!(testing::click(f.cx, Role::Button, "Import .env"));
@@ -2783,39 +2780,23 @@ fn the_palette_finds_files_commits_and_branches(cx: &mut TestAppContext) {
         cx.run_until_parked();
     };
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(
-            Route::Project(project, crate::nav::ProjectTab::Overview),
-            window,
-            cx,
-        );
+        s.navigate(Route::Project(project, ProjectTab::Overview), window, cx);
     });
     let route = |f: &mut Fixture<'_>| f.shell.read_with(f.cx, |s, _| s.route());
     let mut f = f;
     look(f.cx, "f:export", "export.rs");
-    assert_eq!(
-        route(&mut f),
-        Route::Project(project, crate::nav::ProjectTab::Files)
-    );
+    assert_eq!(route(&mut f), Route::Project(project, ProjectTab::Files));
     look(f.cx, "c:csv", "Write the CSV");
-    assert_eq!(
-        route(&mut f),
-        Route::Project(project, crate::nav::ProjectTab::Git)
-    );
+    assert_eq!(route(&mut f), Route::Project(project, ProjectTab::Git));
     look(f.cx, "b:invoices", "feature/invoices");
-    assert_eq!(
-        route(&mut f),
-        Route::Project(project, crate::nav::ProjectTab::Git)
-    );
+    assert_eq!(route(&mut f), Route::Project(project, ProjectTab::Git));
     let tree = Tree::capture(f.cx);
     // Only the branch found is listed.
     assert!(tree.find(Role::Button, "Actions of feature/invoices").is_some());
     assert!(tree.find(Role::Button, "Actions of main").is_none());
     // Without a prefix, they come under the other results.
     look(f.cx, "export", "export.rs");
-    assert_eq!(
-        route(&mut f),
-        Route::Project(project, crate::nav::ProjectTab::Files)
-    );
+    assert_eq!(route(&mut f), Route::Project(project, ProjectTab::Files));
 }
 
 #[gpui::test]
@@ -3055,7 +3036,7 @@ fn a_project_has_one_window_of_its_own(cx: &mut TestAppContext) {
     let id = uuid::Uuid::parse_str(&id).unwrap();
     let project = |tab| Route::Project(id, tab);
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(project(crate::nav::ProjectTab::Files), window, cx);
+        s.navigate(project(ProjectTab::Files), window, cx);
     });
     for _ in 0..2 {
         let services = f.services.clone();
@@ -3067,12 +3048,12 @@ fn a_project_has_one_window_of_its_own(cx: &mut TestAppContext) {
     f.shell
         .update_in(f.cx, |s, _, _| assert_eq!(s.route(), Route::of(Page::Projects)));
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(project(crate::nav::ProjectTab::Git), window, cx);
+        s.navigate(project(ProjectTab::Git), window, cx);
     });
     f.cx.run_until_parked();
     let route =
         |cx: &mut VisualTestContext| cx.update(|_, cx| apart.read_with(cx, |s, _| s.route()).unwrap());
-    assert_eq!(route(f.cx), project(crate::nav::ProjectTab::Git));
+    assert_eq!(route(f.cx), project(ProjectTab::Git));
     f.shell
         .update_in(f.cx, |s, _, _| assert_eq!(s.route(), Route::of(Page::Projects)));
     // Going back in the history does not take the project from its window.
@@ -3096,8 +3077,8 @@ fn a_project_has_one_window_of_its_own(cx: &mut TestAppContext) {
     f.cx.update(|_, cx| apart.update(cx, |_, window, _| window.remove_window()).unwrap());
     assert_eq!(others(&mut f).len(), 0);
     f.shell.update_in(f.cx, |s, window, cx| {
-        s.navigate(project(crate::nav::ProjectTab::Git), window, cx);
-        assert_eq!(s.route(), project(crate::nav::ProjectTab::Git));
+        s.navigate(project(ProjectTab::Git), window, cx);
+        assert_eq!(s.route(), project(ProjectTab::Git));
     });
 }
 
@@ -3363,4 +3344,42 @@ fn the_files_of_the_last_projects_only_stay_in_memory(cx: &mut TestAppContext) {
         assert_eq!(kept.len(), 8);
         assert!(kept.contains(&ids[5]) && !kept.contains(&ids[4]), "{kept:?}");
     });
+}
+
+/// The highest place of the entities: a new one takes the first free one,
+/// so it only grows with those that live.
+fn entities(cx: &mut VisualTestContext) -> u64 {
+    let places: Vec<Entity<u8>> = (0..64).map(|_| cx.new(|_| 0)).collect();
+    let place = |e: &Entity<u8>| e.entity_id().as_u64() & u64::from(u32::MAX);
+    places.iter().map(place).max().unwrap_or_default()
+}
+
+#[gpui::test]
+fn a_page_left_keeps_nothing(cx: &mut TestAppContext) {
+    let f = open(cx);
+    let dir = tempfile::tempdir().unwrap();
+    let service = f.services.discovery.service();
+    let id = service.add_project(&dir.path().display().to_string()).unwrap();
+    let id = uuid::Uuid::parse_str(&id).unwrap();
+    let tabs = ProjectTab::ALL
+        .into_iter()
+        .filter(|t| *t != ProjectTab::Terminals);
+    let routes: Vec<Route> = Page::ALL
+        .into_iter()
+        .map(Route::of)
+        .chain(SettingsSection::ALL.into_iter().map(Route::Settings))
+        .chain(tabs.map(|t| Route::Project(id, t)))
+        .collect();
+    let mut tour = |laps: usize| {
+        for route in std::iter::repeat_n(&routes, laps).flatten() {
+            f.shell
+                .update_in(f.cx, |s, window, cx| s.navigate(*route, window, cx));
+            f.cx.run_until_parked();
+        }
+        entities(f.cx)
+    };
+    let before = tour(1);
+    // One entity left by one page would make four more.
+    let after = tour(4);
+    assert!(after <= before + 3, "{before} entities, then {after}");
 }
