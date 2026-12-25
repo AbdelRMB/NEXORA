@@ -1987,6 +1987,7 @@ fn the_look_of_the_editor_is_shared() {
     app.shot("editor-note");
     page(&app, &msg!("shell-nav-snippets"));
     app.click_last(Control::BUTTON, &app.t(&msg!("snippets-new")));
+    app.shot("editor-snippet-empty");
     app.fill(&app.t(&msg!("snippets-code")), "fn main() {}");
     app.shot("editor-snippet");
     app.close();
@@ -2010,6 +2011,8 @@ fn two_files_are_shown_at_once() {
     app.click(Control::BUTTON, &msg!("files-split-right"));
     app.find(Control::BUTTON, &app.t(&msg!("files-split-below")));
     app.shot("split-right");
+    // The text of the editor reaches the screen readers.
+    app.see("fn two() {}");
     app.click(Control::BUTTON, &msg!("files-split-below"));
     app.click_named(Control::TREE_ITEM, "README.md");
     app.shot("split-down");

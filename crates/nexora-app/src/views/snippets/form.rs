@@ -148,6 +148,7 @@ fn tags_of(ids: &[String], catalogue: &Catalogue) -> Vec<SnippetTag> {
 impl SnippetForm {
     /// The form of `draft`; `typed`: what was typed in it before, if it was
     /// left.
+    #[allow(clippy::too_many_lines, reason = "one field after the other")]
     pub(super) fn new(
         snippets: Snippets,
         id: Option<String>,
@@ -181,11 +182,18 @@ impl SnippetForm {
         } else {
             &draft.language
         };
-        let code =
-            cx.new(|cx| CodeEditor::new(msg!("snippets-code"), msg!("snippets-codePlaceholder"), shown, cx));
+        let code = cx.new(|cx| {
+            CodeEditor::new(
+                msg!("snippets-code"),
+                msg!("snippets-codePlaceholder"),
+                shown,
+                window,
+                cx,
+            )
+        });
         title.update(cx, |f, cx| f.set_text(&draft.title, window, cx));
         description.update(cx, |f, cx| f.set_text(&draft.description, window, cx));
-        code.update(cx, |f, cx| f.load_text(&draft.code, window, cx));
+        code.update(cx, |f, cx| f.load_text(&draft.code, cx));
         let mut select = |id: &'static str, name: Msg, options, value: String| {
             cx.new(|cx| Select::new(id, name, options, Some(value.into()), cx).searchable())
         };
@@ -264,7 +272,7 @@ impl SnippetForm {
             title: self.title.read(cx).text(cx).to_string(),
             language: chosen(&self.language, cx).unwrap_or_default(),
             description: self.description.read(cx).text(cx).to_string(),
-            code: self.code.read(cx).text(cx).to_string(),
+            code: self.code.read(cx).text(cx),
             project_id: chosen(&self.project, cx),
             category_id: chosen(&self.category, cx),
             tags: self.tags.iter().map(|t| t.id.clone()).collect(),
@@ -310,7 +318,7 @@ impl SnippetForm {
     }
 
     fn code_changed(&mut self, cx: &mut Context<Self>) {
-        let detected = detect(self.code.read(cx).text(cx));
+        let detected = detect(&self.code.read(cx).text(cx));
         if detected != self.detected {
             self.detected = detected;
             self.language

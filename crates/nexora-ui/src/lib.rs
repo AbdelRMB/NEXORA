@@ -12,6 +12,7 @@ pub mod paint;
 pub mod scale;
 pub mod selection;
 pub mod shortcuts;
+pub mod spoken;
 pub mod state;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;

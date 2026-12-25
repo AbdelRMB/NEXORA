@@ -287,7 +287,12 @@ impl Editor {
         self.char_width = Self::shape("0".into(), &plain(1, text_color), window).width;
         let count = self.doc.buffer().len();
         let digits = count.to_string().len().max(3);
-        let gutter_width = self.char_width * digits as f32 + px(GAP) * 2.0 + px(MARK) + px(FOLD);
+        let margin = self.placeholder.is_none();
+        let gutter_width = if margin {
+            self.char_width * digits as f32 + px(GAP) * 2.0 + px(MARK) + px(FOLD)
+        } else {
+            Pixels::ZERO
+        };
         let area = Bounds::new(
             point(bounds.left() + gutter_width, bounds.top()),
             size(
@@ -379,7 +384,7 @@ impl Editor {
             let holds = |col: usize| from <= col && (col < to || (col == to && ends_line));
             widest = widest.max(line.width);
             let here = cursors.iter().any(|c| c.head.line == i);
-            if here && !selecting {
+            if here && !selecting && margin {
                 parts.below.push(fill(
                     Bounds::new(point(area.left(), top), size(area.size.width, row)),
                     p.text.alpha(0.05),
@@ -500,7 +505,7 @@ impl Editor {
                 );
                 parts.lines.push((point(x, top), dots));
             }
-            if from == 0 {
+            if from == 0 && margin {
                 let number: SharedString = (i + 1).to_string().into();
                 let color = if here { p.text } else { p.text_faint };
                 let shaped = Self::shape(number.clone(), &plain(number.len(), color.into()), window);
@@ -521,6 +526,13 @@ impl Editor {
             }
             parts.lines.push((point(left, top), line.clone()));
             self.drawn.push((r, piece, shown, line));
+        }
+        if let Some(hint) = self.placeholder.as_ref().filter(|_| count == 1)
+            && self.doc.buffer().line(0).is_empty()
+        {
+            let hint = crate::style::tr(hint, cx);
+            let shaped = Self::shape(hint.clone(), &plain(hint.len(), p.text_faint.into()), window);
+            parts.lines.push((point(left, area.top()), shaped));
         }
         self.widest = widest;
         if focused && let Some((a, b)) = self.doc.matching_bracket() {

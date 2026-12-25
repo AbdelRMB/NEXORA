@@ -324,14 +324,6 @@ fn code_styles(code: &str, language: &str, from: usize, theme: &Theme, codes: &C
     }
 }
 
-/// The colours of a text that is only code.
-pub(crate) fn code_only(text: &str, language: &str, theme: &Theme, codes: &CodeColors) -> Styles {
-    let mut out = Styles::new();
-    code_styles(text, language, 0, theme, codes, &mut out);
-    out.retain(|(range, _)| !range.is_empty());
-    out
-}
-
 fn line_styles(line: &str, base: usize, colors: &Colors, out: &mut Styles) {
     let trimmed = line.trim_start();
     let hashes = trimmed.bytes().take_while(|b| *b == b'#').count();

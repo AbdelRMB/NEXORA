@@ -22,6 +22,7 @@ use gpui::{
 };
 
 use crate::a11y::Accessible;
+use crate::spoken::{SpokenLines, SpokenText};
 use crate::text_edit::{EditKind, EditState, History, Unit};
 use crate::theme::Theme;
 use nexora_i18n::Text;
@@ -1371,9 +1372,25 @@ fn multi_paint(
     });
 }
 
+impl TextInput {
+    /// The lines and the selection, for a screen reader.
+    fn spoken(&self) -> SpokenText {
+        let text = self.edit.text();
+        let place = |at: usize| {
+            let before = &text[..at];
+            let start = before.rfind('\n').map_or(0, |i| i + 1);
+            (before.matches('\n').count(), at - start)
+        };
+        let lines: Vec<&str> = text.split('\n').collect();
+        let selection = self.edit.selection();
+        SpokenText::new(&lines, place(selection.start), place(selection.end))
+    }
+}
+
 impl Render for TextInput {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let name = crate::i18n::text(&self.name, cx);
+        let spoken = (window.is_a11y_active() && !self.masked).then(|| self.spoken());
         let role = if self.edit.is_multiline() {
             Role::MultilineTextInput
         } else {
@@ -1384,6 +1401,9 @@ impl Render for TextInput {
             .accessible(role, name)
             .when(!self.masked, |d| {
                 d.aria_value(SharedString::from(self.edit.text().to_string()))
+            })
+            .when_some(spoken, |d, spoken| {
+                d.a11y_synthetic_children(move |tree| spoken.describe(&SpokenLines::default(), tree))
             })
             .aria_placeholder(crate::i18n::text(&self.placeholder, cx))
             .track_focus(&self.focus)

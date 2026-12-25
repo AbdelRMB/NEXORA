@@ -13,8 +13,8 @@ use std::rc::Rc;
 use gpui::{
     App, AppContext as _, ClipboardItem, Context, Entity, EntityInputHandler, EventEmitter, FocusHandle,
     Focusable, InteractiveElement, IntoElement, KeyDownEvent, MouseDownEvent, MouseMoveEvent, ParentElement,
-    Pixels, Point, Render, Role, ScrollEvent, ShapedLine, Styled, Subscription, UTF16Selection, Window, div,
-    point, prelude::FluentBuilder,
+    Pixels, Point, Render, Role, ScrollEvent, ShapedLine, StatefulInteractiveElement, Styled, Subscription,
+    UTF16Selection, Window, div, point, prelude::FluentBuilder,
 };
 use nexora_editor::search::nearest;
 use nexora_editor::{
@@ -23,6 +23,7 @@ use nexora_editor::{
 use nexora_i18n::{Text, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::scale::{px, text_px};
+use nexora_ui::spoken::{Place, SpokenLines, SpokenText};
 use nexora_ui::text_input::{Changed, Submitted, count_as_field, keep_keys};
 use nexora_ui::theme::text;
 
@@ -282,6 +283,12 @@ struct ScrollBar {
 #[allow(clippy::struct_excessive_bools, reason = "independent states of the view")]
 pub struct Editor {
     label: Text,
+    /// In a form: no margin, and this shown while it is empty.
+    placeholder: Option<Text>,
+    /// The next Tab leaves the field.
+    leaving: Rc<std::cell::Cell<bool>>,
+    /// The lines told to a screen reader.
+    told: SpokenLines,
     doc: Document,
     /// The language of the text, as given to `open`.
     language: String,
@@ -350,6 +357,9 @@ impl Focusable for Editor {
     }
 }
 
+/// Largest text given whole to a screen reader, in bytes; by lines above.
+const MAX_VALUE: usize = 256 * 1024;
+
 /// The editors alive, to tell their unsaved changes before quitting.
 #[derive(Default)]
 struct OpenEditors(Vec<gpui::WeakEntity<Editor>>);
@@ -379,7 +389,13 @@ impl Editor {
     pub fn new(label: impl Into<Text>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle().tab_stop(true);
         count_as_field(&focus, cx);
-        keep_keys(&focus, |key, _| kept(key), cx);
+        let leaving = Rc::new(std::cell::Cell::new(false));
+        let left = leaving.clone();
+        keep_keys(
+            &focus,
+            move |key, _| kept(key) && !(key.key == "tab" && left.get()),
+            cx,
+        );
         let me = cx.weak_entity();
         let open = cx.default_global::<OpenEditors>();
         open.0.retain(|e| e.upgrade().is_some());
@@ -426,6 +442,9 @@ impl Editor {
         let look = shared_look(cx);
         Self {
             label: label.into(),
+            placeholder: None,
+            leaving,
+            told: SpokenLines::default(),
             doc: Document::new(""),
             language: String::new(),
             colours: None,
@@ -464,6 +483,27 @@ impl Editor {
             stale: false,
             _subscriptions: subscriptions,
         }
+    }
+
+    /// A field of a form: no margin, long lines wrapped, `placeholder`
+    /// while it is empty. Its changes are those of the form, not of a file.
+    #[must_use]
+    pub fn as_field(mut self, placeholder: impl Into<Text>, cx: &mut Context<Self>) -> Self {
+        let me = cx.weak_entity();
+        cx.default_global::<OpenEditors>().0.retain(|e| *e != me);
+        self.placeholder = Some(placeholder.into());
+        self.look.wrap = true;
+        self
+    }
+
+    /// Colours the text for another language.
+    pub fn set_language(&mut self, language: &str, cx: &mut Context<Self>) {
+        self.doc.comments = nexora_editor::Comments::of(language);
+        self.colours = LineColours::new(language);
+        self.language = language.to_string();
+        self.depths.clear();
+        self.parse_soon(cx);
+        cx.notify();
     }
 
     /// Shows `text`, written in `language` (an extension or a name), laid
@@ -794,7 +834,8 @@ impl Editor {
     }
 
     /// Draws the text with `look`.
-    pub fn set_look(&mut self, look: Look, cx: &mut Context<Self>) {
+    pub fn set_look(&mut self, mut look: Look, cx: &mut Context<Self>) {
+        look.wrap |= self.placeholder.is_some();
         if self.look != look {
             self.look = look;
             self.reveal = true;
@@ -1018,6 +1059,9 @@ impl Editor {
         if !self.focus.is_focused(window) {
             return;
         }
+        if key != "tab" && key != "escape" && key != "shift" {
+            self.leaving.set(false);
+        }
         let page = isize::try_from(line_at(self.area.size.height, self.row).max(2) - 1).unwrap_or(1);
         let handled = match (key, c, s, a) {
             ("escape", false, false, false) => {
@@ -1026,7 +1070,8 @@ impl Editor {
                     self.doc.single_cursor();
                     self.moved(cx);
                 }
-                several
+                let leaves = !several && self.placeholder.is_some() && !self.leaving.replace(true);
+                several || leaves
             }
             ("left" | "right", _, _, false) => {
                 if c {
@@ -1107,7 +1152,7 @@ impl Editor {
                 self.edit(window, cx, Document::newline);
                 true
             }
-            ("tab", false, _, false) => {
+            ("tab", false, _, false) if !self.leaving.get() => {
                 self.edit(window, cx, |d| if s { d.indent_lines(false) } else { d.tab() });
                 true
             }
@@ -1241,6 +1286,27 @@ impl Editor {
         } else {
             self.doc.buffer().end()
         }
+    }
+
+    /// Selects what a screen reader asked for.
+    fn select_told(&mut self, anchor: Place, head: Place, cx: &mut Context<Self>) {
+        let lines = self.doc.buffer().len();
+        let pos = |(line, col): Place| {
+            let line = line.min(lines.saturating_sub(1));
+            let text = self.doc.buffer().line(line);
+            let col = col.min(text.len());
+            Pos {
+                line,
+                col: if text.is_char_boundary(col) { col } else { 0 },
+            }
+        };
+        let (anchor, head) = (pos(anchor), pos(head));
+        self.doc.set_cursors(vec![Cursor {
+            anchor,
+            head,
+            goal: None,
+        }]);
+        self.moved(cx);
     }
 
     fn with_main(&mut self, main: Cursor) {
@@ -1726,7 +1792,20 @@ impl Render for Editor {
         let theme = theme(cx);
         let label = tr(&self.label, cx);
         let panel = self.panel.map(|p| self.panel(p, cx));
-        let _ = window;
+        let spoken = window.is_a11y_active().then(|| {
+            let main = self.doc.main();
+            let at = |p: Pos| (p.line, p.col);
+            SpokenText::new(self.doc.buffer().lines(), at(main.anchor), at(main.head))
+        });
+        // The whole text too, unless it is too long to be copied each time.
+        let value = spoken
+            .is_some()
+            .then(|| self.doc.buffer().lines())
+            .filter(|lines| lines.iter().map(String::len).sum::<usize>() <= MAX_VALUE);
+        let value = value.map(|lines| gpui::SharedString::from(lines.join("\n")));
+        let placeholder = self.placeholder.as_ref().map(|p| tr(p, cx));
+        let told = self.told.clone();
+        let this = cx.entity().downgrade();
         div()
             .size_full()
             .flex()
@@ -1747,6 +1826,18 @@ impl Render for Editor {
                 div()
                     .id("text-editor")
                     .accessible(Role::MultilineTextInput, label)
+                    .when_some(spoken, |d, spoken| {
+                        d.a11y_synthetic_children(move |tree| spoken.describe(&told, tree))
+                    })
+                    .on_a11y_action(gpui::AccessibleAction::SetTextSelection, move |data, _, cx| {
+                        let _ = this.update(cx, |this, cx| {
+                            if let Some((anchor, head)) = this.told.asked(data) {
+                                this.select_told(anchor, head, cx);
+                            }
+                        });
+                    })
+                    .when_some(value, StatefulInteractiveElement::aria_value)
+                    .when_some(placeholder, StatefulInteractiveElement::aria_placeholder)
                     .track_focus(&self.focus)
                     .flex_1()
                     .min_h_0()

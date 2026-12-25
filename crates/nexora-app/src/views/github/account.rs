@@ -131,6 +131,7 @@ impl AccountView {
                 msg!("github-account-gpgKey"),
                 msg!("github-account-gpgHint"),
                 "",
+                window,
                 cx,
             )
         });
@@ -169,7 +170,7 @@ impl AccountView {
         for field in [&self.status, &self.email, &self.title, &self.key] {
             field.update(cx, |f, cx| f.load_text("", window, cx));
         }
-        self.gpg.update(cx, |c, cx| c.load_text("", window, cx));
+        self.gpg.update(cx, |c, cx| c.load_text("", cx));
         window.focus(&self.state.home, cx);
         cx.notify();
     }

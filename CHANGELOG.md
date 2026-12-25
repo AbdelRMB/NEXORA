@@ -76,6 +76,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Fenêtres : ouvrir un projet dans sa propre fenêtre (menu du projet), ou y déplacer un onglet de terminal (menu de l’onglet), par exemple sur un second écran. Fermer cette fenêtre ne coupe rien : le terminal revient dans la fenêtre principale.
 - Paramètres › Avancé : exporter vos paramètres dans un fichier et les importer sur un autre ordinateur, avec l’aperçu et le choix de ce qui change. Les chemins et les secrets n’en font pas partie.
 - Paramètres : réinitialiser une section, ou tous les paramètres.
+- Snippets et gists : le code s’écrit dans le même éditeur que les fichiers (plusieurs curseurs, recherche, repli, commentaires).
+- Lecteurs d’écran : le texte des champs et de l’éditeur se lit par caractère, mot et ligne, et suit le curseur.
 
 ### Corrigé
 

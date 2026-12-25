@@ -119,11 +119,12 @@ impl GistForm {
                 msg!("github-gists-content"),
                 msg!("github-gists-content"),
                 extension(&shown),
+                window,
                 cx,
             )
         });
         name.update(cx, |f, cx| f.set_text(&shown, window, cx));
-        code.update(cx, |c, cx| c.load_text(text, window, cx));
+        code.update(cx, |c, cx| c.load_text(text, cx));
         let key = self.next;
         self.next += 1;
         let changed = [
@@ -149,7 +150,7 @@ impl GistForm {
         if let Some(file) = self.files.iter().find(|f| f.key == key) {
             let by_name = extension(file.name.read(cx).text(cx)).to_string();
             let language = if by_name.is_empty() {
-                detect(file.code.read(cx).text(cx)).to_string()
+                detect(&file.code.read(cx).text(cx)).to_string()
             } else {
                 by_name
             };
@@ -168,7 +169,7 @@ impl GistForm {
                 .iter()
                 .map(|f| {
                     let name = f.name.read(cx).text(cx).trim().to_string();
-                    (f.former.clone(), name, f.code.read(cx).text(cx).to_string())
+                    (f.former.clone(), name, f.code.read(cx).text(cx))
                 })
                 .collect(),
         }
