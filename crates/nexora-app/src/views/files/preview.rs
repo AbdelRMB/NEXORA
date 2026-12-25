@@ -319,8 +319,13 @@ pub(super) struct FilePreview {
     pub(super) editor: Entity<Editor>,
     pub(super) editing: Option<Editing>,
     /// The file at the last commit, for the marks of the margin.
-    committed: Option<Arc<String>>,
+    pub(super) committed: Option<Arc<String>>,
     marking: Option<Task<()>>,
+    /// Who changed each line, told after the line of the cursor.
+    pub(super) authors: Option<super::authors::Authors>,
+    /// They were asked when read last.
+    pub(super) authors_on: bool,
+    pub(super) reading_authors: Option<Task<()>>,
     saving: bool,
     /// Changed on the disk while changed here too.
     conflict: bool,
@@ -399,6 +404,9 @@ impl FilePreview {
                     this.read_outline(Duration::ZERO, cx);
                     cx.notify();
                 }
+                if this.settings.bool(keys::EDITOR_INLINE_BLAME) != this.authors_on {
+                    this.read_authors(cx);
+                }
             },
         );
         let subscriptions = vec![
@@ -411,10 +419,15 @@ impl FilePreview {
                     this.find_problems(cx);
                     this.outline_later(cx);
                     this.mark_later(cx);
+                    this.follow_authors(cx);
                     this.save_later(cx);
                     cx.notify();
                 }
-                EditorEvent::Moved => cx.notify(),
+                EditorEvent::Moved => {
+                    this.tell_author(cx);
+                    cx.notify();
+                }
+                EditorEvent::NoteOpened => this.open_author(cx),
                 EditorEvent::ToggleWrap => {
                     let on = !this.settings.bool(keys::EDITOR_WORD_WRAP);
                     if let Err(e) = this
@@ -456,6 +469,9 @@ impl FilePreview {
             editor,
             editing: None,
             committed: None,
+            authors: None,
+            authors_on: false,
+            reading_authors: None,
             marking: None,
             saving: false,
             conflict: false,
@@ -715,6 +731,7 @@ impl FilePreview {
                 if this.path == path {
                     this.committed = committed.map(Arc::new);
                     this.mark_later(cx);
+                    this.read_authors(cx);
                 }
             });
         })
@@ -812,6 +829,7 @@ impl FilePreview {
                             this.editor.update(cx, Editor::mark_saved);
                         }
                         this.text = text.into();
+                        this.read_authors(cx);
                     }
                     Err(e) if e.code() == ErrorCode::Conflict => this.conflict = true,
                     Err(e) => crate::views::tasks::detail::failed(&e, cx),

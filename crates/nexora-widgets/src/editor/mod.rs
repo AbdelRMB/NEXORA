@@ -5,6 +5,7 @@
 
 mod element;
 mod layout;
+mod minimap;
 mod shown;
 
 use std::ops::Range;
@@ -13,8 +14,8 @@ use std::rc::Rc;
 use gpui::{
     App, AppContext as _, ClipboardItem, Context, Entity, EntityInputHandler, EventEmitter, FocusHandle,
     Focusable, InteractiveElement, IntoElement, KeyDownEvent, MouseDownEvent, MouseMoveEvent, ParentElement,
-    Pixels, Point, Render, Role, ScrollEvent, ShapedLine, StatefulInteractiveElement, Styled, Subscription,
-    UTF16Selection, Window, div, point, prelude::FluentBuilder,
+    Pixels, Point, Render, Role, ScrollEvent, ShapedLine, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, UTF16Selection, Window, div, point, prelude::FluentBuilder,
 };
 use nexora_editor::search::nearest;
 use nexora_editor::{
@@ -61,15 +62,18 @@ pub enum EditorEvent {
     Save,
     /// A Git mark clicked: the first line of its block.
     MarkClicked(usize),
+    /// Ctrl+click on the note after the line of the cursor.
+    NoteOpened,
     /// Alt+Z: long lines to wrap, or not (the owner keeps the choice).
     ToggleWrap,
 }
 
 /// How the text is drawn.
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::struct_excessive_bools, reason = "one per setting")]
 pub struct Look {
     /// The font; `None`: the monospace one of the interface.
-    pub family: Option<gpui::SharedString>,
+    pub family: Option<SharedString>,
     /// The size of the text, in pixels at 100 %.
     pub size: f32,
     /// The height of a line, in percent of the size.
@@ -80,6 +84,10 @@ pub struct Look {
     pub guides: bool,
     /// Long lines wrap at the width of the view.
     pub wrap: bool,
+    /// Signs that follow each other drawn as one, with a font that can.
+    pub ligatures: bool,
+    /// The whole text in small at the right.
+    pub minimap: bool,
     /// The indentation of a text that does not tell its own.
     pub indent: Indent,
 }
@@ -105,6 +113,8 @@ impl Default for Look {
             whitespace: false,
             guides: true,
             wrap: false,
+            ligatures: true,
+            minimap: false,
             indent: Indent::default(),
         }
     }
@@ -115,13 +125,17 @@ impl Look {
     #[must_use]
     pub fn font(&self) -> gpui::Font {
         let mono = nexora_ui::fonts::mono();
-        match &self.family {
+        let mut font = match &self.family {
             Some(family) => gpui::Font {
                 fallbacks: mono.fallbacks,
                 ..gpui::font(family.clone())
             },
             None => mono,
+        };
+        if !self.ligatures {
+            font.features = gpui::FontFeatures::disable_ligatures();
         }
+        font
     }
 
     /// The height of a line, in pixels at 100 %.
@@ -260,6 +274,8 @@ enum Drag {
     },
     /// The scroll bar, grabbed at `grab` below the top of its thumb.
     Bar(Pixels),
+    /// The part in sight on the minimap.
+    Map(Pixels),
 }
 
 /// The bar above the text.
@@ -277,6 +293,18 @@ struct ScrollBar {
     track: Pixels,
     thumb: Pixels,
     max: Pixels,
+}
+
+impl ScrollBar {
+    /// Where a press at `y` holds the thumb, its middle when beside it.
+    fn grab(self, y: Pixels, scroll: Pixels) -> Pixels {
+        let top = self.top + (self.track - self.thumb) * (scroll / self.max);
+        if y >= top && y <= top + self.thumb {
+            y - top
+        } else {
+            self.thumb / 2.0
+        }
+    }
 }
 
 /// The editor.
@@ -308,6 +336,12 @@ pub struct Editor {
     char_width: Pixels,
     widest: Pixels,
     bar: ScrollBar,
+    /// The part in sight on the minimap, and where the map is.
+    map: ScrollBar,
+    map_left: Pixels,
+    /// Told after the line of the cursor, and where it was drawn.
+    note: Option<SharedString>,
+    note_at: Option<gpui::Bounds<Pixels>>,
     /// The rows drawn last: row, piece of line, as drawn.
     drawn: Vec<(usize, layout::Piece, Shown, ShapedLine)>,
     /// The first lines of the folds closed.
@@ -460,6 +494,10 @@ impl Editor {
             char_width: px(8.0),
             widest: Pixels::ZERO,
             bar: ScrollBar::default(),
+            map: ScrollBar::default(),
+            map_left: Pixels::ZERO,
+            note: None,
+            note_at: None,
             drawn: Vec::new(),
             folded: std::collections::BTreeSet::new(),
             rows: Rows::default(),
@@ -883,6 +921,14 @@ impl Editor {
     pub fn set_marks(&mut self, marks: Vec<(Range<usize>, LineMark)>, cx: &mut Context<Self>) {
         self.marks = Rc::new(marks);
         cx.notify();
+    }
+
+    /// Tells `note` after the line of the cursor.
+    pub fn set_note(&mut self, note: Option<SharedString>, cx: &mut Context<Self>) {
+        if self.note != note {
+            self.note = note;
+            cx.notify();
+        }
     }
 
     /// Opens the search in the text.
@@ -1322,14 +1368,19 @@ impl Editor {
         self.marked = None;
         let at = event.position;
         if self.bar.max > Pixels::ZERO && at.x >= self.view.right() - px(BAR) {
-            let top = self.bar.top + (self.bar.track - self.bar.thumb) * (self.scroll.y / self.bar.max);
-            let grab = if at.y >= top && at.y <= top + self.bar.thumb {
-                at.y - top
-            } else {
-                self.bar.thumb / 2.0
-            };
+            let grab = self.bar.grab(at.y, self.scroll.y);
             self.drag = Some(Drag::Bar(grab));
-            self.drag_bar(at, grab, cx);
+            self.drag_bar(self.bar, at, grab, cx);
+            return;
+        }
+        if self.map.max > Pixels::ZERO && at.x >= self.map_left {
+            let grab = self.map.grab(at.y, self.scroll.y);
+            self.drag = Some(Drag::Map(grab));
+            self.drag_bar(self.map, at, grab, cx);
+            return;
+        }
+        if event.modifiers.control && self.note_at.is_some_and(|n| n.contains(&at)) {
+            cx.emit(EditorEvent::NoteOpened);
             return;
         }
         let pos = self.pos_at(at, window);
@@ -1411,7 +1462,11 @@ impl Editor {
         let pos = self.pos_at(event.position, window);
         match drag {
             Drag::Bar(grab) => {
-                self.drag_bar(event.position, grab, cx);
+                self.drag_bar(self.bar, event.position, grab, cx);
+                return;
+            }
+            Drag::Map(grab) => {
+                self.drag_bar(self.map, event.position, grab, cx);
                 return;
             }
             Drag::Move { text, .. } => {
@@ -1467,11 +1522,11 @@ impl Editor {
         }
     }
 
-    fn drag_bar(&mut self, at: Point<Pixels>, grab: Pixels, cx: &mut Context<Self>) {
-        let room = self.bar.track - self.bar.thumb;
+    fn drag_bar(&mut self, bar: ScrollBar, at: Point<Pixels>, grab: Pixels, cx: &mut Context<Self>) {
+        let room = bar.track - bar.thumb;
         if room > Pixels::ZERO {
-            let ratio = ((at.y - self.bar.top - grab) / room).clamp(0.0, 1.0);
-            self.scroll.y = self.bar.max * ratio;
+            let ratio = ((at.y - bar.top - grab) / room).clamp(0.0, 1.0);
+            self.scroll.y = bar.max * ratio;
             cx.notify();
         }
     }
@@ -1802,7 +1857,7 @@ impl Render for Editor {
             .is_some()
             .then(|| self.doc.buffer().lines())
             .filter(|lines| lines.iter().map(String::len).sum::<usize>() <= MAX_VALUE);
-        let value = value.map(|lines| gpui::SharedString::from(lines.join("\n")));
+        let value = value.map(|lines| SharedString::from(lines.join("\n")));
         let placeholder = self.placeholder.as_ref().map(|p| tr(p, cx));
         let told = self.told.clone();
         let this = cx.entity().downgrade();

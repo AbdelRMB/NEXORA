@@ -2,6 +2,7 @@
 //! name, and the file chosen beside it, edited; files and folders created,
 //! renamed, copied or sent to the recycle bin.
 
+mod authors;
 mod changes;
 mod clash;
 mod content;

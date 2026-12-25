@@ -553,3 +553,9 @@ settings-keys-notifications-discovery = Notifications: project search
 settings-keys-shortcuts-custom = Keyboard shortcuts
 settings-transfer-default = default
 settings-transfer-custom = your choices
+settings-keys-editor-ligatures = Ligatures
+settings-keyDescriptions-editor-ligatures = Draws signs such as -> or != as one, with a font that has them.
+settings-keys-editor-minimap = Minimap
+settings-keyDescriptions-editor-minimap = Shows the whole file in small at the right of the built-in editor.
+settings-keys-editor-inlineBlame = Author of the current line
+settings-keyDescriptions-editor-inlineBlame = Tells after the line of the cursor who last changed it, when, and in which commit. Ctrl+click opens the commit.

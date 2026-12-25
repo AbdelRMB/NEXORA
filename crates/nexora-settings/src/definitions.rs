@@ -85,6 +85,12 @@ pub const EDITOR_WHITESPACE: &str = "editor.showWhitespace";
 pub const EDITOR_INDENT_GUIDES: &str = "editor.indentGuides";
 /// Long lines wrap at the width of the built-in editor (Alt+Z).
 pub const EDITOR_WORD_WRAP: &str = "editor.wordWrap";
+/// Signs that follow each other are drawn as one in the built-in editor.
+pub const EDITOR_LIGATURES: &str = "editor.ligatures";
+/// The whole text in small beside the built-in editor.
+pub const EDITOR_MINIMAP: &str = "editor.minimap";
+/// Who last changed the line of the cursor, told after it.
+pub const EDITOR_INLINE_BLAME: &str = "editor.inlineBlame";
 /// A new level is indented with spaces, in a file that does not tell.
 pub const EDITOR_INSERT_SPACES: &str = "editor.insertSpaces";
 /// The columns of a level, in a file that does not tell.
@@ -341,6 +347,9 @@ pub fn all() -> Vec<Definition> {
         boolean(EDITOR_WHITESPACE, false, "editor"),
         boolean(EDITOR_INDENT_GUIDES, true, "editor"),
         boolean(EDITOR_WORD_WRAP, false, "editor"),
+        boolean(EDITOR_LIGATURES, true, "editor"),
+        boolean(EDITOR_MINIMAP, false, "editor"),
+        boolean(EDITOR_INLINE_BLAME, true, "editor"),
         boolean(EDITOR_OUTLINE, false, "editor"),
         boolean(EDITOR_INSERT_SPACES, true, "editor"),
         int(EDITOR_TAB_SIZE, 4, 1, 8, "editor"),

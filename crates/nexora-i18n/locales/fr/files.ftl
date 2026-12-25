@@ -203,3 +203,4 @@ files-split-beside = Volets côte à côte
 files-split-below = Volets l’un au-dessus de l’autre
 files-split-move = Déplacer ce fichier dans l’autre volet (Ctrl+\)
 files-split-size = Taille du premier volet
+files-blame-inline = { $author }, { $when } · { $title }

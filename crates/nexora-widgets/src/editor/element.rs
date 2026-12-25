@@ -10,7 +10,7 @@ use gpui::{
 };
 use nexora_ui::scale::px;
 
-use super::{BAR, Editor, FOLD, GAP, LineMark, MARK, PAD, ScrollBar, Shown, shape_plain};
+use super::{BAR, Editor, FOLD, GAP, LineMark, MARK, PAD, ScrollBar, Shown, minimap, shape_plain};
 use crate::code::style_of;
 use crate::style::theme;
 
@@ -28,6 +28,8 @@ impl EditorElement {
 pub(super) struct Frame {
     hitbox: Hitbox,
     text_hitbox: Hitbox,
+    note_hitbox: Option<Hitbox>,
+    map: Vec<PaintQuad>,
     area: Bounds<Pixels>,
     below: Vec<PaintQuad>,
     lines: Vec<(Point<Pixels>, ShapedLine)>,
@@ -76,9 +78,14 @@ impl Element for EditorElement {
             .editor
             .update(cx, |editor, cx| editor.frame(bounds, window, cx));
         let text_hitbox = window.insert_hitbox(frame.area, HitboxBehavior::Normal);
+        let note_hitbox = frame
+            .note
+            .map(|note| window.insert_hitbox(note, HitboxBehavior::Normal));
         Frame {
             hitbox,
             text_hitbox,
+            note_hitbox,
+            map: frame.map,
             area: frame.area,
             below: frame.below,
             lines: frame.lines,
@@ -102,6 +109,9 @@ impl Element for EditorElement {
         let focus = self.editor.read(cx).focus.clone();
         window.handle_input(&focus, ElementInputHandler::new(bounds, self.editor.clone()), cx);
         window.set_cursor_style(CursorStyle::IBeam, &frame.text_hitbox);
+        if let Some(note) = frame.note_hitbox.as_ref().filter(|_| window.modifiers().control) {
+            window.set_cursor_style(CursorStyle::PointingHand, note);
+        }
         self.listen(&frame.hitbox, window);
         window.with_content_mask(Some(gpui::ContentMask { bounds: frame.area }), |window| {
             for quad in frame.below.drain(..) {
@@ -127,7 +137,7 @@ impl Element for EditorElement {
                     tracing::warn!(error = %e, "editor line number not painted");
                 }
             }
-            for quad in frame.bar.drain(..) {
+            for quad in frame.map.drain(..).chain(frame.bar.drain(..)) {
                 window.paint_quad(quad);
             }
         });
@@ -170,6 +180,9 @@ impl EditorElement {
 /// The parts of a frame, before the hitboxes.
 pub(super) struct Parts {
     area: Bounds<Pixels>,
+    /// Where the note after the line of the cursor is.
+    note: Option<Bounds<Pixels>>,
+    map: Vec<PaintQuad>,
     below: Vec<PaintQuad>,
     lines: Vec<(Point<Pixels>, ShapedLine)>,
     above: Vec<PaintQuad>,
@@ -293,10 +306,12 @@ impl Editor {
         } else {
             Pixels::ZERO
         };
+        let mapped = self.look.minimap && margin && bounds.size.width >= px(minimap::ROOM);
+        let map_width = if mapped { px(minimap::WIDTH) } else { Pixels::ZERO };
         let area = Bounds::new(
             point(bounds.left() + gutter_width, bounds.top()),
             size(
-                (bounds.size.width - gutter_width).max(Pixels::ZERO),
+                (bounds.size.width - gutter_width - map_width).max(Pixels::ZERO),
                 bounds.size.height,
             ),
         );
@@ -350,6 +365,8 @@ impl Editor {
         let tab = self.doc.indent.size;
         let mut parts = Parts {
             area,
+            note: None,
+            map: Vec::new(),
             below: Vec::new(),
             lines: Vec::new(),
             above: Vec::new(),
@@ -505,6 +522,18 @@ impl Editor {
                 );
                 parts.lines.push((point(x, top), dots));
             }
+            if here
+                && ends_line
+                && !folded
+                && !selecting
+                && cursors.len() == 1
+                && let Some(note) = &self.note
+            {
+                let shaped = Self::shape(note.clone(), &plain(note.len(), p.text_faint.into()), window);
+                let at = point(left + line.width + self.char_width * 4.0, top);
+                parts.note = Some(Bounds::new(at, size(shaped.width, row)));
+                parts.lines.push((at, shaped));
+            }
             if from == 0 && margin {
                 let number: SharedString = (i + 1).to_string().into();
                 let color = if here { p.text } else { p.text_faint };
@@ -584,6 +613,13 @@ impl Editor {
                 }
                 LineMark::Removed => {}
             }
+        }
+        self.note_at = parts.note;
+        self.map = ScrollBar::default();
+        if mapped {
+            let left = bounds.right() - px(BAR) - map_width;
+            let place = Bounds::from_corners(point(left, bounds.top()), bounds.bottom_right());
+            parts.map = self.minimap(place, max_y, &theme);
         }
         self.bar = ScrollBar::default();
         if max_y > Pixels::ZERO {

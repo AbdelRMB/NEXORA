@@ -78,6 +78,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Paramètres : réinitialiser une section, ou tous les paramètres.
 - Snippets et gists : le code s’écrit dans le même éditeur que les fichiers (plusieurs curseurs, recherche, repli, commentaires).
 - Lecteurs d’écran : le texte des champs et de l’éditeur se lit par caractère, mot et ligne, et suit le curseur.
+- Éditeur : après la ligne du curseur, qui l’a modifiée en dernier, quand et dans quel commit (`Ctrl`+clic pour l’ouvrir).
+- Éditeur : minicarte du fichier et ligatures, au choix dans *Paramètres › Général*.
 
 ### Corrigé
 

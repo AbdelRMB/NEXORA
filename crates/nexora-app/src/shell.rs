@@ -71,6 +71,8 @@ fn editor_look(settings: &Registry) -> EditorLook {
         whitespace: settings.bool(definitions::EDITOR_WHITESPACE),
         guides: settings.bool(definitions::EDITOR_INDENT_GUIDES),
         wrap: settings.bool(definitions::EDITOR_WORD_WRAP),
+        ligatures: settings.bool(definitions::EDITOR_LIGATURES),
+        minimap: settings.bool(definitions::EDITOR_MINIMAP),
         indent: Indent {
             tabs: !settings.bool(definitions::EDITOR_INSERT_SPACES),
             size: usize::try_from(settings.int(definitions::EDITOR_TAB_SIZE)).unwrap_or(4),

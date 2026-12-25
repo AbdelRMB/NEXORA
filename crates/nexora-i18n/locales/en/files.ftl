@@ -203,3 +203,4 @@ files-split-beside = Panes side by side
 files-split-below = Panes one above the other
 files-split-move = Move this file to the other pane (Ctrl+\)
 files-split-size = Size of the first pane
+files-blame-inline = { $author }, { $when } · { $title }

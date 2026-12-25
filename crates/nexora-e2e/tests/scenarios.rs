@@ -2160,3 +2160,33 @@ fn the_settings_of_a_section_are_reset() {
     assert_eq!(app.text_problems(), Vec::<String>::new());
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_line_tells_who_changed_it() {
+    use std::fmt::Write as _;
+    let world = World::new();
+    let dir = world.repository("demo");
+    let mut code =
+        String::from("fn main() {\n    let same = 1 != 2 && 3 >= 2;\n    run(|x| x -> same);\n}\n");
+    for i in 0..120 {
+        let _ = write!(code, "\n/// Step {i}.\nfn step_{i}() -> u32 {{\n    {i}\n}}\n");
+    }
+    std::fs::write(dir.join("main.rs"), code).unwrap();
+    world.git(&dir, &["add", "."]);
+    world.git(&dir, &["commit", "-q", "-m", "Write the steps"]);
+    let app = world.start();
+    page(&app, &msg!("shell-nav-settings"));
+    page(&app, &msg!("settings-sections-general"));
+    app.scroll(-14);
+    app.click(Control::BUTTON, &msg!("settings-keys-editor-minimap"));
+    app.shot("editor-options");
+    page(&app, &msg!("shell-nav-projects"));
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-files"));
+    app.open(&app.find(Control::TREE_ITEM, "main.rs"));
+    app.find(Control::TAB, "main.rs");
+    std::thread::sleep(Duration::from_millis(1500));
+    app.shot("line-author");
+    app.close();
+}
