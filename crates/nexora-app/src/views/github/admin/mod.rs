@@ -1,6 +1,9 @@
-//! The administration of a repository on GitHub: its general settings and
-//! its danger zone. Only what changed is sent, and what cannot be undone
-//! is confirmed first.
+//! The administration of a repository on GitHub: its general settings, who
+//! has access to it and its danger zone. Only what changed is sent, and what
+//! cannot be undone is confirmed first.
+
+mod people;
+mod section;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
@@ -25,12 +28,10 @@ use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant};
 
+use self::people::People;
+use self::section::{HEIGHT, error_line, notice};
 use super::conversation::Loading;
 use crate::github::{GitHubService, RepoAdmin};
-
-/// Height of the content: the same for every part, so the dialog does not
-/// jump.
-const HEIGHT: f32 = 460.0;
 
 /// The dialog was closed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,15 +40,17 @@ pub struct AdminClosed;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Part {
     General,
+    People,
     Danger,
 }
 
 impl Part {
-    const ALL: [Self; 2] = [Self::General, Self::Danger];
+    const ALL: [Self; 3] = [Self::General, Self::People, Self::Danger];
 
     const fn key(self) -> &'static str {
         match self {
             Self::General => "general",
+            Self::People => "people",
             Self::Danger => "danger",
         }
     }
@@ -55,6 +58,7 @@ impl Part {
     const fn label(self) -> Msg {
         match self {
             Self::General => msg!("github-admin-general"),
+            Self::People => msg!("github-admin-people"),
             Self::Danger => msg!("github-admin-danger"),
         }
     }
@@ -90,6 +94,8 @@ pub struct AdminDialog {
     github: GitHubService,
     project: String,
     part: Part,
+    /// Read when first shown.
+    people: Option<Entity<People>>,
     loaded: Loading<RepoAdmin>,
     /// The settings chosen; the texts are in the fields.
     draft: RepoSettings,
@@ -192,6 +198,7 @@ impl AdminDialog {
             github,
             project,
             part: Part::General,
+            people: None,
             loaded: Loading::Busy,
             draft: RepoSettings::default(),
             name,
@@ -668,6 +675,16 @@ impl AdminDialog {
             .into_any_element()
     }
 
+    fn choose(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
+        self.part = part;
+        self.error = None;
+        if part == Part::People && self.people.is_none() {
+            let (github, project, close) = (self.github.clone(), self.project.clone(), self.close.clone());
+            self.people = Some(cx.new(|cx| People::new(github, project, close, window, cx)));
+        }
+        cx.notify();
+    }
+
     fn tabs(&self, cx: &mut Context<Self>) -> Tabs {
         let this = cx.entity().downgrade();
         Tabs::new(
@@ -676,28 +693,14 @@ impl AdminDialog {
             Part::ALL.map(|p| TabItem::new(p.key(), p.label())).to_vec(),
             self.part.key(),
         )
-        .on_select(move |value, _, cx| {
+        .on_select(move |value, window, cx| {
             let _ = this.update(cx, |this, cx| {
                 if let Some(part) = Part::ALL.into_iter().find(|p| p.key() == value.as_ref()) {
-                    this.part = part;
-                    this.error = None;
-                    cx.notify();
+                    this.choose(part, window, cx);
                 }
             });
         })
     }
-}
-
-/// What prevents the changes.
-fn notice(m: &Msg, theme: &Theme, cx: &gpui::App) -> gpui::Div {
-    div()
-        .px(px(12.0))
-        .py(px(8.0))
-        .rounded(px(radius::MD))
-        .bg(theme.palette.surface)
-        .text_size(text_px(text::SM.size))
-        .text_color(theme.palette.text_muted)
-        .child(t(m, cx))
 }
 
 /// A line of the danger zone: what it does, then its button.
@@ -730,15 +733,18 @@ fn danger_line(title: &Msg, hint: &Msg, theme: &Theme, cx: &gpui::App) -> gpui::
 impl Render for AdminDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
-        let content = match &self.loaded {
-            Loading::Idle | Loading::Busy => div().p(px(16.0)).child(Spinner::new()).into_any_element(),
-            Loading::Failed(e) => ErrorState::new("github-admin-error", e)
-                .on_retry(cx.listener(|this, _, window, cx| this.load(window, cx)))
-                .into_any_element(),
-            Loading::Ready(admin) => match self.part {
-                Part::General => self.general(admin, &theme, cx),
-                Part::Danger => self.danger(admin, &theme, cx),
-            },
+        let own = match (&self.loaded, self.part) {
+            (_, Part::People) => None,
+            (Loading::Idle | Loading::Busy, _) => {
+                Some(div().p(px(16.0)).child(Spinner::new()).into_any_element())
+            }
+            (Loading::Failed(e), _) => Some(
+                ErrorState::new("github-admin-error", e)
+                    .on_retry(cx.listener(|this, _, window, cx| this.load(window, cx)))
+                    .into_any_element(),
+            ),
+            (Loading::Ready(admin), Part::General) => Some(self.general(admin, &theme, cx)),
+            (Loading::Ready(admin), Part::Danger) => Some(self.danger(admin, &theme, cx)),
         };
         let can_save = match &self.loaded {
             Loading::Ready(admin) => {
@@ -752,12 +758,7 @@ impl Render for AdminDialog {
             }
             _ => false,
         };
-        let error = self.error.as_ref().map(|e| {
-            div()
-                .text_size(text_px(text::SM.size))
-                .text_color(theme.palette.danger)
-                .child(t(&Msg::error(e), cx))
-        });
+        let error = self.error.as_ref().map(|e| error_line(e, &theme, cx));
         let footer = div()
             .flex()
             .gap(px(8.0))
@@ -790,7 +791,7 @@ impl Render for AdminDialog {
                     .flex_col()
                     .gap(px(14.0))
                     .child(self.tabs(cx))
-                    .child(
+                    .children(own.map(|content| {
                         div()
                             .id(("github-admin-part", self.part as usize))
                             .h(px(HEIGHT))
@@ -798,8 +799,9 @@ impl Render for AdminDialog {
                             // Room for the scroll bar.
                             .pr(px(14.0))
                             .child(content)
-                            .scrollbar(),
-                    )
+                            .scrollbar()
+                    }))
+                    .children(self.people.clone().filter(|_| self.part == Part::People))
                     .children(error),
             )
             .footer(footer)

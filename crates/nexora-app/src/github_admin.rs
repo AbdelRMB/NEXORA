@@ -2,7 +2,7 @@
 //! notifications of the account.
 
 use nexora_core::{AppError, ErrorCode};
-use nexora_github::{Attention, Priority, RepoSettings, Stars, Watch, key};
+use nexora_github::{Attention, Invitation, Member, Priority, RepoSettings, Role, Stars, Watch, key};
 
 use super::GitHubService;
 use super::desktop::same_form;
@@ -39,6 +39,49 @@ impl RepoAdmin {
     pub fn full_name(&self) -> String {
         format!("{}/{}", self.owner, self.settings.name)
     }
+}
+
+/// Who has access to a repository.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RepoPeople {
+    /// Owner on GitHub.
+    pub owner: String,
+    /// The connected account.
+    pub me: String,
+    /// The account administers the repository.
+    pub admin: bool,
+    /// It belongs to an organization: roles and teams.
+    pub organization: bool,
+    /// The people.
+    pub members: Vec<Member>,
+    /// Those invited.
+    pub invitations: Vec<Invitation>,
+    /// The teams.
+    pub teams: Vec<Member>,
+    /// Every team of the organization.
+    pub organization_teams: Vec<Member>,
+}
+
+impl RepoPeople {
+    /// The teams without access yet.
+    pub fn addable_teams(&self) -> impl Iterator<Item = &Member> {
+        self.organization_teams
+            .iter()
+            .filter(|t| !self.teams.iter().any(|m| m.id == t.id))
+    }
+}
+
+/// A change of who has access; no role takes the access back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PeopleChange {
+    /// Someone new; without a role, the one of the repository of a person.
+    Invite(String, Option<Role>),
+    /// The role of a collaborator.
+    Member(String, Option<Role>),
+    /// An invitation.
+    Invitation(i64, Option<Role>),
+    /// A team.
+    Team(String, Option<Role>),
 }
 
 impl GitHubService {
@@ -212,5 +255,70 @@ impl GitHubService {
     /// `GITHUB_*`.
     pub fn set_star_lists(&self, id: &str, lists: &[String]) -> Result<(), AppError> {
         self.inner.client.set_star_lists(id, lists)
+    }
+
+    /// Who has access to the repository of a project. Only an administrator
+    /// may read the invitations and the teams.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GITHUB_*`.
+    pub fn repo_people(&self, project_id: &str) -> Result<RepoPeople, AppError> {
+        let item = self.project(project_id)?;
+        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let repo = c.repository(Priority::User, owner, name, false)?;
+        let admin = repo.permissions.admin;
+        let organization = repo.owner.kind == "Organization";
+        let me = self.inner.auth.account()?.map_or_default(|a| a.login);
+        std::thread::scope(|s| {
+            let members = s.spawn(|| c.members(owner, name));
+            let invitations = s.spawn(|| {
+                if admin {
+                    c.invitations(owner, name)
+                } else {
+                    Ok(Vec::new())
+                }
+            });
+            let teams = s.spawn(|| {
+                if admin && organization {
+                    c.repository_teams(owner, name)
+                } else {
+                    Ok(Vec::new())
+                }
+            });
+            // Without them, no team is offered.
+            let all = if admin && organization {
+                c.organization_teams(owner).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            Ok(RepoPeople {
+                owner: owner.clone(),
+                me,
+                admin,
+                organization,
+                members: joined(members)?,
+                invitations: joined(invitations)?,
+                teams: joined(teams)?,
+                organization_teams: all,
+            })
+        })
+    }
+
+    /// Changes who has access to the repository of a project.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
+    pub fn change_people(&self, project_id: &str, change: &PeopleChange) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        match change {
+            PeopleChange::Invite(login, role) => c.set_member(owner, name, login, *role),
+            PeopleChange::Member(login, Some(role)) => c.set_member(owner, name, login, Some(*role)),
+            PeopleChange::Member(login, None) => c.remove_member(owner, name, login),
+            PeopleChange::Invitation(id, role) => c.set_invitation(owner, name, *id, *role),
+            PeopleChange::Team(team, role) => c.set_team(owner, name, team, *role),
+        }
     }
 }

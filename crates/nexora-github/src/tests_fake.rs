@@ -1471,3 +1471,63 @@ fn stars_and_notifications_follow_the_account() {
     assert!(f.client.star("", true).is_err());
     assert!(f.client.watch("", Watch::All).is_err());
 }
+
+#[test]
+fn who_has_access_is_read_and_changed() {
+    use crate::Role;
+    use serde_json::json;
+    let gh = github(1);
+    let at = |rest: &str| format!("/repos/octo/repo-1{rest}");
+    gh.with(|s| {
+        s.routes.extend([
+            (
+                at("/collaborators"),
+                json!([{"login": "octo", "role_name": "admin"}, {"login": "bob", "role_name": "write"}]),
+            ),
+            (
+                at("/invitations"),
+                json!([{"id": 5, "invitee": {"login": "zoe"}, "permissions": "read",
+                "created_at": "2026-12-01T10:00:00Z", "expired": false}]),
+            ),
+            (
+                at("/teams"),
+                json!([{"slug": "core", "name": "Core", "permission": "push"}]),
+            ),
+            (
+                "/orgs/octo/teams".into(),
+                json!([{"slug": "core", "name": "Core"}, {"slug": "docs", "name": "Docs"}]),
+            ),
+        ]);
+        for route in [
+            "PUT /repos/octo/repo-1/collaborators/ada",
+            "DELETE /repos/octo/repo-1/collaborators/bob",
+            "PATCH /repos/octo/repo-1/invitations/5",
+            "DELETE /repos/octo/repo-1/invitations/5",
+            "PUT /orgs/octo/teams/docs/repos/octo/repo-1",
+            "DELETE /orgs/octo/teams/core/repos/octo/repo-1",
+        ] {
+            s.write_routes.insert(route.into(), (200, json!({})));
+        }
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let (c, owner, name) = (&f.client, "octo", "repo-1");
+    assert_eq!(c.members(owner, name).unwrap()[1].role, "write");
+    let invited = c.invitations(owner, name).unwrap();
+    assert_eq!((invited[0].login.as_str(), invited[0].at > 0), ("zoe", true));
+    assert_eq!(c.repository_teams(owner, name).unwrap()[0].id, "core");
+    assert_eq!(c.organization_teams(owner).unwrap().len(), 2);
+    c.set_member(owner, name, "ada", None).unwrap();
+    c.set_member(owner, name, "ada", Some(Role::Read)).unwrap();
+    c.remove_member(owner, name, "bob").unwrap();
+    c.set_invitation(owner, name, 5, Some(Role::Triage)).unwrap();
+    c.set_invitation(owner, name, 5, None).unwrap();
+    c.set_team(owner, name, "docs", Some(Role::Write)).unwrap();
+    c.set_team(owner, name, "core", None).unwrap();
+    assert!(c.set_member(owner, name, "a/b", None).is_err());
+    assert!(c.set_invitation(owner, name, 0, None).is_err());
+    let bodies = gh.with(|s| s.writes.iter().map(|w| w.2.clone()).collect::<Vec<_>>());
+    assert_eq!(bodies[1], json!({"permission": "pull"}));
+    assert_eq!(bodies[3], json!({"permissions": "triage"}));
+    assert_eq!(bodies[5], json!({"permission": "push"}));
+}

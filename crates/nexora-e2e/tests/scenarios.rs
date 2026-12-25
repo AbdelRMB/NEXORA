@@ -1082,3 +1082,106 @@ fn a_repository_is_administered_and_stars_are_sorted() {
         "https://github.com/octo/demo-2.git"
     );
 }
+
+/// The repository `octo/demo`, of an organization here, administered by the
+/// account, with who has access to it.
+fn shared(world: &World) {
+    let at = |rest: &str| format!("/repos/octo/demo{rest}");
+    world.github.with(|s| {
+        s.repos.retain(|r| r["name"] != "demo");
+        s.repos
+            .push(json!({"id": 1, "name": "demo", "full_name": "octo/demo",
+            "owner": {"login": "octo", "type": "Organization"}, "visibility": "private", "private": true,
+            "default_branch": "main", "allow_merge_commit": true, "has_issues": true,
+            "html_url": "https://github.com/octo/demo",
+            "permissions": {"admin": true, "push": true, "pull": true}}));
+        s.routes.extend([
+            (
+                at("/branches"),
+                json!([{"name": "main", "commit": {"sha": "a".repeat(40)}}]),
+            ),
+            (at("/pulls"), json!([])),
+            (at("/issues"), json!([])),
+            (
+                at("/collaborators"),
+                json!([{"login": "ada", "role_name": "admin"}, {"login": "bob", "role_name": "write"},
+                    {"login": "carla-with-a-rather-long-account-name", "role_name": "security-review"}]),
+            ),
+            (
+                at("/invitations"),
+                json!([{"id": 5, "invitee": {"login": "zoe"}, "permissions": "read",
+                    "created_at": "2026-12-01T10:00:00Z", "expired": true}]),
+            ),
+            (
+                at("/teams"),
+                json!([{"slug": "core", "name": "Core", "permission": "maintain"}]),
+            ),
+            (
+                "/orgs/octo/teams".into(),
+                json!([{"slug": "core", "name": "Core"}, {"slug": "docs", "name": "Documentation"}]),
+            ),
+        ]);
+        for route in [
+            "PUT /repos/octo/demo/collaborators/bob",
+            "PUT /repos/octo/demo/collaborators/leo",
+        ] {
+            s.write_routes.insert(route.into(), (200, json!({})));
+        }
+    });
+}
+
+/// Opens the administration of the current repository, once connected.
+fn administration(app: &App) {
+    page(app, &msg!("shell-nav-github"));
+    app.click(Control::TAB, &msg!("github-page-repositories"));
+    app.row("octo/demo");
+    app.click(Control::BUTTON, &msg!("github-settings-connect"));
+    app.click(Control::BUTTON, &msg!("github-connect-start"));
+    app.gone(&app.t(&msg!("github-settings-connect")));
+    app.click(Control::TAB, &msg!("github-page-current"));
+    app.click(Control::BUTTON, &msg!("github-menu-repository"));
+    app.click(Control::MENU_ITEM, &msg!("github-menu-admin"));
+    app.find(Control::EDIT, &app.t(&msg!("github-admin-name")));
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn who_has_access_to_a_repository_is_managed() {
+    let world = World::new();
+    world.repository("demo");
+    shared(&world);
+    let app = world.start();
+    administration(&app);
+    app.click(Control::TAB, &msg!("github-admin-people"));
+    let write = app.t(&msg!("github-role-write"));
+    app.find(
+        Control::BUTTON,
+        &app.t(&msg!("github-people-remove", name = "bob")),
+    );
+    app.shot("people");
+    // The role of the next invitation, then that of bob.
+    app.click_last(Control::BUTTON, &write);
+    app.find(Control::MENU_ITEM, &app.t(&msg!("github-role-triage")));
+    app.shot("people-role");
+    app.click(Control::MENU_ITEM, &msg!("github-role-triage"));
+    wait_for("the role is sent", || {
+        world
+            .github
+            .with(|s| s.writes.iter().any(|w| w.1.ends_with("/collaborators/bob")))
+    });
+    app.fill(&app.t(&msg!("github-people-login")), "leo");
+    app.click(Control::BUTTON, &msg!("github-people-invite"));
+    wait_for("the invitation is sent", || {
+        world
+            .github
+            .with(|s| s.writes.iter().any(|w| w.1.ends_with("/collaborators/leo")))
+    });
+    app.click(Control::BUTTON, &msg!("github-people-remove", name = "bob"));
+    app.see(&app.t(&msg!("github-people-removeTitle", name = "bob")));
+    app.shot("people-remove");
+    app.press(Key::Escape);
+    app.gone(&app.t(&msg!("github-people-removeTitle", name = "bob")));
+    app.press(Key::Escape);
+    app.gone(&app.t(&msg!("github-admin-titleOf", name = "octo/demo")));
+    app.close();
+}

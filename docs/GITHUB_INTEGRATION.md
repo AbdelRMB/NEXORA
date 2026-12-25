@@ -135,6 +135,7 @@ Ouverts par le menu *Dépôt › Détails du dépôt* de l'onglet Dépôt couran
 Le menu *Dépôt › Administrer sur GitHub…* lit les réglages du dépôt courant. Un compte qui n’est pas administrateur les voit sans pouvoir les changer.
 
 - **Général** : nom, description, site, topics, visibilité, branche par défaut, fonctionnalités et options de fusion. Seuls les champs changés sont envoyés. Un renommage, un changement de visibilité ou de branche par défaut affiche ses conséquences avant d’enregistrer ; après un renommage, le remote de chaque dossier de l’ordinateur est mis à jour.
+- **Accès** : personnes ayant un accès direct, invitations en attente et équipes (dépôt d’une organisation), avec leur rôle. Inviter, changer un rôle, retirer un accès ou annuler une invitation (confirmé). Le propriétaire n’est pas modifiable.
 - **Zone dangereuse** : archiver ou désarchiver, transférer (saisie de `owner/nom`), supprimer (saisie de `owner/nom`, permission `delete_repo` à ajouter dans Paramètres › GitHub). Les dossiers de l’ordinateur liés au dépôt supprimé sont listés et ne sont pas touchés.
 
 ## Règles
@@ -150,7 +151,7 @@ La liste des projets et la page des dépôts montrent une icône pour le dernier
 
 ## Ce qui reste à faire
 
-- **Bêta** : collaborateurs, protection des branches et webhooks ; Actions : artefacts, dernier état dans la liste des dépôts.
+- **Bêta** : protection des branches et webhooks ; Actions : artefacts, dernier état dans la liste des dépôts.
 - **Parité GitHub Desktop** : réordonner ou fusionner des commits par glisser-déposer (le menu d’un commit le fait déjà), créer une branche depuis une PR.
 - **Page globale** : colonne du dernier commit distant, liste des dépôts sans remote GitHub (comptés seulement), vue de comparaison des clones.
 - **Autres** : taille maximale configurable du cache ; demande automatique d'un scope au premier usage d'une fonctionnalité.

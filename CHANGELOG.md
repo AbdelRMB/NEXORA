@@ -51,6 +51,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - - GitHub : administrer un dépôt depuis le menu « Dépôt » : nom, description, site, topics, visibilité, branche par défaut, fonctionnalités et façons de fusionner. Après un renommage, les dossiers de l’ordinateur suivent.
 - - GitHub : archiver, transférer ou supprimer un dépôt, après confirmation.
 - - GitHub : donner une étoile à un dépôt et choisir ses notifications depuis l’onglet « Code » ; onglet « Étoiles » pour retrouver, filtrer, classer et cloner les dépôts étoilés.
+- - GitHub : voir qui a accès à un dépôt, inviter quelqu’un, changer son rôle ou retirer son accès, et gérer les équipes d’une organisation.
 
 ### Corrigé
 

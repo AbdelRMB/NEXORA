@@ -21,6 +21,7 @@ mod labels;
 mod merging;
 mod notifications;
 mod owners;
+mod people;
 mod pulls;
 mod reactions;
 mod releases;
@@ -69,6 +70,7 @@ pub use labels::{LabelDraft, MilestoneDraft, MilestoneInfo};
 pub use merging::{AutoMerge, Blocker, MergeRequest, Rerun, blockers, job_of};
 pub use notifications::{Notification, Subject, Subjects, ThreadRepository, rfc3339};
 pub use owners::{Owners, ReviewHints};
+pub use people::{Invitation, Member, Role};
 pub use pulls::{
     Actor, Check, CheckState, Checks, Comment, GitAuthor, GitCommit, Label, MergeMethod, Milestone, NewPull,
     PullCommit, PullEdit, PullFile, PullFilter, PullMeta, PullRef, PullRequest, PullState, PullStatus,
