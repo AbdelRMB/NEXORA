@@ -1,6 +1,7 @@
 //! The embedded Fluent catalogues of one language, with the English
 //! catalogue as fallback.
 
+use std::collections::HashSet;
 use std::fmt;
 
 use fluent_bundle::concurrent::FluentBundle;
@@ -55,8 +56,7 @@ macro_rules! catalogue {
     };
 }
 
-const EN: [&str; 17] = catalogue!("en");
-const FR: [&str; 17] = catalogue!("fr");
+pub(crate) use catalogue;
 
 type Bundle = FluentBundle<FluentResource>;
 
@@ -97,14 +97,12 @@ fn bundle(lang: Lang, problems: &mut Vec<String>) -> Bundle {
     let mut bundle = Bundle::new_concurrent(vec![tag]);
     // No Unicode isolation marks around arguments: the interface is left to right.
     bundle.set_use_isolating(false);
-    let sources: &[&str] = if lang.base() == Lang::Fr {
-        bundle.set_formatter(Some(number_fr));
-        &FR
+    bundle.set_formatter(Some(if lang.base() == Lang::Fr {
+        number_fr
     } else {
-        bundle.set_formatter(Some(number_en));
-        &EN
-    };
-    for (ns, source) in NAMESPACES.iter().zip(sources) {
+        number_en
+    }));
+    for (ns, source) in NAMESPACES.iter().zip(lang.sources()) {
         let resource = match FluentResource::try_new((*source).to_string()) {
             Ok(r) => r,
             Err((r, errors)) => {
@@ -117,6 +115,28 @@ fn bundle(lang: Lang, problems: &mut Vec<String>) -> Bundle {
         }
     }
     bundle
+}
+
+/// The messages of a language: the names at the start of the lines.
+fn names(lang: Lang) -> HashSet<&'static str> {
+    lang.sources()
+        .iter()
+        .flat_map(|source| source.lines())
+        .filter(|line| line.starts_with(|c: char| c.is_ascii_alphabetic()))
+        .filter_map(|line| line.split_once('=').map(|(name, _)| name.trim_end()))
+        .collect()
+}
+
+/// How much of the interface `lang` translates, in percent; 100 only when
+/// nothing is missing. The rest is shown in English.
+#[must_use]
+pub fn completeness(lang: Lang) -> u8 {
+    if lang.base() == Lang::En {
+        return 100;
+    }
+    let (source, translated) = (names(Lang::En), names(lang));
+    let done = source.intersection(&translated).count();
+    u8::try_from(done * 100 / source.len().max(1)).unwrap_or(100)
 }
 
 impl Catalog {
@@ -193,7 +213,7 @@ mod tests {
 
     #[test]
     fn every_catalogue_loads_without_error() {
-        for lang in Lang::ALL {
+        for lang in Lang::TRANSLATED.iter().copied().chain([Lang::Pseudo]) {
             let catalog = Catalog::new(lang);
             assert!(
                 catalog.problems().is_empty(),
@@ -201,6 +221,15 @@ mod tests {
                 catalog.problems()
             );
         }
+    }
+
+    #[test]
+    fn english_and_french_are_complete() {
+        assert_eq!((completeness(Lang::En), completeness(Lang::Fr)), (100, 100));
+        assert_eq!(completeness(Lang::Pseudo), 100);
+        let catalog = Catalog::new(Lang::En);
+        let names = names(Lang::En);
+        assert!(names.len() > 1000 && names.iter().all(|n| catalog.has(n)));
     }
 
     #[test]

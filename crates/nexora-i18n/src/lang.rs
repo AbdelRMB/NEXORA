@@ -1,32 +1,71 @@
 //! Interface languages.
 
-/// A language of the interface.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Lang {
+/// The languages of the interface: one line each, and a folder
+/// `locales/<tag>/`. English comes first: it is the source of the others.
+macro_rules! languages {
+    ($($(#[$doc:meta])* $variant:ident = $tag:literal, $name:literal, $english:literal;)+) => {
+        /// A language of the interface.
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+        pub enum Lang {
+            $($(#[$doc])* $variant,)+
+            /// Pseudo-localisation (`en-XA`): English, accented, 40 % longer
+            /// and wrapped in `⟦ ⟧`, to find untranslated texts and cramped
+            /// layouts.
+            Pseudo,
+        }
+
+        impl Lang {
+            /// The languages of the interface, in the order of the language
+            /// setting.
+            pub const TRANSLATED: &'static [Lang] = &[$(Lang::$variant,)+];
+
+            /// The BCP 47 tag: `en`, `fr`, `en-XA`.
+            #[must_use]
+            pub const fn tag(self) -> &'static str {
+                match self {
+                    $(Lang::$variant => $tag,)+
+                    Lang::Pseudo => "en-XA",
+                }
+            }
+
+            /// Its name in its own language, never translated.
+            #[must_use]
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $(Lang::$variant => $name,)+
+                    Lang::Pseudo => "English",
+                }
+            }
+
+            /// Its name in English.
+            #[must_use]
+            pub const fn english_name(self) -> &'static str {
+                match self {
+                    $(Lang::$variant => $english,)+
+                    Lang::Pseudo => "English",
+                }
+            }
+
+            /// Its catalogue, one source per namespace.
+            pub(crate) const fn sources(self) -> &'static [&'static str; 17] {
+                match self.base() {
+                    $(Lang::$variant => &crate::catalog::catalogue!($tag),)+
+                    Lang::Pseudo => &crate::catalog::catalogue!("en"),
+                }
+            }
+        }
+    };
+}
+
+languages! {
     /// English, the source language and the fallback.
     #[default]
-    En,
+    En = "en", "English", "English";
     /// French.
-    Fr,
-    /// Pseudo-localisation (`en-XA`): English, accented, 40 % longer and
-    /// wrapped in `⟦ ⟧`, to find untranslated texts and cramped layouts.
-    Pseudo,
+    Fr = "fr", "Français", "French";
 }
 
 impl Lang {
-    /// Every language, in the order of the language setting.
-    pub const ALL: [Lang; 3] = [Lang::En, Lang::Fr, Lang::Pseudo];
-
-    /// The BCP 47 tag: `en`, `fr`, `en-XA`.
-    #[must_use]
-    pub const fn tag(self) -> &'static str {
-        match self {
-            Lang::En => "en",
-            Lang::Fr => "fr",
-            Lang::Pseudo => "en-XA",
-        }
-    }
-
     /// The language whose catalogue and formats are used (`en` for the
     /// pseudo-localisation).
     #[must_use]
@@ -43,10 +82,8 @@ impl Lang {
     #[must_use]
     pub fn from_setting(value: &str, system_locale: &str) -> Lang {
         match value {
-            "en" => Lang::En,
-            "fr" => Lang::Fr,
             "en-XA" => Lang::Pseudo,
-            _ => Lang::from_locale(system_locale),
+            _ => Self::with_tag(value).unwrap_or_else(|| Lang::from_locale(system_locale)),
         }
     }
 
@@ -58,7 +95,11 @@ impl Lang {
             .next()
             .unwrap_or_default()
             .to_ascii_lowercase();
-        if primary == "fr" { Lang::Fr } else { Lang::En }
+        Self::with_tag(&primary).unwrap_or_default()
+    }
+
+    fn with_tag(tag: &str) -> Option<Lang> {
+        Self::TRANSLATED.iter().copied().find(|l| l.tag() == tag)
     }
 }
 
@@ -73,7 +114,7 @@ mod tests {
         assert_eq!(Lang::from_setting("en-XA", "fr-FR"), Lang::Pseudo);
         assert_eq!(Lang::from_setting("system", "fr-CA"), Lang::Fr);
         assert_eq!(Lang::from_setting("system", "fr_BE"), Lang::Fr);
-        assert_eq!(Lang::from_setting("system", "de-DE"), Lang::En);
+        assert_eq!(Lang::from_setting("system", "zz-ZZ"), Lang::En);
         assert_eq!(Lang::from_setting("", ""), Lang::En);
         assert_eq!(Lang::Pseudo.base(), Lang::En);
         assert_eq!(Lang::Pseudo.tag(), "en-XA");

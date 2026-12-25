@@ -494,3 +494,4 @@ settings-terminal-integration = Intégration du shell
 settings-terminal-integrationDescription = Marque chaque commande réussie ou échouée, les liste, suit le dossier courant et prévient quand une longue se termine. Pour les terminaux PowerShell et Git Bash ouverts à partir de maintenant.
 settings-keys-terminal-shellIntegration = Intégration du shell (expérimental)
 settings-keyDescriptions-terminal-shellIntegration = Marque chaque commande réussie ou échouée, les liste et suit le dossier courant.
+settings-general-languagePartial = { $language } (partielle, { $percent } %)

@@ -38,12 +38,19 @@ use crate::nav::{Page, Route, SettingsSection};
 use crate::shell::Shell;
 use crate::startup::Services;
 
-/// Language names, written in their own language and never translated.
-fn language_name(lang: Lang) -> &'static str {
-    match lang {
-        Lang::Fr => "Français",
-        _ => "English",
-    }
+/// The choice of a language: its name, in its own language; one not wholly
+/// translated says so.
+fn language_option(lang: Lang) -> SelectOption {
+    let label = match nexora_i18n::completeness(lang) {
+        100 => Text::data(lang.name()),
+        percent => msg!(
+            "settings-general-languagePartial",
+            language = lang.name(),
+            percent = i64::from(percent)
+        )
+        .into(),
+    };
+    SelectOption::new(lang.tag(), label)
 }
 
 pub(crate) fn accent_label(id: &str) -> Msg {
@@ -106,17 +113,11 @@ impl SettingsView {
     ) -> Self {
         let settings = services.settings.clone();
         let system = Lang::from_locale(&nexora_platform::locale::user_locale());
-        let mut options = vec![
-            SelectOption::new(
-                "system",
-                msg!(
-                    "settings-general-languageSystem",
-                    language = language_name(system)
-                ),
-            ),
-            SelectOption::new("en", Text::data(language_name(Lang::En))),
-            SelectOption::new("fr", Text::data(language_name(Lang::Fr))),
-        ];
+        let mut options = vec![SelectOption::new(
+            "system",
+            msg!("settings-general-languageSystem", language = system.name()),
+        )];
+        options.extend(Lang::TRANSLATED.iter().map(|l| language_option(*l)));
         if nexora_platform::env::DEV_BUILD {
             options.push(SelectOption::new(
                 "en-XA",

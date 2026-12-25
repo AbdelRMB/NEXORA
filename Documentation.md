@@ -230,7 +230,7 @@ Stockés dans la table `settings` de la base (valeurs différentes du défaut un
 
 | Clé | Type | Valeurs | Défaut |
 |---|---|---|---|
-| `general.language` | Liste | `system`, `en`, `fr`, `en-XA` (pseudo-localisation) | `system` : langue du système si elle est disponible, sinon anglais |
+| `general.language` | Texte | `system` ou le code d’une langue : `en`, `fr`, `en-XA` (pseudo-localisation) | `system` : langue du système si elle est disponible, sinon anglais |
 | `appearance.theme` | Liste | `system`, `dark`, `light` | `system` |
 | `appearance.accent` | Texte | Couleur `#rrggbb` | `#5b5bd6` |
 | `appearance.reduceMotion` | Booléen | | `false` |
@@ -622,4 +622,5 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-25 | 0.1.0-alpha.19 | Éditeur en deux volets (EDIT-032) : `views/files/split.rs`, `TabBar::on_receive`, volets dans la session des fichiers. |
 | 2026-12-25 | 0.1.0-alpha.19 | Raccourcis modifiables (SET-018) : `keymap.rs`, section *Keyboard shortcuts*, réglage `shortcuts.custom`, export et import en JSON. |
 | 2026-12-25 | 0.1.0-alpha.19 | Intégration du shell, expérimentale et désactivée par défaut (TERMINAL-061, TERMINAL-062) : scripts pour PowerShell, bash et zsh, marques par commande, navigation, liste, dossier suivi, notification des commandes longues. |
+| 2026-12-25 | 0.1.0-alpha.19 | Ajout d’une langue par un dossier et une ligne (DS-058) : `languages!` de `nexora-i18n`, part traduite (`completeness`), langue marquée partielle dans *Settings › General*, `i18n-check` lit les dossiers. |
 | 2026-12-25 | 0.1.0-alpha.19 | Composants `Popover`, `hover_card`, `Accordion` et `Collapsible`, dans la galerie (DS-023). |

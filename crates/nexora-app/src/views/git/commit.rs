@@ -11,7 +11,7 @@ use gpui::{
     Window, div, prelude::FluentBuilder,
 };
 use nexora_git::{Identity, Warning, WarningReason};
-use nexora_i18n::{Lang, Msg, Text, msg};
+use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::i18n::{Format, t};
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::{Changed, Submitted};
@@ -254,10 +254,7 @@ impl GitView {
         if self.commit.suggesting || self.details.ready().is_none() {
             return;
         }
-        let language = match nexora_ui::i18n::language(cx) {
-            Lang::Fr => "French",
-            _ => "English",
-        };
+        let language = nexora_ui::i18n::language(cx).english_name();
         self.commit.suggesting = true;
         self.work(
             window,

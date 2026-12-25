@@ -494,3 +494,4 @@ settings-terminal-integration = Shell integration
 settings-terminal-integrationDescription = Marks each command that succeeded or failed, lists them, follows the current folder and tells you when a long one ends. For the PowerShell and Git Bash terminals you open from now on.
 settings-keys-terminal-shellIntegration = Shell integration (experimental)
 settings-keyDescriptions-terminal-shellIntegration = Marks each command that succeeded or failed, lists them and follows the current folder.
+settings-general-languagePartial = { $language } (partial, { $percent }%)

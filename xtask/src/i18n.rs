@@ -9,8 +9,11 @@ use std::path::{Path, PathBuf};
 
 use crate::tools;
 
-/// Languages of the catalogues; the first one is the source.
-pub const LANGUAGES: [&str; 2] = ["en", "fr"];
+/// The language the others are translated from.
+const SOURCE: &str = "en";
+/// Languages that must be complete. Any other folder of the catalogues is a
+/// translation that can be partial: English is shown for what it lacks.
+const COMPLETE: [&str; 2] = [SOURCE, "fr"];
 
 /// Folder of the Fluent catalogues.
 fn locales_dir() -> PathBuf {
@@ -105,14 +108,19 @@ type Catalogues = BTreeMap<String, BTreeMap<String, BTreeMap<String, Entry>>>;
 
 fn read_catalogues() -> Result<Catalogues, String> {
     let mut out = Catalogues::new();
-    for lang in LANGUAGES {
-        let dir = locales_dir().join(lang);
+    let folders = fs::read_dir(locales_dir()).map_err(|e| e.to_string())?;
+    for dir in folders
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+    {
+        let lang = stem(&dir);
         let mut namespaces = BTreeMap::new();
         for file in sorted_files(&dir, "ftl")? {
             let text = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
             namespaces.insert(stem(&file), read_fluent(&text));
         }
-        out.insert(lang.to_string(), namespaces);
+        out.insert(lang, namespaces);
     }
     Ok(out)
 }
@@ -183,7 +191,7 @@ fn used_keys() -> Result<(BTreeSet<String>, BTreeSet<String>), String> {
 #[must_use]
 pub fn problems(catalogues: &Catalogues, used: &BTreeSet<String>) -> Vec<String> {
     let mut out = Vec::new();
-    let source = LANGUAGES[0];
+    let source = SOURCE;
     let empty = BTreeMap::new();
     let all = |lang: &str| -> BTreeMap<String, Entry> {
         catalogues
@@ -194,7 +202,7 @@ pub fn problems(catalogues: &Catalogues, used: &BTreeSet<String>) -> Vec<String>
             .collect()
     };
     let reference = all(source);
-    for lang in LANGUAGES {
+    for lang in catalogues.keys().map(String::as_str) {
         let messages = all(lang);
         let namespaces: BTreeSet<&String> = catalogues
             .get(lang)
@@ -222,6 +230,9 @@ pub fn problems(catalogues: &Catalogues, used: &BTreeSet<String>) -> Vec<String>
                 _ => {}
             }
         }
+        if !COMPLETE.contains(&lang) {
+            continue;
+        }
         for id in reference.keys().filter(|id| !messages.contains_key(*id)) {
             out.push(format!("{lang}: `{id}` is missing"));
         }
@@ -232,6 +243,21 @@ pub fn problems(catalogues: &Catalogues, used: &BTreeSet<String>) -> Vec<String>
     out
 }
 
+/// The languages that need not be complete, and how much they translate.
+fn partial(catalogues: &Catalogues) -> Vec<(String, usize)> {
+    let count = |lang: &str| -> usize {
+        catalogues
+            .get(lang)
+            .map_or(0, |n| n.values().map(BTreeMap::len).sum())
+    };
+    let all = count(SOURCE).max(1);
+    catalogues
+        .keys()
+        .filter(|l| !COMPLETE.contains(&l.as_str()))
+        .map(|l| (l.clone(), count(l) * 100 / all))
+        .collect()
+}
+
 /// `cargo xtask i18n-check`. With `--unused`, also lists the keys no Rust
 /// code uses yet (informative while the views are being ported).
 pub fn check(list_unused: bool) -> Result<(), String> {
@@ -240,7 +266,7 @@ pub fn check(list_unused: bool) -> Result<(), String> {
     let found = problems(&catalogues, &used);
     if list_unused {
         let defined: BTreeSet<String> = catalogues
-            .get(LANGUAGES[0])
+            .get(SOURCE)
             .into_iter()
             .flat_map(|n| n.values().flat_map(|m| m.keys().cloned()))
             .collect();
@@ -258,7 +284,10 @@ pub fn check(list_unused: bool) -> Result<(), String> {
         }
     }
     if found.is_empty() {
-        println!("i18n: catalogues are complete in {}", LANGUAGES.join(" and "));
+        println!("i18n: catalogues are complete in {}", COMPLETE.join(" and "));
+        for (lang, percent) in partial(&catalogues) {
+            println!("i18n: {lang} is translated at {percent} %");
+        }
         Ok(())
     } else {
         for problem in &found {
@@ -275,7 +304,7 @@ pub fn extract() -> Result<(), String> {
     let catalogues = read_catalogues()?;
     let (used, _) = used_keys()?;
     let mut added = 0;
-    for lang in LANGUAGES {
+    for lang in COMPLETE {
         let defined: BTreeSet<String> = catalogues
             .get(lang)
             .into_iter()
@@ -333,5 +362,14 @@ mod tests {
         assert!(has("fr: `c` is missing"));
         assert!(has("fr: `d` does not exist in en"));
         assert!(has("en: `zz` is used by the code"));
+        // Another language may lack messages, never have wrong ones.
+        let mut catalogues = catalogues;
+        let de = read_fluent("a = Hallo\n");
+        catalogues.insert("de".into(), BTreeMap::from([("ns".to_string(), de)]));
+        let found = problems(&catalogues, &BTreeSet::new());
+        let german: Vec<_> = found.iter().filter(|p| p.starts_with("de")).collect();
+        assert_eq!(german.len(), 1, "{german:?}");
+        assert!(german[0].contains("uses the variables"));
+        assert_eq!(partial(&catalogues), [("de".to_string(), 33)]);
     }
 }

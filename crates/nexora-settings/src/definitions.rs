@@ -270,7 +270,16 @@ const fn choice(
 pub fn all() -> Vec<Definition> {
     vec![
         // Core.
-        choice(LANGUAGE, "system", &["system", "en", "fr", "en-XA"], "general"),
+        Definition::new(
+            LANGUAGE,
+            Kind::String {
+                max_length: 16,
+                // Any language: one this version lacks follows Windows.
+                pattern: Some("^(system|[a-z]{2,3}(-[A-Za-z]{2,4})?)$"),
+            },
+            crate::Default::String("system"),
+            "general",
+        ),
         boolean(START_WITH_SYSTEM, false, "general"),
         choice(START_PAGE, "last", &["last", "dashboard", "projects"], "general"),
         choice(THEME, "system", &["system", "dark", "light"], "appearance"),

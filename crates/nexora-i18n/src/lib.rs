@@ -22,6 +22,6 @@ mod lang;
 mod msg;
 pub mod pseudo;
 
-pub use catalog::{Catalog, NAMESPACES};
+pub use catalog::{Catalog, NAMESPACES, completeness};
 pub use lang::Lang;
 pub use msg::{Arg, Msg, Text};
