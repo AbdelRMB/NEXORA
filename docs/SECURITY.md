@@ -177,6 +177,8 @@ Assistant de commit : le seul contenu de dépôt envoyé hors de GitHub est le p
 
 Vérification des dépendances : après accord (`privacy.checkDependencies`) et à la demande, les noms et versions des paquets publics partent vers `api.deps.dev`, en HTTPS et sans redirection. Les paquets du projet, locaux, d'un dépôt Git ou d'un registre nommé par `.npmrc`, `Cargo.toml`, `requirements.txt`, `pyproject.toml` ou `pom.xml` ne sont jamais demandés ; un registre privé configuré ailleurs (variable d'environnement, configuration de l'utilisateur) n'est pas vu. Les titres reçus sont bornés et la page d'une faille est ouverte à une adresse construite par NEXORA.
 
+Serveurs locaux : la ligne de commande des programmes qui écoutent un port est lue sans élévation (`PROCESS_QUERY_LIMITED_INFORMATION`) pour trouver leur projet, et peut contenir un secret : elle est comparée en mémoire puis oubliée. Un arrêt demande une confirmation et vise un processus de la liste, vérifié par son heure de démarrage : un identifiant repris par un autre programme est refusé.
+
 ## Chaîne d'approvisionnement
 
 - `cargo deny` : licences acceptées, failles RustSec, sources autorisées, crates interdits ; `cargo audit` chaque semaine.

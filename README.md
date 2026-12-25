@@ -398,7 +398,7 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est écrite
 | **Interface (intégration)** | `nexora-ui` | Couche fine sur GPUI : thème, textes traduits (`Msg`), registre des raccourcis, état de la fenêtre, outils de test | Aucune logique métier |
 | **Design system** | `nexora-widgets` | Composants écrits dans le projet sur GPUI (boutons, champs, menus, dialogues, listes, onglets, code, Markdown) | — |
 | **Application** | `nexora-app` | Binaire `nexora.exe`, services, vues, routeur, palette | — |
-| **Monitoring** | `nexora-monitoring` | Statistiques locales, temps par projet, processeur et mémoire de l'application | N'envoie rien, n'observe rien hors de NEXORA |
+| **Monitoring** | `nexora-monitoring` | Statistiques locales, temps par projet, processeur et mémoire de l'application, serveurs locaux | N'envoie rien ; hors de NEXORA, ne lit que les ports écoutés, page ouverte |
 | **Plugins** | `nexora-plugins` | Manifests, permissions, registre des modules désactivables | N'exécute aucun code tiers |
 
 ### 8.3 Règles de dépendances

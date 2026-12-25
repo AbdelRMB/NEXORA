@@ -29,3 +29,5 @@ La cloche en haut garde les notifications des 30 derniers jours. *Paramètres �
 ## Statistiques
 
 Elles sont désactivées tant que vous ne les activez pas dans *Statistiques* : commits, temps par projet, langages. Elles sont calculées sur votre ordinateur et y restent.
+
+En bas de la page, *Serveurs locaux* montre les programmes qui écoutent un port, avec leur projet : ouvrez leur adresse, copiez-la ou arrêtez-les.

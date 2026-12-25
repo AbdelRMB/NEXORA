@@ -2578,3 +2578,45 @@ fn a_branch_is_opened_in_its_own_folder() {
     app.shot("worktree-project");
     app.close();
 }
+
+#[test]
+#[ignore = "drives the real application: cargo xtask e2e"]
+fn the_local_servers_are_listed_and_stopped() {
+    let world = World::new();
+    let dir = world.repository("demo");
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .unwrap()
+        .port();
+    // A server of the project: its command line names a file of it.
+    let script = dir.join("server.ps1");
+    std::fs::write(
+        &script,
+        "param($port)\n$l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port)\n$l.Start()\nStart-Sleep 120\n",
+    )
+    .unwrap();
+    let mut server = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(&script)
+        .arg(port.to_string())
+        .spawn()
+        .unwrap();
+    let app = world.start();
+    open_project(&app, "demo");
+    page(&app, &msg!("shell-nav-statistics"));
+    let row = format!("{port} powershell demo");
+    app.see(&row);
+    app.scroll(-60);
+    app.shot("servers");
+    app.click(Control::CHECK_BOX, &msg!("views-servers-every"));
+    std::thread::sleep(Duration::from_secs(1));
+    app.scroll(-60);
+    app.shot("servers-every");
+    app.click(Control::CHECK_BOX, &msg!("views-servers-every"));
+    let stop = app.t(&msg!("views-servers-stop"));
+    app.click_beside(&row, &stop);
+    app.shot("servers-stop");
+    app.click_last(Control::BUTTON, &stop);
+    app.gone(&row);
+    assert!(!server.wait().unwrap().success());
+}

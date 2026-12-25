@@ -13,6 +13,7 @@ pub mod notifications;
 pub mod projects;
 mod prompt;
 pub mod search;
+pub mod servers;
 pub mod settings;
 pub mod settings_editor;
 pub mod settings_gemini;

@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Render, SharedString, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, div,
+    AnyElement, App, AppContext, Context, Div, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Task, WeakEntity, Window, div,
     prelude::FluentBuilder,
 };
 use nexora_core::{AppError, ErrorCode, EventName};
@@ -28,6 +28,7 @@ use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
+use super::servers::{self, ServersView};
 use crate::nav::{Page, Route, SettingsSection};
 use crate::shell::Shell;
 use crate::startup::Services;
@@ -68,6 +69,7 @@ pub struct StatsView {
     health: Health,
     error: Option<AppError>,
     uses: Vec<Use>,
+    servers: Entity<ServersView>,
     counting: bool,
     loading: Option<Task<()>>,
     pending: Option<Task<()>>,
@@ -436,6 +438,7 @@ impl StatsView {
             health: Health::default(),
             error: None,
             uses: Vec::new(),
+            servers: cx.new(|cx| ServersView::new(services.stats.clone(), cx)),
             counting: false,
             loading: None,
             pending: None,
@@ -760,6 +763,7 @@ impl StatsView {
                 .child(Self::inventory(report, cx))
                 .child(Self::work(report, cx))
                 .child(self.application(cx))
+                .child(card(&servers::title(), self.servers.clone(), cx))
                 .into_any_element(),
         )
     }

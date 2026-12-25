@@ -448,3 +448,15 @@ views-dependencies-summary = { $outdated ->
     }
 views-dependencies-allGood = Tout ce qui a été vérifié est à jour, sans faille connue.
 views-dependencies-onlyLate = Seulement celles-ci
+views-servers-title = Serveurs locaux
+views-servers-none = Aucun serveur de développement en cours.
+views-servers-every = Montrer tous les programmes qui écoutent un port
+views-servers-network = écoute sur le réseau
+views-servers-open = Ouvrir dans le navigateur
+views-servers-copy = Copier l’adresse
+views-servers-copied = Adresse copiée
+views-servers-stop = Arrêter le programme
+views-servers-stopTitle = Arrêter { $program } ?
+views-servers-stopPort = Il s’arrête aussitôt, et le port { $port } est de nouveau libre.
+views-servers-stopLost = Ce qu’il n’a pas enregistré est perdu.
+views-servers-stopped = Le programme a été arrêté

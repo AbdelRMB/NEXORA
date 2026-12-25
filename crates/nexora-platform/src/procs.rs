@@ -172,6 +172,143 @@ fn snapshot() -> Result<Vec<ProcInfo>, AppError> {
     Ok(Vec::new())
 }
 
+/// What tells a process from another one that takes its identifier later:
+/// when it started, in units of 100 nanoseconds.
+#[must_use]
+pub fn started(pid: u32) -> Option<u64> {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Threading::PROCESS_QUERY_LIMITED_INFORMATION;
+        let process = Opened::new(pid, PROCESS_QUERY_LIMITED_INFORMATION)?;
+        process.started()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
+/// The command line of a process; `None` when it ended or belongs to
+/// someone else. It may hold secrets: to be compared, never kept nor shown.
+#[must_use]
+pub fn command_line(pid: u32) -> Option<String> {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Threading::PROCESS_QUERY_LIMITED_INFORMATION;
+        Opened::new(pid, PROCESS_QUERY_LIMITED_INFORMATION)?.command_line()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
+/// Ends the process `pid` that started at `start` ([`started`]), at once.
+///
+/// # Errors
+///
+/// `NOT_FOUND` (it ended), `PERMISSION_DENIED` (Windows refuses: it belongs to
+/// the system or to someone else).
+#[cfg(windows)]
+pub fn stop(pid: u32, start: u64) -> Result<(), AppError> {
+    use nexora_core::ErrorCode;
+    use windows::Win32::System::Threading::{
+        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, TerminateProcess,
+    };
+    if started(pid) != Some(start) {
+        return Err(AppError::new(ErrorCode::NotFound));
+    }
+    let denied = || AppError::new(ErrorCode::PermissionDenied);
+    let process =
+        Opened::new(pid, PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE).ok_or_else(denied)?;
+    // Another one took the identifier since: the handle cannot change.
+    if process.started() != Some(start) {
+        return Err(AppError::new(ErrorCode::NotFound));
+    }
+    // SAFETY: the handle is open with the right to end the process.
+    unsafe { TerminateProcess(process.0, 1) }.map_err(|e| denied().with_cause(e))
+}
+
+/// A process opened, closed once dropped.
+#[cfg(windows)]
+struct Opened(windows::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl Opened {
+    fn new(pid: u32, access: windows::Win32::System::Threading::PROCESS_ACCESS_RIGHTS) -> Option<Self> {
+        use windows::Win32::System::Threading::OpenProcess;
+        // SAFETY: the handle is checked here, and closed by `drop`.
+        unsafe { OpenProcess(access, false, pid) }.ok().map(Self)
+    }
+
+    fn started(&self) -> Option<u64> {
+        use windows::Win32::Foundation::FILETIME;
+        use windows::Win32::System::Threading::GetProcessTimes;
+        let mut times = [FILETIME::default(); 4];
+        let [start, end, kernel, user] = &mut times;
+        // SAFETY: the handle is open and the four structures outlive the call.
+        unsafe {
+            GetProcessTimes(
+                self.0,
+                &raw mut *start,
+                &raw mut *end,
+                &raw mut *kernel,
+                &raw mut *user,
+            )
+        }
+        .ok()?;
+        Some((u64::from(start.dwHighDateTime) << 32) | u64::from(start.dwLowDateTime))
+    }
+
+    fn command_line(&self) -> Option<String> {
+        use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
+        use windows::Win32::Foundation::UNICODE_STRING;
+        // A command line has at most 32,767 characters, after its header.
+        // Of `u64`, for the alignment of the header.
+        let mut buffer = vec![0_u64; (size_of::<UNICODE_STRING>() + 2 * 32_768).div_ceil(8)];
+        let bytes = u32::try_from(buffer.len() * 8).ok()?;
+        let mut used = 0_u32;
+        // SAFETY: `buffer` is writable, holds `bytes` bytes and outlives the
+        // call; `used` too.
+        let status = unsafe {
+            NtQueryInformationProcess(
+                self.0,
+                ProcessCommandLineInformation,
+                buffer.as_mut_ptr().cast(),
+                bytes,
+                &raw mut used,
+            )
+        };
+        if status.is_err() {
+            return None;
+        }
+        // SAFETY: the call filled the header at the start of `buffer`, which
+        // is large enough and aligned for it.
+        let text = unsafe { buffer.as_ptr().cast::<UNICODE_STRING>().read() };
+        let units = usize::from(text.Length) / 2;
+        let from = buffer.as_ptr() as usize;
+        let at = text.Buffer.0 as usize;
+        // The text is inside the buffer, or it is not read.
+        if at < from || at + units * 2 > from + buffer.len() * 8 || !at.is_multiple_of(2) {
+            return None;
+        }
+        // SAFETY: checked above: `units` aligned 16-bit values of `buffer`,
+        // which is alive and no longer written.
+        let units = unsafe { std::slice::from_raw_parts(text.Buffer.0, units) };
+        Some(String::from_utf16_lossy(units))
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Opened {
+    fn drop(&mut self) {
+        // SAFETY: opened by `new`, closed exactly once.
+        let _ = unsafe { windows::Win32::Foundation::CloseHandle(self.0) };
+    }
+}
+
 /// Whether the process `pid` is still running.
 #[cfg(windows)]
 #[must_use]
@@ -318,6 +455,25 @@ mod tests {
         let names: Vec<_> = descendants_in(&all, 10).into_iter().map(|p| p.name).collect();
         assert_eq!(names, ["node.exe", "esbuild.exe"]);
         assert_eq!(descendants_in(&all, 0), Vec::<ProcInfo>::new());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_process_is_stopped_but_never_the_next_one_with_its_identifier() {
+        use nexora_core::ErrorCode;
+        let mut child = std::process::Command::new("ping")
+            .args(["-n", "60", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let start = started(pid).unwrap();
+        assert!(command_line(pid).unwrap().contains("-n"));
+        assert_eq!(stop(pid, start + 1).unwrap_err().code(), ErrorCode::NotFound);
+        assert!(is_alive(pid));
+        stop(pid, start).unwrap();
+        assert!(!child.wait().unwrap().success());
+        assert_eq!(command_line(0), None);
     }
 
     #[cfg(windows)]

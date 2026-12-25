@@ -448,3 +448,15 @@ views-dependencies-summary = { $outdated ->
     }
 views-dependencies-allGood = Everything checked is up to date, without any known vulnerability.
 views-dependencies-onlyLate = Only these
+views-servers-title = Local servers
+views-servers-none = No development server is running.
+views-servers-every = Show every program that listens to a port
+views-servers-network = listens to the network
+views-servers-open = Open in the browser
+views-servers-copy = Copy the address
+views-servers-copied = Address copied
+views-servers-stop = Stop the program
+views-servers-stopTitle = Stop { $program }?
+views-servers-stopPort = It ends at once, and port { $port } is free again.
+views-servers-stopLost = What it had not saved is lost.
+views-servers-stopped = The program was stopped

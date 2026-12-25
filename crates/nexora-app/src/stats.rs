@@ -7,10 +7,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use nexora_core::clock::unix_millis;
-use nexora_core::{AppError, Bus, CancelToken, Clock, EventName, SystemClock};
+use nexora_core::{AppError, Bus, CancelToken, Clock, ErrorCode, EventName, SystemClock};
 use nexora_db::Db;
 use nexora_jobs::{Scheduler, Task};
 use nexora_monitoring::resources::{Root, Sampler, Use};
+use nexora_monitoring::servers::{Place, Server, Shell};
 use nexora_monitoring::store::{by_day, by_project, state_of};
 use nexora_monitoring::tasks::TaskStats;
 use nexora_monitoring::usage::Tracker;
@@ -629,6 +630,57 @@ impl Stats {
             })
             .collect();
         sampler.sample(std::process::id(), &terminals)
+    }
+
+    /// The programs that listen to a port, with the project of each one.
+    ///
+    /// # Errors
+    ///
+    /// `INTERNAL` if the ports or the processes cannot be listed, database
+    /// errors.
+    pub fn servers(&self) -> Result<Vec<Server>, AppError> {
+        let projects = self.deps.projects.catalogue()?;
+        let places: Vec<Place> = projects
+            .into_iter()
+            .map(|p| Place {
+                project: if p.display_name.is_empty() {
+                    p.name
+                } else {
+                    p.display_name
+                },
+                path: p.path,
+            })
+            .collect();
+        let shells: Vec<Shell> = self
+            .deps
+            .terminals
+            .list()
+            .iter()
+            .filter(|s| s.exit_code().is_none())
+            .map(|s| Shell {
+                pid: s.pid(),
+                name: s.title(),
+                folder: s.folder().to_string_lossy().into_owned(),
+            })
+            .collect();
+        nexora_monitoring::servers::find(std::process::id(), &places, &shells)
+    }
+
+    /// Ends the server `pid` that started at `started`.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND` (it ended), `PERMISSION_DENIED`.
+    pub fn stop_server(&self, pid: u32, started: u64) -> Result<(), AppError> {
+        // Only what is listed: never another process.
+        if !self
+            .servers()?
+            .iter()
+            .any(|s| s.pid == pid && s.started == Some(started))
+        {
+            return Err(AppError::new(ErrorCode::NotFound));
+        }
+        nexora_platform::procs::stop(pid, started)
     }
 }
 

@@ -29,3 +29,5 @@ The bell at the top keeps the notifications of the last 30 days. *Settings › N
 ## Statistics
 
 They are off until you turn them on in *Statistics*: commits, time by project, languages. They are computed on your computer and stay there.
+
+At the bottom of the page, *Local servers* shows the programs that listen to a port, with their project: open their address, copy it or stop them.

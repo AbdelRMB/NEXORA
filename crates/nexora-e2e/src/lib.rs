@@ -419,6 +419,24 @@ impl App {
         self.click_on(&last.expect("found just above"));
     }
 
+    /// Clicks the button `name` on the line of `row`.
+    pub fn click_beside(&self, row: &str, name: &str) {
+        let line = self.until(&format!("line {row:?}"), |list| {
+            list.iter().find(|e| e.name == row).cloned()
+        });
+        let middle = i32::midpoint(line.bounds.top, line.bounds.bottom);
+        let button = self.until(&format!("button {name:?} of {row:?}"), |list| {
+            list.iter()
+                .find(|e| {
+                    e.control == Control::BUTTON
+                        && e.name == name
+                        && (e.bounds.top..e.bounds.bottom).contains(&middle)
+                })
+                .cloned()
+        });
+        self.click_on(&button);
+    }
+
     /// The row of a table that holds `name`, once it is there.
     pub fn row(&self, name: &str) -> Element {
         self.until(&format!("row {name:?}"), |list| {
