@@ -59,7 +59,7 @@ pub struct RepositoriesChanged {
 /// The account, the connection and the quota.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GitHubStatus {
-    /// The connected account.
+    /// The main account.
     pub account: Option<Account>,
     /// This build can use the Device Flow.
     pub device_flow: bool,
@@ -537,11 +537,12 @@ impl GitHubService {
     ///
     /// Database errors.
     pub fn status(&self) -> Result<GitHubStatus, AppError> {
+        let account = self.inner.auth.account()?;
         Ok(GitHubStatus {
-            account: self.inner.auth.account()?,
+            rate: account.as_ref().map_or_default(|a| self.inner.client.rate(&a.id)),
+            account,
             device_flow: self.inner.auth.device_flow_available(),
             online: self.inner.client.online(),
-            rate: self.inner.client.rate(),
         })
     }
 
@@ -577,7 +578,7 @@ impl GitHubService {
         self.inner.auth.device_cancel(id);
     }
 
-    /// Disconnects: token, account and cache are removed.
+    /// Disconnects every account: tokens, accounts and cache are removed.
     ///
     /// # Errors
     ///
@@ -790,7 +791,7 @@ impl GitHubService {
         }
     }
 
-    /// Verifies `items`, their description and their branch read in one
+    /// Verifies `items`, read with one account, their description and their branch read in one
     /// request. Those GitHub did not give, or all of them if it refused, are
     /// read one by one: that tells why.
     fn refresh_some(&self, items: &[Repo], cancel: &CancelToken, done: &(dyn Fn(&Repo) + Sync)) {
@@ -803,7 +804,10 @@ impl GitHubService {
                 branch: tracked_branch(i).unwrap_or_default().to_string(),
             })
             .collect();
-        let seen = self.inner.client.overview(p, &asked).unwrap_or_else(|e| {
+        let client = items
+            .first()
+            .map_or_else(|| self.inner.client.clone(), |item| self.client_of(item));
+        let seen = client.overview(p, &asked).unwrap_or_else(|e| {
             tracing::debug!(error = %e, "repositories not read together");
             vec![None; items.len()]
         });
@@ -834,7 +838,7 @@ impl GitHubService {
             return Ok(());
         }
         let items = self.items()?;
-        let groups: Vec<&[Repo]> = items.chunks(SYNC_GROUP).collect();
+        let groups = self.by_account(&items, SYNC_GROUP);
         let next = AtomicUsize::new(0);
         let done = AtomicI64::new(0);
         let total = i64::try_from(items.len()).unwrap_or(i64::MAX);
@@ -886,7 +890,7 @@ impl GitHubService {
         self.inner.client.organizations()
     }
 
-    /// The login of the connected account, if any.
+    /// The login of the main account, if any.
     ///
     /// # Errors
     ///
@@ -990,7 +994,7 @@ impl GitHubService {
     pub fn co_authors(&self, project_id: &str) -> Result<Vec<CoAuthor>, AppError> {
         let item = self.project(project_id)?;
         // The connected account makes the commit: never its own co-author.
-        let me = self.inner.auth.account()?.map_or_else(String::new, |a| a.login);
+        let me = self.account_of(&item)?.map_or_default(|a| a.login);
         Ok(self
             .inner
             .client
@@ -1018,12 +1022,21 @@ impl GitHubService {
             identity_email: identity.email,
             ..Attribution::default()
         };
-        let Some(acc) = self.inner.auth.account()? else {
+        // A repository that is not on GitHub: the main account.
+        let item = self.project(project_id).ok();
+        let acc = match &item {
+            Some(item) => self.account_of(item)?,
+            None => self.inner.auth.account()?,
+        };
+        let Some(acc) = acc else {
             return Ok(out);
         };
         out.connected = true;
         out.no_reply = no_reply_email(acc.id.parse().unwrap_or(0), &acc.login);
-        match self.inner.client.emails() {
+        let client = item
+            .as_ref()
+            .map_or_else(|| self.inner.client.clone(), |item| self.client_of(item));
+        match client.emails() {
             Ok(emails) => {
                 out.emails_read = true;
                 out.account_emails = emails
@@ -1082,7 +1095,7 @@ impl GitHubService {
             Task::new(
                 "github.account",
                 || Duration::from_hours(6),
-                move |_| this.inner.auth.refresh_account().map(drop),
+                move |_| this.inner.auth.refresh_accounts(),
             )
             .first_delay(Duration::from_mins(1))
             .ready(move || due.connected()),
@@ -1214,6 +1227,8 @@ pub use actions::{FOLLOW_EVERY, LogView, RunDetail, WORKFLOW_COMPLETED, Workflow
 #[path = "github_code.rs"]
 mod code;
 pub use code::{CodeCommit, RepoHome, RepoRefs};
+#[path = "github_accounts.rs"]
+mod accounts;
 #[path = "github_admin.rs"]
 mod admin;
 pub use admin::{
@@ -1231,6 +1246,7 @@ mod explore;
 pub use explore::{ExploreHome, OrgChange, OrgInside, PersonPage, RemoteRepository, RemoteSubject};
 #[path = "github_watched.rs"]
 mod watched;
+pub use accounts::AccountChoice;
 pub use watched::{PULL_NEWS, PullChange};
 #[path = "github_boards.rs"]
 mod boards;

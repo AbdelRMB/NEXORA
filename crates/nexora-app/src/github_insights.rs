@@ -133,7 +133,8 @@ impl GitHubService {
         project_id: &str,
         chosen: Option<&(String, String)>,
     ) -> Result<RepoPackages, AppError> {
-        let scopes = self.inner.auth.account()?.map_or_default(|a| a.scopes);
+        let item = self.project(project_id)?;
+        let scopes = self.account_of(&item)?.map_or_default(|a| a.scopes);
         let has = |any: &[&str]| scopes.is_empty() || scopes.iter().any(|s| any.contains(&s.as_str()));
         let mut out = RepoPackages {
             can_read: has(&["read:packages", "write:packages", "delete:packages"]),
@@ -143,9 +144,8 @@ impl GitHubService {
         if !out.can_read {
             return Ok(out);
         }
-        let item = self.project(project_id)?;
         let organization = self.is_organization(&item.owner, &item.name)?;
-        let client = &self.inner.client;
+        let client = self.client_of(&item);
         if let Some((kind, name)) = chosen {
             out.versions = client.package_versions(&item.owner, organization, kind, name)?;
         } else {
@@ -163,8 +163,7 @@ impl GitHubService {
         let item = self.project(project_id)?;
         let organization = self.is_organization(&item.owner, &item.name)?;
         let DeleteVersion(kind, name, id) = version;
-        self.inner
-            .client
+        self.client_of(&item)
             .delete_package_version(&item.owner, organization, kind, name, *id)
     }
 

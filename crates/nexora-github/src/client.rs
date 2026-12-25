@@ -12,6 +12,7 @@ use nexora_secrets::Secret;
 use regex::Regex;
 use serde::de::DeserializeOwned;
 
+use crate::about::{About, Nodes};
 use crate::slots::{Slots, lock};
 use crate::wire::{self, Reply};
 
@@ -111,16 +112,28 @@ pub struct Meta {
     pub link: String,
 }
 
-/// Gives the token of the connected account.
+/// The token of an account.
+#[derive(Clone, Debug)]
+pub struct Held {
+    /// The account; empty for a token that is not stored yet: a `401` then
+    /// says nothing about a connected account.
+    pub account: String,
+    /// It is the main account.
+    pub main: bool,
+    /// The token.
+    pub token: Secret,
+}
+
+/// Gives the tokens of the connected accounts.
 pub trait Tokens: Send + Sync {
-    /// The account ID and its token.
+    /// The account chosen for `place`, and its token.
     ///
     /// # Errors
     ///
     /// `GITHUB_NOT_CONNECTED`, `GITHUB_AUTH_EXPIRED`, vault errors.
-    fn token(&self) -> Result<(String, Secret), AppError>;
-    /// GitHub refused the token.
-    fn expired(&self);
+    fn token(&self, place: &About) -> Result<Held, AppError>;
+    /// GitHub refused the token of an account.
+    fn expired(&self, account: &str);
 }
 
 /// Configures a [`Client`].
@@ -177,7 +190,8 @@ struct Flight {
 
 #[derive(Debug, Default)]
 struct State {
-    rate: RateLimit,
+    /// By account.
+    rates: HashMap<String, RateLimit>,
     failures: u32,
     offline: bool,
 }
@@ -194,12 +208,15 @@ struct Inner {
     writes: Mutex<()>,
     flights: Mutex<HashMap<String, Arc<Flight>>>,
     state: Mutex<State>,
+    nodes: Mutex<Nodes>,
 }
 
 /// Calls the REST API. Cheap to clone; safe to share between threads.
 #[derive(Clone)]
 pub struct Client {
     inner: Arc<Inner>,
+    /// What every request is about; the main place lets each one say it.
+    place: About,
 }
 
 impl std::fmt::Debug for Client {
@@ -252,7 +269,9 @@ impl Client {
                 writes: Mutex::new(()),
                 flights: Mutex::new(HashMap::new()),
                 state: Mutex::new(State::default()),
+                nodes: Mutex::default(),
             }),
+            place: About::Main,
         }
     }
 
@@ -269,6 +288,30 @@ impl Client {
             .ok_or_else(|| AppError::new(ErrorCode::GitHubNotConnected))
     }
 
+    /// This client, with the account chosen for `place` for every request.
+    #[must_use]
+    pub fn at(&self, place: About) -> Self {
+        Self {
+            inner: self.inner.clone(),
+            place,
+        }
+    }
+
+    /// The token to send a request about `place`.
+    fn held(&self, place: About) -> Result<Held, AppError> {
+        let place = if self.place == About::Main {
+            place
+        } else {
+            self.place.clone()
+        };
+        self.tokens()?.token(&place)
+    }
+
+    /// The accounts changed: which one read what is forgotten.
+    pub(crate) fn forget_nodes(&self) {
+        lock(&self.inner.nodes).clear();
+    }
+
     pub(crate) fn now(&self) -> i64 {
         unix_millis(self.inner.clock.now())
     }
@@ -277,10 +320,14 @@ impl Client {
         &self.inner.db
     }
 
-    /// The last known quota.
+    /// The last known quota of an account.
     #[must_use]
-    pub fn rate(&self) -> RateLimit {
-        lock(&self.inner.state).rate
+    pub fn rate(&self, account: &str) -> RateLimit {
+        lock(&self.inner.state)
+            .rates
+            .get(account)
+            .copied()
+            .unwrap_or_default()
     }
 
     /// Whether GitHub was reachable at the last request.
@@ -321,8 +368,8 @@ impl Client {
         ttl: Duration,
         force: bool,
     ) -> Result<(Arc<Vec<u8>>, Meta), AppError> {
-        let (account, token) = self.tokens()?.token()?;
-        let key = format!("{account} GET {path}");
+        let held = self.held(About::of_path(path))?;
+        let key = format!("{} GET {path}", held.account);
         let flight = {
             let mut flights = lock(&self.inner.flights);
             if let Some(f) = flights.get(&key) {
@@ -343,13 +390,16 @@ impl Client {
                 None => Err(AppError::new(ErrorCode::Internal)),
             };
         }
-        let result = self.cached_get(p, &key, path, ttl, force, &token);
+        let result = self.cached_get(p, &key, path, ttl, force, &held);
         if let Some(flight) = lock(&self.inner.flights).remove(&key) {
             *lock(&flight.done) = Some(match &result {
                 Ok(c) => Ok(c.clone()),
                 Err(e) => Err((e.code(), e.params().clone())),
             });
             flight.ready.notify_all();
+        }
+        if let Ok(c) = &result {
+            lock(&self.inner.nodes).read(&held.account, held.main, &c.body);
         }
         result.map(|c| (c.body, c.meta))
     }
@@ -361,7 +411,7 @@ impl Client {
         path: &str,
         ttl: Duration,
         force: bool,
-        token: &Secret,
+        held: &Held,
     ) -> Result<Cached, AppError> {
         let now = self.now();
         let cached = self.inner.db.read(|c| q::get_github_cache(c, key).db()).ok();
@@ -380,7 +430,7 @@ impl Client {
         if let Some(c) = cached.as_ref().filter(|c| !c.etag.is_empty()) {
             headers.push(("If-None-Match", c.etag.clone()));
         }
-        let reply = match self.send(p, "GET", path, None, &headers, token, true, false) {
+        let reply = match self.send(p, "GET", path, None, &headers, held, true) {
             Ok(r) => r,
             Err(e) => {
                 return match cached {
@@ -463,9 +513,14 @@ impl Client {
         let mut next = Some(format!("{path}{sep}per_page=100"));
         let mut out = Vec::new();
         let mut first = None;
+        // The next pages may name the repository by its number.
+        let at = match &self.place {
+            About::Main => self.at(About::of_path(path)),
+            _ => self.clone(),
+        };
         for _ in 0..max_pages {
             let Some(page) = next.take() else { break };
-            let (items, meta): (Vec<T>, Meta) = self.get(p, &page, ttl, force)?;
+            let (items, meta): (Vec<T>, Meta) = at.get(p, &page, ttl, force)?;
             out.extend(items);
             next = next_link()
                 .captures(&meta.link)
@@ -491,7 +546,23 @@ impl Client {
         path: &str,
         body: Option<&serde_json::Value>,
     ) -> Result<Option<T>, AppError> {
-        let (_, token) = self.tokens()?.token()?;
+        self.write_at(About::of_path(path), method, path, body)
+    }
+
+    /// What the variables of a GraphQL request are about.
+    pub(crate) fn place_of(&self, variables: &serde_json::Value) -> About {
+        About::of_variables(variables, &lock(&self.inner.nodes))
+    }
+
+    /// Like [`Client::write`], for a request about `place`.
+    pub(crate) fn write_at<T: DeserializeOwned>(
+        &self,
+        place: About,
+        method: &str,
+        path: &str,
+        body: Option<&serde_json::Value>,
+    ) -> Result<Option<T>, AppError> {
+        let held = self.held(place)?;
         let _one = lock(&self.inner.writes);
         let payload = body
             .map(serde_json::to_vec)
@@ -503,10 +574,10 @@ impl Client {
             path,
             payload.as_deref(),
             &[],
-            &token,
-            false,
+            &held,
             false,
         )?;
+        lock(&self.inner.nodes).read(&held.account, held.main, &reply.body);
         if reply.body.iter().all(u8::is_ascii_whitespace) {
             return Ok(None);
         }
@@ -523,10 +594,11 @@ impl Client {
         query: &str,
         variables: &serde_json::Value,
     ) -> Result<serde_json::Value, AppError> {
-        let (_, token) = self.tokens()?.token()?;
+        let held = self.held(self.place_of(variables))?;
         let body = serde_json::to_vec(&serde_json::json!({ "query": query, "variables": variables }))
             .map_err(AppError::internal)?;
-        let reply = self.send(p, "POST", "/graphql", Some(&body), &[], &token, true, false)?;
+        let reply = self.send(p, "POST", "/graphql", Some(&body), &[], &held, true)?;
+        lock(&self.inner.nodes).read(&held.account, held.main, &reply.body);
         let mut answer: serde_json::Value = serde_json::from_slice(&reply.body)
             .map_err(|e| AppError::new(ErrorCode::GitHubUnavailable).with_cause(e))?;
         if !answer["data"].is_object() {
@@ -546,7 +618,7 @@ impl Client {
         bytes: Vec<u8>,
         content_type: &str,
     ) -> Result<Option<T>, AppError> {
-        let (_, token) = self.tokens()?.token()?;
+        let held = self.held(About::of_path(path))?;
         let _one = lock(&self.inner.writes);
         let base = upload_base(&self.inner.base);
         let invalid = |e: ureq::http::Error| AppError::new(ErrorCode::InvalidArgument).with_cause(e);
@@ -557,8 +629,8 @@ impl Client {
             .header("X-GitHub-Api-Version", API_VERSION)
             .header("User-Agent", wire::user_agent())
             .header("Content-Type", content_type);
-        if !token.is_empty() {
-            b = b.header("Authorization", format!("Bearer {}", token.reveal()));
+        if !held.token.is_empty() {
+            b = b.header("Authorization", format!("Bearer {}", held.token.reveal()));
         }
         let req = b.body(bytes).map_err(invalid)?;
         let reply = match self
@@ -577,9 +649,9 @@ impl Client {
             }
         };
         self.network_success();
-        self.read_rate(&reply);
+        self.read_rate(&reply, &held.account);
         if !(200..300).contains(&reply.status) {
-            return Err(self.status_error(&reply, false));
+            return Err(self.status_error(&reply, &held.account));
         }
         if reply.body.iter().all(u8::is_ascii_whitespace) {
             return Ok(None);
@@ -604,11 +676,11 @@ impl Client {
         accept: Option<&str>,
     ) -> Result<(Vec<u8>, bool), AppError> {
         let headers: Vec<(&str, String)> = accept.map(|a| ("Accept", a.to_string())).into_iter().collect();
-        let (_, token) = self.tokens()?.token()?;
-        self.admit(p)?;
+        let held = self.held(About::of_path(path))?;
+        self.admit(p, &held.account)?;
         let _slot = self.inner.slots.acquire(p);
         let mut cut = false;
-        let reply = self.once_with("GET", path, None, &headers, &token, false, |res| {
+        let reply = self.once_with("GET", path, None, &headers, &held, |res| {
             let (reply, more) = wire::read_start(res, limit)?;
             cut = more;
             Ok(reply)
@@ -623,14 +695,13 @@ impl Client {
     ///
     /// `GITHUB_*` codes.
     pub fn probe(&self) -> Result<(), AppError> {
-        let (_, token) = self.tokens()?.token()?;
-        self.once("GET", "/rate_limit", None, &[], &token, false)
-            .map(|_| ())
+        let held = self.held(About::Main)?;
+        self.once("GET", "/rate_limit", None, &[], &held).map(|_| ())
     }
 
     /// The cached lists of issues and pull requests of the account.
     pub(crate) fn cached_lists(&self, limit: i64) -> Result<Vec<Vec<u8>>, AppError> {
-        let (account, _) = self.tokens()?.token()?;
+        let account = self.held(About::Main)?.account;
         self.inner
             .db
             .read(|c| q::list_github_cached_subjects(c, &format!("{account} GET "), limit).db())
@@ -649,7 +720,12 @@ impl Client {
     /// Reads the account of a token that is not stored yet: a `401` says
     /// nothing about the connected account.
     pub(crate) fn user_of(&self, token: &Secret) -> Result<(crate::User, Vec<String>), AppError> {
-        let reply = self.send(Priority::User, "GET", "/user", None, &[], token, true, true)?;
+        let held = Held {
+            account: String::new(),
+            main: false,
+            token: token.clone(),
+        };
+        let reply = self.send(Priority::User, "GET", "/user", None, &[], &held, true)?;
         let user: crate::User = serde_json::from_slice(&reply.body)
             .map_err(|e| AppError::new(ErrorCode::GitHubUnavailable).with_cause(e))?;
         if user.id == 0 {
@@ -667,11 +743,10 @@ impl Client {
         path: &str,
         payload: Option<&[u8]>,
         headers: &[(&str, String)],
-        token: &Secret,
+        held: &Held,
         read: bool,
-        validating: bool,
     ) -> Result<Reply, AppError> {
-        self.admit(p)?;
+        self.admit(p, &held.account)?;
         let _slot = self.inner.slots.acquire(p);
         let attempts = if read { MAX_RETRIES } else { 1 };
         let mut last = AppError::new(ErrorCode::GitHubUnavailable);
@@ -685,7 +760,7 @@ impl Client {
                     base + base.mul_f64(f64::from(u32::try_from(jitter).unwrap_or(0)) / 1000.0),
                 );
             }
-            match self.once(method, path, payload, headers, token, validating) {
+            match self.once(method, path, payload, headers, held) {
                 Ok(reply) => return Ok(reply),
                 Err(e) => {
                     let retry = matches!(e.code(), ErrorCode::GitHubOffline | ErrorCode::GitHubUnavailable);
@@ -705,10 +780,9 @@ impl Client {
         path: &str,
         payload: Option<&[u8]>,
         headers: &[(&str, String)],
-        token: &Secret,
-        validating: bool,
+        held: &Held,
     ) -> Result<Reply, AppError> {
-        self.once_with(method, path, payload, headers, token, validating, |res| {
+        self.once_with(method, path, payload, headers, held, |res| {
             wire::read(res, MAX_BODY)
         })
     }
@@ -721,8 +795,7 @@ impl Client {
         path: &str,
         payload: Option<&[u8]>,
         headers: &[(&str, String)],
-        token: &Secret,
-        validating: bool,
+        held: &Held,
         read: impl FnOnce(ureq::http::Response<ureq::Body>) -> Result<Reply, AppError>,
     ) -> Result<Reply, AppError> {
         let mut b = ureq::http::Request::builder()
@@ -736,8 +809,8 @@ impl Client {
         for (k, v) in headers {
             b = b.header(*k, v);
         }
-        if !token.is_empty() {
-            b = b.header("Authorization", format!("Bearer {}", token.reveal()));
+        if !held.token.is_empty() {
+            b = b.header("Authorization", format!("Bearer {}", held.token.reveal()));
         }
         let invalid = |e: ureq::http::Error| AppError::new(ErrorCode::InvalidArgument).with_cause(e);
         // A write without a body says it is empty, or it would be sent in
@@ -766,14 +839,14 @@ impl Client {
             }
         };
         self.network_success();
-        self.read_rate(&reply);
+        self.read_rate(&reply, &held.account);
         if reply.status == 304 || (200..300).contains(&reply.status) {
             return Ok(reply);
         }
-        Err(self.status_error(&reply, validating))
+        Err(self.status_error(&reply, &held.account))
     }
 
-    fn status_error(&self, reply: &Reply, validating: bool) -> AppError {
+    fn status_error(&self, reply: &Reply, account: &str) -> AppError {
         #[derive(serde::Deserialize, Default)]
         struct ApiError {
             #[serde(default)]
@@ -800,13 +873,15 @@ impl Client {
                     || msg.to_lowercase().contains("rate limit")));
         match reply.status {
             401 => {
-                if !validating && let Ok(tokens) = self.tokens() {
-                    tokens.expired();
+                if !account.is_empty()
+                    && let Ok(tokens) = self.tokens()
+                {
+                    tokens.expired(account);
                 }
                 AppError::new(ErrorCode::GitHubAuthExpired)
             }
             _ if limited => {
-                let reset = self.secondary_pause(reply);
+                let reset = self.secondary_pause(reply, account);
                 AppError::new(ErrorCode::GitHubRateLimited).param("reset", reset.to_string())
             }
             403 => match org_restricted().captures(&msg) {
@@ -826,10 +901,10 @@ impl Client {
 
     /// Background work waits for the reset when the quota is low; nothing
     /// is sent during a secondary pause.
-    fn admit(&self, p: Priority) -> Result<(), AppError> {
+    fn admit(&self, p: Priority, account: &str) -> Result<(), AppError> {
         let (rate, offline) = {
             let s = lock(&self.inner.state);
-            (s.rate, s.offline)
+            (s.rates.get(account).copied().unwrap_or_default(), s.offline)
         };
         let now = self.now();
         if offline && p == Priority::Background {
@@ -849,7 +924,7 @@ impl Client {
         Ok(())
     }
 
-    fn read_rate(&self, reply: &Reply) {
+    fn read_rate(&self, reply: &Reply, account: &str) {
         let resource = reply.header("x-ratelimit-resource");
         if !resource.is_empty() && resource != "core" {
             return;
@@ -866,11 +941,12 @@ impl Client {
         let is_low = |r: &RateLimit| r.limit > 0 && (r.remaining as f64) < LOW_QUOTA * r.limit as f64;
         let (became_low, rate) = {
             let mut s = lock(&self.inner.state);
-            let was = is_low(&s.rate);
-            s.rate.limit = limit;
-            s.rate.remaining = remaining;
-            s.rate.reset = reset.saturating_mul(1000);
-            (is_low(&s.rate) && !was, s.rate)
+            let rate = s.rates.entry(account.to_string()).or_default();
+            let was = is_low(rate);
+            rate.limit = limit;
+            rate.remaining = remaining;
+            rate.reset = reset.saturating_mul(1000);
+            (is_low(rate) && !was, *rate)
         };
         if became_low {
             self.inner.bus.publish(RATE_LIMITED, rate);
@@ -878,7 +954,7 @@ impl Client {
     }
 
     /// Records a secondary limit and returns its end.
-    fn secondary_pause(&self, reply: &Reply) -> i64 {
+    fn secondary_pause(&self, reply: &Reply, account: &str) -> i64 {
         let now = self.now();
         let mut wait = 60_000;
         if let Some(s) = reply.header("retry-after").parse::<i64>().ok().filter(|s| *s > 0) {
@@ -892,8 +968,9 @@ impl Client {
         let until = now.saturating_add(wait);
         let rate = {
             let mut s = lock(&self.inner.state);
-            s.rate.paused_until = until;
-            s.rate
+            let rate = s.rates.entry(account.to_string()).or_default();
+            rate.paused_until = until;
+            *rate
         };
         self.inner.bus.publish(RATE_LIMITED, rate);
         until

@@ -128,7 +128,7 @@ fn reads_are_cached_with_their_etag() {
         f.client.get(Priority::View, "/repos/o/r", ttl, false).unwrap();
     assert_eq!(first["full_name"], "o/r");
     assert!(!meta.from_cache);
-    assert_eq!(f.client.rate().remaining, 4999);
+    assert_eq!(f.client.rate("42").remaining, 4999);
     // Fresh: no request.
     let (_, meta): (serde_json::Value, _) = f.client.get(Priority::View, "/repos/o/r", ttl, false).unwrap();
     assert!(meta.from_cache);

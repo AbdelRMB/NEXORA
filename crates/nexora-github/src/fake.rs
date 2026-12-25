@@ -50,8 +50,10 @@ pub enum DeviceAnswer {
     Expired,
     /// `access_denied`.
     Denied,
-    /// The token.
+    /// The token of the account.
     Approve,
+    /// The token of another account.
+    ApproveAs(&'static str),
 }
 
 struct Scripted {
@@ -65,6 +67,10 @@ struct Scripted {
 pub struct State {
     /// The account (`/user`).
     pub user: Value,
+    /// Other accounts, by token.
+    pub others: HashMap<String, Value>,
+    /// The login of the account of each API request, and its path.
+    pub asked: Vec<(String, String)>,
     /// Scopes sent in `X-OAuth-Scopes`.
     pub scopes: String,
     /// Repositories of the account (`/user/repos`, `/repos/{o}/{n}`).
@@ -99,6 +105,8 @@ impl Default for State {
     fn default() -> Self {
         Self {
             user: json!({"id": 42, "login": "octo", "name": "Octo Cat", "avatar_url": "https://avatars.test/42"}),
+            others: HashMap::new(),
+            asked: Vec::new(),
             scopes: "repo, read:org, user:email".into(),
             repos: Vec::new(),
             orgs: Vec::new(),
@@ -228,8 +236,20 @@ fn answer(s: &mut State, req: &Request) -> Reply {
     if path.starts_with("/login/") {
         return oauth(s, req, path);
     }
-    if req.headers.get("authorization").map(String::as_str) != Some(&format!("Bearer {TOKEN}")) {
-        return error(401, "Bad credentials");
+    let token = req
+        .headers
+        .get("authorization")
+        .and_then(|h| h.strip_prefix("Bearer "));
+    let user = match token {
+        Some(TOKEN) => s.user.clone(),
+        Some(other) if s.others.contains_key(other) => s.others[other].clone(),
+        _ => return error(401, "Bad credentials"),
+    };
+    let login = user["login"].as_str().unwrap_or_default().to_string();
+    s.asked.push((login, path.to_string()));
+    if req.method == "GET" && path == "/user" {
+        let reply = cached(req, &user.to_string()).header("X-OAuth-Scopes", &s.scopes);
+        return rated(s, reply);
     }
     if s.remaining == 0 {
         return rated(s, error(403, "API rate limit exceeded for user ID 42."));
@@ -681,8 +701,12 @@ fn oauth(s: &mut State, req: &Request, path: &str) -> Reply {
                 DeviceAnswer::Pending => json!({"error": "authorization_pending"}),
                 DeviceAnswer::Expired => json!({"error": "expired_token"}),
                 DeviceAnswer::Denied => json!({"error": "access_denied"}),
-                DeviceAnswer::Approve => {
-                    json!({"access_token": TOKEN, "token_type": "bearer", "scope": "repo,read:org,user:email"})
+                answer @ (DeviceAnswer::Approve | DeviceAnswer::ApproveAs(_)) => {
+                    let token = match answer {
+                        DeviceAnswer::ApproveAs(token) => token,
+                        _ => TOKEN,
+                    };
+                    json!({"access_token": token, "token_type": "bearer", "scope": "repo,read:org,user:email"})
                 }
             };
             Reply::json(200, &body.to_string())

@@ -17,9 +17,12 @@ use nexora_widgets::dialog::{Dialog, DialogSize};
 use nexora_widgets::feedback::Spinner;
 use nexora_widgets::field::Field;
 use nexora_widgets::input::TextField;
+use nexora_widgets::select::{Select, SelectChanged};
 use nexora_widgets::{Button, ButtonVariant};
 
+use super::accounts::{chosen, select};
 use crate::git::{GitService, RepositorySettings, SettingsChange};
+use crate::github::{AccountChoice, GitHubService};
 
 /// The dialog was closed; `true` when settings were saved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,14 +37,17 @@ enum Part {
 /// The settings of a repository.
 pub struct RepoSettingsDialog {
     git: GitService,
+    github: GitHubService,
     project: String,
+    /// The account of the repository, once several are connected.
+    account: Option<(AccountChoice, Entity<Select>)>,
     part: Part,
     loaded: Option<RepositorySettings>,
     error: Option<AppError>,
     url: Entity<TextField>,
     ignored: Entity<TextField>,
     busy: bool,
-    _subscriptions: Vec<Subscription>,
+    subscriptions: Vec<Subscription>,
 }
 
 impl std::fmt::Debug for RepoSettingsDialog {
@@ -56,7 +62,13 @@ impl EventEmitter<RepoSettingsClosed> for RepoSettingsDialog {}
 
 impl RepoSettingsDialog {
     /// The settings of `project`, read in the background.
-    pub fn new(git: GitService, project: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        git: GitService,
+        github: GitHubService,
+        project: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let url = cx.new(|cx| TextField::new(msg!("github-repoSettings-url"), Text::data(""), window, cx));
         let ignored = cx.new(|cx| {
             TextField::multiline(
@@ -91,17 +103,56 @@ impl RepoSettingsDialog {
             });
         })
         .detach();
+        Self::load_account(&github, &project, cx);
         Self {
             git,
+            github,
             project,
+            account: None,
             part: Part::Remote,
             loaded: None,
             error: None,
             url,
             ignored,
             busy: false,
-            _subscriptions: subscriptions,
+            subscriptions,
         }
+    }
+
+    /// Reads the accounts; with only one, there is nothing to choose.
+    fn load_account(github: &GitHubService, project: &str, cx: &mut Context<Self>) {
+        let (github, id) = (github.clone(), project.to_string());
+        let task = cx.background_spawn(async move {
+            let accounts = github.accounts().unwrap_or_default();
+            let choice = github.repository_account(&id).ok().flatten();
+            choice.filter(|_| accounts.len() > 1).map(|c| (accounts, c))
+        });
+        cx.spawn(async move |this, cx| {
+            let Some((accounts, choice)) = task.await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                let select = select(
+                    "repo-settings-account".into(),
+                    msg!("github-accounts-repository"),
+                    &choice,
+                    &accounts,
+                    cx,
+                );
+                this.subscriptions
+                    .push(cx.subscribe(&select, |_, _, _: &SelectChanged, cx| cx.notify()));
+                this.account = Some((choice, select));
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The repository and the account chosen for it, when that changed.
+    fn account_change(&self, cx: &Context<Self>) -> Option<(String, Option<String>)> {
+        let (choice, select) = self.account.as_ref()?;
+        let now = chosen(select.read(cx).value()?);
+        (now != choice.chosen).then(|| (choice.place.clone(), now))
     }
 
     /// What to write: the new URL of the remote, the new `.gitignore`.
@@ -125,13 +176,22 @@ impl RepoSettingsDialog {
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
-        let Some(change) = self.changes(cx) else {
+        let (change, account) = (self.changes(cx), self.account_change(cx));
+        if change.is_none() && account.is_none() {
             return;
-        };
+        }
         self.busy = true;
         self.error = None;
         let (git, id) = (self.git.clone(), self.project.clone());
-        let task = cx.background_spawn(async move { git.save_repository_settings(&id, &change) });
+        let github = self.github.clone();
+        let task = cx.background_spawn(async move {
+            if let Some(change) = change {
+                git.save_repository_settings(&id, &change)?;
+            }
+            account.map_or(Ok(()), |(place, account)| {
+                github.choose_account(&place, account.as_deref())
+            })
+        });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
@@ -182,14 +242,22 @@ impl RepoSettingsDialog {
                 .child(t(&m, cx))
         };
         let content = match (self.part, &loaded.remote) {
-            (Part::Remote, Some((name, _))) => div().child(
-                Field::new(
-                    msg!("github-repoSettings-urlOf", remote = name.clone()),
-                    self.url.clone(),
+            (Part::Remote, Some((name, _))) => div()
+                .child(
+                    Field::new(
+                        msg!("github-repoSettings-urlOf", remote = name.clone()),
+                        self.url.clone(),
+                    )
+                    .description(msg!("github-repoSettings-urlHint"))
+                    .error((!self.url_valid(cx)).then(|| msg!("github-repoSettings-urlInvalid").into())),
                 )
-                .description(msg!("github-repoSettings-urlHint"))
-                .error((!self.url_valid(cx)).then(|| msg!("github-repoSettings-urlInvalid").into())),
-            ),
+                .flex()
+                .flex_col()
+                .gap(px(16.0))
+                .children(self.account.as_ref().map(|(_, select)| {
+                    Field::new(msg!("github-accounts-repository"), select.clone())
+                        .description(msg!("github-accounts-repositoryHint"))
+                })),
             (Part::Remote, None) => hint(msg!("github-repoSettings-noRemote"), cx),
             (Part::Ignored, _) => div()
                 .flex()
@@ -220,7 +288,8 @@ impl Render for RepoSettingsDialog {
                 .text_color(theme.palette.danger)
                 .child(t(&Msg::error(e), cx))
         });
-        let can_save = self.changes(cx).is_some() && self.url_valid(cx) && !self.busy;
+        let changed = self.changes(cx).is_some() || self.account_change(cx).is_some();
+        let can_save = changed && self.url_valid(cx) && !self.busy;
         let footer = div()
             .flex()
             .gap(px(8.0))

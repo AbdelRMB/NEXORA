@@ -11,7 +11,7 @@ use gpui::{
 use nexora_core::AppError;
 use nexora_core::clock::unix_millis;
 use nexora_core::events::SETTINGS_CHANGED;
-use nexora_github::{ACCOUNT_CHANGED, CONNECTION_CHANGED, EXTRA_SCOPES, RATE_LIMITED};
+use nexora_github::{ACCOUNT_CHANGED, Account, CONNECTION_CHANGED, EXTRA_SCOPES, RATE_LIMITED};
 use nexora_i18n::{Msg, msg};
 use nexora_settings::definitions as keys;
 use nexora_ui::i18n::{Format, t};
@@ -26,6 +26,7 @@ use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
+use super::accounts::OwnerAccounts;
 use super::connect::{ConnectClosed, ConnectDialog};
 use crate::github::{GitHubStatus, REPOSITORIES_CHANGED};
 use crate::projects::{default_repositories_folder, repositories_folder};
@@ -49,6 +50,8 @@ pub(crate) fn quota_low(status: &GitHubStatus) -> bool {
 pub struct GitHubSettings {
     services: Arc<Services>,
     status: Option<Result<GitHubStatus, AppError>>,
+    accounts: Vec<Account>,
+    owners: Entity<OwnerAccounts>,
     extra: Vec<String>,
     interval: Entity<Select>,
     connect: Option<Entity<ConnectDialog>>,
@@ -107,9 +110,12 @@ impl GitHubSettings {
             this.interval.update(cx, |s, cx| s.set_value(Some(value), cx));
             cx.notify();
         });
+        let owners = cx.new(|cx| OwnerAccounts::new(services.github.clone(), cx));
         let mut this = Self {
             services,
             status: None,
+            accounts: Vec::new(),
+            owners,
             extra: Vec::new(),
             interval,
             connect: None,
@@ -122,10 +128,12 @@ impl GitHubSettings {
 
     fn load(&mut self, cx: &mut Context<Self>) {
         let github = self.services.github.clone();
-        let task = cx.background_spawn(async move { github.status() });
+        let task =
+            cx.background_spawn(async move { (github.status(), github.accounts().unwrap_or_default()) });
         cx.spawn(async move |this, cx| {
-            let status = task.await;
+            let (status, accounts) = task.await;
             let _ = this.update(cx, |this, cx| {
+                this.accounts = accounts;
                 this.status = Some(status);
                 cx.notify();
             });
@@ -147,9 +155,20 @@ impl GitHubSettings {
         cx.notify();
     }
 
-    fn ask_logout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn set_main(&mut self, account: String, cx: &mut Context<Self>) {
+        let github = self.services.github.clone();
+        let task = cx.background_spawn(async move { github.set_main_account(&account) });
+        cx.spawn(async move |_, cx| {
+            if let Err(e) = task.await {
+                cx.update(|cx| Toasts::error(Msg::error(&e), ToastOptions::default(), cx));
+            }
+        })
+        .detach();
+    }
+
+    fn ask_logout(&mut self, account: Account, window: &mut Window, cx: &mut Context<Self>) {
         let mut spec = Confirmation::new(
-            msg!("github-settings-logoutTitle"),
+            msg!("github-settings-logoutTitle", login = account.login.clone()),
             msg!("github-settings-logout"),
         );
         spec.consequences = vec![
@@ -160,10 +179,10 @@ impl GitHubSettings {
         let confirm = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
         self.subscriptions.push(cx.subscribe(
             &confirm,
-            |this: &mut Self, _, outcome: &ConfirmOutcome, cx| {
+            move |this: &mut Self, _, outcome: &ConfirmOutcome, cx| {
                 this.confirm = None;
                 if *outcome == ConfirmOutcome::Confirmed {
-                    match this.services.github.logout() {
+                    match this.services.github.remove_account(&account.id) {
                         Ok(()) => super::external::open(REVOKE_URL, cx),
                         Err(e) => {
                             Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
@@ -292,17 +311,13 @@ impl GitHubSettings {
             .into_any_element()
     }
 
-    fn account(&self, status: &GitHubStatus, cx: &mut Context<Self>) -> AnyElement {
-        let Some(account) = &status.account else {
-            return Self::not_connected(status, cx);
-        };
+    /// The name, the state and the actions of an account.
+    fn account_line(account: &Account, online: bool, only: bool, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.global::<Theme>().clone();
-        let now = unix_millis(SystemTime::now());
-        let format = Format::of(cx);
         let expired = account.status == "expired";
         let badge = if expired {
             Badge::new(msg!("github-settings-expired")).tone(Tone::Danger)
-        } else if status.online {
+        } else if online {
             Badge::new(msg!("github-settings-connected")).tone(Tone::Success)
         } else {
             Badge::new(msg!("github-settings-offline")).tone(Tone::Warning)
@@ -316,7 +331,9 @@ impl GitHubSettings {
         } else {
             account.name.clone()
         };
-        let header = div()
+        let id = |action: &str| SharedString::from(format!("{action}-{}", account.id));
+        let gone = account.clone();
+        div()
             .flex()
             .items_center()
             .gap(px(12.0))
@@ -334,22 +351,54 @@ impl GitHubSettings {
                     ),
             )
             .child(badge)
+            .when(account.main && !only, |d| {
+                d.child(Badge::new(msg!("github-accounts-main")).tone(Tone::Info))
+            })
             .child(div().flex_1())
             .when(expired, |d| {
                 d.child(
-                    Button::new("github-reconnect", msg!("github-settings-reconnect"))
+                    Button::new(id("github-reconnect"), msg!("github-settings-reconnect"))
                         .variant(ButtonVariant::Primary)
                         .on_click(
                             cx.listener(|this, _, window, cx| this.open_connect(Vec::new(), window, cx)),
                         ),
                 )
             })
+            .when(!account.main && !expired, |d| {
+                let main = account.id.clone();
+                d.child(
+                    Button::new(id("github-main"), msg!("github-accounts-setMain"))
+                        .variant(ButtonVariant::Ghost)
+                        .on_click(cx.listener(move |this, _, _, cx| this.set_main(main.clone(), cx))),
+                )
+            })
             .child(
-                Button::new("github-logout", msg!("github-settings-logout"))
+                Button::new(id("github-logout"), msg!("github-settings-logout"))
                     .variant(ButtonVariant::Ghost)
                     .icon(IconName::LogOut)
-                    .on_click(cx.listener(|this, _, window, cx| this.ask_logout(window, cx))),
-            );
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.ask_logout(gone.clone(), window, cx)),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn account(&self, status: &GitHubStatus, cx: &mut Context<Self>) -> AnyElement {
+        let Some(account) = &status.account else {
+            return Self::not_connected(status, cx);
+        };
+        let theme = cx.global::<Theme>().clone();
+        let now = unix_millis(SystemTime::now());
+        let format = Format::of(cx);
+        let only = self.accounts.len() < 2;
+        let header = Self::account_line(account, status.online, only, cx);
+        let others: Vec<AnyElement> = self
+            .accounts
+            .clone()
+            .iter()
+            .filter(|a| !a.main)
+            .map(|a| Self::account_line(a, status.online, false, cx))
+            .collect();
         let checked = div()
             .text_size(text_px(text::XS.size))
             .text_color(theme.palette.text_faint)
@@ -363,12 +412,30 @@ impl GitHubSettings {
             .flex_col()
             .gap(px(20.0))
             .child(div().flex().flex_col().gap(px(4.0)).child(header).child(checked))
+            .children(others)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap(px(4.0))
+                    .child(
+                        Button::new("github-add", msg!("github-accounts-add"))
+                            .size(ButtonSize::Sm)
+                            .variant(ButtonVariant::Secondary)
+                            .icon(IconName::Plus)
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.open_connect(Vec::new(), window, cx)),
+                            ),
+                    )
+                    .child(Self::muted(&msg!("github-accounts-addHint"), true, cx)),
+            )
             .child(self.permissions(account, cx))
             .child(Self::quota(status, cx))
             .into_any_element()
     }
 
-    fn permissions(&self, account: &nexora_github::Account, cx: &mut Context<Self>) -> impl IntoElement {
+    fn permissions(&self, account: &Account, cx: &mut Context<Self>) -> impl IntoElement {
         let granted = &account.scopes;
         let missing: Vec<&str> = EXTRA_SCOPES
             .iter()
@@ -435,7 +502,14 @@ impl GitHubSettings {
                 div()
                     .text_size(text_px(text::SM.size))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(t(&msg!("github-settings-permissions"), cx)),
+                    .child(t(
+                        &if self.accounts.len() > 1 {
+                            msg!("github-accounts-permissionsOf", login = account.login.clone())
+                        } else {
+                            msg!("github-settings-permissions")
+                        },
+                        cx,
+                    )),
             )
             .child(badges)
             .children(more)
@@ -526,6 +600,14 @@ impl Render for GitHubSettings {
                 account,
                 cx,
             ))
+            .when(self.accounts.len() > 1, |d| {
+                d.child(section(
+                    &msg!("github-accounts-owners"),
+                    Some(&msg!("github-accounts-ownersDescription")),
+                    self.owners.clone(),
+                    cx,
+                ))
+            })
             .child(section(
                 &msg!("settings-github-folder"),
                 Some(&msg!("settings-github-folderDescription")),

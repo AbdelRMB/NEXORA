@@ -31,8 +31,8 @@ fn lists_are_read_page_by_page_then_revalidated_for_free() {
     assert_eq!(gh.count("/user/repos"), 3);
     // The quota seen by the client is the server's.
     let left = gh.with(|s| s.remaining);
-    assert_eq!(f.client.rate().remaining, i64::from(left));
-    assert_eq!(f.client.rate().limit, 5000);
+    assert_eq!(f.client.rate("42").remaining, i64::from(left));
+    assert_eq!(f.client.rate("42").limit, 5000);
     // Read again: every page answers 304, which costs no quota.
     assert_eq!(f.client.user_repositories(true).unwrap().len(), 7);
     assert_eq!(gh.count("/user/repos"), 6);
@@ -53,7 +53,7 @@ fn an_empty_quota_pauses_the_client_until_the_reset() {
     f.client
         .repository(Priority::User, "octo", "repo-1", true)
         .unwrap();
-    assert_eq!(f.client.rate().remaining, 0);
+    assert_eq!(f.client.rate("42").remaining, 0);
     // The client knows the quota is spent: nothing more is sent.
     let sent = gh.paths().len();
     let err = f
@@ -2133,4 +2133,65 @@ fn several_repositories_are_read_in_one_request() {
             .overview(Priority::Background, &vec![ask("x"); MAX_OVERVIEW + 1])
             .is_err()
     );
+}
+
+#[test]
+fn each_owner_is_read_with_its_account() {
+    use serde_json::json;
+    let gh = github(1);
+    gh.with(|s| {
+        s.others
+            .insert("work-token".into(), json!({"id": 7, "login": "octo-work", "name": "Work"}));
+        s.repos.push(fake::repository(9, "acme", "site"));
+        s.repos.push(fake::repository(10, "octo-work", "notes"));
+        s.graphql.push((
+            "resolveReviewThread".into(),
+            json!({"data": {"resolveReviewThread": {"thread": {"id": "T1"}}}}),
+        ));
+        s.graphql.push((
+            "reviewThreads".into(),
+            json!({"data": {"repository": {"pullRequest": {"id": "PR_acme", "reviewThreads": {"nodes": [{"id": "PRRT_acme"}]}}}}}),
+        ));
+    });
+    let f = fixture(gh.url(), gh.url());
+    let main = f.auth.login_with_token(fake::TOKEN).unwrap();
+    let work = f.auth.login_with_token("work-token").unwrap();
+    assert!(main.main && !work.main);
+    let who = |f: &dyn Fn()| {
+        gh.with(|s| s.asked.clear());
+        f();
+        gh.with(|s| s.asked.last().map_or_default(|(login, _)| login.clone()))
+    };
+    let read = |owner: &str, name: &str| {
+        let (owner, name) = (owner.to_string(), name.to_string());
+        who(&|| drop(f.client.repository(Priority::User, &owner, &name, true).unwrap()))
+    };
+    // An account reads its own repositories, the main one the others.
+    assert_eq!(read("octo-work", "notes"), "octo-work");
+    assert_eq!(read("acme", "site"), "octo");
+    f.auth.choose("Acme", Some(&work.id)).unwrap();
+    assert_eq!(read("acme", "site"), "octo-work");
+    // Something named by its identifier is changed by the account that read it.
+    f.client.review_state("acme", "site", 1).unwrap();
+    assert_eq!(
+        who(&|| f.client.set_thread_resolved("PRRT_acme", true).unwrap()),
+        "octo-work"
+    );
+    f.auth.choose("acme/site", Some(&main.id)).unwrap();
+    assert_eq!(read("acme", "site"), "octo");
+    f.auth.choose("acme/site", None).unwrap();
+    assert!(f.auth.choose("a/b/c", None).is_err());
+    assert_eq!(
+        f.auth.choose("acme", Some("99")).unwrap_err().code(),
+        ErrorCode::NotFound
+    );
+    // The main account leaves: the other one takes its place.
+    f.auth.remove(&main.id).unwrap();
+    let left = f.auth.accounts().unwrap();
+    assert_eq!(left.len(), 1);
+    assert!(left[0].main && left[0].login == "octo-work");
+    assert_eq!(read("octo", "repo-1"), "octo-work");
+    assert!(f.store.get("github:42").is_err());
+    f.auth.remove(&work.id).unwrap();
+    assert!(!f.auth.connected());
 }

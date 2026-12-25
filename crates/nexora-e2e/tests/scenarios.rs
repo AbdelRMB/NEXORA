@@ -6,6 +6,7 @@
 use std::time::{Duration, Instant};
 
 use nexora_e2e::{App, Control, Key, World};
+use nexora_github::fake::DeviceAnswer;
 use nexora_i18n::{Msg, msg};
 use serde_json::json;
 
@@ -1813,5 +1814,70 @@ fn a_board_is_shown_and_its_cards_moved() {
                 .any(|w| w.2["variables"]["input"]["title"] == "Try the beta")
         })
     });
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn two_accounts_share_the_repositories() {
+    let world = World::new();
+    world.repository("demo");
+    world.github.with(|s| {
+        s.others.insert(
+            "work-token".into(),
+            json!({"id": 7, "login": "octo-work", "name": "Octo at work"}),
+        );
+    });
+    let app = world.start();
+    page(&app, &msg!("shell-nav-github"));
+    app.click(Control::TAB, &msg!("github-page-repositories"));
+    app.row("octo/demo");
+    connected(&app);
+    world.github.with(|s| {
+        s.device = [DeviceAnswer::ApproveAs("work-token")].into();
+    });
+    page(&app, &msg!("shell-nav-settings"));
+    app.click_last(Control::LINK, &app.t(&msg!("settings-sections-github")));
+    app.click(Control::BUTTON, &msg!("github-accounts-add"));
+    app.shot("accounts-connect");
+    app.click(Control::BUTTON, &msg!("github-connect-start"));
+    let owner = app.t(&msg!("github-accounts-of", owner = "octo"));
+    app.find(Control::COMBO_BOX, &owner);
+    app.shot("accounts");
+    app.scroll(-30);
+    // The repositories of octo are read by the account of work.
+    app.click_named(Control::COMBO_BOX, &owner);
+    app.shot("accounts-list");
+    world.github.with(|s| s.asked.clear());
+    app.click_named(Control::LIST_ITEM, "@octo-work");
+    wait_for("the repository is read with the other account", || {
+        world
+            .github
+            .with(|s| s.asked.iter().any(|(login, _)| login == "octo-work"))
+    });
+    // Except this one.
+    page(&app, &msg!("shell-nav-github"));
+    app.click(Control::TAB, &msg!("github-page-current"));
+    app.click(Control::BUTTON, &msg!("github-menu-repository"));
+    app.click(Control::MENU_ITEM, &msg!("github-menu-repositorySettings"));
+    let choice = app.t(&msg!("github-accounts-repository"));
+    app.find(Control::COMBO_BOX, &choice);
+    app.shot("accounts-repository");
+    app.click_named(Control::COMBO_BOX, &choice);
+    world.github.with(|s| s.asked.clear());
+    app.click_named(Control::LIST_ITEM, "@octo");
+    app.click(Control::BUTTON, &msg!("github-repoSettings-save"));
+    wait_for("the repository is read with the first account", || {
+        world.github.with(|s| {
+            s.asked
+                .iter()
+                .any(|(login, path)| login == "octo" && path == "/graphql")
+        })
+    });
+    // The first account leaves.
+    page(&app, &msg!("shell-nav-settings"));
+    app.click_last(Control::LINK, &app.t(&msg!("settings-sections-github")));
+    app.click(Control::BUTTON, &msg!("github-settings-logout"));
+    app.shot("accounts-leave");
     app.close();
 }

@@ -65,7 +65,12 @@ La connexion se fait **uniquement par le navigateur** : aucun jeton ni mot de pa
   - `github_accounts` garde le login, le nom, l'avatar, les scopes et la méthode, jamais le jeton ;
   - le jeton n'est injecté que dans l'en-tête `Authorization`, par le client. Des tests vérifient qu'il n'apparaît ni en base ni dans les événements.
 - **Compte** : relu au démarrage (après 1 min) puis toutes les 6 h. L'avatar et le login s'affichent dans la barre d'état et dans *Settings › GitHub*.
-- **Déconnexion** : elle supprime le jeton, le compte et le cache, puis propose la page de révocation de github.com.
+- **Plusieurs comptes** (*Settings › GitHub*, « Ajouter un compte ») : un compte principal, utilisé partout où aucun autre n’est choisi (notifications, gists, étoiles, Projects, profil, clonage).
+  - Un dépôt est lu et modifié avec, dans l’ordre : le compte choisi pour lui (*Dépôt › Paramètres du dépôt*), celui choisi pour son propriétaire (*Settings › GitHub*), le compte qui porte le nom du propriétaire, le compte principal (`github_account_rules`).
+  - Une requête GraphQL qui ne nomme qu’un identifiant part avec le compte qui a lu cet identifiant.
+  - Chaque compte a son jeton dans le coffre, son cache et son quota. Les nouvelles des pull requests suivies viennent de tous les comptes.
+  - Git garde ses propres identifiants (Git Credential Manager) pour push, pull et fetch.
+- **Déconnexion** : elle supprime le jeton, le compte et ce qu’il a lu (le compte suivant devient principal), puis propose la page de révocation de github.com.
 
 ## Synchronisation
 

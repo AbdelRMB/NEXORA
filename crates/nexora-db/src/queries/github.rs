@@ -102,17 +102,18 @@ pub fn delete_github_accounts(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
-const GET_GITHUB_ACCOUNT: &str = r"
-SELECT id, login, name, avatar_url, scopes, method, secret_ref, status, created_at, checked_at FROM github_accounts ORDER BY created_at DESC LIMIT 1";
+const LIST_GITHUB_ACCOUNTS: &str = r"
+SELECT id, login, name, avatar_url, scopes, method, secret_ref, status, created_at, checked_at, is_main
+FROM github_accounts ORDER BY is_main DESC, created_at, id";
 
-/// `GetGitHubAccount` (`:one`).
+/// The accounts, the main one first.
 ///
 /// # Errors
 ///
-/// SQLite errors; `QueryReturnedNoRows` when no row matches.
-pub fn get_github_account(conn: &Connection) -> rusqlite::Result<GithubAccount> {
-    let mut stmt = conn.prepare_cached(GET_GITHUB_ACCOUNT)?;
-    stmt.query_row(rusqlite::params![], |r| {
+/// SQLite errors.
+pub fn list_github_accounts(conn: &Connection) -> rusqlite::Result<Vec<GithubAccount>> {
+    let mut stmt = conn.prepare_cached(LIST_GITHUB_ACCOUNTS)?;
+    let rows = stmt.query_map(rusqlite::params![], |r| {
         Ok(GithubAccount {
             id: r.get(0)?,
             login: r.get(1)?,
@@ -124,8 +125,91 @@ pub fn get_github_account(conn: &Connection) -> rusqlite::Result<GithubAccount> 
             status: r.get(7)?,
             created_at: r.get(8)?,
             checked_at: r.get(9)?,
+            is_main: r.get(10)?,
         })
-    })
+    })?;
+    rows.collect()
+}
+
+const DELETE_GITHUB_ACCOUNT: &str = r"DELETE FROM github_accounts WHERE id = ?";
+
+/// Removes an account and what was chosen for it.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn delete_github_account(conn: &Connection, id: &str) -> rusqlite::Result<()> {
+    let mut stmt = conn.prepare_cached(DELETE_GITHUB_ACCOUNT)?;
+    stmt.execute(rusqlite::params![id])?;
+    Ok(())
+}
+
+const SET_MAIN_GITHUB_ACCOUNT: &str = r"UPDATE github_accounts SET is_main = (id = ?)";
+
+/// Makes an account the main one, and the others not.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn set_main_github_account(conn: &Connection, id: &str) -> rusqlite::Result<()> {
+    let mut stmt = conn.prepare_cached(SET_MAIN_GITHUB_ACCOUNT)?;
+    stmt.execute(rusqlite::params![id])?;
+    Ok(())
+}
+
+const LIST_GITHUB_ACCOUNT_RULES: &str = r"SELECT place, account_id FROM github_account_rules ORDER BY place";
+
+/// The account chosen for each owner (`owner`) or repository (`owner/name`),
+/// in lower case.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn list_github_account_rules(conn: &Connection) -> rusqlite::Result<Vec<(String, String)>> {
+    let mut stmt = conn.prepare_cached(LIST_GITHUB_ACCOUNT_RULES)?;
+    let rows = stmt.query_map(rusqlite::params![], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.collect()
+}
+
+const SET_GITHUB_ACCOUNT_RULE: &str = r"INSERT INTO github_account_rules (place, account_id) VALUES (?, ?)
+ON CONFLICT (place) DO UPDATE SET account_id = excluded.account_id";
+
+/// Chooses the account of an owner or a repository.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn set_github_account_rule(conn: &Connection, place: &str, account: &str) -> rusqlite::Result<()> {
+    let mut stmt = conn.prepare_cached(SET_GITHUB_ACCOUNT_RULE)?;
+    stmt.execute(rusqlite::params![place, account])?;
+    Ok(())
+}
+
+const DELETE_GITHUB_ACCOUNT_RULE: &str = r"DELETE FROM github_account_rules WHERE place = ?";
+
+/// Forgets the account chosen for an owner or a repository.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn delete_github_account_rule(conn: &Connection, place: &str) -> rusqlite::Result<()> {
+    let mut stmt = conn.prepare_cached(DELETE_GITHUB_ACCOUNT_RULE)?;
+    stmt.execute(rusqlite::params![place])?;
+    Ok(())
+}
+
+const CLEAR_GITHUB_CACHE_FOR: &str =
+    r"DELETE FROM github_api_cache WHERE substr(key, 1, length(?1) + 1) = ?1 || ' '";
+
+/// Removes the answers read by an account.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn clear_github_cache_for(conn: &Connection, account: &str) -> rusqlite::Result<()> {
+    let mut stmt = conn.prepare_cached(CLEAR_GITHUB_CACHE_FOR)?;
+    stmt.execute(rusqlite::params![account])?;
+    Ok(())
 }
 
 const GET_GITHUB_CACHE: &str = r#"
@@ -695,7 +779,13 @@ pub(crate) const ALL: &[(&str, &str)] = &[
     ("ClearGitHubRepositories", CLEAR_GITHUB_REPOSITORIES),
     ("CountLocalOnlyRepositories", COUNT_LOCAL_ONLY_REPOSITORIES),
     ("DeleteGitHubAccounts", DELETE_GITHUB_ACCOUNTS),
-    ("GetGitHubAccount", GET_GITHUB_ACCOUNT),
+    ("ListGitHubAccounts", LIST_GITHUB_ACCOUNTS),
+    ("DeleteGitHubAccount", DELETE_GITHUB_ACCOUNT),
+    ("SetMainGitHubAccount", SET_MAIN_GITHUB_ACCOUNT),
+    ("ListGitHubAccountRules", LIST_GITHUB_ACCOUNT_RULES),
+    ("SetGitHubAccountRule", SET_GITHUB_ACCOUNT_RULE),
+    ("DeleteGitHubAccountRule", DELETE_GITHUB_ACCOUNT_RULE),
+    ("ClearGitHubCacheFor", CLEAR_GITHUB_CACHE_FOR),
     ("GetGitHubCache", GET_GITHUB_CACHE),
     ("ListGitHubCachedSubjects", LIST_GITHUB_CACHED_SUBJECTS),
     ("GetGitHubRepository", GET_GITHUB_REPOSITORY),

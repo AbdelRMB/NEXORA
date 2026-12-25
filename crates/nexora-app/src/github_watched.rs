@@ -2,10 +2,11 @@
 //! or waiting for its review. What happens to them is announced
 //! ([`PULL_NEWS`]).
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use nexora_core::{AppError, EventName};
-use nexora_github::{PullNews, WatchedPull};
+use nexora_github::{About, PullNews, WatchedPull};
 use nexora_jobs::{Scheduler, Task};
 
 use super::{GitHubService, lock};
@@ -31,16 +32,15 @@ pub struct PullChange {
     pub news: PullNews,
 }
 
-/// What was read last, and for whom; nothing before the first time.
+/// What was read last for each account; nothing before the first time.
 #[derive(Debug, Default)]
-pub(super) struct Watched(Option<(String, Vec<WatchedPull>)>);
+pub(super) struct Watched(HashMap<String, Vec<WatchedPull>>);
 
 impl Watched {
-    /// What happened since the last time; nothing the first time, or for
-    /// another account.
+    /// What happened to those of `me` since the last time; nothing the first
+    /// time.
     fn take(&mut self, me: &str, now: Vec<WatchedPull>) -> Vec<(WatchedPull, PullNews)> {
-        let before = self.0.replace((me.to_string(), now.clone()));
-        let Some((_, before)) = before.filter(|(who, _)| who == me) else {
+        let Some(before) = self.0.insert(me.to_string(), now.clone()) else {
             return Vec::new();
         };
         now.into_iter()
@@ -62,11 +62,11 @@ impl GitHubService {
     ///
     /// `GITHUB_*`, database errors.
     pub fn watch_pulls(&self) -> Result<(), AppError> {
-        let Some(me) = self.login()? else {
-            return Ok(());
-        };
-        let now = self.inner.client.watched_pulls()?;
-        let news = lock(&self.inner.watched).take(&me, now);
+        let mut news = Vec::new();
+        for account in self.accounts()?.into_iter().filter(|a| a.status == "connected") {
+            let now = self.inner.client.at(About::Account(account.id)).watched_pulls()?;
+            news.extend(lock(&self.inner.watched).take(&account.login, now));
+        }
         if news.is_empty() {
             return Ok(());
         }
@@ -115,7 +115,7 @@ mod tests {
         };
         let news = watched.take("me", vec![asked.clone(), other.clone()]);
         assert_eq!(news, [(other, PullNews::ReviewAsked)]);
-        // Another account starts again.
+        // Another account starts on its own.
         assert_eq!(watched.take("ana", vec![asked]), []);
     }
 }

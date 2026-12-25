@@ -68,6 +68,7 @@ pub struct GithubAccount {
     pub status: String,
     pub created_at: i64,
     pub checked_at: i64,
+    pub is_main: i64,
 }
 
 /// A row of the table read by the queries that return it.

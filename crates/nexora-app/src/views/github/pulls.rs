@@ -177,7 +177,7 @@ impl PullList {
         let reading = self.reading;
         let (github, project, state) = (self.github.clone(), self.project.clone(), self.state);
         let task = cx.background_spawn(async move {
-            let login = github.login().ok().flatten();
+            let login = github.login_of(&project).ok().flatten();
             github.pull_requests(&project, state, force).map(|l| (l, login))
         });
         cx.spawn(async move |this, cx| {

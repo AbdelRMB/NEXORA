@@ -11,7 +11,8 @@ use nexora_db::{Db, DbResultExt};
 use nexora_secrets::{Secret, Store};
 use serde::Deserialize;
 
-use crate::client::{Client, Priority, Tokens};
+use crate::about::About;
+use crate::client::{Client, Held, Priority, Tokens};
 use crate::slots::lock;
 use crate::wire;
 
@@ -57,7 +58,7 @@ const MAX_TOKEN: usize = 512;
 /// Bound of an OAuth answer.
 const MAX_FORM_ANSWER: u64 = 1 << 20;
 
-/// The connected account. Its token stays in the vault.
+/// A connected account. Its token stays in the vault.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Account {
     /// GitHub user ID.
@@ -76,6 +77,8 @@ pub struct Account {
     pub status: String,
     /// Last check, Unix milliseconds.
     pub checked_at: i64,
+    /// Used where no other account is chosen.
+    pub main: bool,
 }
 
 /// A user as the API describes it.
@@ -166,7 +169,10 @@ pub struct Auth {
     cfg: AuthConfig,
     api: Client,
     agent: ureq::Agent,
-    token: Mutex<Option<(String, Secret)>>,
+    /// The tokens read from the vault, by account.
+    tokens: Mutex<HashMap<String, Secret>>,
+    /// Read again when the accounts change.
+    choices: Mutex<Option<Arc<Choices>>>,
     devices: Mutex<HashMap<String, Session>>,
 }
 
@@ -206,39 +212,104 @@ pub fn valid_scopes(extra: &[String]) -> Result<Vec<String>, AppError> {
     Ok(out)
 }
 
-impl Tokens for Auth {
-    fn token(&self) -> Result<(String, Secret), AppError> {
-        if let Some(t) = lock(&self.token).clone() {
-            return Ok(t);
+/// Which account is used where, as the database says.
+#[derive(Debug, Default)]
+struct Choices {
+    /// Identifier and login of the accounts, the main one first.
+    accounts: Vec<(String, String)>,
+    /// The account of an owner or a repository, in lower case.
+    rules: HashMap<String, String>,
+}
+
+impl Choices {
+    /// The account for `place`: chosen for the repository, chosen for its
+    /// owner, the owner itself, or the main one.
+    fn account(&self, place: &About) -> Option<&str> {
+        let main = self.accounts.first().map(|(id, _)| id.as_str());
+        match place {
+            About::Main => main,
+            About::Account(id) => self.accounts.iter().map(|a| a.0.as_str()).find(|a| a == id),
+            About::Owner(place) => {
+                let place = place.to_lowercase();
+                let owner = place.split('/').next().unwrap_or_default();
+                let chosen = self.rules.get(&place).or_else(|| self.rules.get(owner));
+                chosen.map(String::as_str).or_else(|| self.automatic(owner))
+            }
         }
-        let acc = self
-            .account()?
-            .ok_or_else(|| AppError::new(ErrorCode::GitHubNotConnected))?;
-        if acc.status == "expired" {
+    }
+
+    /// The account of `owner` when nothing was chosen.
+    fn automatic(&self, owner: &str) -> Option<&str> {
+        self.accounts
+            .iter()
+            .find(|(_, login)| login.eq_ignore_ascii_case(owner))
+            .or_else(|| self.accounts.first())
+            .map(|(id, _)| id.as_str())
+    }
+}
+
+/// `place` as a choice keeps it: `owner` or `owner/name`, in lower case.
+fn choice_place(place: &str) -> Result<String, AppError> {
+    let valid = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 100
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
+    let mut parts = place.split('/');
+    let known = parts.next().is_some_and(valid) && parts.next().is_none_or(valid) && parts.next().is_none();
+    if known {
+        Ok(place.to_lowercase())
+    } else {
+        Err(AppError::new(ErrorCode::InvalidArgument).param("field", "place"))
+    }
+}
+
+impl Tokens for Auth {
+    fn token(&self, place: &About) -> Result<Held, AppError> {
+        let (id, main) = {
+            let choices = self.choices()?;
+            let id = choices
+                .account(place)
+                .ok_or_else(|| AppError::new(ErrorCode::GitHubNotConnected))?;
+            (id.to_string(), choices.accounts[0].0 == id)
+        };
+        let held = |token| Held {
+            account: id.clone(),
+            main,
+            token,
+        };
+        if let Some(t) = lock(&self.tokens).get(&id) {
+            return Ok(held(t.clone()));
+        }
+        let expired = self
+            .accounts()?
+            .iter()
+            .any(|a| a.id == id && a.status == "expired");
+        if expired {
             return Err(AppError::new(ErrorCode::GitHubAuthExpired));
         }
-        let secret = self.cfg.store.get(&secret_ref(&acc.id)).map_err(|e| {
+        let secret = self.cfg.store.get(&secret_ref(&id)).map_err(|e| {
             if e.code() == ErrorCode::SecretNotFound {
                 AppError::new(ErrorCode::GitHubAuthExpired)
             } else {
                 e
             }
         })?;
-        let t = (acc.id, secret);
-        *lock(&self.token) = Some(t.clone());
-        Ok(t)
+        lock(&self.tokens).insert(id.clone(), secret.clone());
+        Ok(held(secret))
     }
 
-    fn expired(&self) {
-        let Ok(Some(acc)) = self.account() else { return };
-        if acc.status == "expired" {
+    fn expired(&self, account: &str) {
+        let Ok(accounts) = self.accounts() else { return };
+        if !accounts.iter().any(|a| a.id == account && a.status != "expired") {
             return;
         }
-        *lock(&self.token) = None;
+        lock(&self.tokens).remove(account);
         let p = q::SetGitHubAccountStatusParams {
             status: "expired".into(),
             checked_at: self.api.now(),
-            id: acc.id,
+            id: account.to_string(),
         };
         if let Err(e) = self.cfg.db.write(|tx| q::set_github_account_status(tx, &p).db()) {
             tracing::warn!(error = %e, "account not marked expired");
@@ -264,7 +335,8 @@ impl Auth {
             },
             api: api.clone(),
             agent: wire::agent(Duration::from_secs(30)),
-            token: Mutex::new(None),
+            tokens: Mutex::default(),
+            choices: Mutex::new(None),
             devices: Mutex::new(HashMap::new()),
         });
         let weak: Weak<dyn Tokens> = Arc::downgrade(&auth) as Weak<dyn Tokens>;
@@ -278,14 +350,16 @@ impl Auth {
         !self.cfg.client_id.is_empty()
     }
 
-    /// The connected account, if any.
+    /// The accounts, the main one first.
     ///
     /// # Errors
     ///
     /// Database errors.
-    pub fn account(&self) -> Result<Option<Account>, AppError> {
-        match self.cfg.db.read(|c| q::get_github_account(c).db()) {
-            Ok(row) => Ok(Some(Account {
+    pub fn accounts(&self) -> Result<Vec<Account>, AppError> {
+        let rows = self.cfg.db.read(|c| q::list_github_accounts(c).db())?;
+        Ok(rows
+            .into_iter()
+            .map(|row| Account {
                 id: row.id,
                 login: row.login,
                 name: row.name,
@@ -294,13 +368,143 @@ impl Auth {
                 method: row.method,
                 status: row.status,
                 checked_at: row.checked_at,
-            })),
-            Err(e) if e.code() == ErrorCode::NotFound => Ok(None),
-            Err(e) => Err(e),
-        }
+                main: row.is_main != 0,
+            })
+            .collect())
     }
 
-    /// Whether an account is connected and not expired.
+    /// The main account, if any.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn account(&self) -> Result<Option<Account>, AppError> {
+        Ok(self.accounts()?.into_iter().next())
+    }
+
+    /// The account used for `place`, if any.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn account_for(&self, place: &About) -> Result<Option<Account>, AppError> {
+        let Some(id) = self.choices()?.account(place).map(str::to_string) else {
+            return Ok(None);
+        };
+        Ok(self.accounts()?.into_iter().find(|a| a.id == id))
+    }
+
+    fn choices(&self) -> Result<Arc<Choices>, AppError> {
+        let mut known = lock(&self.choices);
+        if let Some(choices) = known.as_ref() {
+            return Ok(choices.clone());
+        }
+        let choices = Arc::new(Choices {
+            accounts: self.accounts()?.into_iter().map(|a| (a.id, a.login)).collect(),
+            rules: self
+                .cfg
+                .db
+                .read(|c| q::list_github_account_rules(c).db())?
+                .into_iter()
+                .collect(),
+        });
+        *known = Some(choices.clone());
+        Ok(choices)
+    }
+
+    /// The identifier of the account used for `place`, if any.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn id_for(&self, place: &About) -> Result<String, AppError> {
+        Ok(self.choices()?.account(place).map_or_default(str::to_string))
+    }
+
+    /// The account used for an owner or a repository (`owner/name`) when
+    /// nothing is chosen for it: the one of its owner for a repository.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn automatic_for(&self, place: &str) -> Result<Option<Account>, AppError> {
+        let choices = self.choices()?;
+        let owner = place.split('/').next().unwrap_or_default();
+        let id = if place.contains('/') {
+            choices.account(&About::Owner(owner.to_string()))
+        } else {
+            choices.automatic(owner)
+        };
+        Ok(self.accounts()?.into_iter().find(|a| Some(a.id.as_str()) == id))
+    }
+
+    /// The account chosen by the user for each owner or repository, in lower
+    /// case.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn chosen(&self) -> Result<HashMap<String, String>, AppError> {
+        Ok(self.choices()?.rules.clone())
+    }
+
+    /// Chooses the account of an owner or of a repository (`owner/name`),
+    /// or lets NEXORA choose (`None`).
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `NOT_FOUND` (no such account), database errors.
+    pub fn choose(&self, place: &str, account: Option<&str>) -> Result<(), AppError> {
+        let place = choice_place(place)?;
+        if let Some(id) = account
+            && !self.accounts()?.iter().any(|a| a.id == id)
+        {
+            return Err(AppError::new(ErrorCode::NotFound));
+        }
+        self.cfg.db.write(|tx| match account {
+            Some(id) => q::set_github_account_rule(tx, &place, id).db(),
+            None => q::delete_github_account_rule(tx, &place).db(),
+        })?;
+        self.changed();
+        self.announce()
+    }
+
+    /// Makes an account the main one.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, database errors.
+    pub fn set_main(&self, account: &str) -> Result<(), AppError> {
+        if !self.accounts()?.iter().any(|a| a.id == account) {
+            return Err(AppError::new(ErrorCode::NotFound));
+        }
+        self.cfg
+            .db
+            .write(|tx| q::set_main_github_account(tx, account).db())?;
+        self.changed();
+        self.announce()
+    }
+
+    /// The accounts, or what is chosen for them, changed.
+    fn changed(&self) {
+        *lock(&self.choices) = None;
+        self.api.forget_nodes();
+    }
+
+    /// Tells the views how the main account stands.
+    fn announce(&self) -> Result<(), AppError> {
+        let main = self.account()?;
+        self.cfg.bus.publish(
+            ACCOUNT_CHANGED,
+            AccountChanged {
+                connected: main.is_some(),
+                status: main.map_or_default(|a| a.status),
+            },
+        );
+        Ok(())
+    }
+
+    /// Whether the main account is connected and not expired.
     #[must_use]
     pub fn connected(&self) -> bool {
         matches!(self.account(), Ok(Some(a)) if a.status == "connected")
@@ -320,7 +524,7 @@ impl Auth {
     }
 
     /// Validates a token, stores it in the vault and records the account,
-    /// replacing any previous one.
+    /// beside the others; the first one is the main one.
     fn complete(&self, token: &Secret, method: &str) -> Result<Account, AppError> {
         let (user, scopes) = self.api.user_of(token).map_err(|e| match e.code() {
             ErrorCode::GitHubAuthExpired | ErrorCode::GitHubForbidden => {
@@ -329,11 +533,8 @@ impl Auth {
             _ => e,
         })?;
         let id = user.id.to_string();
-        let previous = self.account()?;
+        let first = self.accounts()?.is_empty();
         self.cfg.store.set(&secret_ref(&id), token)?;
-        if let Some(prev) = previous.filter(|p| p.id != id) {
-            self.forget(&prev.id)?;
-        }
         let now = self.api.now();
         let p = q::UpsertGitHubAccountParams {
             id: id.clone(),
@@ -346,8 +547,15 @@ impl Auth {
             created_at: now,
             checked_at: now,
         };
-        self.cfg.db.write(|tx| q::upsert_github_account(tx, &p).db())?;
-        *lock(&self.token) = Some((id, token.clone()));
+        self.cfg.db.write(|tx| {
+            q::upsert_github_account(tx, &p).db()?;
+            if first {
+                q::set_main_github_account(tx, &p.id).db()?;
+            }
+            Ok(())
+        })?;
+        lock(&self.tokens).insert(id.clone(), token.clone());
+        self.changed();
         self.cfg.bus.publish(
             ACCOUNT_CHANGED,
             AccountChanged {
@@ -355,21 +563,31 @@ impl Auth {
                 status: "connected".into(),
             },
         );
-        self.account()?.ok_or_else(|| AppError::new(ErrorCode::Internal))
+        self.accounts()?
+            .into_iter()
+            .find(|a| a.id == id)
+            .ok_or_else(|| AppError::new(ErrorCode::Internal))
     }
 
-    /// Reads the profile again (`GET /user`).
+    /// Reads the profile of every account again (`GET /user`).
     ///
     /// # Errors
     ///
-    /// `GITHUB_*` and database errors.
-    pub fn refresh_account(&self) -> Result<Option<Account>, AppError> {
-        let Some(acc) = self.account()? else {
-            return Ok(None);
-        };
-        let (user, meta): (User, _) = self
-            .api
-            .get(Priority::Background, "/user", Duration::ZERO, true)?;
+    /// `GITHUB_*` and database errors: the first one, once every account was
+    /// tried.
+    pub fn refresh_accounts(&self) -> Result<(), AppError> {
+        let mut result = Ok(());
+        for acc in self.accounts()?.into_iter().filter(|a| a.status != "expired") {
+            result = result.and(self.refresh_account(acc));
+        }
+        // A login may have changed.
+        self.changed();
+        result
+    }
+
+    fn refresh_account(&self, acc: Account) -> Result<(), AppError> {
+        let api = self.api.at(About::Account(acc.id.clone()));
+        let (user, meta): (User, _) = api.get(Priority::Background, "/user", Duration::ZERO, true)?;
         let scopes = meta.scopes.unwrap_or(acc.scopes);
         let p = q::UpdateGitHubAccountProfileParams {
             login: user.login,
@@ -381,19 +599,47 @@ impl Auth {
         };
         self.cfg
             .db
-            .write(|tx| q::update_github_account_profile(tx, &p).db())?;
-        self.account()
+            .write(|tx| q::update_github_account_profile(tx, &p).db())
     }
 
-    /// Removes the token from the vault, the account and every cached
-    /// response. GitHub keeps the authorisation: the user revokes it on the
-    /// site (an application cannot revoke its own token without a secret).
+    /// Removes an account: its token, what was chosen for it, and what it
+    /// read. The next one becomes the main one if it was. GitHub keeps the
+    /// authorisation: the user revokes it on the site (an application cannot
+    /// revoke its own token without a secret).
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, vault and database errors.
+    pub fn remove(&self, account: &str) -> Result<(), AppError> {
+        let accounts = self.accounts()?;
+        let gone = accounts
+            .iter()
+            .find(|a| a.id == account)
+            .ok_or_else(|| AppError::new(ErrorCode::NotFound))?;
+        let next = accounts.iter().find(|a| a.id != account).filter(|_| gone.main);
+        self.forget(account)?;
+        self.cfg.db.write(|tx| {
+            q::delete_github_account(tx, account).db()?;
+            if let Some(next) = next {
+                q::set_main_github_account(tx, &next.id).db()?;
+            }
+            q::clear_github_cache_for(tx, account).db()?;
+            // Read by one or another: they are read again.
+            q::clear_github_ci(tx).db()?;
+            q::clear_github_repositories(tx).db()
+        })?;
+        lock(&self.tokens).remove(account);
+        self.changed();
+        self.announce()
+    }
+
+    /// Removes every account.
     ///
     /// # Errors
     ///
     /// Vault and database errors.
     pub fn logout(&self) -> Result<(), AppError> {
-        if let Some(acc) = self.account()? {
+        for acc in self.accounts()? {
             self.forget(&acc.id)?;
         }
         self.cfg.db.write(|tx| {
@@ -402,15 +648,9 @@ impl Auth {
             q::clear_github_ci(tx).db()?;
             q::clear_github_repositories(tx).db()
         })?;
-        *lock(&self.token) = None;
-        self.cfg.bus.publish(
-            ACCOUNT_CHANGED,
-            AccountChanged {
-                connected: false,
-                status: String::new(),
-            },
-        );
-        Ok(())
+        lock(&self.tokens).clear();
+        self.changed();
+        self.announce()
     }
 
     fn forget(&self, account: &str) -> Result<(), AppError> {

@@ -26,8 +26,11 @@ fn an_old_database_only_gets_the_migrations_added_since() {
     let (dir, db) = copy_of_fixture();
     let now = SystemTime::UNIX_EPOCH + Duration::from_hours(500_000);
     let result = migrate::migrate(&db, &dir.path().join("backups"), now).unwrap();
-    assert_eq!((result.from, result.to), (11, 25));
+    assert_eq!((result.from, result.to), (11, 26));
     assert!(result.backup.is_some(), "a backup before changing the database");
+    // The account that was connected is the main one.
+    let accounts = db.read(|c| github::list_github_accounts(c).db()).unwrap();
+    assert_eq!((accounts[0].login.as_str(), accounts[0].is_main), ("example", 1));
 }
 
 #[test]
@@ -85,7 +88,6 @@ fn the_old_data_reads_and_changes() {
             (volumes[0].serial.as_str(), volumes[0].is_ssd),
             ("1234-ABCD", Some(1))
         );
-        assert_eq!(github::get_github_account(c).db()?.login, "example");
         let profiles = terminal::list_terminal_profiles(c, Some("prj-1")).db()?;
         assert_eq!(
             (profiles[0].name.as_str(), profiles[0].env_json.as_str()),

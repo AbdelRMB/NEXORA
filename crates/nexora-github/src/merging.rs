@@ -164,7 +164,7 @@ impl Client {
     pub fn graphql(&self, query: &str, variables: &Value) -> Result<Value, AppError> {
         let body = json!({ "query": query, "variables": variables });
         let reply: Value = self
-            .write("POST", "/graphql", Some(&body))?
+            .write_at(self.place_of(variables), "POST", "/graphql", Some(&body))?
             .unwrap_or(Value::Null);
         if let Some(error) = reply["errors"].as_array().and_then(|e| e.first()) {
             return Err(AppError::new(ErrorCode::GitHubValidation)

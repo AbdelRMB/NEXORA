@@ -347,15 +347,15 @@ impl GitHubService {
 
     /// Reads the runs of the repositories just pushed, and announces those
     /// that ended.
-    pub(super) fn follow_runs(&self, cancel: &CancelToken) -> Result<(), AppError> {
-        let Some(login) = self.login()? else {
-            return Ok(());
-        };
+    pub(super) fn follow_runs(&self, cancel: &CancelToken) {
         let projects: Vec<String> = lock(&self.inner.watches).0.keys().cloned().collect();
         for project in projects {
             if cancel.is_cancelled() {
                 break;
             }
+            let Some(login) = self.login_of(&project).ok().flatten() else {
+                continue;
+            };
             let runs = self.project(&project).and_then(|item| {
                 let runs = self
                     .inner
@@ -386,7 +386,6 @@ impl GitHubService {
                 );
             }
         }
-        Ok(())
     }
 
     /// The task that follows the runs: it does nothing without a push.
@@ -396,7 +395,10 @@ impl GitHubService {
             Task::new(
                 "github.runs",
                 || FOLLOW_EVERY,
-                move |cancel| this.follow_runs(cancel),
+                move |cancel| {
+                    this.follow_runs(cancel);
+                    Ok(())
+                },
             )
             .first_delay(FOLLOW_EVERY)
             .ready(move || {

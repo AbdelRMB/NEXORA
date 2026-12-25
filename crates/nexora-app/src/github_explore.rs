@@ -191,7 +191,8 @@ impl GitHubService {
         let person = client.person(login)?;
         let repositories = client.repositories_of(login, person.organization)?;
         let mine = if person.organization {
-            let mine = seen(client.memberships())?;
+            let about = nexora_github::About::Owner(login.to_string());
+            let mine = seen(client.at(about).memberships())?;
             mine.into_iter()
                 .find(|m| m.login.eq_ignore_ascii_case(login) && !m.pending)
         } else {
@@ -200,7 +201,11 @@ impl GitHubService {
         let inside = match mine {
             None => None,
             Some(m) => {
-                let scopes = self.inner.auth.account()?.map_or_default(|a| a.scopes);
+                let account = self
+                    .inner
+                    .auth
+                    .account_for(&nexora_github::About::Owner(login.to_string()))?;
+                let scopes = account.map_or_default(|a| a.scopes);
                 let manage = scopes.is_empty() || scopes.iter().any(|s| s == "admin:org");
                 Some(OrgInside {
                     admin: m.admin,

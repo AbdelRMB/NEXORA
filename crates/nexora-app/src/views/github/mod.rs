@@ -2,6 +2,7 @@
 //! the details of a repository and the dialogs.
 
 pub mod account;
+mod accounts;
 pub mod actions;
 pub mod admin;
 pub mod badges;

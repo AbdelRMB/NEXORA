@@ -165,7 +165,7 @@ impl GitHubService {
             (c.repository(Priority::User, owner, name, true), joined(branches))
         });
         let repo = repo?;
-        let scopes = self.inner.auth.account()?.map_or_default(|a| a.scopes);
+        let scopes = self.account_of(&item)?.map_or_default(|a| a.scopes);
         let same = key(owner, name);
         let clones = self
             .items()?
@@ -336,7 +336,7 @@ impl GitHubService {
         let repo = c.repository(Priority::User, owner, name, false)?;
         let admin = repo.permissions.admin;
         let organization = repo.owner.kind == "Organization";
-        let me = self.inner.auth.account()?.map_or_default(|a| a.login);
+        let me = self.account_of(&item)?.map_or_default(|a| a.login);
         std::thread::scope(|s| {
             let members = s.spawn(|| c.members(owner, name));
             let invitations = s.spawn(|| {

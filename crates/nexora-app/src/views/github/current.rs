@@ -755,8 +755,8 @@ impl CurrentRepository {
         if self.settings.is_some() {
             return;
         }
-        let git = self.git.clone();
-        let dialog = cx.new(|cx| RepoSettingsDialog::new(git, project, window, cx));
+        let (git, github) = (self.git.clone(), self.github.clone());
+        let dialog = cx.new(|cx| RepoSettingsDialog::new(git, github, project, window, cx));
         let done = cx.subscribe(&dialog, |this: &mut Self, _, closed: &RepoSettingsClosed, cx| {
             this.settings = None;
             if closed.0 {
