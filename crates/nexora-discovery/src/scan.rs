@@ -453,7 +453,9 @@ impl Service {
         if !samples.is_empty() {
             debug!(root = %r.root.path, sample = ?samples, "folders not read");
         }
-        let whole_volume = r.root.skip.is_empty() && Path::new(&r.root.path).parent().is_none();
+        let path = Path::new(&r.root.path);
+        let whole_volume =
+            r.root.skip.is_empty() && (path.parent().is_none() || crate::wsl_distribution(path).is_some());
         if state == RootState::Done && !r.root.volume_id.is_empty() && whole_volume {
             let now = self.now();
             let _ = self.cfg.db.write(|tx| {

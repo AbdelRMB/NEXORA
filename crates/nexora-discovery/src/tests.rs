@@ -670,3 +670,14 @@ fn a_quick_scan_finds_a_clone_made_in_a_folder_left_out() {
     f.repo("c/new", "git@github.com:owner/new.git");
     assert_eq!(scan().github, 2);
 }
+
+#[test]
+fn the_wsl_distributions_are_listed_and_left_out() {
+    let mut f = open();
+    f.service.cfg.wsl = Box::new(|| vec!["Ubuntu".into()]);
+    let volumes = f.service.volumes().unwrap();
+    assert_eq!(volumes.len(), 1);
+    assert!(volumes[0].present && !volumes[0].included);
+    f.service.set_volume_included(&volumes[0].id, true).unwrap();
+    assert!(f.service.volumes().unwrap()[0].included);
+}

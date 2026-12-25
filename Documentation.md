@@ -607,3 +607,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-25 | 0.1.0-alpha.19 | GitHub : plusieurs comptes. |
 | 2026-12-25 | 0.1.0-alpha.19 | Blame d’un fichier local (GIT-064) : `Git::blame`, `Files::blame`, affichage partagé avec le code de GitHub (`views/blame.rs`), menu de l’arbre, `shell::open_in_git`. |
 | 2026-12-25 | 0.1.0-alpha.19 | Re-scan accéléré (DISC-073) : `nexora-discovery::leaves`, `Options::reuse_leaves`, `Config::cache`, `Discovery::start_quick` ; les scans automatiques ne listent plus les dossiers sans sous-dossier ni résultat qui n’ont pas changé. |
+| 2026-12-25 | 0.1.0-alpha.19 | WSL dans la recherche des projets (DISC-013) : dossiers personnels des distributions listés comme volumes exclus par défaut (`nexora-discovery::wsl`, `Config::wsl`, `nexora_terminal::wsl_distributions`). |

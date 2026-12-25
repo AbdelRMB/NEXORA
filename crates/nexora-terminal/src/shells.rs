@@ -203,6 +203,24 @@ impl std::fmt::Debug for System {
 /// `wsl.exe -l -q` may start the WSL service.
 const WSL_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// The WSL distributions of this computer; none without WSL.
+#[must_use]
+pub fn wsl_distributions(runner: &Runner) -> Vec<String> {
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let wsl = Path::new(&root).join("System32").join("wsl.exe");
+    if !is_file(&wsl) {
+        return Vec::new();
+    }
+    runner
+        .run(
+            Cmd::new(wsl.display().to_string())
+                .args(["-l", "-q"])
+                .encoding(Encoding::Utf16Le)
+                .timeout(WSL_TIMEOUT),
+        )
+        .map_or_else(|_| Vec::new(), |o| parse_wsl_list(&o.stdout_text()))
+}
+
 impl System {
     /// This computer.
     #[must_use]
@@ -211,21 +229,7 @@ impl System {
         Self {
             getenv: Box::new(|k| std::env::var(k).unwrap_or_default()),
             look_path: Box::new(move |p| runner.look_path(p).ok()),
-            wsl: Box::new(move || {
-                let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-                let wsl = Path::new(&root).join("System32").join("wsl.exe");
-                if !is_file(&wsl) {
-                    return Vec::new();
-                }
-                wsl_runner
-                    .run(
-                        Cmd::new(wsl.display().to_string())
-                            .args(["-l", "-q"])
-                            .encoding(Encoding::Utf16Le)
-                            .timeout(WSL_TIMEOUT),
-                    )
-                    .map_or_else(|_| Vec::new(), |o| parse_wsl_list(&o.stdout_text()))
-            }),
+            wsl: Box::new(move || wsl_distributions(&wsl_runner)),
         }
     }
 }

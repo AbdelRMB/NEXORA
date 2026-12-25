@@ -11,6 +11,10 @@ La découverte recherche les **dépôts GitHub** de l'ordinateur. Elle se lance 
 
 Les volumes sont parcourus en parallèle, les racines d'un même volume l'une après l'autre. Concurrence par volume : SSD → entre 2 et 4 travailleurs (moitié des cœurs) ; disque dur → 1 ; inconnu → 2 ; le paramètre `discovery.concurrency` la remplace.
 
+## WSL
+
+Chaque distribution WSL (`wsl.exe -l -q`, demandé une fois par session) apparaît parmi les volumes de *Settings › Projects*, exclue par défaut. Une fois incluse, seul `\\wsl.localhost\<distribution>\home` est parcouru, comme un lecteur réseau : délai par lecture, jamais de feuille sautée. Lister les distributions ne les démarre pas ; les parcourir, si. Deux dossiers dont les noms ne diffèrent que par la casse sont pris pour un seul.
+
 ## Scans suivants
 
 Créer un fichier ou un dossier, `.git` compris, change la date de modification du dossier qui le reçoit, et d'aucun autre. Une date inchangée ne dit donc rien de ce qui se trouve plus bas. La règle de ce qui peut être sauté en découle :

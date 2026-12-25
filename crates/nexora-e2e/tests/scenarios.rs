@@ -1919,3 +1919,19 @@ fn the_lines_of_a_file_lead_to_their_commit() {
     app.shot("blame-commit");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_wsl_distribution_can_be_searched() {
+    let world = World::new();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-settings"));
+    app.click_last(Control::LINK, &app.t(&msg!("settings-sections-projects")));
+    app.find(
+        Control::BUTTON,
+        &app.t(&msg!("discovery-volumes-wsl", name = "Ubuntu")),
+    );
+    app.shot("settings-volumes");
+    assert_eq!(app.text_problems(), Vec::<String>::new());
+    app.close();
+}

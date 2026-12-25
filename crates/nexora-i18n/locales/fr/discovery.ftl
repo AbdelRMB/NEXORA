@@ -117,3 +117,6 @@ discovery-volumes-ram = Disque RAM
 discovery-volumes-removable = Amovible
 discovery-volumes-space = { $free } libres sur { $total }
 discovery-volumes-unknown = Autre
+discovery-volumes-wsl = Linux : { $name }
+discovery-volumes-wslBadge = WSL
+discovery-volumes-wslDescription = Cherche dans { $path } uniquement. Lire les fichiers Linux depuis Windows est lent et démarre la distribution.

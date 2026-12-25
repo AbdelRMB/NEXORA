@@ -40,6 +40,8 @@ pub const ENV_E2E: &str = "NEXORA_E2E";
 pub const ENV_E2E_GITHUB: &str = "NEXORA_E2E_GITHUB";
 /// The language of an end-to-end test, instead of that of Windows.
 pub const ENV_E2E_LANGUAGE: &str = "NEXORA_E2E_LANGUAGE";
+/// The WSL distribution an end-to-end test sees.
+pub const ENV_E2E_WSL: &str = "NEXORA_E2E_WSL";
 /// An address of this computer where nothing answers.
 const NOWHERE: &str = "http://127.0.0.1:1";
 
@@ -89,6 +91,14 @@ fn e2e_github() -> Option<String> {
             .filter(|url| on_this_computer(url))
             .unwrap_or_else(|| NOWHERE.to_string()),
     )
+}
+
+/// The WSL distributions of this computer; a test sees the one it names.
+fn wsl_distributions() -> Vec<String> {
+    if cfg!(test) || e2e().is_some() {
+        return std::env::var(ENV_E2E_WSL).ok().into_iter().collect();
+    }
+    nexora_terminal::wsl_distributions(&nexora_process::Runner::new())
 }
 
 /// Whether `url` is `http://127.0.0.1:<port>`, and nothing else.
@@ -246,6 +256,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     let discovery = Arc::new(Discovery::new(
         Arc::new(DiscoveryService::new(nexora_discovery::Config {
             cache: Some(paths.cache.join("scan")),
+            wsl: Box::new(wsl_distributions),
             ..nexora_discovery::Config::new(
                 db.clone(),
                 bus.clone(),

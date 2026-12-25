@@ -565,27 +565,35 @@ impl ProjectsSettings {
                     let id = v.id.clone();
                     let root = v.volume.root.to_string_lossy().into_owned();
                     let scan = root.clone();
-                    let label = Text::data(if v.volume.label.is_empty() {
-                        root.clone()
+                    let wsl = nexora_discovery::wsl_distribution(&v.volume.root);
+                    let label = if let Some(name) = wsl {
+                        msg!("discovery-volumes-wsl", name = name).into()
+                    } else if v.volume.label.is_empty() {
+                        Text::data(root.clone())
                     } else {
-                        format!("{root}  {}", v.volume.label)
-                    });
+                        Text::data(format!("{root}  {}", v.volume.label))
+                    };
+                    let description = if wsl.is_some() {
+                        msg!("discovery-volumes-wslDescription", path = root.clone())
+                    } else {
+                        msg!(
+                            "discovery-volumes-space",
+                            free = format.bytes(v.volume.free),
+                            total = format.bytes(v.volume.total)
+                        )
+                    };
                     div()
                         .flex()
                         .items_center()
                         .gap(px(8.0))
                         .child(
-                            div().flex_1().child(
+                            div().flex_1().min_w_0().child(
                                 Switch::new(
                                     SharedString::from(format!("volume-{}", v.id)),
                                     label,
                                     v.included,
                                 )
-                                .description(msg!(
-                                    "discovery-volumes-space",
-                                    free = format.bytes(v.volume.free),
-                                    total = format.bytes(v.volume.total)
-                                ))
+                                .description(description)
                                 .on_change(move |on, _, cx| {
                                     let id = id.clone();
                                     let _ = this.update(cx, |this, cx| {
@@ -594,13 +602,18 @@ impl ProjectsSettings {
                                 }),
                             ),
                         )
-                        .child(Badge::new(volume_kind(v.volume.kind)).tone(
-                            if v.volume.kind == VolumeKind::Fixed {
+                        .child(
+                            Badge::new(if wsl.is_some() {
+                                msg!("discovery-volumes-wslBadge")
+                            } else {
+                                volume_kind(v.volume.kind)
+                            })
+                            .tone(if v.volume.kind == VolumeKind::Fixed {
                                 Tone::Neutral
                             } else {
                                 Tone::Accent
-                            },
-                        ))
+                            }),
+                        )
                         .when(!v.present, |d| {
                             d.child(Badge::new(msg!("discovery-volumes-absent")).tone(Tone::Warning))
                         })

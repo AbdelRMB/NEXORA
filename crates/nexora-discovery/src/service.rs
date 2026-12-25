@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use nexora_core::clock::unix_millis;
 use nexora_core::{AppError, Bus, Clock, ErrorCode, Id, pathguard};
@@ -16,6 +16,7 @@ use nexora_platform::system::{self, Volume, VolumeKind};
 use crate::exclusions::{Environment, Matcher, Rule, RuleKind, RuleSource, default_rules};
 use crate::plan::VolumeState;
 use crate::scan::RunState;
+use crate::wsl;
 
 /// Replaces the scan plan by these folders (separated by the system list
 /// separator) in development builds.
@@ -23,6 +24,8 @@ pub const ENV_ROOTS: &str = "NEXORA_DISCOVERY_ROOTS";
 
 /// Lists the volumes of the computer.
 pub type VolumesFn = dyn Fn() -> Result<Vec<Volume>, AppError> + Send + Sync;
+/// Names the WSL distributions.
+pub type WslFn = dyn Fn() -> Vec<String> + Send + Sync;
 /// Moves a folder to the Recycle Bin.
 pub type TrashFn = dyn Fn(&Path) -> Result<(), AppError> + Send + Sync;
 /// The drive type of a volume: `Some(true)` for an SSD, `None` if unknown.
@@ -45,6 +48,8 @@ pub struct Config {
     pub cache: Option<PathBuf>,
     /// The volumes; `nexora_platform::system::volumes` by default.
     pub volumes: Box<VolumesFn>,
+    /// The WSL distributions, asked once; none by default.
+    pub wsl: Box<WslFn>,
     /// The drive type; `nexora_platform::system::is_ssd` by default.
     pub is_ssd: Box<SsdFn>,
     /// Moves a folder to the Recycle Bin; `nexora_platform::shell::move_to_trash`
@@ -66,6 +71,7 @@ impl Config {
             app_dirs,
             cache: None,
             volumes: Box::new(system::volumes),
+            wsl: Box::new(Vec::new),
             is_ssd: Box::new(system::is_ssd),
             trash: Box::new(nexora_platform::shell::move_to_trash),
             dev_roots: nexora_platform::env::DEV_BUILD
@@ -100,6 +106,8 @@ pub struct Service {
     pub(crate) cfg: Config,
     pub(crate) current: Mutex<Option<Arc<RunState>>>,
     pub(crate) running: AtomicBool,
+    /// The WSL distributions: `wsl.exe` takes its time.
+    wsl: OnceLock<Vec<String>>,
 }
 
 /// The stored serial of a volume.
@@ -134,6 +142,7 @@ impl Service {
             cfg,
             current: Mutex::new(None),
             running: AtomicBool::new(false),
+            wsl: OnceLock::new(),
         }
     }
 
@@ -162,7 +171,12 @@ impl Service {
     ///
     /// `INTERNAL` when the volumes cannot be listed; database errors.
     pub fn volumes(&self) -> Result<Vec<VolumeState>, AppError> {
-        let volumes: Vec<Volume> = (self.cfg.volumes)()?.into_iter().filter(|v| v.ready).collect();
+        let distributions = self.wsl.get_or_init(|| (self.cfg.wsl)());
+        let volumes: Vec<Volume> = (self.cfg.volumes)()?
+            .into_iter()
+            .filter(|v| v.ready)
+            .chain(distributions.iter().map(|d| wsl::volume(d)))
+            .collect();
         let ssd: Vec<Option<bool>> = volumes.iter().map(|v| (self.cfg.is_ssd)(&v.root)).collect();
         let now = self.now();
         let mut present = HashSet::new();

@@ -66,6 +66,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Git : la signature des commits (GPG, SSH ou X.509) est signalée avant de commiter, avec un avertissement s’il manque la clé.
 - GitHub : plusieurs comptes connectés à la fois, avec un compte principal et un compte au choix par propriétaire ou par dépôt.
 - Fichiers : voir qui a modifié chaque ligne (*blame*), depuis l’aperçu ou le menu d’un fichier. Un clic ouvre le commit dans l’onglet *Git*.
+- Recherche des projets : les distributions WSL peuvent être incluses (*Paramètres › Projets*). Seuls leurs dossiers personnels sont parcourus.
 
 ### Corrigé
 
