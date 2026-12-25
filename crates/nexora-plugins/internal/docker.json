@@ -1,0 +1,24 @@
+{
+  "$schema": "../schema/manifest.schema.json",
+  "id": "com.nexora.docker",
+  "name": "Docker",
+  "version": "1.0.0",
+  "engine": "^1.0",
+  "description": "Containers, images and logs of the Docker engine of this computer.",
+  "author": "NEXORA",
+  "license": "LicenseRef-PolyForm-Strict-1.0.0",
+  "permissions": [
+    "projects:read"
+  ],
+  "contributes": {
+    "views": [
+      "docker"
+    ],
+    "commands": [
+      "nav.docker"
+    ]
+  },
+  "activationEvents": [
+    "onStartup"
+  ]
+}

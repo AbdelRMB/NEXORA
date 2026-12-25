@@ -104,6 +104,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Bouton ✨ sur un commit (résumé) et dans un terminal (explication d'une erreur), avec votre clé Gemini : le texte est montré avant d'être envoyé.
 - GitHub Enterprise : choisissez le serveur de votre entreprise dans *Paramètres › GitHub*. Un serveur à la fois ; en changer déconnecte les comptes.
 - Projets : onglet *Requêtes*, pour garder et envoyer des requêtes HTTP avec les variables du projet, et importer une description OpenAPI ou Swagger.
+- Docker : une page à activer dans *Extensions* montre les conteneurs, par projet Compose, leurs journaux et les images, et permet de les démarrer, de les arrêter ou de les supprimer.
 
 ### Corrigé
 

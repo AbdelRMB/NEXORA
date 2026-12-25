@@ -2800,3 +2800,47 @@ fn a_request_is_imported_and_sent() {
     app.shot("requests-secret");
     app.close();
 }
+
+#[test]
+#[ignore = "drives the real application: cargo xtask e2e"]
+fn the_containers_of_docker_are_managed() {
+    let world = World::new();
+    world.repository("demo");
+    let app = world.start();
+    open_project(&app, "demo");
+    // Off until it is asked for.
+    page(&app, &msg!("shell-nav-extensions"));
+    app.click(
+        Control::BUTTON,
+        &msg!("views-extensions-switch", name = "Docker".to_string()),
+    );
+    app.shot("docker-off");
+    page(&app, &msg!("shell-nav-docker"));
+    let state = |name: &str, state: Msg| format!("{name} {}", app.t(&state));
+    app.see(&state("shop-web-1", msg!("docker-state-running")));
+    app.see(&state("old-cache", msg!("docker-state-stopped")));
+    app.see(&app.t(&msg!("docker-project", name = "demo")));
+    app.shot("docker");
+    let web = state("shop-web-1", msg!("docker-state-running"));
+    app.click_beside(&web, &app.t(&msg!("docker-logs")));
+    std::thread::sleep(Duration::from_secs(1));
+    app.shot("docker-logs");
+    app.click(Control::BUTTON, &msg!("docker-logsClose"));
+    app.click_beside(&web, &app.t(&msg!("docker-stop")));
+    app.see(&state("shop-web-1", msg!("docker-state-stopped")));
+    app.click(Control::BUTTON, &msg!("docker-startAll"));
+    app.see(&state("shop-db-1", msg!("docker-state-running")));
+    let cache = state("old-cache", msg!("docker-state-stopped"));
+    let remove = app.t(&msg!("docker-remove"));
+    app.click_beside(&cache, &remove);
+    app.shot("docker-remove");
+    app.click_last(Control::BUTTON, &remove);
+    app.gone(&cache);
+    app.click(Control::TAB, &msg!("docker-images"));
+    app.see("nginx:1.29");
+    app.shot("docker-images");
+    app.click_beside("nginx:1.29", &remove);
+    app.click_last(Control::BUTTON, &remove);
+    app.see("c3d4c3d4");
+    app.shot("docker-refused");
+}

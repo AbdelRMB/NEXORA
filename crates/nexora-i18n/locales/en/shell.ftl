@@ -104,3 +104,4 @@ shell-workspace-rulesNoTags = No tag exists yet.
 shell-workspace-rulesKnownTags = Existing tags: { $tags }
 shell-window-title = { $name } — NEXORA
 shell-nav-statistics = Statistics
+shell-nav-docker = Docker

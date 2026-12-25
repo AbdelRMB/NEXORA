@@ -17,7 +17,7 @@
 | Updates | Version, channel, what is new |
 | Advanced | Export and import of the settings, logs, diagnostic file |
 
-*Extensions* turns the parts of NEXORA you do not use off. Their data is kept.
+*Extensions* turns the parts of NEXORA you do not use off, and on those that wait for you to ask, like Docker. Their data is kept.
 
 ## Main shortcuts
 

@@ -2,6 +2,7 @@
 
 mod blame;
 pub mod dashboard;
+mod docker;
 pub mod environments;
 pub mod explain;
 pub mod extensions;
@@ -124,6 +125,7 @@ pub fn build(
         Route::Page(Page::Snippets) => cx
             .new(|cx| snippets::SnippetsView::new(services, window, cx))
             .into(),
+        Route::Page(Page::Docker) => cx.new(|cx| docker::DockerView::new(services, shell, cx)).into(),
         Route::Page(Page::Statistics) => cx.new(|cx| stats::StatsView::new(services, shell, cx)).into(),
         Route::Page(Page::Search) => cx
             .new(|cx| search::SearchView::new(services.clone(), window, cx))

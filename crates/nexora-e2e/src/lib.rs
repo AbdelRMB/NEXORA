@@ -16,6 +16,8 @@
     reason = "a test tool: a failure stops the scenario"
 )]
 
+mod docker;
+
 pub mod visual;
 
 use std::collections::BTreeSet;
@@ -51,6 +53,7 @@ pub struct World {
     /// Removes the folder at the end.
     temporary: Option<tempfile::TempDir>,
     /// The simulated GitHub.
+    docker: docker::FakeDocker,
     pub github: FakeGitHub,
 }
 
@@ -103,11 +106,13 @@ impl World {
             "[user]\n\tname = Test\n\temail = test@example.com\n[init]\n\tdefaultBranch = main\n",
         )
         .unwrap();
+        let docker = docker::FakeDocker::start(&root.join("projects").join("demo").to_string_lossy());
         let mut state = fake::State::default();
         state.repos.push(fake::repository(1, "octo", "demo"));
         Self {
             root,
             temporary,
+            docker,
             github: FakeGitHub::start(state),
         }
     }
@@ -238,6 +243,7 @@ impl World {
             .env("NEXORA_E2E", run)
             .env("NEXORA_E2E_GITHUB", self.github.url())
             .env("NEXORA_E2E_REGISTRY", self.github.url())
+            .env("NEXORA_E2E_DOCKER", self.docker.port().to_string())
             .env("NEXORA_E2E_LANGUAGE", language().tag())
             .env("NEXORA_E2E_WSL", "Ubuntu")
             .env("NEXORA_DATA_DIR", root.join("data"))

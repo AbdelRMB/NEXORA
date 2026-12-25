@@ -1,6 +1,6 @@
 # Extensions
 
-Une extension déclare ce qu'elle est, ce qu'elle peut faire et ce qu'elle ajoute à l'interface dans un **manifest** JSON. Les modules GitHub, Tâches, Notes, Snippets, Environnements et Statistiques sont déclarés de cette façon et se désactivent dans la page *Extensions*. Projets, Git et Terminaux font partie du cœur de l'application et ne se désactivent pas.
+Une extension déclare ce qu'elle est, ce qu'elle peut faire et ce qu'elle ajoute à l'interface dans un **manifest** JSON. Les modules GitHub, Tâches, Notes, Snippets, Environnements, Statistiques et Docker sont déclarés de cette façon et se désactivent dans la page *Extensions*. Docker est désactivé tant que l'utilisateur ne l'active pas (`OPTIONAL` dans `registry.rs`). Projets, Git et Terminaux font partie du cœur de l'application et ne se désactivent pas.
 
 **Aucun code tiers n'est exécuté** : il n'est pas possible d'installer une extension.
 

@@ -31,3 +31,13 @@ La cloche en haut garde les notifications des 30 derniers jours. *Paramètres �
 Elles sont désactivées tant que vous ne les activez pas dans *Statistiques* : commits, temps par projet, langages. Elles sont calculées sur votre ordinateur et y restent.
 
 En bas de la page, *Serveurs locaux* montre les programmes qui écoutent un port, avec leur projet : ouvrez leur adresse, copiez-la ou arrêtez-les.
+
+## Docker
+
+Activez *Docker* dans la page *Extensions* pour ajouter une page à la barre latérale. Elle montre les conteneurs, rangés par projet Compose, et les images du moteur Docker de cet ordinateur.
+
+- Démarrez, arrêtez ou redémarrez un conteneur, ou tous ceux d’un projet Compose.
+- *Journaux* montre les 1 000 dernières lignes écrites par un conteneur.
+- Supprimer un conteneur demande une confirmation et garde ses volumes.
+
+Docker doit être installé et démarré. NEXORA ne se connecte jamais à un Docker distant.

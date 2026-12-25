@@ -68,6 +68,8 @@ pub const ENV_E2E: &str = "NEXORA_E2E";
 pub const ENV_E2E_GITHUB: &str = "NEXORA_E2E_GITHUB";
 /// The simulated service asked about the dependencies in one.
 pub const ENV_E2E_REGISTRY: &str = "NEXORA_E2E_REGISTRY";
+/// The port of the simulated Docker engine of one.
+pub const ENV_E2E_DOCKER: &str = "NEXORA_E2E_DOCKER";
 /// The language of an end-to-end test, instead of that of Windows.
 pub const ENV_E2E_LANGUAGE: &str = "NEXORA_E2E_LANGUAGE";
 /// Set: the times of the last hour are shown as "now" (visual tests).
@@ -128,6 +130,15 @@ pub(crate) fn registry_server() -> String {
             .unwrap_or_else(|| NOWHERE.to_string());
     }
     nexora_registry::SERVER.to_string()
+}
+
+/// Where the Docker engine listens; tests never touch the real one.
+fn docker_place() -> nexora_docker::Place {
+    if cfg!(test) || e2e().is_some() {
+        let port = std::env::var(ENV_E2E_DOCKER).ok().and_then(|p| p.parse().ok());
+        return nexora_docker::Place::Local(port.unwrap_or(1));
+    }
+    nexora_docker::Place::Pipe
 }
 
 /// The API used instead of GitHub's during an end-to-end test. Anything but
@@ -231,6 +242,8 @@ pub struct Services {
     pub code_help: crate::code_help::CodeHelp,
     /// The HTTP requests of the projects.
     pub requests: crate::requests::RequestService,
+    /// The Docker engine of this computer.
+    pub docker: nexora_docker::Docker,
     /// The snippets.
     pub snippets: crate::snippets::Snippets,
     /// Tools of the computer, versions and variables of projects.
@@ -415,6 +428,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
             bus.clone(),
         ),
         snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
+        docker: nexora_docker::Docker::new(docker_place()),
         requests: crate::requests::RequestService::new(
             db.clone(),
             environments.clone(),

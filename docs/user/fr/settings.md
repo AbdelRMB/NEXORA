@@ -17,7 +17,7 @@ Le champ de recherche des paramètres cherche dans toutes les sections. Un param
 | Mises à jour | Version, canal, nouveautés |
 | Avancé | Export et import des paramètres, logs, fichier de diagnostic |
 
-*Extensions* désactive les parties de NEXORA que vous n’utilisez pas. Leurs données sont conservées.
+*Extensions* désactive les parties de NEXORA que vous n’utilisez pas, et active celles qui attendent votre demande, comme Docker. Leurs données sont conservées.
 
 ## Raccourcis principaux
 

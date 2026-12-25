@@ -203,7 +203,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Forges | GitLab, Bitbucket | 🔭 | V2 | Future |
 | Git, Terminal | Résumé d'un commit et explication d'une sortie de terminal par Gemini, avec votre clé et votre accord | ✅ | V2+ | Future |
 | Outils | Client API : requêtes HTTP par projet, variables, import OpenAPI | ✅ | V2+ | Future |
-| Outils | Docker, bases de données | 🔭 | V2+ | Future |
+| Outils | Docker : conteneurs par projet Compose, images, journaux | ✅ | V2+ | Future |
+| Outils | Bases de données | 🔭 | V2+ | Future |
 | Plateformes | Support officiel Linux et macOS | 🔭 | V1.x | Future |
 
 Le détail complet (identifiants de tâches, priorités P0 à P3, complexité, critères d'acceptation) est dans [ROADMAP.md](./ROADMAP.md).
@@ -694,7 +695,7 @@ La roadmap complète (24 phases, identifiants de tâches, priorités, estimation
 | **Beta** | PR, issues, Actions, merge/rebase/conflits, tâches, notes, snippets, environnements, fichiers, recherche globale, workspaces, notifications |
 | **Release Candidate** | Statistiques, extensions internes, paramètres complets, audit de sécurité, performance, tests, packaging, mises à jour |
 | **V1.0** | Version stable, signée, documentée, utilisable au quotidien sous Windows |
-| **Versions futures** | Extensions tierces, scan NTFS accéléré, GitLab, Bitbucket, Docker, bases de données, client API, IA, Linux et macOS |
+| **Versions futures** | Extensions tierces, scan NTFS accéléré, GitLab, Bitbucket, bases de données, Linux et macOS |
 
 ## 22. Contribution
 

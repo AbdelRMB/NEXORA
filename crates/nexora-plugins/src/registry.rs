@@ -21,7 +21,7 @@ const JOURNAL: i64 = 50;
 
 /// The manifests of the modules delivered with the application.
 #[must_use]
-pub fn internal() -> [&'static str; 6] {
+pub fn internal() -> [&'static str; 7] {
     [
         include_str!("../internal/github.json"),
         include_str!("../internal/tasks.json"),
@@ -29,14 +29,19 @@ pub fn internal() -> [&'static str; 6] {
         include_str!("../internal/snippets.json"),
         include_str!("../internal/environments.json"),
         include_str!("../internal/statistics.json"),
+        include_str!("../internal/docker.json"),
     ]
 }
+
+/// The modules that are off until the user turns them on: not everyone has
+/// what they are for.
+const OPTIONAL: &[&str] = &["com.nexora.docker"];
 
 /// Where an extension comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
-    /// Delivered with the application, on by default: installing NEXORA
-    /// accepts what it does.
+    /// Delivered with the application, on by default but for a few:
+    /// installing NEXORA accepts what it does.
     Internal,
     /// Added by the user: off, and without any permission, until they
     /// agree.
@@ -366,7 +371,8 @@ fn read(manifest: Manifest, origin: Origin, row: Option<&q::PluginConfigurationR
     let state = if manifest.compatible() {
         match (row.map(|r| r.state.as_str()), origin) {
             (Some("failed"), _) => State::Failed,
-            (Some("enabled"), _) | (None, Origin::Internal) => State::Enabled,
+            (Some("enabled"), _) => State::Enabled,
+            (None, Origin::Internal) if !OPTIONAL.contains(&manifest.id.as_str()) => State::Enabled,
             _ => State::Disabled,
         }
     } else {
@@ -413,7 +419,12 @@ mod tests {
         let r = registry(&db, &manifests);
         let list = r.list();
         assert_eq!(list.len(), manifests.len(), "every manifest is valid");
-        assert!(list.iter().all(|e| e.state == State::Enabled));
+        for e in &list {
+            let on = !OPTIONAL.contains(&e.manifest.id.as_str());
+            assert_eq!(e.state == State::Enabled, on, "{}", e.manifest.id);
+        }
+        r.enable("com.nexora.docker", &BTreeSet::new()).unwrap();
+        assert!(registry(&db, &manifests).enabled("com.nexora.docker"));
         // Nothing is added twice.
         for point in Point::ALL {
             let names: Vec<_> = list

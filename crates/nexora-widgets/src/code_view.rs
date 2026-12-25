@@ -257,6 +257,13 @@ impl CodeView {
         }
     }
 
+    /// Goes to the last line.
+    pub fn show_end(&self) {
+        if let Some(last) = self.lines.len().checked_sub(1) {
+            self.scroll.scroll_to_item(last, ScrollStrategy::Bottom);
+        }
+    }
+
     fn select(&mut self, line: usize, cx: &mut Context<Self>) {
         self.selected = Some(line);
         cx.notify();

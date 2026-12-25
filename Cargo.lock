@@ -3437,6 +3437,7 @@ dependencies = [
  "nexora-core",
  "nexora-db",
  "nexora-discovery",
+ "nexora-docker",
  "nexora-editor",
  "nexora-environments",
  "nexora-files",
@@ -3516,6 +3517,16 @@ dependencies = [
  "sha2",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "nexora-docker"
+version = "0.1.0-alpha.19"
+dependencies = [
+ "nexora-core",
+ "proptest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

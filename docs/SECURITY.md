@@ -182,6 +182,8 @@ Vérification des dépendances : après accord (`privacy.checkDependencies`) et 
 
 Requêtes HTTP : une requête ne part que sur un clic, vers l'adresse écrite, en `http` ou `https`, certificats vérifiés. Les redirections ne sont pas suivies : les en-têtes, secrets compris, ne vont que là où l'utilisateur les envoie. Les valeurs des variables viennent du coffre au moment de l'envoi, ne sont ni enregistrées ni journalisées, et un secret écrit en clair dans un en-tête connu ou dans l'adresse est refusé à l'enregistrement ; dans un corps ou un en-tête inconnu, il n'est pas reconnu. La réponse est affichée comme du texte, jamais exécutée ni gardée. Une description OpenAPI est lue sans accès au réseau ni à un autre fichier.
 
+Docker : le module est désactivé par défaut. Activé, il parle au moteur de cet ordinateur par son canal nommé, ouvert au niveau « identification » : le programme qui écoute ne peut pas agir au nom de l'utilisateur. Seules des questions fixes sont posées, avec des identifiants vérifiés (hexadécimal) ; NEXORA ne crée pas de conteneur, n'exécute rien dedans et ne force aucune suppression. Les journaux sont affichés comme du texte, sans séquences de terminal, et ne sont pas gardés.
+
 Serveurs locaux : la ligne de commande des programmes qui écoutent un port est lue sans élévation (`PROCESS_QUERY_LIMITED_INFORMATION`) pour trouver leur projet, et peut contenir un secret : elle est comparée en mémoire puis oubliée. Un arrêt demande une confirmation et vise un processus de la liste, vérifié par son heure de démarrage : un identifiant repris par un autre programme est refusé.
 
 ## Chaîne d'approvisionnement

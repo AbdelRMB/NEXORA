@@ -130,6 +130,9 @@ error_codes! {
     RequestVariableMissing = "REQUEST_VARIABLE_MISSING",
     /// A secret in clear. Parameter `header`.
     RequestSecret = "REQUEST_SECRET",
+    DockerUnavailable = "DOCKER_UNAVAILABLE",
+    DockerForbidden = "DOCKER_FORBIDDEN",
+    DockerRefused = "DOCKER_REFUSED",
     RequestUnreachable = "REQUEST_UNREACHABLE",
     RequestCertificate = "REQUEST_CERTIFICATE",
     RequestTimeout = "REQUEST_TIMEOUT",
