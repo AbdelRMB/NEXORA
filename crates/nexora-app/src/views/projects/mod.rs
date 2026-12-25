@@ -517,8 +517,8 @@ impl ProjectsView {
             &msg!("projects-add-dialogTitle"),
             cx,
             |this: &mut Self, path, cx| {
-                let discovery = this.services.discovery.clone();
-                let task = cx.background_spawn(async move { discovery.scan_folder(&path) });
+                let projects = this.services.projects.clone();
+                let task = cx.background_spawn(async move { projects.add_folder(&path) });
                 cx.spawn(async move |_, cx| {
                     let result = task.await;
                     cx.update(|cx| match result {

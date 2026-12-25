@@ -126,6 +126,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Tableau de bord : les terminaux actifs affichent leur nom.
 - Onglet Fichiers : le champ de recherche n’est plus écrasé par les boutons.
 - L'historique d'une branche qui porte le nom d'un fichier se lit.
+- *Ajouter un dossier* ajoute vraiment le dossier choisi : un dépôt sans remote GitHub était ignoré, malgré le message de réussite.
 
 ### Modifié
 

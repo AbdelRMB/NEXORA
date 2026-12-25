@@ -182,6 +182,18 @@ impl Projects {
         &self.repo
     }
 
+    /// Adds a folder chosen by the user, whatever it holds: a repository of
+    /// any site, or files only. Returns the project's ID.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` for the root of a drive, `PATH_*`, database errors.
+    pub fn add_folder(&self, path: &str) -> Result<String, AppError> {
+        let id = self.discovery.add_project(path)?;
+        self.changed();
+        Ok(id)
+    }
+
     fn changed(&self) {
         self.bus.publish(CATALOGUE_CHANGED, ());
     }

@@ -292,6 +292,14 @@ pub(crate) fn choose_folder<V: 'static>(
     cx: &mut Context<V>,
     then: impl FnOnce(&mut V, String, &mut Context<V>) + 'static,
 ) {
+    if let Some(folder) = crate::startup::e2e_pick() {
+        let folder = folder.to_string_lossy().into_owned();
+        cx.spawn(async move |this, cx| {
+            let _ = this.update(cx, |this, cx| then(this, folder, cx));
+        })
+        .detach();
+        return;
+    }
     let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
         files: false,
         directories: true,
