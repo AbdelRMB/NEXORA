@@ -90,6 +90,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Processeur et mémoire utilisés par NEXORA et ses terminaux, dans la barre de statut.
 - Tableau de bord : widgets des commits de la semaine, des langages et des projets actifs.
 - Page *Extensions* : désactivez GitHub, Tâches, Notes, Snippets, Environnements ou Statistiques si vous ne les utilisez pas. Leurs pages, commandes et widgets disparaissent, vos données restent.
+- Liens `nexora://` : ouvrir un projet ou une page de NEXORA depuis une note, un document ou un navigateur. Un bouton à côté du chemin d’un projet copie son lien.
 
 ### Corrigé
 

@@ -11,7 +11,8 @@ use nexora_db::Db;
 use nexora_db::backups::Backups;
 use nexora_discovery::Service as DiscoveryService;
 use nexora_jobs::{Manager, Scheduler, Task};
-use nexora_platform::paths::AppPaths;
+use nexora_platform::instance::{Acquired, SingleInstance};
+use nexora_platform::paths::{AppPaths, ENV_DATA_DIR};
 use nexora_settings::{DbStore, Registry, definitions};
 
 use crate::discovery::{Discovery, app_dirs, home_dir};
@@ -387,6 +388,23 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         settings,
         restored,
     })
+}
+
+/// Deletes everything NEXORA keeps for the user ([`crate::links::ERASE`]);
+/// the code the process ends with: 0 done, 1 something is left, 2 NEXORA is
+/// running. The folders are the usual ones: `NEXORA_DATA_DIR`, that could
+/// point anywhere, only counts in end-to-end tests.
+#[must_use]
+pub fn erase() -> i32 {
+    let _instance = match SingleInstance::acquire(&app_id()) {
+        Ok(Acquired::First(instance)) => instance,
+        Ok(Acquired::AlreadyRunning) => return 2,
+        Err(_) => return 1,
+    };
+    let known = |key: &str| key != ENV_DATA_DIR || e2e().is_some();
+    AppPaths::resolve(|key| known(key).then(|| std::env::var(key).ok()).flatten())
+        .and_then(|paths| crate::storage::erase(&paths, &vault()))
+        .map_or(1, |()| 0)
 }
 
 /// The vault of the machine; tests never touch it.

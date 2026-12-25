@@ -156,6 +156,9 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
         });
         shell.update(cx, Shell::watch_favorites);
         shell.update(cx, |_, cx| Shell::watch_links(window, cx));
+        if let Some(route) = crate::links::take(&services.paths.data) {
+            shell.update(cx, |s, cx| s.navigate(route, window, cx));
+        }
         let state_file = files.window.clone();
         let weak = shell.downgrade();
         window.on_window_should_close(cx, move |window, cx| {

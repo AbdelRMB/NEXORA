@@ -419,3 +419,5 @@ views-extensions-offTitle = Désactiver { $name } ?
 views-extensions-offDescription = Ses pages, commandes, widgets et résultats de recherche disparaissent. Vos données restent sur cet ordinateur.
 views-extensions-offConfirm = Désactiver
 views-extensions-api = API des extensions { $version }
+views-project-copyLink = Copier le lien NEXORA
+views-project-linkCopied = Lien copié

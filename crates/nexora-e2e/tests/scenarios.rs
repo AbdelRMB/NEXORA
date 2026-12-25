@@ -2379,3 +2379,22 @@ fn a_module_is_turned_off_and_on() {
     app.shot("extensions-link");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_link_opens_a_page() {
+    let world = World::new();
+    world.repository("demo");
+    let app = world.start_with(&["--open", "nexora://tasks"]);
+    app.see(&app.t(&msg!("tasks-search")));
+    // Another link, while NEXORA runs.
+    world.start_again(&app, &["--open", "nexora://settings/storage"]);
+    app.find(Control::BUTTON, &app.t(&msg!("settings-storage-compact")));
+    // Neither a page nor an order: nothing moves.
+    world.start_again(&app, &["--open", "nexora://notes/../x", "--uninstall-cleanup"]);
+    app.find(Control::BUTTON, &app.t(&msg!("settings-storage-compact")));
+    open_project(&app, "demo");
+    app.find(Control::BUTTON, &app.t(&msg!("views-project-copyLink")));
+    app.shot("project-link");
+    app.close();
+}

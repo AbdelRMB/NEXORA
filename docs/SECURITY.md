@@ -121,6 +121,10 @@ Aucune commande Git ne peut attendre des identifiants : `GIT_TERMINAL_PROMPT=0`,
 - *Paramètres › Confidentialité* supprime tous les secrets de l’application ; la réinitialisation aussi. La désinstallation ne touche pas au coffre : les supprimer avant.
 - La base, les événements et les logs ne contiennent jamais de secret. Le type `Secret` ne s'affiche jamais (`***`).
 - Tous les logs passent par le masquage, qui remplace les tokens GitHub, les en-têtes `Authorization`, les jetons `Bearer`, les clés privées et les identifiants dans les URL. Un test vérifie qu'aucun token d'un corpus d'exemples n'apparaît dans la sortie.
+## Liens `nexora://`
+- N’importe quelle page web peut ouvrir un tel lien : il ne fait que montrer une page. Aucun lien ne lance, ne modifie ni n’ouvre un fichier.
+- Le chemin est lu par `Route::parse` (pages connues, identifiant de projet UUID), 256 caractères au plus ; tout le reste est ignoré.
+- La commande enregistrée est `nexora.exe --open "%1"` : rien de ce qui suit `--open` n’est une option, donc un guillemet glissé dans le lien ne peut pas en ajouter une. `--uninstall-cleanup` n’est accepté que seul.
 
 ## Découverte des projets
 

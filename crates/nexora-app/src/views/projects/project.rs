@@ -735,6 +735,24 @@ impl ProjectView {
                             Toasts::success(msg!("views-project-pathCopied"), ToastOptions::default(), cx);
                         })
                     })
+                    .child({
+                        let link = uuid::Uuid::parse_str(&p.id)
+                            .ok()
+                            .map(|id| crate::links::of(Route::Project(id, ProjectTab::Overview)));
+                        IconButton::new(
+                            "project-copy-link",
+                            IconName::Link,
+                            msg!("views-project-copyLink"),
+                        )
+                        .size(ButtonSize::Xs)
+                        .on_click(move |_, _, cx| {
+                            let Some(link) = link.clone() else {
+                                return;
+                            };
+                            cx.write_to_clipboard(ClipboardItem::new_string(link));
+                            Toasts::success(msg!("views-project-linkCopied"), ToastOptions::default(), cx);
+                        })
+                    })
                     .when_some(branch, |d, branch| {
                         d.child(
                             div()

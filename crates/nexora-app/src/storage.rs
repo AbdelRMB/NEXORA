@@ -256,6 +256,28 @@ pub fn apply_pending_reset(paths: &AppPaths) -> Result<bool, AppError> {
     Ok(true)
 }
 
+/// Deletes the secrets, then the folders of NEXORA: database, settings,
+/// backups, changes discarded in Git, logs and cache. For the uninstaller.
+/// What can go goes, even when something else cannot.
+///
+/// # Errors
+///
+/// `SECRET_STORE_UNAVAILABLE` or `INTERNAL`: something is left.
+pub fn erase(paths: &AppPaths, vault: &Store) -> Result<(), AppError> {
+    let mut result = vault
+        .list_refs()
+        .and_then(|refs| refs.iter().try_for_each(|r| vault.delete(r)));
+    for dir in [&paths.data, &paths.backups, &paths.logs, &paths.cache] {
+        // Never follows a link found inside.
+        result = result.and(gone(std::fs::remove_dir_all(dir)));
+        // The folder above, when nothing else is in it.
+        if let Some(parent) = dir.parent() {
+            let _ = std::fs::remove_dir(parent);
+        }
+    }
+    result
+}
+
 fn gone(result: std::io::Result<()>) -> Result<(), AppError> {
     match result {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
@@ -333,6 +355,33 @@ mod tests {
     fn paths(root: &Path) -> AppPaths {
         let getenv = |key: &str| (key == "NEXORA_DATA_DIR").then(|| root.display().to_string());
         AppPaths::resolve(getenv).unwrap()
+    }
+
+    #[test]
+    fn erasing_leaves_nothing_but_what_is_not_nexora() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("NEXORA").display().to_string();
+        let paths = AppPaths::resolve(|key| (key == "NEXORA_DATA_DIR").then(|| dir.clone())).unwrap();
+        paths.ensure().unwrap();
+        std::fs::write(paths.database_file(), "x").unwrap();
+        std::fs::create_dir_all(paths.data.join("discarded").join("a")).unwrap();
+        let kept = root.path().join("project");
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::write(kept.join("a.txt"), "mine").unwrap();
+        nexora_platform::junction::create(&kept, &paths.cache.join("link")).unwrap();
+        let vault = Store::memory();
+        vault.set("github:1", &nexora_secrets::Secret::new("s")).unwrap();
+        erase(&paths, &vault).unwrap();
+        assert!(!Path::new(&dir).exists());
+        assert_eq!(vault.list_refs().unwrap(), Vec::<String>::new());
+        assert_eq!(std::fs::read_to_string(kept.join("a.txt")).unwrap(), "mine");
+        // Nothing left to erase is not an error.
+        erase(&paths, &vault).unwrap();
+        // A file of the user beside the folders keeps the folder above.
+        paths.ensure().unwrap();
+        std::fs::write(Path::new(&dir).join("mine.txt"), "x").unwrap();
+        erase(&paths, &vault).unwrap();
+        assert_eq!(children(Path::new(&dir)).count(), 1);
     }
 
     #[test]

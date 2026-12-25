@@ -17,6 +17,7 @@ mod gitignore_presets;
 pub mod jobs;
 mod keymap;
 pub mod layout;
+pub mod links;
 pub mod logging;
 pub mod nav;
 pub mod notes;

@@ -419,3 +419,5 @@ views-extensions-offTitle = Turn off { $name }?
 views-extensions-offDescription = Its pages, commands, widgets and search results go. Your data stay on this computer.
 views-extensions-offConfirm = Turn off
 views-extensions-api = Extension API { $version }
+views-project-copyLink = Copy the NEXORA link
+views-project-linkCopied = Link copied

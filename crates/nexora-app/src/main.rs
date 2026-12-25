@@ -5,16 +5,27 @@
 use std::sync::Arc;
 
 use futures::StreamExt;
+use nexora_app::links::{self, Order};
 use nexora_app::{logging, shell, startup};
 use nexora_i18n::{Catalog, Lang, Msg, msg};
 use nexora_platform::env::{DEV_BUILD, Environment};
 use nexora_platform::instance::{Acquired, SingleInstance};
-use nexora_platform::paths::AppPaths;
+use nexora_platform::paths::{AppPaths, ENV_DATA_DIR};
 
 fn main() {
     startup::mark_started();
     // A restart (to restore a backup) waits for the instance it replaces.
-    startup::wait_for_previous_instance(&std::env::args().collect::<Vec<_>>());
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    startup::wait_for_previous_instance(&args);
+    let order = Order::of(&args);
+    if order == Order::Erase {
+        std::process::exit(startup::erase());
+    }
+    let paths = app_paths();
+    // Left before the running instance wakes up; a first one reads it too.
+    if let (Order::Open(route), Some((_, paths))) = (order, &paths) {
+        links::leave(&paths.data, route);
+    }
     // A second start shows the running window and ends.
     let instance = match SingleInstance::acquire(&startup::app_id()) {
         Ok(Acquired::First(instance)) => Some(instance),
@@ -22,6 +33,14 @@ fn main() {
         // Without the lock the application still works.
         Err(_) => None,
     };
+    let Some((env, paths)) = paths else {
+        std::process::exit(1)
+    };
+    run(&env, paths, instance);
+}
+
+/// The environment and the folders of this run.
+fn app_paths() -> Option<(Environment, AppPaths)> {
     let env = Environment::load(&std::env::current_dir().unwrap_or_default()).unwrap_or_default();
     // A development build never uses the folders of the installed one.
     let dev_dir = std::env::var("LOCALAPPDATA")
@@ -33,15 +52,15 @@ fn main() {
         })
         .ok()
         .filter(|_| DEV_BUILD);
-    let Ok(paths) = AppPaths::resolve(|key| {
-        env.get(key).or_else(|| {
-            (key == nexora_platform::paths::ENV_DATA_DIR)
-                .then(|| dev_dir.clone())
-                .flatten()
-        })
-    }) else {
-        std::process::exit(1)
-    };
+    let paths = AppPaths::resolve(|key| {
+        env.get(key)
+            .or_else(|| (key == ENV_DATA_DIR).then(|| dev_dir.clone()).flatten())
+    })
+    .ok()?;
+    Some((env, paths))
+}
+
+fn run(env: &Environment, paths: AppPaths, instance: Option<SingleInstance>) {
     let _ = std::fs::create_dir_all(&paths.logs);
     let (_log_guard, log_level) = match logging::subscriber(&paths.logs, DEV_BUILD, |key| env.get(key)) {
         Ok((subscriber, level)) => (
@@ -51,6 +70,7 @@ fn main() {
         Err(_) => (None, None),
     };
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting");
+    let data = paths.data.clone();
     let files = shell::ShellFiles {
         window: paths.window_state_file(),
         layout: paths.layout_file(),
@@ -101,9 +121,8 @@ fn main() {
             .detach();
             cx.spawn(async move |cx| {
                 while activate_rx.next().await.is_some() {
-                    cx.update(|cx| {
-                        shell::activate_main(cx);
-                    });
+                    let route = links::take(&data);
+                    cx.update(|cx| shell::activate_main(route, cx));
                 }
             })
             .detach();

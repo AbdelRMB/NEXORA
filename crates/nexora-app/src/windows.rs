@@ -90,10 +90,14 @@ pub(crate) fn act(
     });
 }
 
-/// Brings the main window to the front.
-pub fn activate_main(cx: &mut App) {
+/// Brings the main window to the front, on a page if one is asked.
+pub fn activate_main(route: Option<Route>, cx: &mut App) {
     if let Some(main) = handle_of(Scene::Main, cx) {
-        act(main, cx, |_, _, _| {});
+        act(main, cx, move |shell, window, cx| {
+            if let Some(route) = route {
+                shell.navigate(route, window, cx);
+            }
+        });
     }
 }
 

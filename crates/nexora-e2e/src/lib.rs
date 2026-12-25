@@ -153,32 +153,22 @@ impl World {
 
     /// Starts the application on this world, and waits for its window.
     pub fn start(&self) -> App {
+        self.start_with(&[])
+    }
+
+    /// [`start`](Self::start), with arguments.
+    pub fn start_with(&self, args: &[&str]) -> App {
         // Before the application: a failure here leaves no window behind.
         let automation = Automation::new().unwrap();
         let run = format!("{}-{}", std::process::id(), RUNS.fetch_add(1, Ordering::Relaxed));
-        let root = &self.root;
-        let mut command = Command::new(executable());
-        if self.temporary.is_none() {
-            command.env("NEXORA_E2E_STILL", "1");
-        }
         let child = self
-            .isolated(&mut command)
-            .current_dir(root)
-            .env("NEXORA_E2E", run)
-            .env("NEXORA_E2E_GITHUB", self.github.url())
-            .env("NEXORA_E2E_LANGUAGE", language().tag())
-            .env("NEXORA_E2E_WSL", "Ubuntu")
-            .env("NEXORA_DATA_DIR", root.join("data"))
-            .env("NEXORA_DISCOVERY_ROOTS", self.projects())
-            .env("USERPROFILE", root.join("home"))
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .application(&run, args)
             .spawn()
             .expect("cannot start nexora.exe");
         let start = Instant::now();
         let mut app = App {
             child,
+            run,
             window: None,
             automation,
             catalog: Catalog::new(language()),
@@ -192,6 +182,35 @@ impl World {
             std::thread::sleep(LOOK);
         }
         app
+    }
+
+    /// Starts the application again while `app` runs, as Windows does for a
+    /// link: it must end at once.
+    pub fn start_again(&self, app: &App, args: &[&str]) {
+        let status = self.application(&app.run, args).status().unwrap();
+        assert!(status.success(), "second start: {status}");
+    }
+
+    fn application(&self, run: &str, args: &[&str]) -> Command {
+        let root = &self.root;
+        let mut command = Command::new(executable());
+        if self.temporary.is_none() {
+            command.env("NEXORA_E2E_STILL", "1");
+        }
+        self.isolated(&mut command)
+            .args(args)
+            .current_dir(root)
+            .env("NEXORA_E2E", run)
+            .env("NEXORA_E2E_GITHUB", self.github.url())
+            .env("NEXORA_E2E_LANGUAGE", language().tag())
+            .env("NEXORA_E2E_WSL", "Ubuntu")
+            .env("NEXORA_DATA_DIR", root.join("data"))
+            .env("NEXORA_DISCOVERY_ROOTS", self.projects())
+            .env("USERPROFILE", root.join("home"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        command
     }
 }
 
@@ -215,6 +234,8 @@ fn executable() -> PathBuf {
 #[derive(Debug)]
 pub struct App {
     child: Child,
+    /// The name of the run, which its second starts share.
+    run: String,
     window: Option<Window>,
     automation: Automation,
     catalog: Catalog,
