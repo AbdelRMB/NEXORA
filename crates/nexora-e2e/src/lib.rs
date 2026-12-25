@@ -122,6 +122,37 @@ impl World {
         self.root.join("projects")
     }
 
+    /// Compiles the example of extension (`sdk/hello`) and signs it: the
+    /// file the application finds chosen.
+    pub fn extension(&self) {
+        let project = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
+        let cargo = |args: &[&str]| {
+            let status = Command::new("cargo")
+                .args(args)
+                .current_dir(project)
+                .status()
+                .unwrap();
+            assert!(status.success(), "cargo {args:?}: {status}");
+        };
+        let sdk = ["--release", "--locked", "--target", "wasm32-unknown-unknown"];
+        cargo(&[&["build", "--manifest-path", "sdk/Cargo.toml"], sdk.as_slice()].concat());
+        let (key, file) = (self.root.join("author.key"), self.root.join("chosen"));
+        let (key, file) = (key.to_str().unwrap(), file.to_str().unwrap());
+        let tool = [
+            "run",
+            "--locked",
+            "--package",
+            "nexora-plugins",
+            "--example",
+            "dwx",
+            "--",
+        ];
+        cargo(&[tool.as_slice(), &["keygen", key]].concat());
+        let code = "sdk/target/wasm32-unknown-unknown/release/hello.wasm";
+        let pack = ["pack", "sdk/hello/manifest.json", code, key, file];
+        cargo(&[tool.as_slice(), &pack].concat());
+    }
+
     /// Makes a SQLite file with a few customers and orders.
     pub fn database(&self, file: &Path) {
         let conn = rusqlite::Connection::open(file).unwrap();
@@ -257,6 +288,7 @@ impl World {
             .env("NEXORA_E2E_GITHUB", self.github.url())
             .env("NEXORA_E2E_REGISTRY", self.github.url())
             .env("NEXORA_E2E_DOCKER", self.docker.port().to_string())
+            .env("NEXORA_E2E_PICK", root.join("chosen"))
             .env("NEXORA_E2E_LANGUAGE", language().tag())
             .env("NEXORA_E2E_WSL", "Ubuntu")
             .env("NEXORA_DATA_DIR", root.join("data"))

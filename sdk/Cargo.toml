@@ -1,0 +1,11 @@
+# Extensions of NEXORA, compiled to WebAssembly: apart from the application,
+# whose crates they never use.
+[workspace]
+resolver = "3"
+members = ["nexora-extension", "hello"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"

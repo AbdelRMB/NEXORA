@@ -87,6 +87,9 @@ pub enum Action {
     ProjectEditor(uuid::Uuid),
     /// Opens a terminal in the folder of a project.
     ProjectTerminal(uuid::Uuid),
+    /// Opens a page, or runs a command, of an extension the user added
+    /// ([`Entry::key`](crate::plugins::Entry::key)).
+    Extension(uuid::Uuid),
 }
 
 /// A change of the interface scale (`appearance.scale`).
@@ -181,6 +184,18 @@ impl Command {
             msg!("commands-groups-projects"),
             IconName::Layers,
             Action::SwitchWorkspace(id),
+        )
+    }
+
+    /// A page or a command of an extension the user added, named `title`.
+    #[must_use]
+    pub fn of_extension(entry: &crate::plugins::Entry, name: &str, title: String) -> Self {
+        Self::new(
+            &entry.id,
+            msg!("commands-extension", name = name.to_string(), title = title),
+            msg!("commands-groups-extensions"),
+            IconName::Blocks,
+            Action::Extension(entry.key()),
         )
     }
 

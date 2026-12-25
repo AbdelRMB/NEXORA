@@ -70,6 +70,8 @@ pub const ENV_E2E_GITHUB: &str = "NEXORA_E2E_GITHUB";
 pub const ENV_E2E_REGISTRY: &str = "NEXORA_E2E_REGISTRY";
 /// The port of the simulated Docker engine of one.
 pub const ENV_E2E_DOCKER: &str = "NEXORA_E2E_DOCKER";
+/// The file "chosen" in one, where the dialog of Windows would open.
+pub const ENV_E2E_PICK: &str = "NEXORA_E2E_PICK";
 /// The language of an end-to-end test, instead of that of Windows.
 pub const ENV_E2E_LANGUAGE: &str = "NEXORA_E2E_LANGUAGE";
 /// Set: the times of the last hour are shown as "now" (visual tests).
@@ -130,6 +132,13 @@ pub(crate) fn registry_server() -> String {
             .unwrap_or_else(|| NOWHERE.to_string());
     }
     nexora_registry::SERVER.to_string()
+}
+
+/// The file an end-to-end test chooses.
+#[must_use]
+pub fn e2e_pick() -> Option<PathBuf> {
+    e2e()?;
+    std::env::var_os(ENV_E2E_PICK).map(PathBuf::from)
 }
 
 /// Where the Docker engine listens; tests never touch the real one.
@@ -242,6 +251,8 @@ pub struct Services {
     pub code_help: crate::code_help::CodeHelp,
     /// The HTTP requests of the projects.
     pub requests: crate::requests::RequestService,
+    /// The extensions the user added.
+    pub plugins: crate::plugins::Plugins,
     /// The databases of the user.
     pub databases: crate::databases::DatabaseService,
     /// The Docker engine of this computer.
@@ -400,7 +411,17 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         bus.clone(),
         paths.data.clone(),
     );
+    let files = crate::files::Files::new(db.clone(), projects.clone(), git.clone(), bus.clone());
+    let plugins = crate::plugins::Plugins::new(crate::plugins::Deps {
+        db: db.clone(),
+        bus: bus.clone(),
+        extensions: extensions.clone(),
+        projects: projects.clone(),
+        files: files.clone(),
+        git: git.clone(),
+    })?;
     Ok(Services {
+        plugins,
         stats: crate::stats::Stats::new(crate::stats::Deps {
             db: db.clone(),
             bus: bus.clone(),
@@ -423,7 +444,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         ),
         tasks,
         notes: crate::notes::Notes::new(db.clone(), projects.clone(), bus.clone()),
-        files: crate::files::Files::new(db.clone(), projects.clone(), git.clone(), bus.clone()),
+        files,
         code_help: crate::code_help::CodeHelp::new(
             Arc::new(nexora_process::Runner::new()),
             settings.clone(),

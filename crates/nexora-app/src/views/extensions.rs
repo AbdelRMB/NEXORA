@@ -10,7 +10,7 @@ use gpui::{
 };
 use nexora_core::ErrorCode;
 use nexora_i18n::{Msg, Text, msg};
-use nexora_plugins::{API_VERSION, Extension, JournalEntry, Manifest, Permission, Point, State};
+use nexora_plugins::{API_VERSION, Extension, JournalEntry, Manifest, Origin, Permission, Point, State};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{t, text as tr};
 use nexora_ui::scale::{px, text_px};
@@ -25,8 +25,10 @@ use nexora_widgets::scroll::Scrollable;
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
+use super::extension_page::{ExtensionPage, Left, complain, title_of};
 use crate::extensions::EXTENSIONS_CHANGED;
 use crate::nav::{Page, ProjectTab, Route, SettingsSection};
+use crate::plugins::{Candidate, entries};
 use crate::shell::Shell;
 use crate::startup::Services;
 use crate::views::dashboard::layout::Kind;
@@ -87,6 +89,13 @@ fn added(manifest: &Manifest, point: Point, cx: &gpui::App) -> Vec<String> {
         // Opening the page: said with the pages.
         .filter(|id| point != Point::Command || !id.starts_with("nav."))
         .map(|id| {
+            if let Some(title) = manifest
+                .titles
+                .contains_key(id)
+                .then(|| title_of(manifest, id, cx))
+            {
+                return title;
+            }
             let label = match point {
                 Point::View => id.strip_prefix("project.").map_or_else(
                     || Page::from_id(id).map(Page::label),
@@ -158,6 +167,42 @@ pub struct ExtensionsView {
     /// The extension whose details are shown, with its journal.
     open: Option<(String, Vec<JournalEntry>)>,
     confirm: Option<(Entity<ConfirmDialog>, Subscription)>,
+    /// The page of an extension, over the list.
+    page: Option<(Entity<ExtensionPage>, Subscription)>,
+    /// A file is being read.
+    reading: bool,
+}
+
+/// What an extension the user adds asks for, before it is turned on.
+fn consent(manifest: &Manifest, title: Msg, confirm: Msg, fingerprint: &str, cx: &gpui::App) -> Confirmation {
+    let mut spec = Confirmation::new(title, confirm);
+    spec.description = Some(
+        msg!(
+            "views-extensions-consent",
+            author = manifest.author.clone(),
+            version = manifest.version.to_string(),
+            key = fingerprint.to_string()
+        )
+        .into(),
+    );
+    spec.consequences = manifest
+        .permissions
+        .iter()
+        .map(|p| {
+            let name = t(&permission_label(p), cx).to_string();
+            if p.sensitive() {
+                msg!("views-extensions-asksSensitive", permission = name).into()
+            } else {
+                msg!("views-extensions-asks", permission = name).into()
+            }
+        })
+        .collect();
+    if spec.consequences.is_empty() {
+        spec.consequences
+            .push(msg!("views-extensions-asksNothing").into());
+    }
+    spec.danger = false;
+    spec
 }
 
 impl std::fmt::Debug for ExtensionsView {
@@ -184,7 +229,176 @@ impl ExtensionsView {
             shell,
             open: None,
             confirm: None,
+            page: None,
+            reading: false,
         }
+    }
+
+    /// Asks `spec`, then does `then`.
+    fn confirm(
+        &mut self,
+        spec: Confirmation,
+        then: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
+        let answered = cx.subscribe(&dialog, move |this, _, outcome: &ConfirmOutcome, cx| {
+            this.confirm = None;
+            if *outcome == ConfirmOutcome::Confirmed {
+                then(this, cx);
+            }
+            cx.notify();
+        });
+        self.confirm = Some((dialog, answered));
+        cx.notify();
+    }
+
+    /// Shows a page of an extension, or runs one of its commands.
+    pub fn open_entry(&mut self, key: uuid::Uuid, window: &mut Window, cx: &mut Context<Self>) {
+        let found = self.list.iter().find_map(|e| {
+            let on = e.origin == Origin::Installed && e.state == State::Enabled;
+            let entry = entries(&e.manifest).into_iter().find(|x| on && x.key() == key)?;
+            Some((e.manifest.clone(), entry))
+        });
+        let Some((manifest, entry)) = found else { return };
+        let page = cx.new(|cx| ExtensionPage::new(&self.services, &manifest, entry, window, cx));
+        let left = cx.subscribe(&page, |this, _, _: &Left, cx| {
+            this.page = None;
+            cx.notify();
+        });
+        self.page = Some((page, left));
+        cx.notify();
+    }
+
+    /// Asks for the file of an extension, then for an agreement.
+    fn choose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(file) = crate::startup::e2e_pick() {
+            self.read_file(file, window, cx);
+            return;
+        }
+        let chosen = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(t(&msg!("views-extensions-install"), cx)),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = chosen.await
+                && let Some(path) = paths.into_iter().next()
+            {
+                let _ = this.update_in(cx, |this, window, cx| this.read_file(path, window, cx));
+            }
+        })
+        .detach();
+    }
+
+    /// Reads the file of an extension and asks for an agreement.
+    pub fn read_file(&mut self, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.reading = true;
+        cx.notify();
+        let plugins = self.services.plugins.clone();
+        let task = cx.background_spawn(async move { plugins.read(&path) });
+        cx.spawn_in(window, async move |this, cx| {
+            let candidate = task.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.reading = false;
+                match candidate {
+                    Ok(candidate) => this.offer(candidate, window, cx),
+                    Err(e) => complain(&e, cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn offer(&mut self, candidate: Candidate, window: &mut Window, cx: &mut Context<Self>) {
+        let manifest = &candidate.package.manifest;
+        let name = manifest.name.clone();
+        let (title, confirm) = if candidate.replaces.is_some() {
+            (
+                msg!("views-extensions-updateTitle", name = name),
+                msg!("views-extensions-update"),
+            )
+        } else {
+            (
+                msg!("views-extensions-installTitle", name = name),
+                msg!("views-extensions-installConfirm"),
+            )
+        };
+        let spec = consent(manifest, title, confirm, &candidate.package.fingerprint(), cx);
+        self.confirm(
+            spec,
+            move |this, cx| {
+                let (plugins, candidate) = (this.services.plugins.clone(), candidate.clone());
+                let task = cx.background_spawn(async move { plugins.install(candidate) });
+                cx.spawn(async move |this, cx| {
+                    let result = task.await;
+                    let _ = this.update(cx, |_, cx| match result {
+                        Ok(()) => {
+                            Toasts::success(msg!("views-extensions-installed"), ToastOptions::default(), cx);
+                        }
+                        Err(e) => complain(&e, cx),
+                    });
+                })
+                .detach();
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// Removing an extension removes all it keeps: asked first.
+    fn ask_removal(&mut self, id: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let mut spec = Confirmation::new(
+            msg!("views-extensions-removeTitle", name = name),
+            msg!("views-extensions-remove"),
+        );
+        spec.description = Some(msg!("views-extensions-removeDescription").into());
+        self.confirm(
+            spec,
+            move |this, cx| {
+                if let Err(e) = this.services.plugins.uninstall(&id) {
+                    complain(&e, cx);
+                }
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// What only an extension the user added has: its pages and commands,
+    /// and its removal.
+    fn own_buttons(index: usize, e: &Extension, cx: &Context<Self>) -> Vec<Button> {
+        if e.origin != Origin::Installed {
+            return Vec::new();
+        }
+        let mut buttons: Vec<Button> = Vec::new();
+        if e.state == State::Enabled {
+            for (n, entry) in entries(&e.manifest).into_iter().enumerate() {
+                let key = entry.key();
+                buttons.push(
+                    Button::new(
+                        SharedString::from(format!("extension-entry-{index}-{n}")),
+                        Text::data(title_of(&e.manifest, &entry.id, cx)),
+                    )
+                    .size(ButtonSize::Sm)
+                    .variant(ButtonVariant::Secondary)
+                    .on_click(cx.listener(move |this, _, window, cx| this.open_entry(key, window, cx))),
+                );
+            }
+        }
+        let (id, name) = (e.manifest.id.clone(), e.manifest.name.clone());
+        buttons.push(
+            Button::new(("extension-remove", index), msg!("views-extensions-remove"))
+                .size(ButtonSize::Sm)
+                .variant(ButtonVariant::Ghost)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.ask_removal(id.clone(), name.clone(), window, cx);
+                })),
+        );
+        buttons
     }
 
     fn show(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -207,6 +421,23 @@ impl ExtensionsView {
     fn ask(&mut self, index: usize, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(e) = self.list.get(index) else { return };
         let id = e.manifest.id.clone();
+        if on && e.origin == Origin::Installed {
+            let key = self.services.plugins.fingerprint(&id).unwrap_or_default();
+            let title = msg!("views-extensions-onTitle", name = e.manifest.name.clone());
+            let spec = consent(&e.manifest, title, msg!("views-extensions-turnOn"), &key, cx);
+            let accepted = e.manifest.permissions.clone();
+            self.confirm(
+                spec,
+                move |this, cx| {
+                    if let Err(e) = this.services.extensions.accept(&id, &accepted) {
+                        complain(&e, cx);
+                    }
+                },
+                window,
+                cx,
+            );
+            return;
+        }
         if on {
             self.set(&id, true, cx);
             return;
@@ -220,16 +451,7 @@ impl ExtensionsView {
         );
         spec.description = Some(msg!("views-extensions-offDescription").into());
         spec.danger = false;
-        let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
-        let answered = cx.subscribe(&dialog, move |this, _, outcome: &ConfirmOutcome, cx| {
-            this.confirm = None;
-            if *outcome == ConfirmOutcome::Confirmed {
-                this.set(&id, false, cx);
-            }
-            cx.notify();
-        });
-        self.confirm = Some((dialog, answered));
-        cx.notify();
+        self.confirm(spec, move |this, cx| this.set(&id, false, cx), window, cx);
     }
 
     fn details(e: &Extension, journal: &[JournalEntry], cx: &Context<Self>) -> AnyElement {
@@ -297,6 +519,35 @@ impl ExtensionsView {
             .when(!events.is_empty(), |d| {
                 d.child(block(msg!("views-extensions-journalTitle"), events))
             })
+            .when(e.origin == Origin::Installed && !e.granted.is_empty(), |d| {
+                d.child(Self::given(e, cx))
+            })
+            .into_any_element()
+    }
+
+    /// The permissions given to an extension the user added, to take back.
+    fn given(e: &Extension, cx: &Context<Self>) -> AnyElement {
+        div()
+            .w_full()
+            .ml(px(-8.0))
+            .flex()
+            .flex_wrap()
+            .gap(px(4.0))
+            .children(e.granted.iter().enumerate().map(|(n, permission)| {
+                let (id, taken) = (e.manifest.id.clone(), permission.clone());
+                let name = t(&permission_label(permission), cx).to_string();
+                Button::new(
+                    ("extension-revoke", n),
+                    msg!("views-extensions-revoke", permission = name),
+                )
+                .size(ButtonSize::Sm)
+                .variant(ButtonVariant::Ghost)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Err(e) = this.services.extensions.revoke(&id, &taken) {
+                        complain(&e, cx);
+                    }
+                }))
+            }))
             .into_any_element()
     }
 
@@ -384,6 +635,9 @@ impl ExtensionsView {
                                             .text_color(theme.palette.text_faint)
                                             .child(SharedString::from(e.manifest.version.to_string())),
                                     )
+                                    .when(e.origin == Origin::Installed, |d| {
+                                        d.child(Badge::new(msg!("views-extensions-added")))
+                                    })
                                     .when_some(state, |d, (label, tone)| {
                                         d.child(Badge::new(label).tone(tone))
                                     }),
@@ -402,6 +656,7 @@ impl ExtensionsView {
                                     .flex_wrap()
                                     .gap(px(4.0))
                                     .child(details)
+                                    .children(Self::own_buttons(index, e, cx))
                                     .when_some(section, |d, section| {
                                         let shell = self.shell.clone();
                                         d.child(
@@ -442,6 +697,9 @@ impl ExtensionsView {
 
 impl Render for ExtensionsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some((page, _)) = &self.page {
+            return div().size_full().child(page.clone());
+        }
         let theme = cx.global::<Theme>().clone();
         let list = self.list.clone();
         let cards: Vec<_> = list
@@ -455,7 +713,14 @@ impl Render for ExtensionsView {
             .flex_col()
             .child(
                 ViewHeader::new(Page::Extensions.icon(), Page::Extensions.label())
-                    .description(msg!("views-extensions-description")),
+                    .description(msg!("views-extensions-description"))
+                    .action(
+                        Button::new("extension-install", msg!("views-extensions-install"))
+                            .size(ButtonSize::Sm)
+                            .icon(IconName::Plus)
+                            .loading(self.reading)
+                            .on_click(cx.listener(|this, _, window, cx| this.choose(window, cx))),
+                    ),
             )
             .child(
                 div()

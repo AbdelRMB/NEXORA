@@ -2530,7 +2530,7 @@ fn the_channels_of_a_category_are_chosen_in_the_settings(cx: &mut TestAppContext
     assert!(testing::click(f.cx, Role::CheckBox, "Sound"));
     assert!(testing::click(f.cx, Role::CheckBox, "In the window"));
     assert_eq!(
-        setting(&mut f, nexora_settings::definitions::NOTIFY_DISCOVERY),
+        setting(&mut f, nexora_settings::definitions::NOTIFY_EXTENSIONS),
         "center,system,sound"
     );
     assert!(testing::click(f.cx, Role::Switch, "Do not disturb"));

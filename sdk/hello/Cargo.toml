@@ -1,0 +1,13 @@
+[package]
+name = "hello"
+description = "An example: greets, counts and lists the projects"
+version = "1.0.0"
+edition = "2024"
+license = "LicenseRef-PolyForm-Strict-1.0.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+nexora-extension = { path = "../nexora-extension" }

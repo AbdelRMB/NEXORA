@@ -100,6 +100,10 @@ imara-diff = "0.2"
 yaml-rust2 = { version = "0.13", default-features = false }
 ureq = { version = "3", default-features = false, features = ["native-tls-no-default", "gzip"] }
 ed25519-dalek = "3"
+# Runs the extensions added by the user. "portable-dispatch": the depth of
+# the stack never depends on what the compiler optimises.
+wasmi = { version = "2.0.6", default-features = false, features = ["std", "validate", "extra-checks", "portable-dispatch"] }
+wat = "1"
 # The databases of the user. TLS is that of Windows, as for HTTP.
 mysql = { version = "28", default-features = false, features = ["minimal-rust", "native-tls"] }
 native-tls = "0.2"

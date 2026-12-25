@@ -5,6 +5,7 @@
 
 # Build Rust
 /target/
+/sdk/target/
 /bin/
 
 # Bases et logs locaux

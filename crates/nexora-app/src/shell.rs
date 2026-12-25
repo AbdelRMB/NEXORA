@@ -319,9 +319,19 @@ fn panel(
 }
 
 /// The commands of the application and of the extensions that are on.
-fn offered(extensions: &crate::extensions::Extensions) -> Rc<Vec<Command>> {
+fn offered(extensions: &crate::extensions::Extensions, cx: &App) -> Rc<Vec<Command>> {
     let mut all = commands::all();
     all.retain(|c| extensions.offers(nexora_plugins::Point::Command, &c.id));
+    for e in extensions.list() {
+        if e.origin == nexora_plugins::Origin::Installed && e.state == nexora_plugins::State::Enabled {
+            let title = |id: &str| crate::views::extension_page::title_of(&e.manifest, id, cx);
+            all.extend(
+                crate::plugins::entries(&e.manifest)
+                    .iter()
+                    .map(|entry| Command::of_extension(entry, &e.manifest.name, title(&entry.id))),
+            );
+        }
+    }
     Rc::new(all)
 }
 
@@ -466,7 +476,7 @@ impl Shell {
         subscriptions.push(cx.subscribe_in(&nav_menu, window, Self::on_nav_menu));
         let workspace_menu = cx.new(|cx| Menu::new(msg!("shell-workspace-title"), Vec::new(), cx));
         subscriptions.push(cx.subscribe_in(&workspace_menu, window, Self::on_workspace_menu));
-        let commands = offered(&services.extensions);
+        let commands = offered(&services.extensions, cx);
         let changed = keymap::read(&services.settings.string(definitions::SHORTCUTS));
         keymap::apply(&commands, &changed, cx);
         let focus = cx.focus_handle();
@@ -697,7 +707,7 @@ impl Shell {
     /// An extension was turned on or off: its commands, its shortcuts and
     /// its page come or go.
     fn follow_extensions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.commands = offered(&self.services.extensions);
+        self.commands = offered(&self.services.extensions, cx);
         let changed = keymap::read(&self.settings.string(definitions::SHORTCUTS));
         keymap::apply(&self.commands, &changed, cx);
         let route = self.history.current();
@@ -895,6 +905,13 @@ impl Shell {
             Action::SnippetFromSelection => self.snippet_from_selection(window, cx),
             Action::ShowSnippet(id) => self.with_snippets(|v, cx| v.show(id.to_string(), cx), window, cx),
             Action::ShowTask(id) => self.show_tasks(Some(id.to_string()), window, cx),
+            Action::Extension(key) => {
+                self.navigate(Route::of(Page::Extensions), window, cx);
+                let view = self.view.clone();
+                if let Ok(view) = view.downcast::<crate::views::extensions::ExtensionsView>() {
+                    view.update(cx, |v, cx| v.open_entry(key, window, cx));
+                }
+            }
             Action::ShowNote(id) => {
                 self.navigate(Route::of(Page::Notes), window, cx);
                 if let Ok(view) = self.view.clone().downcast::<crate::views::notes::NotesView>() {
@@ -1935,6 +1952,7 @@ fn for_main(action: Action) -> bool {
             | Action::ShowTask(_)
             | Action::ShowNote(_)
             | Action::TodayNote
+            | Action::Extension(_)
     )
 }
 

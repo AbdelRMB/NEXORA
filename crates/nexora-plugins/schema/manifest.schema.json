@@ -57,6 +57,21 @@
         "settings": { "$ref": "#/$defs/names" }
       }
     },
+    "titles": {
+      "description": "The names of the pages and commands of contributes, by identifier.",
+      "type": "object",
+      "maxProperties": 100,
+      "propertyNames": { "maxLength": 100, "pattern": "^[A-Za-z][A-Za-z0-9.-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["en"],
+        "properties": {
+          "en": { "type": "string", "minLength": 1, "maxLength": 60 },
+          "fr": { "type": "string", "minLength": 1, "maxLength": 60 }
+        }
+      }
+    },
     "activationEvents": {
       "type": "array",
       "items": { "type": "string", "pattern": "^(onStartup|onView:.+|onCommand:.+)$" }

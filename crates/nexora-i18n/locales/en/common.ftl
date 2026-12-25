@@ -101,6 +101,7 @@ common-startup-failed = NEXORA could not start
 common-errors-PLUGIN_INCOMPATIBLE = This extension was written for another version of NEXORA.
 common-errors-PLUGIN_PERMISSION_DENIED = This extension does not have the permission it needs ({ $permission }).
 common-errors-PLUGIN_FAILED = The extension stopped because of an error.
+common-errors-PLUGIN_INVALID = This file is not an extension NEXORA accepts.
 common-errors-REGISTRY_UNAVAILABLE = deps.dev could not be reached. Try again later.
 common-errors-REQUEST_VARIABLE_MISSING = The variable { $name } has no value in this profile.
 common-errors-REQUEST_SECRET = Not saved: { $header } holds a secret in clear. Put it in a secret variable of the project, then write { "{{TOKEN}}" } here, with the name of the variable.

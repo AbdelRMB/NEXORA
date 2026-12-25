@@ -8,7 +8,7 @@ use gpui::{App, Global};
 use nexora_core::events::EventName;
 use nexora_core::{AppError, Bus, SystemClock};
 use nexora_db::Db;
-use nexora_plugins::{Extension, JournalEntry, Origin, Point, Registry};
+use nexora_plugins::{Extension, JournalEntry, Manifest, Origin, Permission, Point, Registry};
 
 use crate::nav::{Page, ProjectTab, Route, SettingsSection};
 use crate::search::Source;
@@ -47,6 +47,61 @@ impl Extensions {
             registry: Arc::new(Registry::new(db, Arc::new(SystemClock), &manifests)?),
             bus,
         })
+    }
+
+    /// Puts back an extension the user added, in the state they left it.
+    pub(crate) fn restore(&self, manifest: Manifest) -> Result<(), AppError> {
+        self.registry.restore(manifest)
+    }
+
+    /// Adds an extension whose permissions the user has just accepted, or
+    /// puts a new version in its place, and turns it on.
+    pub(crate) fn install(&self, manifest: Manifest) -> Result<(), AppError> {
+        let (id, accepted) = (manifest.id.clone(), manifest.permissions.clone());
+        self.registry.add(manifest)?;
+        self.accept(&id, &accepted)
+    }
+
+    /// Turns on an extension the user added, with what they have just
+    /// accepted.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Registry::enable`].
+    pub fn accept(&self, id: &str, accepted: &BTreeSet<Permission>) -> Result<(), AppError> {
+        self.registry.enable(id, accepted)?;
+        self.bus.publish(EXTENSIONS_CHANGED, ());
+        Ok(())
+    }
+
+    /// Takes a permission back from an extension the user added.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Registry::revoke`].
+    pub fn revoke(&self, id: &str, permission: &Permission) -> Result<(), AppError> {
+        self.registry.revoke(id, permission)?;
+        self.bus.publish(EXTENSIONS_CHANGED, ());
+        Ok(())
+    }
+
+    pub(crate) fn uninstall(&self, id: &str) -> Result<(), AppError> {
+        self.registry.remove(id)?;
+        self.bus.publish(EXTENSIONS_CHANGED, ());
+        Ok(())
+    }
+
+    /// Whether an extension may do something now; a refusal is written in
+    /// its journal.
+    pub(crate) fn check(&self, id: &str, permission: &Permission) -> Result<(), AppError> {
+        self.registry.check(id, permission)
+    }
+
+    /// Turns off an extension that went wrong.
+    pub(crate) fn fail(&self, id: &str, code: nexora_core::ErrorCode) -> Result<(), AppError> {
+        self.registry.fail(id, code)?;
+        self.bus.publish(EXTENSIONS_CHANGED, ());
+        Ok(())
     }
 
     /// Every extension.
@@ -193,7 +248,7 @@ mod tests {
             Source::Tool,
         ];
         for text in nexora_plugins::internal() {
-            let m = nexora_plugins::Manifest::parse(text).unwrap();
+            let m = Manifest::parse(text).unwrap();
             assert!(m.compatible(), "{}", m.id);
             for point in Point::ALL {
                 for name in m.contributes.at(point) {

@@ -19,6 +19,15 @@ Le champ de recherche des paramètres cherche dans toutes les sections. Un param
 
 *Extensions* désactive les parties de NEXORA que vous n’utilisez pas, et active celles qui attendent votre demande, comme Docker. Leurs données sont conservées.
 
+## Installer une extension
+
+Dans la page *Extensions*, *Installer une extension…* ouvre un fichier `.dwx`. NEXORA montre son auteur et ce qu’elle demande avant de l’installer. Elle s’exécute à part et n’obtient que ce que vous avez accepté.
+
+- NEXORA ne vérifie pas qui est l’auteur : n’installez que des fichiers dont la provenance est sûre. La mention « sensible » signale une autorisation à regarder de près.
+- Ses pages et ses commandes sont dans sa carte et dans la palette (`Ctrl+K`).
+- *Détails* permet de retirer une autorisation. *Supprimer* efface l’extension et ses données.
+- Pour la mettre à jour, installez le nouveau fichier : il doit venir du même auteur.
+
 ## Raccourcis principaux
 
 | Touches | Action |

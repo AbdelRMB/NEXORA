@@ -6,6 +6,7 @@ mod databases;
 mod docker;
 pub mod environments;
 pub mod explain;
+pub mod extension_page;
 pub mod extensions;
 pub mod files;
 pub mod git;

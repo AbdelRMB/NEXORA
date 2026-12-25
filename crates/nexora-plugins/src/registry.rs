@@ -183,6 +183,75 @@ impl Registry {
         })
     }
 
+    /// Adds an extension of the user, off, or puts a new version in its
+    /// place: it keeps the permissions it still asks for, and is off until
+    /// [`Registry::enable`].
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`: the identifier of a module of the application;
+    /// database errors.
+    pub fn add(&self, manifest: Manifest) -> Result<(), AppError> {
+        let id = manifest.id.clone();
+        let current = self.get(&id).ok();
+        if current.as_ref().is_some_and(|e| e.origin == Origin::Internal) {
+            return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "id"));
+        }
+        let mut extension = read(manifest, Origin::Installed, None);
+        if let Some(current) = current {
+            extension.granted = current
+                .granted
+                .intersection(&extension.manifest.permissions)
+                .cloned()
+                .collect();
+        }
+        let (state, granted) = (extension.state, extension.granted.clone());
+        {
+            let mut list = self.extensions.write().unwrap_or_else(PoisonError::into_inner);
+            list.retain(|e| e.manifest.id != id);
+            list.push(extension);
+        }
+        self.write(&id, state, granted)
+    }
+
+    /// Puts back an extension of the user kept in the database, in the state
+    /// they left it.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn restore(&self, manifest: Manifest) -> Result<(), AppError> {
+        if self.get(&manifest.id).is_ok() {
+            tracing::error!(extension = %manifest.id, "two extensions with the same identifier");
+            return Ok(());
+        }
+        let saved = self.db.read(|c| q::list_plugin_configurations(c).db())?;
+        let row = saved.iter().find(|r| r.plugin_id == manifest.id);
+        let extension = read(manifest, Origin::Installed, row);
+        self.extensions
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(extension);
+        Ok(())
+    }
+
+    /// Forgets an extension of the user. Its data are those of
+    /// [`Installed`](crate::Installed).
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT` for a module of the application.
+    pub fn remove(&self, id: &str) -> Result<(), AppError> {
+        if self.get(id)?.origin == Origin::Internal {
+            return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "id"));
+        }
+        self.extensions
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|e| e.manifest.id != id);
+        Ok(())
+    }
+
     /// Turns an extension on. For one the user added, `accepted` is what
     /// they have just agreed to: all that the manifest asks for.
     ///
@@ -454,6 +523,33 @@ mod tests {
             .map(|e| e.kind)
             .collect();
         assert_eq!(kinds, ["enabled", "disabled"]);
+    }
+
+    #[test]
+    fn an_extension_is_added_replaced_and_removed() {
+        let (_dir, db) = database();
+        let r = registry(&db, &[(Origin::Internal, internal()[0])]);
+        let hello = Manifest::parse(HELLO).unwrap();
+        r.add(hello.clone()).unwrap();
+        r.enable(ID, &hello.permissions).unwrap();
+        let again = registry(&db, &[]);
+        again.restore(hello.clone()).unwrap();
+        assert!(again.enabled(ID), "in the state it was left");
+        assert_eq!(again.get(ID).unwrap().granted, hello.permissions);
+        // A new version, that asks for something else.
+        let mut next = hello;
+        next.permissions = BTreeSet::from([Permission::ProjectsRead, Permission::GitRead]);
+        r.add(next).unwrap();
+        let e = r.get(ID).unwrap();
+        assert_eq!(e.state, State::Disabled);
+        assert_eq!(e.granted, BTreeSet::from([Permission::ProjectsRead]));
+        assert_eq!(r.list().len(), 2);
+        r.remove(ID).unwrap();
+        assert!(r.get(ID).is_err());
+
+        let module = Manifest::parse(internal()[0]).unwrap();
+        assert!(r.remove(&module.id).is_err());
+        assert!(r.add(module).is_err());
     }
 
     #[test]

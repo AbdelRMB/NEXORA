@@ -15,6 +15,7 @@
 //!   30 seconds and ended.
 //! - Tasks: due today or tomorrow, or late, each once (persistent, except
 //!   for tomorrow); several at once are told together.
+//! - Extensions: what those the user added have to say.
 //! - Discovery: new projects found, many folders refused, search failed.
 
 use std::collections::{BTreeMap, HashMap};
@@ -65,6 +66,7 @@ pub const RULE_EVENTS: &[EventName] = &[
     nexora_discovery::events::COMPLETED,
     nexora_discovery::events::FAILED,
     crate::tasks::TASKS_DUE,
+    crate::plugins::PLUGIN_NOTIFIED,
 ];
 
 /// What a notification is about.
@@ -80,16 +82,19 @@ pub enum Category {
     Discovery,
     /// The tasks.
     Tasks,
+    /// The extensions the user added.
+    Extensions,
 }
 
 impl Category {
     /// Every category, in the order of the settings.
-    pub const ALL: [Category; 5] = [
+    pub const ALL: [Category; 6] = [
         Category::Git,
         Category::GitHub,
         Category::Terminal,
         Category::Tasks,
         Category::Discovery,
+        Category::Extensions,
     ];
 
     /// The setting that says how it is announced.
@@ -100,6 +105,7 @@ impl Category {
             Category::GitHub => definitions::NOTIFY_GITHUB,
             Category::Terminal => definitions::NOTIFY_TERMINAL,
             Category::Tasks => definitions::NOTIFY_TASKS,
+            Category::Extensions => definitions::NOTIFY_EXTENSIONS,
             Category::Discovery => definitions::NOTIFY_DISCOVERY,
         }
     }
@@ -112,6 +118,7 @@ impl Category {
             Category::GitHub => msg!("notifications-categories-github"),
             Category::Terminal => msg!("notifications-categories-terminal"),
             Category::Tasks => msg!("notifications-categories-tasks"),
+            Category::Extensions => msg!("notifications-categories-extensions"),
             Category::Discovery => msg!("notifications-categories-discovery"),
         }
     }
@@ -129,6 +136,7 @@ impl Category {
             Category::Terminal => "terminal",
             Category::Discovery => "discovery",
             Category::Tasks => "tasks",
+            Category::Extensions => "extensions",
         }
     }
 }
@@ -434,6 +442,19 @@ pub fn draft_of(event: &Event, now: i64, lookup: &dyn Lookup) -> Option<Draft> {
         command_ended(event.payload()?, lookup)
     } else if name == crate::tasks::TASKS_DUE {
         tasks_due(event.payload()?)
+    } else if name == crate::plugins::PLUGIN_NOTIFIED {
+        let said: &crate::plugins::PluginNotified = event.payload()?;
+        Some(Draft {
+            key: format!("plugin.{}.{}", said.name, said.text),
+            category: Category::Extensions,
+            severity: Severity::Info,
+            message: msg!("notifications-extensions-said", text = said.text.clone()),
+            many: None,
+            description: Some(msg!("notifications-extensions-from", name = said.name.clone())),
+            target: None,
+            persistent: false,
+            source: name,
+        })
     } else if name == nexora_discovery::events::COMPLETED {
         discovery_done(event.payload()?)
     } else if name == nexora_discovery::events::FAILED {

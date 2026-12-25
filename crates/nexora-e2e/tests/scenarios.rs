@@ -2886,3 +2886,44 @@ fn a_database_is_added_and_read() {
     app.click_beside("customers", &app.t(&msg!("databases-showColumns")));
     app.shot("databases-rows");
 }
+
+#[test]
+#[ignore = "drives the real application: cargo xtask e2e"]
+fn an_extension_is_installed_used_and_removed() {
+    let world = World::new();
+    world.repository("demo");
+    world.extension();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-extensions"));
+    app.shot("extension-none");
+    app.click(Control::BUTTON, &msg!("views-extensions-install"));
+    app.see(&app.t(&msg!("views-extensions-installTitle", name = "Hello NEXORA")));
+    app.shot("extension-consent");
+    app.click(Control::BUTTON, &msg!("views-extensions-installConfirm"));
+    app.see(&app.t(&msg!("views-extensions-installed")));
+    for _ in 0..4 {
+        app.scroll(-60);
+    }
+    app.shot("extension-card");
+    let french = nexora_e2e::language().tag() == "fr";
+    let hello = if french { "Bonjour" } else { "Hello" };
+    app.click_named(Control::BUTTON, hello);
+    app.see(if french { "Vos projets" } else { "Your projects" });
+    app.fill(if french { "Votre nom" } else { "Your name" }, "Ada");
+    app.shot("extension-page");
+    app.click_named(Control::BUTTON, if french { "Dire bonjour" } else { "Say hello" });
+    app.see(if french {
+        "Saluts jusqu’ici : 1"
+    } else {
+        "Greetings so far: 1"
+    });
+    app.shot("extension-answer");
+    app.click(Control::BUTTON, &msg!("views-extensions-back"));
+    for _ in 0..4 {
+        app.scroll(-60);
+    }
+    app.click(Control::BUTTON, &msg!("views-extensions-remove"));
+    app.shot("extension-remove");
+    app.click_last(Control::BUTTON, &app.t(&msg!("views-extensions-remove")));
+    app.gone(hello);
+}

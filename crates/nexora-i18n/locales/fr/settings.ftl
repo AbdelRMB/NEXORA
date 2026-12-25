@@ -549,6 +549,7 @@ settings-keys-notifications-git = Notifications : Git
 settings-keys-notifications-github = Notifications : GitHub
 settings-keys-notifications-terminal = Notifications : terminaux
 settings-keys-notifications-tasks = Notifications : tâches
+settings-keys-notifications-extensions = Notifications : extensions
 settings-keys-notifications-discovery = Notifications : recherche de projets
 settings-keys-shortcuts-custom = Raccourcis clavier
 settings-transfer-default = par défaut

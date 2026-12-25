@@ -401,6 +401,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `static_assertions` | 1.1.0 | MIT OR Apache-2.0 | https://github.com/nvzqz/static-assertions-rs |
 | `streaming-iterator` | 0.1.9 | MIT OR Apache-2.0 | https://github.com/sfackler/streaming-iterator |
 | `strict-num` | 0.1.1 | MIT | https://github.com/RazrFalcon/strict-num |
+| `string-interner` | 0.19.0 | MIT/Apache-2.0 | https://github.com/robbepop/string-interner |
 | `stringprep` | 0.1.5 | MIT/Apache-2.0 | https://github.com/sfackler/rust-stringprep |
 | `strsim` | 0.11.1 | MIT | https://github.com/rapidfuzz/strsim-rs |
 | `strum` | 0.28.0 | MIT | https://github.com/Peternator7/strum |
@@ -499,6 +500,11 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `wasm-bindgen-macro` | 0.2.130 | MIT OR Apache-2.0 | https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/macro |
 | `wasm-bindgen-macro-support` | 0.2.130 | MIT OR Apache-2.0 | https://github.com/wasm-bindgen/wasm-bindgen/tree/main/crates/macro-support |
 | `wasm-bindgen-shared` | 0.2.130 | MIT OR Apache-2.0 | https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/shared |
+| `wasmi` | 2.0.6 | MIT/Apache-2.0 | https://github.com/wasmi-labs/wasmi |
+| `wasmi_collections` | 2.0.6 | MIT/Apache-2.0 | https://github.com/wasmi-labs/wasmi |
+| `wasmi_core` | 2.0.6 | MIT/Apache-2.0 | https://github.com/wasmi-labs/wasmi |
+| `wasmi_ir` | 2.0.6 | MIT/Apache-2.0 | https://github.com/wasmi-labs/wasmi |
+| `wasmparser` | 0.228.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wasmparser |
 | `web-time` | 1.1.0 | MIT OR Apache-2.0 | https://github.com/daxpedda/web-time |
 | `weezl` | 0.1.12 | MIT OR Apache-2.0 | https://github.com/image-rs/weezl |
 | `which` | 8.0.7 | MIT | https://github.com/harryfei/which-rs.git |

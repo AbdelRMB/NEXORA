@@ -171,6 +171,8 @@ error_codes! {
     PluginPermissionDenied = "PLUGIN_PERMISSION_DENIED",
     /// It stopped on a defect.
     PluginFailed = "PLUGIN_FAILED",
+    /// Parameter `reason`: the file of an extension is not accepted.
+    PluginInvalid = "PLUGIN_INVALID",
     // Updates.
     /// The update server cannot be reached.
     UpdateUnavailable = "UPDATE_UNAVAILABLE",

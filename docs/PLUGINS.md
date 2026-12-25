@@ -2,7 +2,7 @@
 
 Une extension déclare ce qu'elle est, ce qu'elle peut faire et ce qu'elle ajoute à l'interface dans un **manifest** JSON. Les modules GitHub, Tâches, Notes, Snippets, Environnements, Statistiques, Docker et Bases de données sont déclarés de cette façon et se désactivent dans la page *Extensions*. Docker et Bases de données sont désactivés tant que l'utilisateur ne les active pas (`OPTIONAL` dans `registry.rs`). Projets, Git et Terminaux font partie du cœur de l'application et ne se désactivent pas.
 
-**Aucun code tiers n'est exécuté** : il n'est pas possible d'installer une extension.
+L'utilisateur peut aussi installer une extension depuis un fichier `.dwx`. Il n'y a pas de catalogue : chacun se procure les fichiers où il veut.
 
 ## Manifest
 
@@ -17,6 +17,7 @@ Schéma : [`crates/nexora-plugins/schema/manifest.schema.json`](../crates/nexora
 | `author` · `license` | oui | Auteur · identifiant SPDX |
 | `permissions` | non | Voir plus bas |
 | `contributes` | non | `views`, `commands`, `widgets`, `searchProviders`, `statusBarItems`, `settings` : listes d'identifiants, 100 au plus chacune |
+| `titles` | pour une extension installée | Nom de chaque page et commande de `contributes` : `{ "<identifiant>": { "en": "…", "fr": "…" } }`, 60 caractères au plus, `fr` facultatif |
 | `activationEvents` | non | `onStartup`, `onView:<id>`, `onCommand:<id>`. Lus et vérifiés ; les modules de l'application n'en dépendent pas |
 
 ```json
@@ -24,15 +25,21 @@ Schéma : [`crates/nexora-plugins/schema/manifest.schema.json`](../crates/nexora
   "id": "com.example.hello",
   "name": "Hello",
   "version": "1.0.0",
-  "engine": "^1.0",
+  "engine": "^1.1",
   "description": "Says hello.",
   "author": "Example",
   "license": "MIT",
   "permissions": ["projects:read"],
-  "contributes": { "commands": ["hello.say"] },
-  "activationEvents": ["onCommand:hello.say"]
+  "contributes": { "commands": ["com.example.hello.say"] },
+  "titles": { "com.example.hello.say": { "en": "Say hello", "fr": "Dire bonjour" } }
 }
 ```
+
+Règles de plus pour une extension installée :
+
+- `id` ne commence pas par `com.nexora.` ;
+- `contributes` : seulement `views` et `commands`, avec des identifiants qui commencent par celui de l'extension, pour qu'elle ne remplace rien de l'application ;
+- seulement les permissions qui ont une fonction (tableau suivant).
 
 ## Permissions
 
@@ -47,10 +54,110 @@ Schéma : [`crates/nexora-plugins/schema/manifest.schema.json`](../crates/nexora
 | `storage:own` | Garder ses propres données |
 | `files:read:project` | Lire les fichiers des projets |
 
+`git:write`, `github:read`, `github:write` et `terminal:create` n'ont pas encore de fonction pour les extensions installées : un fichier qui les demande est refusé.
+
 - Tout est refusé par défaut. Aucune permission ne donne accès à tout.
 - Une extension ajoutée par l'utilisateur est désactivée et sans permission jusqu'à son accord explicite sur toutes les permissions demandées. Chaque permission peut ensuite lui être retirée.
 - `Registry::check` contrôle qu'une extension est active, qu'elle a demandé la permission et que l'utilisateur l'a accordée. Un refus est journalisé.
 - Les modules de l'application sont du code de NEXORA : leurs permissions **décrivent** ce qu'ils font et leur sont données avec l'application. Pour les retirer, il faut désactiver le module.
+
+## Extensions installées
+
+### Le fichier `.dwx`
+
+```text
+NXEXT1\n | longueur, manifest | longueur, code WebAssembly | clé publique (32) | signature (64)
+```
+
+Les longueurs prennent quatre octets, le moins significatif d'abord. La signature ed25519 couvre tout ce qui la précède. Taille maximale : 8 Mio. La clé prouve que deux versions viennent du même auteur ; elle ne dit pas qui il est. L'application en montre l'empreinte.
+
+- **Installation** : l'application lit et vérifie le fichier, montre la version, l'auteur, la clé et les permissions, puis attend l'accord.
+- **Mise à jour** : ouvrir le nouveau fichier. Il doit porter la même clé et une version au moins égale. Les permissions sont montrées à nouveau.
+- **Suppression** : efface le fichier, les données, les permissions et le journal de l'extension.
+
+Le fichier est gardé dans la base (`plugin_packages`) et vérifié à chaque démarrage.
+
+### Exécution
+
+Le code s'exécute dans un interpréteur WebAssembly (`wasmi`), dans le processus de NEXORA mais sans accès au système : il ne voit que sa mémoire et quatre fonctions. Chaque événement part d'une instance neuve ; ce qui doit durer va dans `storage`.
+
+| Limite | Valeur |
+|---|---|
+| Mémoire | 64 Mio |
+| Calcul par événement | 10⁹ unités, une seconde environ |
+| Appels par événement | 200, refusés après 30 s |
+| Message | 2 Mio |
+| Données gardées | 5 Mio, 1 000 clés |
+| Notifications par événement | 3 |
+
+Une extension qui dépasse une limite, s'arrête sur une erreur ou répond autre chose que ce qui est décrit ici est désactivée. Un appel refusé reçoit une erreur et ne la désactive pas.
+
+### Interface binaire
+
+Le module exporte sa mémoire (`memory`) et `nexora_run(length: i32)`. Il ne peut importer que ces fonctions du module `nexora` :
+
+| Fonction | Rôle |
+|---|---|
+| `read(at)` | Copie le message en attente à l'adresse `at` : l'événement (`length` octets), puis la réponse au dernier appel |
+| `call(at, length) -> length` | Envoie une demande ; donne la longueur de sa réponse, à lire avec `read` |
+| `answer(at, length)` | Répond à l'événement |
+| `log(at, length)` | Écrit une ligne dans le journal de l'application (500 caractères) |
+
+Une fonction `start` ou un autre import font refuser le fichier.
+
+### Messages
+
+Un événement, en JSON : `{ "api": "1.1.0", "language": "fr", "event": … }`, où `event` est l'un de :
+
+- `{ "type": "view", "id": "…" }` : une page est ouverte ;
+- `{ "type": "command", "id": "…" }` : une commande est lancée ;
+- `{ "type": "action", "view": "…", "id": "…", "values": { "<champ>": "…" } }` : un bouton est utilisé.
+
+La réponse : `{ "message": "…", "screen": { "blocks": [ … ] } }`, les deux facultatifs. Sans `screen`, la page affichée reste.
+
+| Bloc | Champs |
+|---|---|
+| `heading` | `text` |
+| `text` | `text`, `muted` |
+| `code` | `text` |
+| `list` | `items` |
+| `table` | `columns`, `rows` (autant de cellules que de colonnes) |
+| `input` | `id`, `label`, `value` |
+| `button` | `id`, `label` |
+
+300 blocs, 1 000 lignes et 20 colonnes au plus. NEXORA dessine la page, toujours sous le nom de l'extension ; aucun lien, image ou code de l'extension n'entre dans l'interface.
+
+Une demande : `{ "call": "…", … }`. La réponse : `{ "ok": … }` ou `{ "error": "<code>" }`.
+
+| Demande | Champs | Permission | Réponse |
+|---|---|---|---|
+| `projects.list` | | `projects:read` | `[{ "id", "name" }]`, sans les chemins |
+| `git.status` | `project` | `git:read` | `branch`, `staged`, `unstaged`, `untracked`, `conflicts`, `ahead`, `behind` |
+| `files.list` | `project` | `files:read:project` | Chemins des fichiers que Git n'ignore pas |
+| `files.read` | `project`, `path` | `files:read:project` | Texte d'un fichier de cette liste |
+| `notifications.send` | `text` (200 caractères) | `notifications:send` | `null` |
+| `storage.keys` | | `storage:own` | Noms gardés |
+| `storage.get` | `key` | `storage:own` | Texte ou `null` |
+| `storage.set` | `key`, `value` (absent : oublier) | `storage:own` | `null` |
+| `http.send` | `method`, `url`, `headers`, `body` | `network:<domaine>` | `status`, `headers`, `body` |
+
+- Les fichiers dont le nom annonce un secret (`.env`, clés, certificats, `credentials`…) ne sont ni listés ni lus.
+- `http.send` : HTTPS, port par défaut, domaine exact, 15 s. Une redirection n'est pas suivie.
+
+### Écrire une extension en Rust
+
+`sdk/nexora-extension` cache l'interface binaire, `sdk/hello` est un exemple complet (page, champ, bouton, tableau, commande, notification, données gardées). Depuis la racine du dépôt :
+
+```powershell
+cargo build --manifest-path sdk/Cargo.toml --release --target wasm32-unknown-unknown
+cargo run -p nexora-plugins --example dwx -- keygen C:\cle\auteur.key
+cargo run -p nexora-plugins --example dwx -- pack sdk/hello/manifest.json sdk/target/wasm32-unknown-unknown/release/hello.wasm C:\cle\auteur.key hello.dwx
+cargo run -p nexora-plugins --example dwx -- check hello.dwx
+```
+
+La clé d'auteur est un secret : la garder hors du dépôt, avec une copie. Sans elle, aucune mise à jour n'est possible. `pack` applique les mêmes contrôles que l'installation.
+
+Le SDK est sous la licence du projet. L'interface binaire décrite ici suffit pour écrire une extension sans lui, dans tout langage qui se compile en WebAssembly.
 
 ## Cycle de vie
 
@@ -59,13 +166,13 @@ Schéma : [`crates/nexora-plugins/schema/manifest.schema.json`](../crates/nexora
 | Active | Ses contributions sont dans l'interface, son travail de fond s'exécute |
 | Désactivée | Ses contributions disparaissent, ses données restent |
 | Non compatible | `engine` n'accepte pas la version de l'API : elle ne peut pas être activée |
-| Arrêtée après une erreur | Un défaut (panic) de son travail de fond l'a désactivée. L'application et les autres extensions continuent. Elle se réactive à la main |
+| Arrêtée après une erreur | Un défaut de son travail l'a désactivée. L'application et les autres extensions continuent. Elle se réactive à la main |
 
 L'état, les permissions accordées et les 50 derniers événements de chaque extension sont dans la base (`plugin_configurations`, `plugin_events`). Activer ou désactiver s'applique aussitôt, sans redémarrage. Une erreur renvoyée par le travail de fond, par exemple un réseau absent, ne désactive pas une extension.
 
 ## Versions de l'API
 
-L'API d'extension a sa propre version SemVer (`API_VERSION`, actuellement **1.0.0**), indépendante de celle de NEXORA :
+L'API d'extension a sa propre version SemVer (`API_VERSION`, actuellement **1.1.0**), indépendante de celle de NEXORA :
 
 - **correctif** : aucun changement pour les extensions ;
 - **mineure** : ajout d'une permission, d'un point de contribution ou d'un champ facultatif ;

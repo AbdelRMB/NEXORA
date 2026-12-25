@@ -1,7 +1,7 @@
 //! The manifest of an extension: who it is, the API it was written for,
 //! what it may do and what it adds to the interface.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use semver::{Version, VersionReq};
 use serde::Deserialize;
@@ -10,7 +10,7 @@ use crate::permission::Permission;
 
 /// The version of the extension API. It follows `SemVer` on its own, apart
 /// from the version of the application.
-pub const API_VERSION: Version = Version::new(1, 0, 0);
+pub const API_VERSION: Version = Version::new(1, 1, 0);
 
 /// Largest manifest read.
 pub const MAX_BYTES: usize = 64 * 1024;
@@ -44,9 +44,35 @@ pub struct Manifest {
     /// What it adds.
     #[serde(default)]
     pub contributes: Contributes,
+    /// The names of its pages and commands, by identifier. Not used for the
+    /// modules of the application.
+    #[serde(default)]
+    pub titles: BTreeMap<String, Title>,
     /// When it is started.
     #[serde(default)]
     pub activation_events: Vec<Activation>,
+}
+
+/// The name of a page or a command.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Title {
+    /// In English.
+    pub en: String,
+    /// In French.
+    #[serde(default)]
+    pub fr: Option<String>,
+}
+
+impl Title {
+    /// The name in `language` (`fr`), or else in English.
+    #[must_use]
+    pub fn get(&self, language: &str) -> &str {
+        match &self.fr {
+            Some(fr) if language.starts_with("fr") => fr,
+            _ => &self.en,
+        }
+    }
 }
 
 /// What an extension adds to the interface, by identifier.
@@ -175,7 +201,7 @@ impl Manifest {
 
     fn check(&self) -> Result<(), Invalid> {
         let line = |s: &str, max: usize| {
-            !s.trim().is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control)
+            !s.trim().is_empty() && s.chars().count() <= max && !s.chars().any(unreadable)
         };
         let fields = [
             ("id", is_id(&self.id)),
@@ -183,6 +209,13 @@ impl Manifest {
             ("description", line(&self.description, 200)),
             ("author", line(&self.author, 100)),
             ("license", line(&self.license, 60)),
+            (
+                "titles",
+                self.titles.len() <= MAX_CONTRIBUTIONS
+                    && self.titles.iter().all(|(id, title)| {
+                        is_name(id) && line(&title.en, 60) && title.fr.as_deref().is_none_or(|t| line(t, 60))
+                    }),
+            ),
             (
                 "contributes",
                 Point::ALL.into_iter().all(|p| {
@@ -202,6 +235,11 @@ impl Manifest {
     pub fn compatible(&self) -> bool {
         self.engine.matches(&API_VERSION)
     }
+}
+
+/// A character that is not seen, or that reorders the text around it.
+const fn unreadable(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
 }
 
 /// A domain written backwards: `com.example.name`, two dots at least.
@@ -265,7 +303,7 @@ mod tests {
 
     #[test]
     fn the_api_version_decides_the_compatibility() {
-        for (engine, works) in [("1", true), (">=1.0, <2", true), ("^2.0", false), ("^1.1", false)] {
+        for (engine, works) in [("1", true), (">=1.0, <2", true), ("^2.0", false), ("^1.2", false)] {
             assert_eq!(
                 with("engine", json!(engine)).unwrap().compatible(),
                 works,
@@ -283,6 +321,9 @@ mod tests {
             ("id", json!("../../hello.a.b")),
             ("name", json!(" ")),
             ("name", json!("a\nb")),
+            ("name", json!("a\u{202e}b")),
+            ("titles", json!({ "hello.say": { "en": "" } })),
+            ("titles", json!({ "../x": { "en": "X" } })),
             ("description", json!("x".repeat(201))),
             ("contributes", json!({ "commands": ["../x"] })),
         ] {
@@ -329,11 +370,21 @@ mod tests {
                 "license",
                 "name",
                 "permissions",
+                "titles",
                 "version"
             ]
         );
         for field in fields {
-            let accepted = with(field, valid().get(field).cloned().unwrap_or(json!("x")));
+            let accepted = with(
+                field,
+                valid()
+                    .get(field)
+                    .cloned()
+                    .unwrap_or_else(|| match field.as_str() {
+                        "titles" => json!({ "hello.say": { "en": "Say hello" } }),
+                        _ => json!("x"),
+                    }),
+            );
             assert!(accepted.is_ok(), "{field}: {accepted:?}");
         }
         for name in schema["properties"]["contributes"]["properties"]

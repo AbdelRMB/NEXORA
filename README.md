@@ -125,7 +125,7 @@ Devenir l'application que le développeur ouvre **en premier le matin**, et qui 
 - Remplacer un IDE : pas de débogueur ni d'outils propres à un langage au-delà de ce que donnent les serveurs de langage installés.
 - Collaboration temps réel et synchronisation multi-appareils.
 - Support d'autres forges que GitHub (GitLab, Bitbucket : versions futures).
-- Exécution d'extensions tierces (seules l'architecture et les extensions internes sont prévues en V1).
+- Catalogue d'extensions tierces : une extension s'installe depuis un fichier signé.
 - Modification des installations système : le gestionnaire d'environnements **observe**, il n'installe rien.
 
 ## 5. État des fonctionnalités
@@ -198,7 +198,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Paramètres | Raccourcis modifiables, notifications, stockage | ✅ | Beta | Essentielle |
 | Paramètres | Export et import des paramètres, réinitialisation par section ou complète | ✅ | RC | Essentielle |
 | Mises à jour | Mise à jour signée intégrée | ✅ | RC | Essentielle |
-| Extensions tierces | Runtime isolé (WASM), catalogue | 🔭 | V1.x | Future |
+| Extensions tierces | Installation depuis un fichier signé, exécution isolée (WASM), permissions, SDK | ✅ | V1.x | Future |
+| Extensions tierces | Catalogue | 🔭 | V1.x | Future |
 | GitHub | GitHub Enterprise Server et `*.ghe.com`, un serveur à la fois | ✅ | V1.x | Future |
 | Forges | GitLab, Bitbucket | 🔭 | V2 | Future |
 | Git, Terminal | Résumé d'un commit et explication d'une sortie de terminal par Gemini, avec votre clé et votre accord | ✅ | V2+ | Future |
@@ -312,7 +313,7 @@ Notifications internes (toasts et centre de notifications) et notifications syst
 
 ### 6.14 Extensions (Plugin System)
 
-Architecture d'extensions avec **manifest**, identifiant, version, compatibilité, **permissions explicites** (refusées par défaut), activation/désactivation, configuration et isolation des erreurs. En V1, les modules internes sont exposés comme extensions activables. Le runtime d'extensions tierces isolé (WASM via `wazero`) est prévu **après la V1.0**.
+Architecture d'extensions avec **manifest**, identifiant, version, compatibilité, **permissions explicites** (refusées par défaut), activation/désactivation, configuration et isolation des erreurs. En V1, les modules internes sont exposés comme extensions activables. Une extension tierce s'installe depuis un fichier signé et s'exécute isolée (WebAssembly, `wasmi`), avec les seules permissions que l'utilisateur a acceptées ([docs/PLUGINS.md](./docs/PLUGINS.md)).
 
 ### 6.15 Paramètres
 
@@ -403,7 +404,7 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est écrite
 | **Design system** | `nexora-widgets` | Composants écrits dans le projet sur GPUI (boutons, champs, menus, dialogues, listes, onglets, code, Markdown) | — |
 | **Application** | `nexora-app` | Binaire `nexora.exe`, services, vues, routeur, palette | — |
 | **Monitoring** | `nexora-monitoring` | Statistiques locales, temps par projet, processeur et mémoire de l'application, serveurs locaux | N'envoie rien ; hors de NEXORA, ne lit que les ports écoutés, page ouverte |
-| **Plugins** | `nexora-plugins` | Manifests, permissions, registre des modules désactivables | N'exécute aucun code tiers |
+| **Plugins** | `nexora-plugins` | Manifests, permissions, registre, fichiers signés et exécution isolée des extensions | Ne donne rien au code tiers : `nexora-app` répond à ses demandes |
 
 ### 8.3 Règles de dépendances
 
@@ -765,7 +766,7 @@ Toute autre utilisation nécessite un accord écrit du titulaire, à demander vi
 - Les estimations de la roadmap sont **indicatives** et ne constituent pas des engagements de délai.
 - Le **scan de tout l'ordinateur** lit la structure de tous les disques locaux (en lecture seule) ; il peut être limité à des dossiers choisis.
 - Le support **Linux et macOS** est prévu dans l'architecture mais **pas garanti** avant une version ultérieure à la V1.0.
-- Le **système d'extensions tierces** ne sera pas disponible en V1.0 ; seuls les modules internes s'activent et se désactivent.
+- Les **extensions tierces** s'installent depuis un fichier : il n'y a ni catalogue, ni revue. NEXORA ne vérifie pas qui est leur auteur.
 - L'application **ne modifie jamais** les fichiers des projets découverts sans action explicite de l'utilisateur (opérations Git demandées).
 - Les fonctionnalités GitHub dépendent de l'API GitHub, de ses limites et de ses conditions d'utilisation.
 

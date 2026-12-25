@@ -26,6 +26,7 @@ pub mod notes;
 pub mod notifications;
 pub mod palette;
 mod placement;
+pub mod plugins;
 pub mod projects;
 pub mod requests;
 pub mod resource_status;

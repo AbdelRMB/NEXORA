@@ -19,6 +19,15 @@
 
 *Extensions* turns the parts of NEXORA you do not use off, and on those that wait for you to ask, like Docker. Their data is kept.
 
+## Installing an extension
+
+In the *Extensions* page, *Install an extension…* opens a `.dwx` file. NEXORA shows its author and what it asks for before installing it. It runs apart and only gets what you accepted.
+
+- NEXORA does not check who the author is: only install files that come from a place you trust. "Sensitive" marks a permission to look at closely.
+- Its pages and commands are on its card and in the palette (`Ctrl+K`).
+- *Details* lets you take a permission back. *Remove* deletes the extension and its data.
+- To update it, install the new file: it must come from the same author.
+
 ## Main shortcuts
 
 | Keys | Action |

@@ -1,0 +1,19 @@
+{
+  "$schema": "../../crates/nexora-plugins/schema/manifest.schema.json",
+  "id": "com.example.hello",
+  "name": "Hello NEXORA",
+  "version": "1.0.0",
+  "engine": "^1.1",
+  "description": "Greets you, counts its greetings and lists your projects.",
+  "author": "Example",
+  "license": "LicenseRef-PolyForm-Strict-1.0.0",
+  "permissions": ["projects:read", "notifications:send", "storage:own"],
+  "contributes": {
+    "views": ["com.example.hello.page"],
+    "commands": ["com.example.hello.greet"]
+  },
+  "titles": {
+    "com.example.hello.page": { "en": "Hello", "fr": "Bonjour" },
+    "com.example.hello.greet": { "en": "Say hello", "fr": "Dire bonjour" }
+  }
+}
