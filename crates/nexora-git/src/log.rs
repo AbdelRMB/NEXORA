@@ -80,6 +80,8 @@ pub(crate) fn is_unborn(err: &AppError) -> bool {
         || out.contains("ambiguous argument 'head'")
 }
 
+/// Most branches read together.
+pub const MAX_LOG_REFERENCES: usize = 50;
 /// Most commits of a page of history.
 pub const MAX_LOG_PAGE: usize = 500;
 
@@ -91,6 +93,8 @@ const MAX_SEARCH: usize = 200;
 pub struct LogOptions {
     /// A branch or a commit; empty: `HEAD`.
     pub reference: String,
+    /// Several branches together, instead of `reference`.
+    pub references: Vec<String>,
     /// Every branch, remote branch and tag; not the stashes.
     pub all: bool,
     /// Only the commits that changed this file (renames followed).
@@ -98,6 +102,9 @@ pub struct LogOptions {
     /// Keeps the commits whose message or author contains it (case
     /// ignored); a commit hash finds that commit.
     pub search: String,
+    /// Only the first parent of each merge: the commits of a branch, not
+    /// those it received.
+    pub first_parent: bool,
     /// Never a commit before its children, as the graph needs.
     pub graph: bool,
     /// Commits skipped (pages).
@@ -155,12 +162,23 @@ impl Git {
             // The commits git makes for a stash belong to no branch.
             tail.push("--exclude=refs/stash".into());
             tail.push("--all".into());
+        } else if !o.references.is_empty() {
+            if o.references.len() > MAX_LOG_REFERENCES {
+                return Err(crate::ops::invalid("references"));
+            }
+            for reference in &o.references {
+                crate::refs::validate_ref(reference)?;
+                tail.push(reference.clone());
+            }
         } else if !o.reference.is_empty() {
             crate::refs::validate_ref(&o.reference)?;
             tail.push(o.reference.clone());
         }
         if o.graph {
             tail.push("--date-order".into());
+        }
+        if o.first_parent {
+            tail.push("--first-parent".into());
         }
         let base = |extra: &[String]| {
             let mut c = Command::new(OpKind::Read, Some(dir), &["log", "-z", LOG_FORMAT])
@@ -169,7 +187,10 @@ impl Git {
             for a in extra.iter().chain(&tail) {
                 c = c.arg(a.as_str());
             }
-            if !o.path.is_empty() {
+            if o.path.is_empty() {
+                // A branch may have the name of a file.
+                c = c.arg("--");
+            } else {
                 c = c.paths(&[&o.path]);
             }
             c
@@ -224,7 +245,9 @@ impl Git {
         if !is_hash(rev) {
             crate::refs::validate_ref(rev)?;
         }
-        let c = Command::new(OpKind::Read, Some(dir), &["log", "-z", "-1", LOG_FORMAT]).arg(rev);
+        let c = Command::new(OpKind::Read, Some(dir), &["log", "-z", "-1", LOG_FORMAT])
+            .arg(rev)
+            .arg("--");
         parse_log(&self.run(&c, cancel)?.stdout_text())
             .map_err(AppError::internal)?
             .into_iter()

@@ -2620,3 +2620,49 @@ fn the_local_servers_are_listed_and_stopped() {
     app.gone(&row);
     assert!(!server.wait().unwrap().success());
 }
+
+#[test]
+#[ignore = "drives the real application: cargo xtask e2e"]
+fn the_graph_shows_the_branches_chosen() {
+    let world = World::new();
+    let dir = world.repository("demo");
+    let git = |args: &[&str]| world.git(&dir, args);
+    let commit = |file: &str, subject: &str| {
+        World::write(&dir, file, subject);
+        git(&["add", "."]);
+        git(&["commit", "-q", "-m", subject]);
+    };
+    for (branch, merged) in [
+        ("login", true),
+        ("search", true),
+        ("theme", false),
+        ("old", false),
+    ] {
+        git(&["switch", "-q", "-c", branch, "main"]);
+        commit(&format!("{branch}.txt"), &format!("Start {branch}"));
+        commit(&format!("{branch}.txt"), &format!("Finish {branch}"));
+        git(&["switch", "-q", "main"]);
+        commit("main.txt", &format!("Before {branch}"));
+        if merged {
+            git(&["merge", "-q", "--no-ff", "-m", &format!("Merge {branch}"), branch]);
+        }
+    }
+    let app = world.start();
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-git"));
+    app.click(Control::TAB, &msg!("git-view-history"));
+    app.click(Control::RADIO, &msg!("git-history-allBranches"));
+    app.click_named(Control::LIST_ITEM, "Finish theme");
+    std::thread::sleep(Duration::from_secs(1));
+    app.shot("graph-kin");
+    app.click(Control::RADIO, &msg!("git-history-chosenBranches"));
+    app.click_named(Control::CHECK_BOX, "theme");
+    app.shot("graph-choose");
+    app.click(Control::BUTTON, &msg!("git-graph-show", count = 2));
+    app.see("Finish theme");
+    app.gone("Finish old");
+    app.click(Control::CHECK_BOX, &msg!("git-history-firstParent"));
+    app.gone("Finish login");
+    app.see("Merge login");
+    app.shot("graph-main-line");
+}

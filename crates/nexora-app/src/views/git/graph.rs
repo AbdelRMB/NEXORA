@@ -1,6 +1,9 @@
 //! Draws the graph of the history beside the commits: one canvas per row,
 //! so that only the rows on screen are painted.
 
+use std::collections::HashSet;
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, Bounds, Hsla, IntoElement, PathBuilder, Pixels, Point, Styled, Window, canvas, point, size,
 };
@@ -14,6 +17,8 @@ const COLUMN: f32 = 12.0;
 const RADIUS: f32 = 4.0;
 /// Width of a line.
 const LINE: f32 = 1.5;
+/// How visible the lines are that have nothing to do with the commit chosen.
+const FAINT: f32 = 0.25;
 /// ANSI colours of the lines: blue, green, magenta, yellow, cyan, red.
 const COLORS: [usize; 6] = [4, 2, 5, 3, 6, 1];
 
@@ -60,13 +65,26 @@ fn disc(window: &mut Window, at: Point<Pixels>, radius: Pixels, color: Hsla) {
 }
 
 /// The part of the graph beside one commit; a merge is a ring.
-pub(super) fn cell(row: GraphRow, columns: usize, merge: bool, theme: &Theme) -> AnyElement {
+/// With `kin`, the lines that are not in it are drawn faint.
+pub(super) fn cell(
+    row: GraphRow,
+    columns: usize,
+    merge: bool,
+    kin: Option<Rc<HashSet<usize>>>,
+    theme: &Theme,
+) -> AnyElement {
     let colors = COLORS.map(|i| Hsla::from(theme.palette.ansi[i]));
     let hole = Hsla::from(theme.palette.bg);
     canvas(
         |_, _, _| (),
         move |bounds, (), window, _| {
-            let color = |lane: &Lane| colors[lane.color % colors.len()];
+            let color = |lane: &Lane| {
+                let color = colors[lane.color % colors.len()];
+                match &kin {
+                    Some(kin) if !kin.contains(&lane.color) => color.opacity(FAINT),
+                    _ => color,
+                }
+            };
             let x = |lane: &Lane| bounds.left() + center(lane.column, columns);
             // The border of the row is crossed too.
             let (top, bottom) = (bounds.top(), bounds.bottom() + px(1.0));
@@ -106,7 +124,7 @@ mod tests {
                 ..Commit::default()
             })
             .collect();
-        let rows = graph(&heads);
+        let rows = graph(&heads, false);
         assert_eq!(columns(&rows, 6), 6);
         assert_eq!(columns(&rows[..2], 6), 2);
         assert_eq!(columns(&[], 6), 0);

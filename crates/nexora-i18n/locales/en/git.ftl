@@ -638,3 +638,13 @@ git-submodules-backTitle = Leave the current commit?
 git-submodules-backConfirm = Put back
 git-submodules-backWhat = A submodule is on another commit than the one this repository asks for. It goes back to it; commits made there on no branch may be lost.
 git-desktop-wiki = Wiki
+git-history-chosenBranches = Choose…
+git-history-firstParent = Main line only, without the merged commits
+git-graph-title = Branches of the graph
+git-graph-search = Search a branch
+git-graph-change = Change
+git-graph-show = { $count ->
+        [one] Show { $count } branch
+       *[other] Show { $count } branches
+    }
+git-graph-tooMany = { $count } branches at most.

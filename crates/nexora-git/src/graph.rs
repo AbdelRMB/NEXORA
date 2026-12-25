@@ -2,6 +2,8 @@
 //! join it to its parents, computed from the parents alone. The commits
 //! must come children first (`git log --date-order`).
 
+use std::collections::HashSet;
+
 use crate::log::Commit;
 
 /// A line of the graph in one row: its column and its colour number.
@@ -56,10 +58,39 @@ fn free(lanes: &mut Vec<Option<Waiting<'_>>>) -> usize {
     })
 }
 
-/// One row per commit. A line stays in its column until it ends, so that
-/// nothing moves when the next page is added.
+/// The lines related to the commit `hash`: those of the commits it comes
+/// from and of those that come from it, by their colour number. Empty when
+/// it is not among `commits`, whose rows are `rows`.
 #[must_use]
-pub fn graph(commits: &[Commit]) -> Vec<GraphRow> {
+pub fn kin(commits: &[Commit], rows: &[GraphRow], hash: &str) -> HashSet<usize> {
+    let Some(at) = commits.iter().position(|c| c.hash == hash) else {
+        return HashSet::new();
+    };
+    // Children first: its descendants are above, its ancestors below.
+    let mut below: HashSet<&str> = HashSet::from([hash]);
+    let mut related = vec![false; commits.len()];
+    for (i, commit) in commits.iter().enumerate().skip(at) {
+        if below.contains(commit.hash.as_str()) {
+            related[i] = true;
+            below.extend(commit.parents.iter().map(String::as_str));
+        }
+    }
+    let mut above: HashSet<&str> = HashSet::from([hash]);
+    for (i, commit) in commits.iter().enumerate().take(at).rev() {
+        if commit.parents.iter().any(|p| above.contains(p.as_str())) {
+            related[i] = true;
+            above.insert(&commit.hash);
+        }
+    }
+    let nodes = rows.iter().zip(related).filter(|(_, related)| *related);
+    nodes.map(|(row, _)| row.node.color).collect()
+}
+
+/// One row per commit. A line stays in its column until it ends, so that
+/// nothing moves when the next page is added. With `first_parent`, a merge
+/// has only the line of its first parent: the others were not read.
+#[must_use]
+pub fn graph(commits: &[Commit], first_parent: bool) -> Vec<GraphRow> {
     let mut lanes: Vec<Option<Waiting<'_>>> = Vec::new();
     let mut colors = 0;
     let mut next_color = || {
@@ -89,7 +120,8 @@ pub fn graph(commits: &[Commit]) -> Vec<GraphRow> {
             color: next_color(),
         });
         let mut to_below: Vec<Lane> = Vec::new();
-        for (i, parent) in commit.parents.iter().enumerate() {
+        let parents = if first_parent { 1 } else { usize::MAX };
+        for (i, parent) in commit.parents.iter().take(parents).enumerate() {
             if i == 0 {
                 // The first parent follows in the same column.
                 lanes[node.column] = Some(Waiting {
@@ -132,7 +164,7 @@ pub fn graph(commits: &[Commit]) -> Vec<GraphRow> {
 
 #[cfg(test)]
 mod tests {
-    use super::{GraphRow, graph};
+    use super::{GraphRow, graph, kin};
     use crate::log::Commit;
 
     /// Commits written `hash parent parent…`, newest first.
@@ -148,7 +180,7 @@ mod tests {
                 }
             })
             .collect();
-        graph(&commits)
+        graph(&commits, false)
     }
 
     fn columns(rows: &[GraphRow]) -> Vec<usize> {
@@ -201,5 +233,37 @@ mod tests {
     #[test]
     fn a_parent_given_twice_is_one_line() {
         assert_eq!(rows(&["m a a", "a"])[0].to_below.len(), 1);
+    }
+
+    fn commits(list: &[&str]) -> Vec<Commit> {
+        list.iter()
+            .map(|line| {
+                let mut words = line.split(' ').map(str::to_string);
+                Commit {
+                    hash: words.next().unwrap(),
+                    parents: words.collect(),
+                    ..Commit::default()
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn only_the_first_parent_is_followed_when_asked() {
+        let commits = commits(&["m a b", "a r", "r"]);
+        assert_eq!(graph(&commits, false)[0].width(), 2);
+        assert!(graph(&commits, true).iter().all(|r| r.width() == 1));
+    }
+
+    #[test]
+    fn a_commit_is_related_to_what_it_comes_from_and_leads_to() {
+        // `x` and `y` leave `r`; `m` merges `x` in the main line.
+        let commits = commits(&["y1 r", "m a x1", "x1 r", "a r", "r"]);
+        let rows = graph(&commits, false);
+        let line = |i: usize| rows[i].node.color;
+        let of_x = kin(&commits, &rows, "x1");
+        assert!(of_x.contains(&line(1)) && of_x.contains(&line(2)));
+        assert_eq!(of_x.contains(&line(0)), line(0) == line(4));
+        assert!(kin(&commits, &rows, "gone").is_empty());
     }
 }

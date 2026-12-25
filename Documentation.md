@@ -670,3 +670,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-25 | 0.1.0-alpha.19 | Onglet Dépendances : nouvelles versions et failles connues (deps.dev), avec l'accord de l'utilisateur |
 | 2026-12-25 | 0.1.0-alpha.19 | GitHub : onglet Wiki du dépôt courant, lecture et modification |
 | 2026-12-25 | 0.1.0-alpha.19 | Serveurs locaux : ports écoutés, projet de chacun, arrêt d'un programme |
+| 2026-12-25 | 0.1.0-alpha.19 | Graphe des branches : choix des branches, ligne principale seule, lignes liées au commit choisi |

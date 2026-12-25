@@ -49,8 +49,8 @@ pub use desktop::{
 };
 pub use diff::{Diff, DiffOptions, DiffSide, LARGE_DIFF, MAX_FILE_VERSION, Versions, without_secret_files};
 pub use exec::{Git, Info, PROCESS_CATEGORY, Progress, redact};
-pub use graph::{GraphRow, Lane, graph};
-pub use log::{Commit, LogOptions, MAX_LOG_PAGE, is_hash, parse_log};
+pub use graph::{GraphRow, Lane, graph, kin};
+pub use log::{Commit, LogOptions, MAX_LOG_PAGE, MAX_LOG_REFERENCES, is_hash, parse_log};
 pub use merge::{MAX_PREVIEW_FILES, MergeMode, MergePreview};
 pub use ops::{MAX_MESSAGE, PullStrategy, PushOptions};
 pub use partial::{LineAction, LineAt};

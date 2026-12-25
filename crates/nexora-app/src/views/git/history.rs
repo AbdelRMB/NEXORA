@@ -1,6 +1,7 @@
 //! The History part: commits by page (this branch or all branches, one
 //! file, a search), and the files of the commit selected.
 
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use gpui::{
@@ -15,7 +16,7 @@ use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, text};
-use nexora_widgets::choice::{Choice, SegmentedControl};
+use nexora_widgets::choice::{Checkbox, Choice, SegmentedControl};
 use nexora_widgets::data::RelativeTime;
 use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner};
 use nexora_widgets::input::SearchInput;
@@ -24,6 +25,7 @@ use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
 use super::diff::{self, Prepared};
+use super::graph_branches::{Chosen, GraphBranches};
 use super::{GitView, Loaded, faint, graph};
 use crate::git::Details;
 
@@ -36,14 +38,30 @@ const ROW: f32 = 44.0;
 /// column of the GitHub section.
 const GRAPH_COLUMNS: (usize, usize) = (10, 6);
 
-/// All branches, the file, the search.
-type Query = (bool, String, String);
+/// Which commits are read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+enum Scope {
+    /// Those of the current branch.
+    #[default]
+    Current,
+    /// Those of every branch.
+    All,
+    /// Those of these branches.
+    Chosen(Vec<String>),
+}
+
+/// The branches and whether only their main line is read, the file, the
+/// search.
+type Query = (Scope, bool, String, String);
 
 /// What the History part remembers.
 pub(super) struct State {
     search: Entity<SearchInput>,
     text: String,
-    all: bool,
+    scope: Scope,
+    /// Merges without the commits they brought.
+    first_parent: bool,
+    pub(super) choosing: Option<(Entity<GraphBranches>, Subscription)>,
     path: String,
     commits: Loaded<Vec<Commit>>,
     /// The graph beside the commits; empty for a search or one file,
@@ -55,6 +73,8 @@ pub(super) struct State {
     read: (u64, Query),
     pub(super) loaded_once: bool,
     selected: Option<String>,
+    /// The lines related to the commit selected.
+    kin: Option<Rc<HashSet<usize>>>,
     detail: Option<Loaded<(Commit, Rc<Prepared>, bool)>>,
 }
 
@@ -77,7 +97,9 @@ impl State {
         Self {
             search,
             text: String::new(),
-            all: false,
+            scope: Scope::default(),
+            first_parent: false,
+            choosing: None,
             path: String::new(),
             commits: Loaded::Loading,
             graph: Vec::new(),
@@ -85,6 +107,7 @@ impl State {
             read: (0, Query::default()),
             loaded_once: false,
             selected: None,
+            kin: None,
             detail: None,
         }
     }
@@ -140,7 +163,8 @@ impl GitView {
     /// Reads the first page again, or the next one (`more`).
     pub(super) fn load_history(&mut self, more: bool, window: &mut Window, cx: &mut Context<Self>) {
         let query = (
-            self.history.all,
+            self.history.scope.clone(),
+            self.history.first_parent,
             self.history.path.clone(),
             self.history.text.clone(),
         );
@@ -162,7 +186,12 @@ impl GitView {
             0
         };
         let options = LogOptions {
-            all: self.history.all,
+            all: self.history.scope == Scope::All,
+            references: match &self.history.scope {
+                Scope::Chosen(branches) => branches.clone(),
+                _ => Vec::new(),
+            },
+            first_parent: self.history.first_parent,
             path: self.history.path.clone(),
             search: self.history.text.clone(),
             graph: self.history.path.is_empty() && self.history.text.is_empty(),
@@ -170,7 +199,7 @@ impl GitView {
             max: PAGE,
             ..LogOptions::default()
         };
-        let graphed = options.graph;
+        let (graphed, first_parent) = (options.graph, options.first_parent);
         self.work(
             window,
             cx,
@@ -187,9 +216,10 @@ impl GitView {
                             (commits, _) => *commits = Loaded::Ready(page),
                         }
                         this.history.graph = match &this.history.commits {
-                            Loaded::Ready(c) if graphed => nexora_git::graph(c),
+                            Loaded::Ready(c) if graphed => nexora_git::graph(c, first_parent),
                             _ => Vec::new(),
                         };
+                        this.follow_kin();
                     }
                     Err(e) => this.history.commits = Loaded::Failed(e),
                 }
@@ -197,8 +227,41 @@ impl GitView {
         );
     }
 
+    /// Finds the lines related to the commit selected.
+    fn follow_kin(&mut self) {
+        let history = &mut self.history;
+        history.kin = match (&history.commits, &history.selected) {
+            (Loaded::Ready(commits), Some(hash)) => {
+                let kin = nexora_git::kin(commits, &history.graph, hash);
+                (!kin.is_empty()).then(|| Rc::new(kin))
+            }
+            _ => None,
+        };
+    }
+
+    /// Opens the choice of the branches of the graph.
+    fn choose_branches(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (service, id) = (self.service.clone(), self.id.clone());
+        let chosen = match &self.history.scope {
+            Scope::Chosen(branches) => branches.clone(),
+            _ => Vec::new(),
+        };
+        let dialog = cx.new(|cx| GraphBranches::new(service, id, &chosen, window, cx));
+        let answered = cx.subscribe_in(&dialog, window, |this, _, e: &Chosen, window, cx| {
+            this.history.choosing = None;
+            if let Some(branches) = &e.0 {
+                this.history.scope = Scope::Chosen(branches.clone());
+                this.load_history(false, window, cx);
+            }
+            cx.notify();
+        });
+        self.history.choosing = Some((dialog, answered));
+        cx.notify();
+    }
+
     fn select_commit(&mut self, hash: String, window: &mut Window, cx: &mut Context<Self>) {
         self.history.selected = Some(hash.clone());
+        self.follow_kin();
         self.history.detail = Some(Loaded::Loading);
         let wanted = hash.clone();
         self.work(
@@ -454,6 +517,45 @@ impl GitView {
             .into_any_element()
     }
 
+    /// The branches chosen, with what changes them, and the main line only.
+    fn graph_options(&self, theme: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let this = cx.entity().downgrade();
+        let mut out = Vec::new();
+        if let Scope::Chosen(branches) = &self.history.scope {
+            out.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(faint(branches.join(", "), theme).flex_1().truncate())
+                    .child(
+                        Button::new("git-history-choose", msg!("git-graph-change"))
+                            .size(ButtonSize::Xs)
+                            .variant(ButtonVariant::Ghost)
+                            .on_click(cx.listener(|this, _, window, cx| this.choose_branches(window, cx))),
+                    )
+                    .into_any_element(),
+            );
+        }
+        if self.history.path.is_empty() {
+            out.push(
+                Checkbox::new(
+                    "git-history-first-parent",
+                    msg!("git-history-firstParent"),
+                    self.history.first_parent,
+                )
+                .on_change(move |on, window, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        this.history.first_parent = on;
+                        this.load_history(false, window, cx);
+                    });
+                })
+                .into_any_element(),
+            );
+        }
+        out
+    }
+
     /// The left column of the history: search, scope, file filter, commits.
     #[allow(clippy::too_many_lines, reason = "the filters and the list")]
     pub(super) fn history_sidebar(
@@ -473,12 +575,21 @@ impl GitView {
             vec![
                 Choice::new("current", msg!("git-history-currentBranch")),
                 Choice::new("all", msg!("git-history-allBranches")),
+                Choice::new("chosen", msg!("git-history-chosenBranches")),
             ],
-            if self.history.all { "all" } else { "current" },
+            match self.history.scope {
+                Scope::Current => "current",
+                Scope::All => "all",
+                Scope::Chosen(_) => "chosen",
+            },
         )
         .on_change(move |value, window, cx| {
             let _ = this.update(cx, |this, cx| {
-                this.history.all = value.as_ref() == "all";
+                this.history.scope = match value.as_ref() {
+                    "all" => Scope::All,
+                    "chosen" => return this.choose_branches(window, cx),
+                    _ => Scope::Current,
+                };
                 this.load_history(false, window, cx);
             });
         });
@@ -518,11 +629,10 @@ impl GitView {
                             .map(|i| match commits.get(i) {
                                 Some(commit) => {
                                     let merge = commit.parents.len() > 1;
-                                    let cell = this
-                                        .history
-                                        .graph
-                                        .get(i)
-                                        .map(|row| graph::cell(row.clone(), columns, merge, &theme));
+                                    let cell = this.history.graph.get(i).map(|row| {
+                                        let kin = this.history.kin.clone();
+                                        graph::cell(row.clone(), columns, merge, kin, &theme)
+                                    });
                                     this.commit_row(commit, cell, narrow, &theme, cx)
                                 }
                                 None => Self::more_row(cx),
@@ -545,6 +655,7 @@ impl GitView {
                 .p(px(8.0))
                 .child(self.history.search.clone())
                 .child(scope)
+                .children(self.graph_options(theme, cx))
                 .when(!self.history.path.is_empty(), |d| {
                     d.child(
                         div()

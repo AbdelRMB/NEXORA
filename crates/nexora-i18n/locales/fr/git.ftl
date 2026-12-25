@@ -639,3 +639,13 @@ git-submodules-backTitle = Quitter le commit actuel ?
 git-submodules-backConfirm = Remettre
 git-submodules-backWhat = Un sous-module est sur un autre commit que celui demandé par ce dépôt. Il y revient ; les commits faits là sur aucune branche peuvent être perdus.
 git-desktop-wiki = Wiki
+git-history-chosenBranches = Choisir…
+git-history-firstParent = Ligne principale seulement, sans les commits fusionnés
+git-graph-title = Branches du graphe
+git-graph-search = Rechercher une branche
+git-graph-change = Changer
+git-graph-show = { $count ->
+        [one] Afficher { $count } branche
+       *[other] Afficher { $count } branches
+    }
+git-graph-tooMany = { $count } branches au plus.

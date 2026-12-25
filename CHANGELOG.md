@@ -100,6 +100,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Dépendances d’un projet : chercher les nouvelles versions et les failles connues, avec votre accord.
 - GitHub : lire et modifier le wiki d’un dépôt.
 - Statistiques : les serveurs locaux (ports écoutés), leur projet, et de quoi les ouvrir ou les arrêter.
+- Historique Git : graphe des branches que vous choisissez, ligne principale seule, et mise en avant des lignes liées au commit choisi.
 
 ### Corrigé
 
@@ -117,6 +118,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Page Projets : l’état Git des projets affichés est lu tout de suite, sans devoir ouvrir ou rafraîchir chaque projet.
 - Tableau de bord : les terminaux actifs affichent leur nom.
 - Onglet Fichiers : le champ de recherche n’est plus écrasé par les boutons.
+- L'historique d'une branche qui porte le nom d'un fichier se lit.
 
 ### Modifié
 

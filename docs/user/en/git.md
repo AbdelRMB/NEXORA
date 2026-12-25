@@ -18,7 +18,7 @@ The three buttons are at the top of the tab. A pull that would need a merge tell
 
 - `Ctrl+Shift+B` opens the branches: create, switch, rename, delete, compare, merge, rebase.
 - A merge, a rebase or a reset shows what it will do before it starts: commits, files and conflicts expected.
-- The history can be searched, shows the graph of the branches, and offers cherry-pick, revert, tags and reset on each commit.
+- The history can be searched, shows the graph of the branches (all or those you choose; a commit you select brings out the lines related to it), and offers cherry-pick, revert, tags and reset on each commit.
 - *Worktrees and submodules* opens a branch in another folder, without leaving yours, and downloads the repositories this one needs.
 - Stashes keep your changes aside; *Discard* keeps a copy, so that you can get back a change discarded by mistake.
 

@@ -898,7 +898,7 @@ fn the_history_of_the_graph_comes_children_first() {
         let later = |p: &String| commits[i + 1..].iter().any(|c| &c.hash == p);
         assert!(c.parents.iter().all(later), "{c:?}");
     }
-    let rows = crate::graph(&commits);
+    let rows = crate::graph(&commits, false);
     assert_eq!(rows.iter().map(crate::GraphRow::width).max(), Some(2));
     assert_eq!(rows[3].from_above.len(), 2);
     // By pages, the same list.
@@ -945,4 +945,39 @@ fn files_are_listed_and_ignored_ones_recognised() {
     assert_eq!(ask(&["new.txt"]).unwrap().len(), 0);
     assert_eq!(ask(&[]).unwrap().len(), 0);
     assert_eq!(ask(&["../x"]).unwrap_err().code(), ErrorCode::PathInvalid);
+}
+
+#[test]
+fn the_history_of_the_branches_chosen_or_of_the_main_line_only() {
+    let git = git_or_skip!();
+    let n = never();
+    let r = Repo::new();
+    r.commit("init", &[("a.txt", "a\n")]);
+    for branch in ["one", "two"] {
+        r.git(&["checkout", "-q", "-b", branch, "main"]);
+        r.commit(branch, &[(branch, "x\n")]);
+    }
+    r.git(&["checkout", "-q", "main"]);
+    r.git(&["merge", "-q", "--no-ff", "-m", "merge one", "one"]);
+    let subjects = |options: LogOptions| {
+        let page = git.log(&r.dir, &options, &n).unwrap();
+        let mut subjects: Vec<String> = page.into_iter().map(|c| c.subject).collect();
+        subjects.sort();
+        subjects
+    };
+    let chosen = |names: &[&str]| LogOptions {
+        references: names.iter().map(ToString::to_string).collect(),
+        graph: true,
+        ..LogOptions::default()
+    };
+    assert_eq!(subjects(chosen(&["one", "two"])), ["init", "one", "two"]);
+    let main_line = LogOptions {
+        first_parent: true,
+        ..chosen(&["main"])
+    };
+    assert_eq!(subjects(main_line), ["init", "merge one"]);
+    let refused = |options| git.log(&r.dir, &options, &n).unwrap_err().code();
+    assert_eq!(refused(chosen(&["--output=x"])), ErrorCode::GitRefInvalid);
+    let many = vec!["main"; crate::MAX_LOG_REFERENCES + 1];
+    assert_eq!(refused(chosen(&many)), ErrorCode::InvalidArgument);
 }
