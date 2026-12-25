@@ -184,12 +184,7 @@ fn hidden_by_system(_: &Metadata) -> bool {
 }
 
 pub(crate) fn read_error(path: &str, e: &std::io::Error) -> AppError {
-    let code = match e.kind() {
-        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => ErrorCode::PathNotFound,
-        std::io::ErrorKind::PermissionDenied => ErrorCode::PathAccessDenied,
-        _ => ErrorCode::Internal,
-    };
-    AppError::new(code).param("path", path)
+    AppError::new(ErrorCode::of_io(e)).param("path", path)
 }
 
 /// Whether a link leads to a network share, straight or through other links:

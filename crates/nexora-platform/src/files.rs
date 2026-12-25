@@ -74,11 +74,7 @@ impl FileAttributes {
 /// Maps an I/O error on `path` to an application error.
 #[must_use]
 pub fn path_error(error: io::Error, path: &Path) -> AppError {
-    let code = match error.kind() {
-        io::ErrorKind::NotFound => ErrorCode::PathNotFound,
-        io::ErrorKind::PermissionDenied => ErrorCode::PathAccessDenied,
-        _ => ErrorCode::Internal,
-    };
+    let code = ErrorCode::of_io(&error);
     let err = AppError::new(code).with_cause(error);
     if code == ErrorCode::Internal {
         err

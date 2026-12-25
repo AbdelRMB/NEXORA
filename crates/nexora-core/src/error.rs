@@ -60,6 +60,8 @@ error_codes! {
     PathTooLong = "PATH_TOO_LONG",
     /// Something of this name is already there.
     PathExists = "PATH_EXISTS",
+    /// No room left to write.
+    DiskFull = "DISK_FULL",
     // Database.
     DbUnavailable = "DB_UNAVAILABLE",
     DbMigrationFailed = "DB_MIGRATION_FAILED",
@@ -170,6 +172,19 @@ error_codes! {
 }
 
 impl ErrorCode {
+    /// The code of an error on a file or a folder: `PATH_NOT_FOUND`,
+    /// `PATH_ACCESS_DENIED`, `DISK_FULL`, otherwise `INTERNAL`.
+    #[must_use]
+    pub fn of_io(error: &std::io::Error) -> Self {
+        use std::io::ErrorKind;
+        match error.kind() {
+            ErrorKind::NotFound | ErrorKind::NotADirectory => ErrorCode::PathNotFound,
+            ErrorKind::PermissionDenied => ErrorCode::PathAccessDenied,
+            ErrorKind::StorageFull | ErrorKind::QuotaExceeded => ErrorCode::DiskFull,
+            _ => ErrorCode::Internal,
+        }
+    }
+
     /// Whether retrying the same operation later may succeed.
     #[must_use]
     pub const fn is_retryable(self) -> bool {

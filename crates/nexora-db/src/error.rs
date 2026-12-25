@@ -5,7 +5,7 @@ use rusqlite::ErrorCode as Sqlite;
 
 /// Converts a database error: `NOT_FOUND` for a missing row, `DB_BUSY` when
 /// the database stayed locked, `DB_CORRUPTED` for a damaged file,
-/// `DB_UNAVAILABLE` when it cannot be read or written, `CONFLICT` for a
+/// `DISK_FULL`, `DB_UNAVAILABLE` when it cannot be read or written, `CONFLICT` for a
 /// constraint; `INTERNAL` otherwise. The SQLite message is kept as the cause,
 /// for the logs only.
 #[must_use]
@@ -16,11 +16,10 @@ pub fn err(e: rusqlite::Error) -> AppError {
         rusqlite::Error::SqliteFailure(f, _) => match f.code {
             Sqlite::DatabaseBusy | Sqlite::DatabaseLocked => ErrorCode::DbBusy,
             Sqlite::DatabaseCorrupt | Sqlite::NotADatabase => ErrorCode::DbCorrupted,
-            Sqlite::CannotOpen
-            | Sqlite::PermissionDenied
-            | Sqlite::ReadOnly
-            | Sqlite::DiskFull
-            | Sqlite::SystemIoFailure => ErrorCode::DbUnavailable,
+            Sqlite::DiskFull => ErrorCode::DiskFull,
+            Sqlite::CannotOpen | Sqlite::PermissionDenied | Sqlite::ReadOnly | Sqlite::SystemIoFailure => {
+                ErrorCode::DbUnavailable
+            }
             Sqlite::ConstraintViolation => ErrorCode::Conflict,
             _ => ErrorCode::Internal,
         },

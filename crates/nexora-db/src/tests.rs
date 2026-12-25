@@ -329,3 +329,79 @@ fn the_ci_of_a_branch_is_replaced_and_forgotten() {
         .unwrap();
     assert_eq!(db.read(|c| q::list_github_ci(c).db()).unwrap(), []);
 }
+
+/// Set to the folder of the database in the program killed below.
+const VICTIM: &str = "NEXORA_TEST_VICTIM";
+
+/// Not a test: run by `a_program_killed_while_writing_loses_nothing`.
+#[test]
+#[ignore = "started, then killed, by another test"]
+fn victim() {
+    let Ok(dir) = std::env::var(VICTIM) else { return };
+    let db = Db::open(&std::path::Path::new(&dir).join("nexora.db")).unwrap();
+    for n in 0..u64::MAX {
+        db.write(|tx| {
+            for key in ["left", "right"] {
+                let row = app_meta::SetMetaParams {
+                    key: key.into(),
+                    value: n.to_string(),
+                };
+                app_meta::set_meta(tx, &row).db()?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
+}
+
+#[test]
+fn a_program_killed_while_writing_loses_nothing() {
+    let (dir, db) = migrated();
+    drop(db);
+    let mut last = 0;
+    for _ in 0..4 {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::victim", "--ignored"])
+            .env(VICTIM, dir.path().join("dir with space#1"))
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(700));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let db = Db::open(&dir.path().join("dir with space#1").join("nexora.db")).unwrap();
+        backups::integrity_check(&db).unwrap();
+        let read = |key: &str| {
+            db.read(|c| app_meta::get_meta(c, key).db())
+                .unwrap()
+                .parse::<u64>()
+                .unwrap()
+        };
+        assert_eq!(read("left"), read("right"), "half a transaction");
+        last = last.max(read("left"));
+    }
+    assert!(last > 0);
+}
+
+#[test]
+fn a_database_locked_by_another_program_is_said_busy() {
+    let (dir, db) = migrated();
+    let file = dir.path().join("dir with space#1").join("nexora.db");
+    let other = Connection::open(file).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let write = || {
+        let row = app_meta::SetMetaParams {
+            key: "k".into(),
+            value: "v".into(),
+        };
+        db.write(|tx| app_meta::set_meta(tx, &row).db())
+    };
+    let refused = write().unwrap_err();
+    assert_eq!(refused.code(), ErrorCode::DbBusy);
+    assert!(refused.code().is_retryable());
+    // Reading goes on, and writing starts again with the lock released.
+    db.read(|c| c.query_row("SELECT 1", [], |r| r.get::<_, i64>(0)).db())
+        .unwrap();
+    other.execute_batch("ROLLBACK").unwrap();
+    write().unwrap();
+}

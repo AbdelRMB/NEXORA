@@ -37,12 +37,7 @@ pub struct Snippets {
 }
 
 fn file_error(path: &Path, e: &std::io::Error) -> AppError {
-    let code = if e.kind() == std::io::ErrorKind::NotFound {
-        ErrorCode::NotFound
-    } else {
-        ErrorCode::Internal
-    };
-    AppError::new(code).param("path", path.to_string_lossy())
+    AppError::new(ErrorCode::of_io(e)).param("path", path.to_string_lossy())
 }
 
 impl Snippets {
