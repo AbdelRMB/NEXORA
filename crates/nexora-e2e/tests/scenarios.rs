@@ -1752,3 +1752,66 @@ fn discussions_are_read_and_written() {
     app.shot("discussion-new");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_board_is_shown_and_its_cards_moved() {
+    let world = World::new();
+    world.repository("demo");
+    administered(&world);
+    world.github.with(|s| {
+        s.scopes = "repo, read:org, project".into();
+        s.graphql.push(("viewer { projectsV2".into(), json!({"data": {"viewer": {"projectsV2": {"nodes": [
+            {"id": "B1", "number": 1, "title": "Roadmap", "closed": false, "owner": {"login": "octo"}}]}}}})));
+        s.graphql.push(("node(id".into(), json!({"data": {"node": {"id": "B1", "title": "Roadmap", "url": "https://github.com/users/octo/projects/1",
+            "viewerCanUpdate": true,
+            "fields": {"nodes": [
+                {"id": "T", "name": "Title", "dataType": "TITLE"},
+                {"id": "S", "name": "Status", "dataType": "SINGLE_SELECT", "options": [
+                    {"id": "todo", "name": "Todo", "color": "GREEN"},
+                    {"id": "doing", "name": "In progress", "color": "YELLOW"},
+                    {"id": "done", "name": "Done", "color": "PURPLE"}]},
+                {"id": "E", "name": "Estimate", "dataType": "NUMBER"},
+                {"id": "D", "name": "Target", "dataType": "DATE"}]},
+            "items": {"pageInfo": {"hasNextPage": false}, "nodes": [
+                {"id": "I1", "content": {"__typename": "Issue", "number": 7, "title": "The window forgets its size",
+                    "state": "OPEN", "url": "https://github.com/octo/demo/issues/7", "repository": {"nameWithOwner": "octo/demo"}},
+                 "fieldValues": {"nodes": [{}, {"optionId": "todo", "field": {"id": "S"}},
+                    {"number": 3.0, "field": {"id": "E"}}, {"date": "2027-01-15", "field": {"id": "D"}}]}},
+                {"id": "I2", "content": {"__typename": "PullRequest", "number": 9, "title": "Faster start",
+                    "state": "MERGED", "url": "https://github.com/octo/demo/pull/9", "repository": {"nameWithOwner": "octo/demo"}},
+                 "fieldValues": {"nodes": [{"optionId": "done", "field": {"id": "S"}}]}},
+                {"id": "I3", "content": {"__typename": "DraftIssue", "title": "Write the guide"},
+                 "fieldValues": {"nodes": []}},
+                {"id": "I4", "isArchived": true, "content": {"__typename": "DraftIssue", "title": "Old"}}]}}}})));
+        s.graphql.push(("updateProjectV2ItemFieldValue".into(), json!({"data": {}})));
+        s.graphql.push(("addProjectV2DraftIssue".into(), json!({"data": {}})));
+    });
+    let app = world.start();
+    connected(&app);
+    app.click(Control::TAB, &msg!("github-page-projects"));
+    app.click_named(Control::BUTTON, "The window forgets its size");
+    app.find(Control::BUTTON, &app.t(&msg!("github-boards-read")));
+    app.shot("board");
+    app.click_named(Control::COMBO_BOX, "Status");
+    app.click_named(Control::LIST_ITEM, "In progress");
+    wait_for("the card is moved", || {
+        world.github.with(|s| {
+            s.writes
+                .iter()
+                .any(|w| w.2["variables"]["input"]["value"]["singleSelectOptionId"] == "doing")
+        })
+    });
+    app.click(Control::RADIO, &msg!("github-boards-asList"));
+    app.fill(&app.t(&msg!("github-boards-add")), "Try the beta");
+    app.shot("board-list");
+    app.click(Control::BUTTON, &msg!("github-boards-addAction"));
+    wait_for("the draft is added", || {
+        world.github.with(|s| {
+            s.writes
+                .iter()
+                .any(|w| w.2["variables"]["input"]["title"] == "Try the beta")
+        })
+    });
+    app.close();
+}

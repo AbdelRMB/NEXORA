@@ -1175,6 +1175,9 @@ pub use account::{AccountChange, AccountPage};
 #[path = "github_explore.rs"]
 mod explore;
 pub use explore::{ExploreHome, OrgChange, OrgInside, PersonPage, RemoteRepository, RemoteSubject};
+#[path = "github_boards.rs"]
+mod boards;
+pub use boards::{BoardChange, Boards};
 #[path = "github_discussions.rs"]
 mod discussions;
 pub use discussions::DiscussionChange;

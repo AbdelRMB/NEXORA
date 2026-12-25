@@ -61,6 +61,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - - GitHub : onglet *Explorer* pour chercher des dépôts, du code, des issues, des PR et des comptes, consulter n’importe quel dépôt ou profil, gérer ses organisations et retrouver ses dépôts pas encore clonés.
 - - GitHub : voir et fermer les alertes de sécurité d’un dépôt, consulter ses statistiques (commits, contributeurs, visites, clones) et gérer ses paquets.
 - - GitHub : lire, lancer et commenter les discussions d’un dépôt, et retenir la réponse à une question.
+- - GitHub Projects : voir ses projets en tableau ou en liste, déplacer les cartes, modifier leurs champs, ajouter une issue, une PR ou un brouillon.
 
 ### Corrigé
 

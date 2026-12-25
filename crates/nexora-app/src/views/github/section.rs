@@ -78,6 +78,8 @@ pub(super) trait Section: Render + Sized + 'static {
     fn arrived(&mut self, _: &mut Window, _: &mut Context<Self>) {}
     /// A change was just done: its form can be emptied.
     fn done(&mut self, _: &mut Window, _: &mut Context<Self>) {}
+    /// A change was just refused.
+    fn failed(&mut self, _: &mut Window, _: &mut Context<Self>) {}
 
     /// Reads the data; what is shown stays until then.
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -133,7 +135,10 @@ pub(super) trait Section: Render + Sized + 'static {
                         this.done(window, cx);
                         this.load(window, cx);
                     }
-                    Err(e) => this.state_mut().error = Some(e),
+                    Err(e) => {
+                        this.state_mut().error = Some(e);
+                        this.failed(window, cx);
+                    }
                 }
                 cx.notify();
             });

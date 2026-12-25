@@ -20,6 +20,7 @@ use super::explore::ExploreView;
 use super::gists::GistsView;
 use super::my_pulls::MyPulls;
 use super::notifications::{Inbox, OpenSubject};
+use super::projects::{ProjectsView, ReadSubject};
 use super::repositories::{OpenHere, OpenProject, RepositoriesTable};
 use super::stars::{CloneUrl, StarsView};
 use crate::git::GitService;
@@ -36,6 +37,7 @@ enum Section {
     Current,
     Repositories,
     MyPulls,
+    Projects,
     Explore,
     Stars,
     Gists,
@@ -49,6 +51,7 @@ impl Section {
             Self::Current => "current",
             Self::Repositories => "repositories",
             Self::MyPulls => "pulls",
+            Self::Projects => "projects",
             Self::Explore => "explore",
             Self::Stars => "stars",
             Self::Gists => "gists",
@@ -61,6 +64,7 @@ impl Section {
         match key {
             "repositories" => Self::Repositories,
             "pulls" => Self::MyPulls,
+            "projects" => Self::Projects,
             "explore" => Self::Explore,
             "stars" => Self::Stars,
             "gists" => Self::Gists,
@@ -81,6 +85,7 @@ pub struct GitHubPage {
     table: Entity<RepositoriesTable>,
     current: Option<Entity<CurrentRepository>>,
     pulls: Option<Entity<MyPulls>>,
+    boards: Option<Entity<ProjectsView>>,
     explore: Option<Entity<ExploreView>>,
     stars: Option<Entity<StarsView>>,
     snippets: Snippets,
@@ -136,6 +141,7 @@ impl GitHubPage {
             table,
             current: None,
             pulls: None,
+            boards: None,
             explore: None,
             stars: None,
             snippets: services.snippets.clone(),
@@ -278,6 +284,21 @@ impl GitHubPage {
             );
             self.stars = Some(stars);
         }
+        if section == Section::Projects && self.boards.is_none() {
+            let github = self.github.clone();
+            let boards = cx.new(|cx| ProjectsView::new(github, window, cx));
+            self.subscriptions.push(cx.subscribe_in(
+                &boards,
+                window,
+                |this, _, e: &ReadSubject, window, cx| {
+                    this.show_section(Section::Explore, window, cx);
+                    if let Some(explore) = &this.explore {
+                        explore.update(cx, |v, cx| v.open_subject(e.0.clone(), e.1, cx));
+                    }
+                },
+            ));
+            self.boards = Some(boards);
+        }
         if section == Section::Explore && self.explore.is_none() {
             self.explore = Some(self.new_explore(window, cx));
         }
@@ -337,6 +358,7 @@ impl GitHubPage {
             TabItem::new("current", msg!("github-page-current")),
             TabItem::new("repositories", msg!("github-page-repositories")),
             TabItem::new("pulls", msg!("github-page-pulls")),
+            TabItem::new("projects", msg!("github-page-projects")),
             TabItem::new("explore", msg!("github-page-explore")),
             TabItem::new("stars", msg!("github-page-stars")),
             TabItem::new("gists", msg!("github-page-gists")),
@@ -361,6 +383,7 @@ impl Render for GitHubPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body: gpui::AnyElement = match self.section {
             Section::Current => self.current.clone().map(IntoElement::into_any_element),
+            Section::Projects => self.boards.clone().map(IntoElement::into_any_element),
             Section::Explore => self.explore.clone().map(IntoElement::into_any_element),
             Section::Stars => self.stars.clone().map(IntoElement::into_any_element),
             Section::Gists => self.gists.clone().map(IntoElement::into_any_element),

@@ -1489,3 +1489,34 @@ github-discussions-comments =
         [one] { $count } comment
        *[other] { $count } comments
     }
+github-page-projects = Projects
+github-boards-board = Project
+github-boards-grouping = Columns
+github-boards-none = No value
+github-boards-hidden = Item you cannot see
+github-boards-draft = Draft
+github-boards-card = Title
+github-boards-from = Origin
+github-boards-cards = Items of the project
+github-boards-empty = This project is empty.
+github-boards-noBoard = No project. Create one on GitHub, it will appear here.
+github-boards-noColumn = No field of this project makes columns. Show it as a list.
+github-boards-view = Display
+github-boards-asBoard = Board
+github-boards-asList = List
+github-boards-add = Item to add
+github-boards-addHint = owner/name#12, link, or title of a draft
+github-boards-addAction = Add
+github-boards-added = Added to the project
+github-boards-saved = Project updated
+github-boards-save = Save
+github-boards-archive = Archive
+github-boards-archived = Item archived
+github-boards-removeTitle = Remove this item from the project?
+github-boards-removeAction = Remove
+github-boards-removeWhat = The issue or the pull request stays in its repository. A draft is lost.
+github-boards-removed = Item removed
+github-boards-partial = Only the first 500 items are shown.
+github-boards-close = Close the item
+github-boards-read = Read the conversation
+github-boards-readOnly = You cannot change this project.

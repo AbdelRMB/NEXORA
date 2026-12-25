@@ -307,6 +307,8 @@ impl TasksView {
                     .px(px(8.0))
                     .pb(px(8.0))
                     .overflow_y_scroll()
+                    // Measured without anything, the area would seem to scroll.
+                    .when(cards.is_empty(), |d| d.child(div()))
                     .children(cards)
                     .children(more)
                     .scrollbar(),

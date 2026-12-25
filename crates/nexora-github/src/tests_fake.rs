@@ -1994,3 +1994,72 @@ fn discussions_are_read_and_written() {
     assert!(c.comment_discussion("D3", None, "  ").is_err());
     c.mark_answer("M1", false).unwrap();
 }
+
+#[test]
+fn a_board_is_read_and_changed() {
+    use crate::{CardKind, CardValue};
+    use serde_json::json;
+    let gh = github(1);
+    gh.with(|s| {
+        s.graphql.push(("node(id".into(), json!({"data": {"node": {"id": "B1", "title": "Roadmap", "url": "https://github.com/users/octo/projects/1",
+            "viewerCanUpdate": true,
+            "fields": {"nodes": [
+                {"id": "T", "name": "Title", "dataType": "TITLE"},
+                {"id": "S", "name": "Status", "dataType": "SINGLE_SELECT", "options": [
+                    {"id": "todo", "name": "Todo", "color": "GREEN"},
+                    {"id": "doing", "name": "In progress", "color": "YELLOW"},
+                    {"id": "done", "name": "Done", "color": "PURPLE"}]},
+                {"id": "E", "name": "Estimate", "dataType": "NUMBER"},
+                {"id": "D", "name": "Target", "dataType": "DATE"}]},
+            "items": {"pageInfo": {"hasNextPage": false}, "nodes": [
+                {"id": "I1", "content": {"__typename": "Issue", "number": 7, "title": "The window forgets its size",
+                    "state": "OPEN", "url": "https://github.com/octo/demo/issues/7", "repository": {"nameWithOwner": "octo/demo"}},
+                 "fieldValues": {"nodes": [{}, {"optionId": "todo", "field": {"id": "S"}},
+                    {"number": 3.0, "field": {"id": "E"}}, {"date": "2027-01-15", "field": {"id": "D"}}]}},
+                {"id": "I2", "content": {"__typename": "PullRequest", "number": 9, "title": "Faster start",
+                    "state": "MERGED", "url": "https://github.com/octo/demo/pull/9", "repository": {"nameWithOwner": "octo/demo"}},
+                 "fieldValues": {"nodes": [{"optionId": "done", "field": {"id": "S"}}]}},
+                {"id": "I3", "content": {"__typename": "DraftIssue", "title": "Write the guide"},
+                 "fieldValues": {"nodes": []}},
+                {"id": "I4", "isArchived": true, "content": {"__typename": "DraftIssue", "title": "Old"}}]}}}})));
+        s.graphql.push((
+            "issueOrPullRequest".into(),
+            json!({"data": {"repository": {"issueOrPullRequest": {"id": "N7"}}}}),
+        ));
+        for mutation in [
+            "updateProjectV2ItemFieldValue",
+            "clearProjectV2ItemFieldValue",
+            "addProjectV2ItemById",
+            "addProjectV2DraftIssue",
+            "deleteProjectV2Item",
+        ] {
+            s.graphql.push((mutation.into(), json!({"data": {}})));
+        }
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let c = &f.client;
+    let board = c.board("B1").unwrap();
+    assert_eq!(board.fields.len(), 3);
+    assert_eq!(board.cards.len(), 3);
+    assert_eq!(board.cards[0].values["E"], CardValue::Number(3.0));
+    assert_eq!(board.cards[1].kind, CardKind::Pull);
+    assert!(board.cards[1].closed);
+    let done = CardValue::Choice("done".into());
+    c.set_card_value("B1", "I1", "S", Some(&done)).unwrap();
+    c.set_card_value("B1", "I1", "S", None).unwrap();
+    let wrong = CardValue::Date("soon".into());
+    assert!(c.set_card_value("B1", "I1", "D", Some(&wrong)).is_err());
+    c.add_card("B1", "octo", "repo-1", 7).unwrap();
+    c.add_draft("B1", "Later").unwrap();
+    assert!(c.add_draft("B1", " ").is_err());
+    c.remove_card("B1", "I3", false).unwrap();
+    let sent = gh.with(|s| {
+        s.writes
+            .iter()
+            .map(|w| w.2["variables"]["input"].clone())
+            .collect::<Vec<_>>()
+    });
+    assert!(sent.iter().any(|i| i["value"]["singleSelectOptionId"] == "done"));
+    assert!(sent.iter().any(|i| i["contentId"] == "N7"));
+}

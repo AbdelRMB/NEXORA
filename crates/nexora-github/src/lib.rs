@@ -14,6 +14,7 @@ mod alerts;
 mod alias;
 mod artifacts;
 mod auth;
+mod boards;
 mod client;
 mod code;
 mod commits;
@@ -72,6 +73,10 @@ pub use artifacts::{Artifact, Cache, MAX_ARTIFACT};
 pub use auth::{
     ACCOUNT_CHANGED, Account, AccountChanged, Auth, AuthConfig, BASE_SCOPES, DEFAULT_OAUTH_URL, Device,
     EXTRA_SCOPES, User, valid_scopes,
+};
+pub use boards::{
+    Board, BoardField, BoardInfo, Card, CardKind, CardValue, FieldKind, FieldOption, parse_day,
+    parse_reference,
 };
 pub use client::{
     CONNECTION_CHANGED, Client, Config, ConnectionChanged, DEFAULT_API_URL, MAX_PAGES, Meta, Priority,

@@ -1493,3 +1493,34 @@ github-discussions-comments =
         [one] { $count } commentaire
        *[other] { $count } commentaires
     }
+github-page-projects = Projects
+github-boards-board = Projet
+github-boards-grouping = Colonnes
+github-boards-none = Sans valeur
+github-boards-hidden = Élément que vous ne pouvez pas voir
+github-boards-draft = Brouillon
+github-boards-card = Titre
+github-boards-from = Origine
+github-boards-cards = Éléments du projet
+github-boards-empty = Ce projet est vide.
+github-boards-noBoard = Aucun projet. Créez-en un sur GitHub, il apparaîtra ici.
+github-boards-noColumn = Aucun champ de ce projet ne forme de colonnes. Affichez-le en liste.
+github-boards-view = Affichage
+github-boards-asBoard = Tableau
+github-boards-asList = Liste
+github-boards-add = Élément à ajouter
+github-boards-addHint = propriétaire/nom#12, lien, ou titre d’un brouillon
+github-boards-addAction = Ajouter
+github-boards-added = Ajouté au projet
+github-boards-saved = Projet mis à jour
+github-boards-save = Enregistrer
+github-boards-archive = Archiver
+github-boards-archived = Élément archivé
+github-boards-removeTitle = Retirer cet élément du projet ?
+github-boards-removeAction = Retirer
+github-boards-removeWhat = L’issue ou la pull request reste dans son dépôt. Un brouillon est perdu.
+github-boards-removed = Élément retiré
+github-boards-partial = Seuls les 500 premiers éléments sont affichés.
+github-boards-close = Fermer l’élément
+github-boards-read = Lire la conversation
+github-boards-readOnly = Vous ne pouvez pas modifier ce projet.

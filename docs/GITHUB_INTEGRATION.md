@@ -173,6 +173,7 @@ La liste des projets et la page des dépôts montrent une icône pour le dernier
 | Profil, statut, adresses e-mail, clés SSH et GPG | Fait |
 | Chercher sur GitHub, consulter, étoiler, forker et cloner un dépôt quelconque, voir un profil | Fait |
 | Organisations : membres, équipes, dépôts, invitations | Fait |
+| Projects (v2) : tableaux, listes, champs, déplacement et ajout de cartes | Fait |
 | Discussions : catégories, lecture, création, réponses, réponse retenue | Fait |
 | Alertes de sécurité, avis, statistiques et paquets d’un dépôt | Fait |
 | Facturation, sécurité du compte (2FA, mot de passe, sessions) | Impossible par l'API : lien vers github.com |

@@ -266,6 +266,11 @@ impl ExploreView {
         self.load_detail(cx);
     }
 
+    /// Shows an issue or a pull request of any repository.
+    pub fn open_subject(&mut self, repository: String, number: u64, cx: &mut Context<Self>) {
+        self.open(Place::Subject(repository, number), cx);
+    }
+
     fn back(&mut self, cx: &mut Context<Self>) {
         self.trail.pop();
         self.load_detail(cx);

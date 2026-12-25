@@ -24,6 +24,7 @@ pub mod my_pulls;
 pub mod new_pull;
 pub mod notifications;
 pub mod page;
+pub mod projects;
 pub mod pulls;
 mod reactions;
 pub mod releases;
