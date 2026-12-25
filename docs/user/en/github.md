@@ -24,7 +24,7 @@ Add them in *Settings › GitHub*. The main account is used everywhere, unless y
 The *GitHub* page lists the GitHub repositories of the computer and compares them with github.com. For each one:
 
 - pull requests: read, review, comment, create, merge;
-- issues, projects and discussions;
+- issues, projects, discussions and wiki;
 - Actions: runs, steps, logs, start and cancel, secrets and variables;
 - releases, code, commits, statistics, security alerts and packages;
 - administration: access, rules of the branches, webhooks, Pages.

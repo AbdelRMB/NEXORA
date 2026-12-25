@@ -37,6 +37,7 @@ mod stash;
 mod status;
 mod tags;
 mod version;
+mod wiki;
 mod worktree;
 
 pub use activity::{is_mine, parse_activity};
@@ -74,6 +75,9 @@ pub use status::{
 };
 pub use tags::{TagRef, parse_remote_tags, parse_tags};
 pub use version::{MIN_VERSION, Version, parse_version};
+pub use wiki::{
+    MAX_WIKI_PAGE, MAX_WIKI_PAGES, WikiEdit, WikiOutcome, WikiPage, WikiText, wiki_page_named, wiki_url,
+};
 pub use worktree::{SubmoduleRef, SubmoduleState, Worktree, parse_worktrees};
 
 #[cfg(test)]
@@ -92,3 +96,5 @@ mod tests_ops;
 mod tests_real;
 #[cfg(test)]
 mod tests_status;
+#[cfg(test)]
+mod tests_wiki;

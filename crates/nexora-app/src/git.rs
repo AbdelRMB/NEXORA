@@ -259,7 +259,7 @@ impl GitService {
         }
     }
 
-    fn git(&self) -> &Git {
+    pub(crate) fn git(&self) -> &Git {
         &self.inner.git
     }
 

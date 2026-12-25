@@ -1780,6 +1780,49 @@ fn the_security_and_the_statistics_are_shown() {
 
 #[test]
 #[ignore = "opens a window: cargo xtask e2e"]
+fn a_wiki_is_read_and_written() {
+    let world = World::new();
+    world.repository("demo");
+    administered(&world);
+    let wiki = world.wiki(&[
+        ("Home.md", "# Welcome\n\nStart with [[the first steps|First Steps]], then [the settings](Settings).\n\n- [[Not written yet]]\n"),
+        ("First-Steps.md", "Install it, then run `demo`.\n\n```sh\ndemo --port 8080\n```\n"),
+        ("_Sidebar.md", "[[Home]]\n"),
+    ]);
+    let app = world.start();
+    administration(&app);
+    app.press(Key::Escape);
+    app.click(Control::TAB, &msg!("git-desktop-wiki"));
+    app.click_named(Control::LIST_ITEM, "First Steps");
+    app.click_named(Control::LIST_ITEM, "Home");
+    app.find(Control::BUTTON, &app.t(&msg!("github-wiki-edit")));
+    app.shot("wiki");
+    app.click(Control::BUTTON, &msg!("github-wiki-edit"));
+    app.fill(&app.t(&msg!("github-wiki-text")), "# Welcome back");
+    app.shot("wiki-edit");
+    // What is written is not lost by a click.
+    app.click_named(Control::LIST_ITEM, "First Steps");
+    app.shot("wiki-give-up");
+    app.click_last(Control::BUTTON, &app.t(&msg!("ui-confirm-cancel")));
+    app.click(Control::BUTTON, &msg!("github-wiki-save"));
+    let pages = || world.git(&wiki, &["show", "HEAD:Home.md"]);
+    wait_for("the page is sent", || pages().contains("# Welcome back"));
+
+    app.click(Control::BUTTON, &msg!("github-wiki-new"));
+    app.fill(&app.t(&msg!("github-wiki-title")), "Questions");
+    app.fill(&app.t(&msg!("github-wiki-text")), "None yet.");
+    app.click(Control::BUTTON, &msg!("github-wiki-create"));
+    app.find(Control::LIST_ITEM, "Questions");
+    app.click(Control::BUTTON, &msg!("github-wiki-delete"));
+    app.shot("wiki-delete");
+    app.click_last(Control::BUTTON, &app.t(&msg!("github-wiki-delete")));
+    app.gone("Questions");
+    let files = world.git(&wiki, &["ls-tree", "--name-only", "HEAD"]);
+    assert!(!files.contains("Questions"), "{files}");
+}
+
+#[test]
+#[ignore = "drives the real application: cargo xtask e2e"]
 fn discussions_are_read_and_written() {
     let world = World::new();
     world.repository("demo");

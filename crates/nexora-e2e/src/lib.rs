@@ -153,6 +153,30 @@ impl World {
         dir
     }
 
+    /// The wiki of `octo/demo` with these pages: a bare repository that Git
+    /// finds at the address of GitHub.
+    pub fn wiki(&self, pages: &[(&str, &str)]) -> PathBuf {
+        let (dir, bare) = (self.root.join("wiki"), self.root.join("demo.wiki.git"));
+        std::fs::create_dir(&dir).unwrap();
+        self.git(&dir, &["init", "-q", "-b", "master"]);
+        for (file, text) in pages {
+            Self::write(&dir, file, text);
+        }
+        self.git(&dir, &["add", "."]);
+        self.git(&dir, &["commit", "-q", "-m", "Pages"]);
+        self.git(&dir, &["clone", "-q", "--bare", ".", &bare.to_string_lossy()]);
+        let config = self.root.join("gitconfig");
+        let mut text = std::fs::read_to_string(&config).unwrap();
+        let path = bare.to_string_lossy().replace('\\', "/");
+        write!(
+            text,
+            "[url \"{path}\"]\n\tinsteadOf = https://github.com/octo/demo.wiki.git\n"
+        )
+        .unwrap();
+        std::fs::write(config, text).unwrap();
+        bare
+    }
+
     fn isolated<'a>(&self, command: &'a mut Command) -> &'a mut Command {
         command
             .env("GIT_CONFIG_GLOBAL", self.root.join("gitconfig"))

@@ -39,3 +39,4 @@ pub mod settings;
 pub mod sorting;
 pub mod stars;
 pub mod status;
+pub mod wiki;

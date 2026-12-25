@@ -351,6 +351,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         discovery: discovery.service().clone(),
         api_url: e2e_github(),
         extensions: extensions.clone(),
+        wikis: paths.cache.join("wikis"),
     });
     let environments =
         crate::environments::EnvService::new(db.clone(), store.clone(), projects.clone(), bus.clone());

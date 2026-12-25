@@ -24,7 +24,7 @@ Ajoutez-les dans *Paramètres › GitHub*. Le compte principal sert partout, sau
 La page *GitHub* liste les dépôts GitHub de l’ordinateur et les compare à github.com. Pour chacun :
 
 - pull requests : lire, relire, commenter, créer, fusionner ;
-- issues, projects et discussions ;
+- issues, projects, discussions et wiki ;
 - Actions : exécutions, étapes, logs, lancement et annulation, secrets et variables ;
 - releases, code, commits, statistiques, alertes de sécurité et paquets ;
 - administration : accès, règles des branches, webhooks, Pages.

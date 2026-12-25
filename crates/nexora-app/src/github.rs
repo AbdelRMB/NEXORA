@@ -4,7 +4,7 @@
 //! SSH aliases). Never runs `git fetch`.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -305,6 +305,8 @@ pub struct Deps {
     pub api_url: Option<String>,
     /// Whether GitHub is on.
     pub extensions: crate::extensions::Extensions,
+    /// The folder of the copies of the wikis.
+    pub wikis: PathBuf,
 }
 
 struct Inner {
@@ -318,6 +320,7 @@ struct Inner {
     git: GitService,
     discovery: Arc<nexora_discovery::Service>,
     extensions: crate::extensions::Extensions,
+    wikis: PathBuf,
     runner: nexora_process::Runner,
     background: Mutex<Option<(CancelToken, JoinHandle<()>)>>,
     watches: Mutex<actions::Watches>,
@@ -523,6 +526,7 @@ impl GitHubService {
                 git: deps.git,
                 discovery: deps.discovery,
                 extensions: deps.extensions,
+                wikis: deps.wikis,
                 runner: nexora_process::Runner::new(),
                 background: Mutex::new(None),
                 watches: Mutex::default(),
@@ -1271,6 +1275,9 @@ pub use discussions::DiscussionChange;
 #[path = "github_insights.rs"]
 mod insights;
 pub use insights::{CloseAlert, DeleteVersion, RepoPackages, RepoSecurity, RepoStats};
+#[path = "github_wiki.rs"]
+mod wiki;
+pub use wiki::Wiki;
 #[path = "github_gists.rs"]
 mod gists;
 pub use gists::{GistList, gist_drafts};

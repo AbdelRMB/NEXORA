@@ -47,6 +47,7 @@ use super::repo_picker::{RepoPicked, RepoPicker};
 use super::repo_settings::{RepoSettingsClosed, RepoSettingsDialog};
 use super::repository::{CloseInfo, RepositoryInfo};
 use super::sorting::{SortingClosed, SortingDialog};
+use super::wiki::{NewWikiPage, WikiList, WikiRead, WikiSelected, WikiShown, WikiView};
 use crate::git::{Details, GitService};
 use crate::github::{GitHubService, REPOSITORIES_CHANGED, Repo};
 use crate::projects::{CATALOGUE_CHANGED, Projects};
@@ -326,6 +327,7 @@ impl CurrentRepository {
         let (runs, run) = self.action_views(&id, window, cx);
         let (releases, release) = self.release_views(&id, window, cx);
         let (discussions, discussion) = self.discussion_views(&id, window, cx);
+        let (wiki, wiki_page) = self.wiki_views(&id, window, cx);
         let (code, page) = self.code_views(&id, window, cx);
         let commit_list = cx.new(|cx| CommitList::new(github.clone(), id.clone(), cx));
         self.project = Some(project);
@@ -345,6 +347,7 @@ impl CurrentRepository {
             view.with_actions(runs.into(), run.into(), cx);
             view.with_releases(releases.into(), release.into(), cx);
             view.with_discussions(discussions.into(), discussion.into(), cx);
+            view.with_wiki(wiki.into(), wiki_page.into(), cx);
             view.with_code(code.into(), page.into(), cx);
             view.with_commits(commit_list.into(), commit.into(), cx);
             view
@@ -485,6 +488,37 @@ impl CurrentRepository {
             move |_, _, e: &DiscussionChanged, cx| list.update(cx, |l, cx| l.changed(e.0, cx))
         }));
         (list, detail)
+    }
+
+    /// The pages of the wiki of `project`, and the one chosen.
+    fn wiki_views(
+        &mut self,
+        project: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<WikiList>, Entity<WikiView>) {
+        let (github, id) = (self.github.clone(), project.to_string());
+        let list = cx.new(|cx| WikiList::new(github.clone(), id.clone(), window, cx));
+        let page = cx.new(|cx| WikiView::new(github, id, window, cx));
+        self.pulls.push(cx.subscribe(&list, {
+            let page = page.clone();
+            move |_, _, e: &WikiRead, cx| page.update(cx, |p, cx| p.read(e.0.clone(), e.1.clone(), cx))
+        }));
+        self.pulls.push(cx.subscribe_in(&list, window, {
+            let page = page.clone();
+            move |_, _, picked: &WikiSelected, window, cx| {
+                page.update(cx, |p, cx| p.show(picked.0.clone(), window, cx));
+            }
+        }));
+        self.pulls.push(cx.subscribe_in(&list, window, {
+            let page = page.clone();
+            move |_, _, _: &NewWikiPage, window, cx| page.update(cx, |p, cx| p.write(window, cx))
+        }));
+        self.pulls.push(cx.subscribe(&page, {
+            let list = list.clone();
+            move |_, _, e: &WikiShown, cx| list.update(cx, |l, cx| l.follow(e, cx))
+        }));
+        (list, page)
     }
 
     /// The files of `project` on GitHub, and what is chosen there.

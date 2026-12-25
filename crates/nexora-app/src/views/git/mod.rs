@@ -78,6 +78,8 @@ pub enum Tab {
     Releases,
     /// Discussions (same layout, when given).
     Discussions,
+    /// The wiki (same layout, when given).
+    Wiki,
     /// The code on GitHub (same layout, when given).
     Code,
     /// The commits of this computer and of GitHub (same layout, when
@@ -108,6 +110,7 @@ impl Tab {
             Tab::Actions => "actions",
             Tab::Releases => "releases",
             Tab::Discussions => "discussions",
+            Tab::Wiki => "wiki",
             Tab::Code => "code",
             Tab::Commits => "commits",
         }
@@ -178,6 +181,8 @@ pub struct GitView {
     releases: Option<(gpui::AnyView, gpui::AnyView)>,
     /// The same for the discussions.
     discussions: Option<(gpui::AnyView, gpui::AnyView)>,
+    /// The same for the wiki.
+    wiki: Option<(gpui::AnyView, gpui::AnyView)>,
     /// The same for the code on GitHub.
     code: Option<(gpui::AnyView, gpui::AnyView)>,
     extras: Option<coauthors::Extras>,
@@ -296,6 +301,7 @@ impl GitView {
             commits: None,
             releases: None,
             discussions: None,
+            wiki: None,
             code: None,
             extras: None,
             push_menu,
@@ -344,6 +350,7 @@ impl GitView {
             | Tab::Issues
             | Tab::Actions
             | Tab::Discussions
+            | Tab::Wiki
             | Tab::Releases
             | Tab::Code
             | Tab::Commits => {}
@@ -953,6 +960,7 @@ impl GitView {
                     | Tab::Issues
                     | Tab::Actions
                     | Tab::Discussions
+                    | Tab::Wiki
                     | Tab::Releases
                     | Tab::Commits
                     | Tab::Code => {
@@ -1044,16 +1052,10 @@ impl Render for GitView {
                 Tab::Changes => self.render_changes(&details, &theme, window, cx),
                 Tab::History => self.render_history(&details, &theme, window, cx),
                 Tab::Branches => self.render_branches(&details, &theme, window, cx),
-                Tab::Stashes
-                | Tab::PullRequests
-                | Tab::Issues
-                | Tab::Actions
-                | Tab::Discussions
-                | Tab::Releases
-                | Tab::Code
-                | Tab::Commits => self.render_stashes(&theme, window, cx),
                 Tab::Tags => self.render_tags(&theme, window, cx),
                 Tab::Worktrees => self.render_worktrees(&theme, cx),
+                // The other tabs are those of the GitHub Desktop layout.
+                _ => self.render_stashes(&theme, window, cx),
             };
             root.child(self.header(&details, &theme, cx))
                 .children(Self::operation_banner(&details, &theme, cx))

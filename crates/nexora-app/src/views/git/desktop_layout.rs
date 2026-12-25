@@ -90,6 +90,12 @@ impl GitView {
         cx.notify();
     }
 
+    /// Shows the wiki in its tab, laid out the same way.
+    pub fn with_wiki(&mut self, list: gpui::AnyView, detail: gpui::AnyView, cx: &mut Context<Self>) {
+        self.wiki = Some((list, detail));
+        cx.notify();
+    }
+
     /// Shows the releases in their tab: `list` on the left, `detail`
     /// on the right.
     pub fn with_releases(&mut self, list: gpui::AnyView, detail: gpui::AnyView, cx: &mut Context<Self>) {
@@ -236,6 +242,9 @@ impl GitView {
                     cx,
                 ))
             })
+            .when(self.wiki.is_some(), |d| {
+                d.child(self.desktop_tab(Tab::Wiki, &msg!("git-desktop-wiki"), None, theme, cx))
+            })
             .into_any_element()
     }
 
@@ -299,6 +308,7 @@ impl GitView {
             Tab::Actions => self.actions.clone(),
             Tab::Releases => self.releases.clone(),
             Tab::Discussions => self.discussions.clone(),
+            Tab::Wiki => self.wiki.clone(),
             Tab::Code => self.code.clone(),
             Tab::Commits => self.commits.clone(),
             _ => None,

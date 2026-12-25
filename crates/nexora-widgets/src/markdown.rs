@@ -78,6 +78,41 @@ pub fn safe_link(url: &str) -> bool {
     lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:")
 }
 
+/// Which links are followed besides the safe ones.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Links {
+    /// None.
+    #[default]
+    Safe,
+    /// Between notes: `[[Title]]`, `[[Title|text]]`.
+    Notes,
+    /// Between the pages of a wiki of GitHub: `[[Page]]`, `[[text|Page]]`
+    /// and `[text](Page)`.
+    Wiki,
+}
+
+/// The page of a wiki that `url` leads to, when it is relative.
+fn wiki_page(url: &str) -> Option<String> {
+    let url = url.trim().split('#').next().unwrap_or_default();
+    let elsewhere = url.is_empty() || url.starts_with(['/', '\\', '?']) || url.contains(':');
+    (!elsewhere).then(|| unescaped(url))
+}
+
+/// `text` with its `%XX` read; as it is when that is not UTF-8.
+fn unescaped(text: &str) -> String {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.as_bytes();
+    while let Some((&first, after)) = rest.split_first() {
+        let code = (first == b'%')
+            .then(|| after.get(..2))
+            .flatten()
+            .and_then(|hex| u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok());
+        bytes.push(code.unwrap_or(first));
+        rest = if code.is_some() { &after[2..] } else { after };
+    }
+    String::from_utf8(bytes).unwrap_or_else(|_| text.to_string())
+}
+
 /// Where inline text is being collected.
 #[derive(Debug, Default)]
 struct Builder {
@@ -86,6 +121,9 @@ struct Builder {
     inline: Option<Inline>,
     open_styles: Vec<(usize, InlineStyle)>,
     link: Option<(usize, Option<String>)>,
+    /// The text of a link of a wiki written `[[text|page]]`.
+    label: Option<String>,
+    links: Links,
     code: Option<(String, String)>,
     table: Option<TableBuild>,
     image_depth: usize,
@@ -161,12 +199,24 @@ pub fn parse(markdown: &str) -> Vec<Block> {
 /// their target is the title after [`NOTE_LINK`].
 #[must_use]
 pub fn parse_with(markdown: &str, notes: bool) -> Vec<Block> {
+    parse_linked(markdown, if notes { Links::Notes } else { Links::Safe })
+}
+
+/// [`parse`] of a page of a wiki of GitHub: the links to its other pages have
+/// their name after [`NOTE_LINK`].
+#[must_use]
+pub fn parse_wiki(markdown: &str) -> Vec<Block> {
+    parse_linked(markdown, Links::Wiki)
+}
+
+fn parse_linked(markdown: &str, links: Links) -> Vec<Block> {
     let mut options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
-    if notes {
+    if links != Links::Safe {
         options |= Options::ENABLE_WIKILINKS;
     }
     let mut b = Builder {
         stack: vec![(Container::Root, Vec::new())],
+        links,
         ..Builder::default()
     };
     for (event, at) in Parser::new_ext(markdown, options).into_offset_iter() {
@@ -232,16 +282,23 @@ fn start(b: &mut Builder, tag: Tag<'_>) {
         Tag::Strong => b.start_style(InlineStyle::Strong),
         Tag::Strikethrough => b.start_style(InlineStyle::Strike),
         Tag::Link {
-            link_type: LinkType::WikiLink { .. },
+            link_type: LinkType::WikiLink { has_pothole },
             dest_url,
             ..
         } => {
             let at = b.inline().text.len();
+            if has_pothole && b.links == Links::Wiki {
+                b.label = Some(dest_url.trim().to_string());
+            }
             b.link = Some((at, Some(format!("{NOTE_LINK}{}", dest_url.trim()))));
         }
         Tag::Link { dest_url, .. } => {
             let at = b.inline().text.len();
-            b.link = Some((at, safe_link(&dest_url).then(|| dest_url.trim().to_string())));
+            let mut target = safe_link(&dest_url).then(|| dest_url.trim().to_string());
+            if b.links == Links::Wiki && target.is_none() {
+                target = wiki_page(&dest_url).map(|page| format!("{NOTE_LINK}{page}"));
+            }
+            b.link = Some((at, target));
         }
         Tag::Image { .. } => b.image_depth += 1,
         Tag::Table(_) => {
@@ -301,7 +358,13 @@ fn end(b: &mut Builder, tag: TagEnd) {
         TagEnd::Strong => b.end_style(InlineStyle::Strong),
         TagEnd::Strikethrough => b.end_style(InlineStyle::Strike),
         TagEnd::Link => {
-            if let Some((start, target)) = b.link.take() {
+            if let Some((start, mut target)) = b.link.take() {
+                // GitHub writes the text first, then the page.
+                if let Some(label) = b.label.take() {
+                    let page = b.inline().text.split_off(start);
+                    b.text(&label);
+                    target = Some(format!("{NOTE_LINK}{}", page.trim()));
+                }
                 let end = b.inline().text.len();
                 if end > start {
                     b.inline().styles.push((start..end, InlineStyle::Link));
@@ -808,6 +871,29 @@ impl Render for Markdown {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_links_of_a_wiki_lead_to_its_pages() {
+        let of = |text: &str| match &parse_wiki(text)[0] {
+            Block::Paragraph(inline) => (
+                inline.text.clone(),
+                inline.links.iter().map(|(_, to)| to.clone()).collect::<Vec<_>>(),
+            ),
+            _ => panic!("a paragraph"),
+        };
+        let page = |name: &str| vec![format!("{NOTE_LINK}{name}")];
+        assert_eq!(of("[[First Steps]]"), ("First Steps".into(), page("First Steps")));
+        assert_eq!(
+            of("a [[here|First Steps]] b"),
+            ("a here b".into(), page("First Steps"))
+        );
+        assert_eq!(of("[x](Caf%C3%A9-bar#top)"), ("x".into(), page("Café-bar")));
+        assert_eq!(of("[x](https://a.b)").1, ["https://a.b"]);
+        for nowhere in ["[x](#top)", "[x](/etc)", "[x](javascript:alert)", "[x](file:a)"] {
+            assert!(of(nowhere).1.is_empty(), "{nowhere}");
+        }
+        assert_eq!(unescaped("%zz%4"), "%zz%4");
+    }
+
     #[test]
     fn only_what_is_seen_is_drawn() {
         let h = |n: f32| Some(px(n));

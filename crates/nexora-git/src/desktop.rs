@@ -97,7 +97,7 @@ pub fn validate_clone_url(raw: &str) -> Result<(), AppError> {
 pub const MAX_GITIGNORE: u64 = 1024 * 1024;
 
 /// Checks the name of a folder to create.
-fn valid_folder_name(name: &str) -> Result<(), AppError> {
+pub(crate) fn valid_folder_name(name: &str) -> Result<(), AppError> {
     if name.is_empty()
         || name == "."
         || name == ".."

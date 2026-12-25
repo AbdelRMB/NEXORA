@@ -637,3 +637,4 @@ git-submodules-updated = Submodules up to date
 git-submodules-backTitle = Leave the current commit?
 git-submodules-backConfirm = Put back
 git-submodules-backWhat = A submodule is on another commit than the one this repository asks for. It goes back to it; commits made there on no branch may be lost.
+git-desktop-wiki = Wiki
