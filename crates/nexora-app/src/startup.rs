@@ -244,13 +244,16 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     let settings = Arc::new(settings);
     let jobs = Manager::new(bus.clone(), Arc::new(SystemClock), JOB_SLOTS);
     let discovery = Arc::new(Discovery::new(
-        Arc::new(DiscoveryService::new(nexora_discovery::Config::new(
-            db.clone(),
-            bus.clone(),
-            Arc::new(SystemClock),
-            home_dir(),
-            app_dirs(&paths),
-        ))),
+        Arc::new(DiscoveryService::new(nexora_discovery::Config {
+            cache: Some(paths.cache.join("scan")),
+            ..nexora_discovery::Config::new(
+                db.clone(),
+                bus.clone(),
+                Arc::new(SystemClock),
+                home_dir(),
+                app_dirs(&paths),
+            )
+        })),
         jobs.clone(),
         settings.clone(),
         bus.clone(),
@@ -533,7 +536,7 @@ impl Services {
         if let Err(e) = service.close_interrupted() {
             tracing::warn!(error = %e, "cannot close interrupted scans");
         }
-        let scanning = match self.discovery.start() {
+        let scanning = match self.discovery.start_quick() {
             Ok(_) => true,
             Err(e) => {
                 tracing::warn!(error = %e, "cannot start the startup scan");

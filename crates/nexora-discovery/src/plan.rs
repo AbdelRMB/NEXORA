@@ -42,6 +42,8 @@ pub struct Root {
     pub concurrency: usize,
     /// On a network drive: each folder read has a timeout.
     pub network: bool,
+    /// The times of its folders tell whether they changed.
+    pub times: bool,
 }
 
 /// The ordered folders a scan walks. Roots sharing a volume are walked one
@@ -114,6 +116,8 @@ pub fn build_plan(input: &PlanInput<'_>) -> Result<Plan, AppError> {
         let volume = input.volumes.iter().find(|v| v.id == root.volume_id);
         root.concurrency = concurrency_for(input.options.concurrency, volume);
         root.network = volume.is_some_and(|v| v.volume.kind == VolumeKind::Network);
+        root.times =
+            !root.network && volume.is_some_and(|v| crate::leaves::keeps_times(&v.volume.file_system));
     }
     Ok(Plan {
         mode: input.options.mode,

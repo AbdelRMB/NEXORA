@@ -606,3 +606,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-25 | 0.1.0-alpha.19 | GitHub : dépôts de la page globale lus en une requête, couverture mesurée. |
 | 2026-12-25 | 0.1.0-alpha.19 | GitHub : plusieurs comptes. |
 | 2026-12-25 | 0.1.0-alpha.19 | Blame d’un fichier local (GIT-064) : `Git::blame`, `Files::blame`, affichage partagé avec le code de GitHub (`views/blame.rs`), menu de l’arbre, `shell::open_in_git`. |
+| 2026-12-25 | 0.1.0-alpha.19 | Re-scan accéléré (DISC-073) : `nexora-discovery::leaves`, `Options::reuse_leaves`, `Config::cache`, `Discovery::start_quick` ; les scans automatiques ne listent plus les dossiers sans sous-dossier ni résultat qui n’ont pas changé. |

@@ -70,6 +70,9 @@ pub struct Options {
     /// List submodules as independent projects instead of under their
     /// repository.
     pub submodules_as_projects: bool,
+    /// Leave out the folders without subfolder nor result that did not
+    /// change since the last scan.
+    pub reuse_leaves: bool,
     /// The folders of a [`Mode::Targeted`] scan.
     pub targets: Vec<String>,
 }

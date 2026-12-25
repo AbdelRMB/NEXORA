@@ -17,6 +17,7 @@ use crate::detect::{
     self, detect_bare, detect_repository, folder_name, last_activity, technologies, workspace_of,
 };
 use crate::exclusions::{IGNORE_FILE, Matcher};
+use crate::leaves::Leaves;
 use crate::plan::Root;
 use crate::types::{Candidate, Counters, Kind, Options};
 
@@ -110,6 +111,8 @@ pub(crate) struct Walker<'a> {
     pub gate: &'a (dyn Fn() -> Result<(), AppError> + Sync),
     /// Set when the drive of the root disappeared.
     pub lost: AtomicBool,
+    /// The folders that need not be listed again.
+    pub leaves: Option<&'a Leaves>,
     skip: HashSet<String>,
     visited: Mutex<HashSet<FileId>>,
     timeouts: AtomicU32,
@@ -141,6 +144,7 @@ impl<'a> Walker<'a> {
             emit,
             gate,
             lost: AtomicBool::new(false),
+            leaves: None,
             skip: root.skip.iter().cloned().collect(),
             visited: Mutex::new(HashSet::new()),
             timeouts: AtomicU32::new(0),
@@ -219,6 +223,11 @@ impl<'a> Walker<'a> {
     fn visit(&self, item: &Item) {
         let path_text = item.path.display().to_string();
         self.stats.set_current(&path_text);
+        let leaves = self.leaves.filter(|_| item.depth > 0);
+        if leaves.is_some_and(|l| l.is_unchanged(&item.path, item.repos_only)) {
+            Counters::bump(&self.stats.visited);
+            return;
+        }
         let entries = match self.read_dir(&item.path) {
             Ok(entries) => entries,
             Err(e) => {
@@ -252,6 +261,12 @@ impl<'a> Walker<'a> {
                 ..child.clone()
             })
             .collect();
+        if let Some(leaves) = leaves
+            && next.is_empty()
+            && !in_project
+        {
+            leaves.add(&item.path, item.repos_only);
+        }
         self.queue.push(next);
     }
 

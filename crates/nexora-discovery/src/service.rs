@@ -40,6 +40,9 @@ pub struct Config {
     pub home: String,
     /// NEXORA's own folders, never scanned.
     pub app_dirs: Vec<String>,
+    /// Where the scans keep the folders that need not be listed again;
+    /// `None`: they list everything.
+    pub cache: Option<PathBuf>,
     /// The volumes; `nexora_platform::system::volumes` by default.
     pub volumes: Box<VolumesFn>,
     /// The drive type; `nexora_platform::system::is_ssd` by default.
@@ -61,6 +64,7 @@ impl Config {
             clock,
             home,
             app_dirs,
+            cache: None,
             volumes: Box::new(system::volumes),
             is_ssd: Box::new(system::is_ssd),
             trash: Box::new(nexora_platform::shell::move_to_trash),

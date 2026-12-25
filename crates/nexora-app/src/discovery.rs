@@ -142,14 +142,26 @@ impl Discovery {
         }
     }
 
-    /// Runs a scan in the background with the current settings and returns
-    /// the id of its job.
+    /// Runs a scan of every folder in the background with the current
+    /// settings and returns the id of its job.
     ///
     /// # Errors
     ///
     /// `DISCOVERY_ALREADY_RUNNING`.
     pub fn start(&self) -> Result<Id, AppError> {
         self.submit(self.options(), "computer".to_string())
+    }
+
+    /// The same without the folders known to hold nothing new: the scans
+    /// nobody asked for.
+    ///
+    /// # Errors
+    ///
+    /// `DISCOVERY_ALREADY_RUNNING`.
+    pub fn start_quick(&self) -> Result<Id, AppError> {
+        let mut options = self.options();
+        options.reuse_leaves = true;
+        self.submit(options, "computer".to_string())
     }
 
     /// Searches one drive or folder now (after copying projects to it, for
@@ -424,7 +436,7 @@ impl Discovery {
         let (this, ready) = (self.clone(), self.clone());
         let first = if scanning { hours() } else { Duration::ZERO };
         scheduler.add(
-            Task::new("discovery.rescan", hours, move |_| this.start().map(|_| ()))
+            Task::new("discovery.rescan", hours, move |_| this.start_quick().map(|_| ()))
                 .first_delay(first)
                 .ready(move || {
                     rescan_ready(

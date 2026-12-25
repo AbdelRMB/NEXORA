@@ -7,6 +7,7 @@ mod detect;
 pub mod events;
 pub mod exclusions;
 mod language;
+mod leaves;
 mod manual;
 mod moves;
 pub mod plan;

@@ -11,6 +11,18 @@ La découverte recherche les **dépôts GitHub** de l'ordinateur. Elle se lance 
 
 Les volumes sont parcourus en parallèle, les racines d'un même volume l'une après l'autre. Concurrence par volume : SSD → entre 2 et 4 travailleurs (moitié des cœurs) ; disque dur → 1 ; inconnu → 2 ; le paramètre `discovery.concurrency` la remplace.
 
+## Scans suivants
+
+Créer un fichier ou un dossier, `.git` compris, change la date de modification du dossier qui le reçoit, et d'aucun autre. Une date inchangée ne dit donc rien de ce qui se trouve plus bas. La règle de ce qui peut être sauté en découle :
+
+- seule une **feuille** est sautée : un dossier sans sous-dossier à parcourir, sans dépôt ni projet, dont la date n'a pas changé depuis le dernier scan. Tous les autres dossiers sont lus à nouveau, et les dépôts connus sont donc toujours relus ;
+- la date est demandée au dossier lui-même : celle que Windows donne en listant le parent est une copie périmée ;
+- un dossier modifié moins de 2 secondes avant le scan n'est pas retenu ;
+- rien n'est sauté si les options, les exclusions ou la racine ont changé, sur un disque réseau, sur un système de fichiers autre que NTFS et ReFS (FAT ne tient pas ces dates), quand les liens sont suivis, et au moins une fois tous les 7 jours : un outil de copie peut rendre à un dossier son ancienne date ;
+- seuls les scans automatiques (ouverture, scan planifié) sautent des feuilles. Une recherche demandée lit tout.
+
+Les feuilles d'une racine sont gardées dans `<cache>\scan\*.leaves` : 8 octets par dossier (empreinte du chemin et de la date), 4 millions au plus. Ces fichiers peuvent être supprimés sans risque.
+
 ## Exclusions
 
 | Source | Règles |

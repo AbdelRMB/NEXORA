@@ -19,6 +19,7 @@ use crate::events::{
     RootState, STARTED, Started,
 };
 use crate::exclusions::Matcher;
+use crate::leaves::Leaves;
 use crate::plan::{PlanInput, Root, VolumeState, build_plan};
 use crate::reconcile::Reconciler;
 use crate::service::Service;
@@ -164,7 +165,8 @@ impl Service {
         let _running = Running(self);
 
         let volumes = self.volumes()?;
-        let matcher = Matcher::new(&self.rules(&volumes)?);
+        let rules = self.rules(&volumes)?;
+        let matcher = Matcher::new(&rules);
         let mut options = options.clone();
         let selected: Vec<String> = if let Some(dev) = &self.cfg.dev_roots {
             options.mode = Mode::SelectedRoots;
@@ -228,7 +230,16 @@ impl Service {
             nexora_projects::Source::Discovered.as_str(),
         );
         reconciler.ignored = ignored.into_iter().collect();
-        let cancelled = match self.execute(&run, &options, &matcher, &skip, gate, report, &mut reconciler) {
+        let cancelled = match self.execute(
+            &run,
+            &options,
+            &matcher,
+            &skip,
+            &format!("{rules:?}"),
+            gate,
+            report,
+            &mut reconciler,
+        ) {
             Ok(cancelled) => cancelled,
             Err(e) => return Err(self.fail(&run, e)),
         };
@@ -322,6 +333,7 @@ impl Service {
         options: &Options,
         matcher: &Matcher,
         skip: &[String],
+        depends_on: &str,
         gate: Gate<'_>,
         report: Option<&(dyn Fn(i64) + Sync)>,
         reconciler: &mut Reconciler,
@@ -381,7 +393,7 @@ impl Service {
                             let _ = found.send(c);
                         };
                         for r in group {
-                            self.walk_root(run, r, options, matcher, skip, walk_gate, &emit);
+                            self.walk_root(run, r, options, matcher, skip, depends_on, walk_gate, &emit);
                         }
                     })
                 })
@@ -408,6 +420,7 @@ impl Service {
         options: &Options,
         matcher: &Matcher,
         skip: &[String],
+        depends_on: &str,
         gate: &(dyn Fn() -> Result<(), AppError> + Sync),
         emit: &(dyn Fn(Candidate) + Sync),
     ) {
@@ -419,7 +432,9 @@ impl Service {
         r.started.store(self.now(), Ordering::Relaxed);
         let mut root = r.root.clone();
         root.skip = skip.to_vec();
-        let walker = Walker::new(options, matcher, &root, &r.stats, emit, gate);
+        let leaves = self.leaves(&root, options, depends_on);
+        let mut walker = Walker::new(options, matcher, &root, &r.stats, emit, gate);
+        walker.leaves = leaves.as_ref();
         let state = if walker.walk().is_err() {
             RootState::Cancelled
         } else if walker.lost.load(Ordering::Relaxed) {
@@ -429,6 +444,11 @@ impl Service {
             RootState::Done
         };
         r.set_state(state);
+        if state == RootState::Done
+            && let Some(Err(e)) = leaves.map(Leaves::save)
+        {
+            debug!(error = %e, "unchanged folders not kept");
+        }
         let samples = r.stats.error_samples();
         if !samples.is_empty() {
             debug!(root = %r.root.path, sample = ?samples, "folders not read");
@@ -456,6 +476,32 @@ impl Service {
                 cancelled: state == RootState::Cancelled,
             },
         );
+    }
+
+    /// The folders of `root` that need not be listed again.
+    fn leaves(&self, root: &Root, options: &Options, rules: &str) -> Option<Leaves> {
+        // Links are followed once each: which one is met first may change.
+        let cache = self
+            .cfg
+            .cache
+            .as_ref()
+            .filter(|_| root.times && !options.follow_symlinks)?;
+        let depends_on = format!(
+            "{} {:?} {rules} {:?}",
+            root.volume_id,
+            root.skip,
+            Options {
+                reuse_leaves: false,
+                ..options.clone()
+            }
+        );
+        Some(Leaves::open(
+            cache,
+            &root.path,
+            &depends_on,
+            options.reuse_leaves,
+            self.cfg.clock.now(),
+        ))
     }
 
     fn finish_run(

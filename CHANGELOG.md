@@ -82,6 +82,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 ### Modifié
 
 - GitHub : la vérification de tous les dépôts demande beaucoup moins de requêtes.
+- Recherche des projets : les recherches automatiques vont plus vite, sans relire les dossiers vides de projets qui n’ont pas changé. *Actualiser* relit toujours tout.
 
 ## [0.1.0-alpha.19] - 2026-12-23
 

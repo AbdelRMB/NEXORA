@@ -7,6 +7,7 @@ use std::time::SystemTime;
 use nexora_core::{AppError, Bus, ErrorCode, SystemClock};
 use nexora_db::Db;
 use nexora_db::queries::discovery as q;
+use nexora_platform::system::{Volume, VolumeKind};
 
 use crate::events::{COMPLETED, Completed};
 use crate::exclusions::{RuleKind, RuleSource};
@@ -633,4 +634,39 @@ fn a_folder_in_use_stays_where_it_is() {
     assert!(file.exists());
     drop(held);
     assert!(go().is_ok());
+}
+
+#[test]
+fn a_quick_scan_finds_a_clone_made_in_a_folder_left_out() {
+    let mut f = open();
+    let root = f.dir.path().to_path_buf();
+    f.service.cfg.cache = Some(root.join("cache"));
+    f.service.cfg.volumes = Box::new(move || {
+        Ok(vec![Volume {
+            root: root.clone(),
+            serial: 1,
+            kind: VolumeKind::Fixed,
+            file_system: "NTFS".into(),
+            ready: true,
+            label: String::new(),
+            total: 0,
+            free: 0,
+        }])
+    });
+    for leaf in ["a/empty", "b/files", "c"] {
+        write(&f.code(), &format!("{leaf}/notes.txt"), "text");
+    }
+    // The folders settle before the scan that keeps them.
+    std::thread::sleep(std::time::Duration::from_millis(2_100));
+    let quick = Options {
+        reuse_leaves: true,
+        ..f.options()
+    };
+    let scan = || f.service.run(&quick, &|| Ok(()), None).unwrap().totals;
+    let first = scan();
+    assert_eq!(first.visited, 6);
+    assert_eq!(scan().visited, 6, "folders left out are counted");
+    f.repo("a/empty", "git@github.com:owner/app.git");
+    f.repo("c/new", "git@github.com:owner/new.git");
+    assert_eq!(scan().github, 2);
 }
