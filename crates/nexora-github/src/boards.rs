@@ -178,7 +178,7 @@ pub fn parse_day(text: &str) -> Option<i64> {
 #[must_use]
 pub fn parse_reference(text: &str) -> Option<(String, String, u64)> {
     let text = text.trim();
-    let (repository, number) = if let Some(path) = text.strip_prefix("https://github.com/") {
+    let (repository, number) = if let Some(path) = nexora_core::github_host::current().path_of(text) {
         let mut parts = path.split(['/', '?', '#']);
         let (owner, name) = (parts.next()?, parts.next()?);
         if !matches!(parts.next()?, "issues" | "pull") {

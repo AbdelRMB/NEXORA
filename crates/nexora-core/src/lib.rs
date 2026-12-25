@@ -8,6 +8,7 @@ pub mod error;
 pub mod events;
 #[cfg(any(test, feature = "fuzz"))]
 pub mod fuzz;
+pub mod github_host;
 pub mod id;
 pub mod pathguard;
 

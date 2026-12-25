@@ -59,7 +59,7 @@ pub struct Link {
 /// The number of an issue or of a pull request, from its page on GitHub.
 #[must_use]
 pub fn number_of(page: &str) -> Option<u64> {
-    let mut parts = page.strip_prefix("https://github.com/")?.split('/');
+    let mut parts = nexora_core::github_host::current().path_of(page)?.split('/');
     let (owner, name) = (parts.next()?, parts.next()?);
     let number = match parts.next()? {
         "issues" | "pull" => parts.next()?,

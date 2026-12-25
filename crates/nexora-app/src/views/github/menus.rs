@@ -16,10 +16,11 @@ use crate::views::git::{BranchCommand, SyncStep};
 
 /// The page of a repository on GitHub.
 pub(super) fn page_of(r: &Repo) -> String {
-    if r.html_url.starts_with("https://github.com/") {
+    let server = nexora_core::github_host::current();
+    if server.path_of(&r.html_url).is_some() {
         r.html_url.clone()
     } else {
-        format!("https://github.com/{}/{}", escaped(&r.owner), escaped(&r.name))
+        server.page(&format!("{}/{}", escaped(&r.owner), escaped(&r.name)))
     }
 }
 

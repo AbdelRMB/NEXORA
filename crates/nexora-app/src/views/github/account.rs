@@ -656,7 +656,10 @@ impl AccountView {
                         .size(ButtonSize::Sm)
                         .variant(ButtonVariant::Ghost)
                         .on_click(move |_, _, cx| {
-                            super::external::open(&format!("https://github.com/settings/{page}"), cx);
+                            super::external::open(
+                                &nexora_core::github_host::current().page(&format!("settings/{page}")),
+                                cx,
+                            );
                         }),
                 )
                 .into_any_element()

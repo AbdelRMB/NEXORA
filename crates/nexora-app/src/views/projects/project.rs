@@ -934,7 +934,7 @@ impl ProjectView {
         };
         let github = match p.remote.as_ref().filter(|r| r.is_github()) {
             Some(r) => {
-                let url = format!("https://github.com/{}/{}", r.owner, r.repo);
+                let url = nexora_core::github_host::current().page(&format!("{}/{}", r.owner, r.repo));
                 div()
                     .flex()
                     .flex_col()

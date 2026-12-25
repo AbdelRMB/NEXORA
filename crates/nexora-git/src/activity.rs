@@ -18,7 +18,12 @@ fn day_of(text: &str) -> Option<i64> {
 
 /// The private addresses of GitHub: `login@` or `123+login@`.
 fn is_no_reply_of(email: &str, login: &str) -> bool {
-    let Some(name) = email.strip_suffix("@users.noreply.github.com") else {
+    let company = nexora_core::github_host::current().no_reply();
+    let domains = ["users.noreply.github.com", company.as_str()];
+    let name = domains
+        .iter()
+        .find_map(|d| email.strip_suffix(d)?.strip_suffix('@'));
+    let Some(name) = name else {
         return false;
     };
     !login.is_empty() && name.rsplit('+').next() == Some(login)

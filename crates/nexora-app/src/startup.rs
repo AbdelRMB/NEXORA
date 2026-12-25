@@ -293,6 +293,11 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     if migration.from != migration.to {
         tracing::info!(from = migration.from, to = migration.to, "database migrated");
     }
+    let server = crate::github::chosen_server(&db);
+    if !server.is_public() {
+        tracing::info!("another GitHub server than github.com is used");
+    }
+    nexora_core::github_host::choose(server);
     let bus = Bus::default();
     let settings = Registry::new(
         definitions::all(),

@@ -8,7 +8,7 @@ use std::net::IpAddr;
 /// The hosting service of a remote.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Provider {
-    /// github.com (or GitHub Enterprise, see [`Remote::enterprise`]).
+    /// github.com, or GitHub Enterprise (see [`Remote::enterprise`]).
     GitHub,
     /// gitlab.com.
     GitLab,
@@ -43,7 +43,8 @@ impl Provider {
 pub struct Remote {
     /// Hosting service.
     pub provider: Provider,
-    /// A GitHub Enterprise host (`*.ghe.com`): recognised, not supported.
+    /// Another GitHub Enterprise host (`*.ghe.com`) than the one in use:
+    /// recognised only.
     pub enterprise: bool,
     /// Lower case, without port (`github.com`).
     pub host: String,
@@ -67,7 +68,8 @@ impl Remote {
         format!("{}/{}/{}", self.host, self.owner, self.name).to_lowercase()
     }
 
-    /// Whether the remote is a repository on github.com.
+    /// Whether the remote is a repository on github.com, or on the server in
+    /// use.
     #[must_use]
     pub fn is_github(&self) -> bool {
         self.provider == Provider::GitHub
@@ -237,7 +239,17 @@ fn classify(host: &str, path: &str) -> Remote {
         host: host.to_string(),
         ..Remote::default()
     };
+    let server = nexora_core::github_host::current();
     match host {
+        h if !server.is_public() && server.is(h) => {
+            r.provider = Provider::GitHub;
+            r.host = server.name().to_string();
+            if let [owner, name] = segments.as_slice() {
+                r.owner.clone_from(owner);
+                r.name.clone_from(name);
+            }
+            return r;
+        }
         "github.com" | "www.github.com" | "ssh.github.com" => {
             r.provider = Provider::GitHub;
             r.host = "github.com".to_string();

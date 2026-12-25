@@ -195,6 +195,8 @@ pub struct ListProjectsParams {
     pub git_states: Value,
     pub page_offset: i64,
     pub page_limit: i64,
+    /// The GitHub server in use.
+    pub github_host: String,
 }
 
 /// Row of [`list_projects`].
@@ -307,9 +309,9 @@ WHERE (?1 = '' OR p.id = ?1)
        OR EXISTS (SELECT 1 FROM project_technologies t
                   WHERE t.project_id = p.id AND t.technology IN (SELECT value FROM json_each(?8))))
   AND (?9 < 0
-       OR COALESCE(m.provider = 'github' AND m.host = 'github.com', 0) = ?9)
+       OR COALESCE(m.provider = 'github' AND m.host = ?14, 0) = ?9)
   AND (?10 = 0 OR p.source = 'manual'
-       OR COALESCE(m.provider = 'github' AND m.host = 'github.com', 0) = 1)
+       OR COALESCE(m.provider = 'github' AND m.host = ?14, 0) = 1)
   AND (?11 = '[]'
        OR (r.status_checked_at IS NOT NULL AND r.status_error IS NULL AND (
               ('modified' IN (SELECT value FROM json_each(?11))
@@ -343,7 +345,8 @@ pub fn list_projects(conn: &Connection, arg: &ListProjectsParams) -> rusqlite::R
             arg.github_or_manual,
             arg.git_states,
             arg.page_offset,
-            arg.page_limit
+            arg.page_limit,
+            arg.github_host
         ],
         |r| {
             Ok(ListProjectsRow {

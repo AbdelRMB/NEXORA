@@ -29,8 +29,8 @@ impl PendingLink {
 
 impl Global for PendingLink {}
 
-/// Whether `url` is an https link to GitHub (`github.com` or a subdomain),
-/// without credentials nor port.
+/// Whether `url` is an https link to GitHub (`github.com`, the server in use,
+/// or a subdomain), without credentials nor port.
 pub(crate) fn is_github_url(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else {
         return false;
@@ -40,7 +40,7 @@ pub(crate) fn is_github_url(url: &str) -> bool {
         return false;
     }
     let host = authority.to_ascii_lowercase();
-    host == "github.com" || host.ends_with(".github.com")
+    host == "github.com" || host.ends_with(".github.com") || nexora_core::github_host::current().owns(&host)
 }
 
 /// Whether `url` is an http or https address with a host, without

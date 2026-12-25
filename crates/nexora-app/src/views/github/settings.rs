@@ -6,11 +6,12 @@ use std::time::SystemTime;
 
 use gpui::{
     AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString,
-    Styled, Subscription, Window, div, prelude::FluentBuilder,
+    Styled, Subscription, WeakEntity, Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_core::clock::unix_millis;
 use nexora_core::events::SETTINGS_CHANGED;
+use nexora_core::github_host;
 use nexora_github::{ACCOUNT_CHANGED, Account, CONNECTION_CHANGED, EXTRA_SCOPES, RATE_LIMITED};
 use nexora_i18n::{Msg, msg};
 use nexora_settings::definitions as keys;
@@ -28,16 +29,18 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use super::accounts::OwnerAccounts;
 use super::connect::{ConnectClosed, ConnectDialog};
+use super::server::ServerSettings;
 use crate::github::{GitHubStatus, REPOSITORIES_CHANGED};
 use crate::projects::{default_repositories_folder, repositories_folder};
+use crate::shell::Shell;
 use crate::startup::Services;
 use crate::views::projects::actions::choose_folder;
 use crate::views::settings::section;
 
 /// Where the user revokes the authorisation of NEXORA on GitHub.
-pub const REVOKE_URL: &str = "https://github.com/settings/applications";
+const REVOKE_PAGE: &str = "settings/applications";
 /// Where the user manages personal access tokens.
-const TOKENS_URL: &str = "https://github.com/settings/tokens";
+const TOKENS_PAGE: &str = "settings/tokens";
 /// The choices of `github.syncInterval`.
 const INTERVALS: [&str; 4] = ["off", "15", "60", "360"];
 
@@ -52,6 +55,7 @@ pub struct GitHubSettings {
     status: Option<Result<GitHubStatus, AppError>>,
     accounts: Vec<Account>,
     owners: Entity<OwnerAccounts>,
+    server: Entity<ServerSettings>,
     extra: Vec<String>,
     interval: Entity<Select>,
     connect: Option<Entity<ConnectDialog>>,
@@ -67,7 +71,12 @@ impl std::fmt::Debug for GitHubSettings {
 
 impl GitHubSettings {
     /// The section, reloaded when the account or the connection changes.
-    pub fn new(services: Arc<Services>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        services: Arc<Services>,
+        shell: WeakEntity<Shell>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let options = INTERVALS
             .iter()
             .map(|v| {
@@ -110,12 +119,14 @@ impl GitHubSettings {
             this.interval.update(cx, |s, cx| s.set_value(Some(value), cx));
             cx.notify();
         });
+        let server = cx.new(|cx| ServerSettings::new(services.github.clone(), shell, window, cx));
         let owners = cx.new(|cx| OwnerAccounts::new(services.github.clone(), cx));
         let mut this = Self {
             services,
             status: None,
             accounts: Vec::new(),
             owners,
+            server,
             extra: Vec::new(),
             interval,
             connect: None,
@@ -183,7 +194,7 @@ impl GitHubSettings {
                 this.confirm = None;
                 if *outcome == ConfirmOutcome::Confirmed {
                     match this.services.github.remove_account(&account.id) {
-                        Ok(()) => super::external::open(REVOKE_URL, cx),
+                        Ok(()) => super::external::open(&github_host::current().page(REVOKE_PAGE), cx),
                         Err(e) => {
                             Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
                         }
@@ -519,7 +530,9 @@ impl GitHubSettings {
                         .size(ButtonSize::Xs)
                         .variant(ButtonVariant::Ghost)
                         .icon(IconName::ExternalLink)
-                        .on_click(|_, _, cx| super::external::open(TOKENS_URL, cx)),
+                        .on_click(|_, _, cx| {
+                            super::external::open(&github_host::current().page(TOKENS_PAGE), cx);
+                        }),
                 )
             })
     }
@@ -621,6 +634,12 @@ impl Render for GitHubSettings {
                     msg!("settings-github-interval"),
                     self.interval.clone(),
                 )),
+                cx,
+            ))
+            .child(section(
+                &msg!("github-server-title"),
+                Some(&msg!("github-server-description")),
+                self.server.clone(),
                 cx,
             ))
             .children(self.connect.clone())

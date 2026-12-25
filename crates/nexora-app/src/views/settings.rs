@@ -222,8 +222,11 @@ impl SettingsView {
                     super::settings_gemini::GeminiSettings::new(services.assistant.clone(), window, cx)
                 })
             }),
-            github: (section == SettingsSection::GitHub)
-                .then(|| cx.new(|cx| super::github::settings::GitHubSettings::new(services.clone(), cx))),
+            github: (section == SettingsSection::GitHub).then(|| {
+                cx.new(|cx| {
+                    super::github::settings::GitHubSettings::new(services.clone(), shell.clone(), window, cx)
+                })
+            }),
             transfer: (section == SettingsSection::Advanced)
                 .then(|| cx.new(|_| SettingsTransfer::new(services.settings.clone(), shell.clone()))),
             generic: generic_keys(section)

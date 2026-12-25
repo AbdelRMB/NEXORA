@@ -35,6 +35,7 @@ pub mod repo_settings;
 pub mod repositories;
 pub mod repository;
 mod section;
+mod server;
 pub mod settings;
 pub mod sorting;
 pub mod stars;

@@ -55,7 +55,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `PATH_*`, `GIT_*`.
     pub fn wiki(&self, project_id: &str) -> Result<Wiki, AppError> {
         let (root, from, (owner, name)) = self.wiki_of(project_id)?;
-        let url = format!("https://github.com/{owner}/{name}/wiki");
+        let url = nexora_core::github_host::current().page(&format!("{owner}/{name}/wiki"));
         let _one = USED.lock().unwrap_or_else(PoisonError::into_inner);
         let git = self.inner.git.git();
         match git.open_wiki(&from, &root, (&owner, &name), &CancelToken::new()) {

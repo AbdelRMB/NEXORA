@@ -19,6 +19,12 @@ Une organisation peut restreindre les applications tierces. Ses dépôts sont al
 
 Ajoutez-les dans *Paramètres › GitHub*. Le compte principal sert partout, sauf si vous en choisissez un autre pour un propriétaire ou un dépôt. Git garde ses propres identifiants pour le push et le pull.
 
+### GitHub Enterprise
+
+Si votre entreprise a son propre serveur, saisissez son nom dans *Paramètres › GitHub*, sous *Serveur GitHub*, avec le client ID d’une OAuth App créée sur ce serveur par un administrateur, avec le device flow activé. Choisissez ensuite *Utiliser ce serveur*. NEXORA déconnecte vos comptes et redémarre. Connectez-vous ensuite comme sur github.com.
+
+NEXORA travaille avec un serveur à la fois. Videz le champ pour revenir à github.com.
+
 ## Ce que vous pouvez faire
 
 La page *GitHub* liste les dépôts GitHub de l’ordinateur et les compare à github.com. Pour chacun :

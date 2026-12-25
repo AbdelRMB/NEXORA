@@ -20,17 +20,32 @@ use crate::wire::{self, Reply};
 pub const DEFAULT_API_URL: &str = "https://api.github.com";
 
 /// The host files are uploaded to for the API at `base`: its own for
-/// github.com, `/api/uploads` on GitHub Enterprise Server, `base` itself
+/// github.com and `ghe.com`, `/api/uploads` on GitHub Enterprise Server, `base` itself
 /// otherwise (a local server).
 pub(crate) fn upload_base(base: &str) -> String {
     if base == DEFAULT_API_URL {
         "https://uploads.github.com".to_string()
+    } else if let Some(host) = base
+        .strip_prefix("https://api.")
+        .filter(|h| h.ends_with(".ghe.com"))
+    {
+        format!("https://uploads.{host}")
     } else if let Some(host) = base.strip_suffix("/api/v3") {
         format!("{host}/api/uploads")
     } else {
         base.to_string()
     }
 }
+
+/// The address of `path` for the API at `base`: on GitHub Enterprise Server,
+/// GraphQL is beside the version of the REST API.
+fn address(base: &str, path: &str) -> String {
+    match base.strip_suffix("/v3") {
+        Some(api) if path == "/graphql" => format!("{api}{path}"),
+        _ => format!("{base}{path}"),
+    }
+}
+
 const API_VERSION: &str = "2022-11-28";
 /// Bound of a response body.
 const MAX_BODY: u64 = 16 << 20;
@@ -800,7 +815,7 @@ impl Client {
     ) -> Result<Reply, AppError> {
         let mut b = ureq::http::Request::builder()
             .method(method)
-            .uri(format!("{}{path}", self.inner.base))
+            .uri(address(&self.inner.base, path))
             .header("X-GitHub-Api-Version", API_VERSION)
             .header("User-Agent", wire::user_agent());
         if !headers.iter().any(|(k, _)| *k == "Accept") {
@@ -1004,5 +1019,23 @@ impl Client {
                 .bus
                 .publish(CONNECTION_CHANGED, ConnectionChanged { online: true });
         }
+    }
+}
+
+#[cfg(test)]
+mod address_tests {
+    use super::{address, upload_base};
+
+    #[test]
+    fn an_enterprise_server_has_its_own_addresses() {
+        let server = "https://git.example.com/api/v3";
+        assert_eq!(address(server, "/graphql"), "https://git.example.com/api/graphql");
+        assert_eq!(address(server, "/user"), "https://git.example.com/api/v3/user");
+        let public = "https://api.github.com";
+        assert_eq!(address(public, "/graphql"), "https://api.github.com/graphql");
+        assert_eq!(
+            upload_base("https://api.octo.ghe.com"),
+            "https://uploads.octo.ghe.com"
+        );
     }
 }

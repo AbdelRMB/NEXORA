@@ -78,9 +78,12 @@ const TEMPLATE_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 /// The URL of `full_name` in the form of an existing URL (SSH or HTTPS).
 pub(crate) fn same_form(existing: &str, full_name: &str) -> String {
     if existing.starts_with("git@") || existing.to_ascii_lowercase().starts_with("ssh://") {
-        format!("git@github.com:{full_name}.git")
+        format!(
+            "git@{}:{full_name}.git",
+            nexora_core::github_host::current().name()
+        )
     } else {
-        format!("https://github.com/{full_name}.git")
+        nexora_core::github_host::current().page(&format!("{full_name}.git"))
     }
 }
 

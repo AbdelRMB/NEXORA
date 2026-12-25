@@ -2737,3 +2737,25 @@ fn the_assistant_shows_what_it_sends_first() {
     app.find(Control::BUTTON, &app.t(&msg!("views-explain-send")));
     app.shot("assistant-terminal");
 }
+
+#[test]
+#[ignore = "drives the real application: cargo xtask e2e"]
+fn another_github_server_is_asked_twice() {
+    let world = World::new();
+    let app = world.start();
+    page(&app, &msg!("shell-nav-settings"));
+    app.click_last(Control::LINK, &app.t(&msg!("settings-sections-github")));
+    app.scroll(-30);
+    app.fill(&app.t(&msg!("github-server-host")), "git.example.com");
+    app.find(Control::EDIT, &app.t(&msg!("github-server-client")));
+    app.scroll(-30);
+    app.shot("github-server");
+    app.fill(&app.t(&msg!("github-server-client")), "Iv1.0123456789abcdef");
+    app.click(Control::BUTTON, &msg!("github-server-change"));
+    app.find(Control::BUTTON, &app.t(&msg!("github-server-confirm")));
+    app.shot("github-server-confirm");
+    app.press(Key::Escape);
+    app.fill(&app.t(&msg!("github-server-host")), ":80");
+    app.shot("github-server-wrong");
+    app.close();
+}

@@ -193,11 +193,11 @@ pub struct Remote {
 }
 
 impl Remote {
-    /// Whether the remote is a github.com repository.
+    /// Whether the remote is on the GitHub server in use.
     #[must_use]
     pub fn is_github(&self) -> bool {
         self.provider == "github"
-            && self.host == "github.com"
+            && nexora_core::github_host::current().is(&self.host)
             && !self.owner.is_empty()
             && !self.repo.is_empty()
     }

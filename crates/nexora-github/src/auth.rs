@@ -689,7 +689,9 @@ impl Auth {
         )?;
         if a.device_code.is_empty()
             || a.user_code.is_empty()
-            || !a.verification_uri.starts_with("https://github.com/")
+            || nexora_core::github_host::current()
+                .path_of(&a.verification_uri)
+                .is_none()
         {
             return Err(
                 AppError::new(ErrorCode::GitHubUnavailable).with_cause("unexpected device code answer")

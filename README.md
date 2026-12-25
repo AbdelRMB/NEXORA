@@ -199,7 +199,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Paramètres | Export et import des paramètres, réinitialisation par section ou complète | ✅ | RC | Essentielle |
 | Mises à jour | Mise à jour signée intégrée | ✅ | RC | Essentielle |
 | Extensions tierces | Runtime isolé (WASM), catalogue | 🔭 | V1.x | Future |
-| Forges | GitLab, Bitbucket, GitHub Enterprise | 🔭 | V1.x / V2 | Future |
+| GitHub | GitHub Enterprise Server et `*.ghe.com`, un serveur à la fois | ✅ | V1.x | Future |
+| Forges | GitLab, Bitbucket | 🔭 | V2 | Future |
 | Git, Terminal | Résumé d'un commit et explication d'une sortie de terminal par Gemini, avec votre clé et votre accord | ✅ | V2+ | Future |
 | Outils | Docker, bases de données, client API | 🔭 | V2+ | Future |
 | Plateformes | Support officiel Linux et macOS | 🔭 | V1.x | Future |

@@ -20,7 +20,7 @@ Revu le 2026-12-25 (méthode STRIDE).
 | Serveurs de langage | **Élévation** : ils peuvent compiler le projet | Accord demandé projet par projet, programme jamais pris dans le dépôt | Après l'accord, le serveur a les droits de l'utilisateur |
 | Markdown, issues, messages, noms | **Usurpation** (lien trompeur, texte retourné), **exécution** | Aucun HTML ni image distante ; liens `http`, `https`, `mailto` ; adresse montrée avant ouverture ; caractères qui retournent un texte rendus visibles dans les libellés | Un texte peut toujours mentir. L'éditeur montre le texte tel quel |
 | Chemins reçus des vues, des dépôts et des imports | **Altération** et **divulgation** hors du projet | `pathguard` : traversée, liens, jonctions, périphériques, flux NTFS, UNC | Course entre la vérification et l'ouverture par un programme local : hors périmètre |
-| API GitHub | **Interception**, **usurpation** | HTTPS vérifié, jeton envoyé à `api.github.com` seulement, jamais écrit en dehors du coffre | Une extension du navigateur ou un proxy d'entreprise approuvé par Windows voit la connexion |
+| API GitHub | **Interception**, **usurpation** | HTTPS vérifié, jeton envoyé seulement à l'API du serveur choisi (`api.github.com` par défaut), jamais écrit en dehors du coffre | Une extension du navigateur ou un proxy d'entreprise approuvé par Windows voit la connexion |
 | Mises à jour | **Altération** de l'installateur | Manifeste signé (ed25519), empreinte vérifiée deux fois, HTTPS sans redirection | Vol de la clé de publication. L'installateur n'est pas encore signé Authenticode |
 | Terminal | **Altération** par des séquences de contrôle | Ni lecture ni écriture du presse-papiers par les programmes, collage de plusieurs lignes confirmé | La sortie restaurée est gardée en clair dans la base (désactivable) |
 | Base, logs, diagnostic, exports | **Divulgation** | Aucun secret écrit, masquage des logs, dossier personnel masqué dans le diagnostic | Notes, tâches et historique sont en clair, protégés par les droits du profil Windows |
@@ -84,8 +84,9 @@ Le terminal est le seul endroit où l'utilisateur fait exécuter ce qu'il veut, 
 - **Jeton** : il est gardé uniquement dans le coffre système (`github:<id du compte>`). Il n'apparaît ni en base, ni dans les logs, ni dans les événements, ni dans l'interface ; des tests le vérifient. Le client l'injecte seulement dans l'en-tête `Authorization`, et les erreurs réseau sont réduites à leur nature.
 - **Validation** : un jeton saisi est validé (`GET /user`) avant d'être enregistré. Un refus ne touche pas au compte déjà connecté.
 - **Déconnexion** : elle supprime le jeton, le compte et le cache.
+- **Serveur GitHub Enterprise** : un seul serveur à la fois, en HTTPS. En changer supprime d'abord les jetons de tous les comptes : aucun jeton ne part vers un autre serveur que le sien.
 - **Entrées** : noms de propriétaires et de dépôts validés avant d'entrer dans une URL ; URL de clonage limitées à https, ssh et `utilisateur@hôte:chemin` (chemins locaux, `file:` et `ext::` refusés) ; alias SSH résolus par `ssh -G` (aucune connexion), nom d'alias validé.
-- **Liens et images** : les liens vers github.com s'ouvrent après une confirmation qui montre l'adresse.
+- **Liens et images** : les liens vers github.com ou le serveur choisi s'ouvrent après une confirmation qui montre l'adresse.
 
 ### Opérations Git
 
@@ -199,7 +200,7 @@ Revue du 2026-12-18, faite sur le code et par les outils :
 | Secrets | Jeton GitHub dans le coffre seulement ; `Debug` des types qui le portent masqué ; jetons masqués dans les logs (test) | Conforme |
 | Consentement | Commandes enregistrées et de démarrage approuvées par empreinte SHA-256 du texte | Conforme |
 | Markdown | HTML brut ignoré, images non chargées, liens `http`, `https` et `mailto` seulement | Conforme |
-| Liens externes | Liens vers GitHub confirmés avant ouverture (`https` vers `github.com` seulement) ; liens du terminal `http` et `https` seulement, au clic | **Corrigé** : le bouton « Ouvrir sur GitHub » de la vue d'ensemble d'un projet ouvrait l'adresse sans confirmation |
+| Liens externes | Liens vers GitHub confirmés avant ouverture (`https` vers `github.com` ou le serveur choisi seulement) ; liens du terminal `http` et `https` seulement, au clic | **Corrigé** : le bouton « Ouvrir sur GitHub » de la vue d'ensemble d'un projet ouvrait l'adresse sans confirmation |
 | Arguments des profils | Découpage comme le runtime C et citation inverse | **Corrigé** : le découpage coupait aussi sur les espaces Unicode (U+0085, U+00A0…) ; seuls l'espace et la tabulation séparent désormais les arguments, comme sous Windows |
 
 **Dépendances** : `cargo deny check` sans erreur (failles, licences, sources) ; `cargo audit` : aucune faille, trois crates signalées comme non maintenues, toutes indirectes : `bincode` 1 (par `syntect`), `paste` et `ttf-parser` (par GPUI). Aucune n'a de remplacement possible sans changer `syntect` ou GPUI ; elles sont suivies par l'audit hebdomadaire.

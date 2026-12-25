@@ -229,7 +229,7 @@ impl ConnectDialog {
                     .on_click(move |_, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(code.clone()));
                         // The address comes from GitHub: only its https pages open.
-                        if uri.starts_with("https://github.com/") {
+                        if nexora_core::github_host::current().path_of(&uri).is_some() {
                             cx.open_url(&uri);
                         }
                     }),

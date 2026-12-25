@@ -294,6 +294,21 @@ pub fn get_github_repository(conn: &Connection, repo_key: &str) -> rusqlite::Res
     })
 }
 
+const CHANGE_GITHUB_SERVER: &str = r"
+UPDATE git_remotes SET provider = CASE
+    WHEN host = ?1 OR host = 'github.com' OR host LIKE '%.ghe.com' THEN 'github' ELSE 'other' END
+WHERE host = ?1 OR provider = 'github'";
+
+/// Marks the remotes on `host` as GitHub's, and no longer those of the
+/// server used before.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn change_github_server(conn: &Connection, host: &str) -> rusqlite::Result<usize> {
+    conn.prepare_cached(CHANGE_GITHUB_SERVER)?.execute([host])
+}
+
 /// Row of [`list_github_remotes`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ListGitHubRemotesRow {
@@ -768,6 +783,7 @@ pub fn upsert_ssh_alias(conn: &Connection, arg: &UpsertSSHAliasParams) -> rusqli
 /// Every query of the file, for the test that prepares them.
 #[cfg(test)]
 pub(crate) const ALL: &[(&str, &str)] = &[
+    ("ChangeGitHubServer", CHANGE_GITHUB_SERVER),
     ("ListGitHubCi", LIST_GITHUB_CI),
     ("SetGitHubCi", SET_GITHUB_CI),
     ("DeleteGitHubCi", DELETE_GITHUB_CI),

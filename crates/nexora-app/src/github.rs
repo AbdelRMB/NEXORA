@@ -11,7 +11,9 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use nexora_core::clock::unix_millis;
+use nexora_core::github_host::{self, GitHubHost};
 use nexora_core::{AppError, Bus, CancelToken, Clock, ErrorCode, EventName, Id, SystemClock};
+use nexora_db::queries::app_meta::{SetMetaParams, get_meta, set_meta};
 use nexora_db::queries::github::{self as q, ListGitHubRemotesRow};
 use nexora_db::queries::models::GithubRepository;
 use nexora_db::{Db, DbResultExt};
@@ -43,6 +45,22 @@ const VERIFIED_FOR: i64 = 3600 * 1000;
 const SYNC_CONCURRENCY: usize = 4;
 /// Repositories read together: few enough for GitHub to answer quickly.
 const SYNC_GROUP: usize = 20;
+
+/// Where the server chosen is kept: not a setting, which could be imported or
+/// reset while accounts of another server are connected.
+const SERVER_KEY: &str = "github.server";
+/// Where the client ID of its OAuth App is kept.
+const CLIENT_KEY: &str = "github.clientId";
+
+/// The server chosen; github.com by default.
+pub(crate) fn chosen_server(db: &Db) -> GitHubHost {
+    let kept = db.read(|c| get_meta(c, SERVER_KEY).db()).unwrap_or_default();
+    GitHubHost::parse(&kept).unwrap_or_default()
+}
+
+fn server_client_id(db: &Db) -> String {
+    db.read(|c| get_meta(c, CLIENT_KEY).db()).unwrap_or_default()
+}
 
 /// The branch of the repository that the current branch follows, if any.
 fn tracked_branch(item: &Repo) -> Option<&str> {
@@ -301,7 +319,7 @@ pub struct Deps {
     pub git: GitService,
     /// Discovery (projects added by a clone or a creation).
     pub discovery: Arc<nexora_discovery::Service>,
-    /// The API (`None`: GitHub's).
+    /// The API of a simulated GitHub (`None`: the server in use).
     pub api_url: Option<String>,
     /// Whether GitHub is on.
     pub extensions: crate::extensions::Extensions,
@@ -349,8 +367,8 @@ fn github_remote(r: &ListGitHubRemotesRow) -> Option<(&str, &str)> {
     if r.owner.is_empty() || r.repo_name.is_empty() || r.owner.contains('/') {
         return None;
     }
-    let github =
-        r.provider == "github" || matches!(r.alias_hostname.as_str(), "github.com" | "ssh.github.com");
+    let server = github_host::current();
+    let github = (r.provider == "github" && server.is(&r.host)) || server.is(&r.alias_hostname);
     github.then_some((r.owner.as_str(), r.repo_name.as_str()))
 }
 
@@ -505,7 +523,16 @@ impl GitHubService {
     pub fn new(deps: Deps) -> Self {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         let mut cfg = Config::new(deps.db.clone(), deps.bus.clone(), clock.clone());
-        let mut account = AuthConfig::new(deps.db.clone(), deps.store, deps.bus.clone(), CLIENT_ID);
+        let server = github_host::current();
+        cfg.base_url = server.api();
+        // A server of a company does not know the application of this build.
+        let client_id = if server.is_public() {
+            CLIENT_ID.to_string()
+        } else {
+            server_client_id(&deps.db)
+        };
+        let mut account = AuthConfig::new(deps.db.clone(), deps.store, deps.bus.clone(), client_id);
+        account.oauth_url = server.web();
         if let Some(url) = deps.api_url {
             // A simulated GitHub also connects the account.
             account.client_id = "simulated".into();
@@ -537,6 +564,36 @@ impl GitHubService {
 
     fn now(&self) -> i64 {
         unix_millis(self.inner.clock.now())
+    }
+
+    /// The client ID given for the server of a company; empty without one.
+    #[must_use]
+    pub fn client_id(&self) -> String {
+        server_client_id(&self.inner.db)
+    }
+
+    /// Chooses another server, used from the next start: every account is
+    /// disconnected first, since a token only belongs to its server.
+    /// `client_id` is the one of the OAuth App made there: without it nobody
+    /// could connect. github.com needs none.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (`client`), vault and database errors.
+    pub fn change_server(&self, host: &GitHubHost, client_id: &str) -> Result<(), AppError> {
+        let known = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-');
+        let missing = client_id.is_empty() && !host.is_public();
+        if missing || client_id.len() > 100 || !client_id.chars().all(known) {
+            return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "client"));
+        }
+        self.inner.auth.logout()?;
+        self.inner.db.write(|tx| {
+            for (key, value) in [(SERVER_KEY, host.name()), (CLIENT_KEY, client_id)] {
+                let (key, value) = (key.to_string(), value.to_string());
+                set_meta(tx, &SetMetaParams { key, value }).db()?;
+            }
+            q::change_github_server(tx, host.name()).db().map(drop)
+        })
     }
 
     /// The account, the connection and the quota. Never fails on the
@@ -1060,7 +1117,11 @@ impl GitHubService {
         let lower = out.identity_email.to_lowercase();
         out.matches = !lower.is_empty()
             && (lower == out.no_reply.to_lowercase()
-                || lower.ends_with(&format!("+{}@users.noreply.github.com", acc.login.to_lowercase()))
+                || lower.ends_with(&format!(
+                    "+{}@{}",
+                    acc.login.to_lowercase(),
+                    github_host::current().no_reply()
+                ))
                 || out
                     .account_emails
                     .iter()

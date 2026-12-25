@@ -309,16 +309,16 @@ pub fn valid_name(s: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-/// The cache key of a repository: `github.com/owner/name`, lower case.
+/// The cache key of a repository: `github.com/owner/name` on github.com, lower case.
 #[must_use]
 pub fn key(owner: &str, name: &str) -> String {
-    format!("github.com/{owner}/{name}").to_lowercase()
+    format!("{}/{owner}/{name}", nexora_core::github_host::current().name()).to_lowercase()
 }
 
 /// The private address GitHub accepts for a user.
 #[must_use]
 pub fn no_reply_email(id: i64, login: &str) -> String {
-    format!("{id}+{login}@users.noreply.github.com")
+    format!("{id}+{login}@{}", nexora_core::github_host::current().no_reply())
 }
 
 pub(crate) fn repo_path(owner: &str, name: &str) -> Result<String, AppError> {

@@ -136,6 +136,7 @@ fn list_all() -> projects::ListProjectsParams {
     use rusqlite::types::Value;
     let text = |s: &str| Value::Text(s.into());
     projects::ListProjectsParams {
+        github_host: "github.com".into(),
         id: text(""),
         statuses: text("[]"),
         text: text(""),

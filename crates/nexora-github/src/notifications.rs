@@ -113,7 +113,7 @@ impl Notification {
     pub fn web_url(&self) -> Option<String> {
         let (owner, name) = self.repository.full_name.split_once('/')?;
         repo_path(owner, name).ok()?;
-        let page = format!("https://github.com/{owner}/{name}");
+        let page = nexora_core::github_host::current().page(&format!("{owner}/{name}"));
         Some(match self.target() {
             Subjects::Pull(n) => format!("{page}/pull/{n}"),
             Subjects::Issue(n) => format!("{page}/issues/{n}"),

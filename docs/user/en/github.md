@@ -19,6 +19,12 @@ An organisation can restrict third-party applications. Its repositories are then
 
 Add them in *Settings › GitHub*. The main account is used everywhere, unless you choose another one for an owner or a repository. Git itself keeps its own credentials for push and pull.
 
+### GitHub Enterprise
+
+If your company has its own server, type its name in *Settings › GitHub*, under *GitHub server*, with the client ID of an OAuth App that an administrator created on that server, with the device flow enabled. Then select *Use this server*. NEXORA disconnects your accounts and starts again. Then connect as on github.com.
+
+NEXORA works with one server at a time. Clear the field to go back to github.com.
+
 ## What you can do
 
 The *GitHub* page lists the GitHub repositories of the computer and compares them with github.com. For each one:

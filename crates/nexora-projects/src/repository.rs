@@ -186,6 +186,7 @@ impl Repository {
         let f = filter.normalized()?;
         let to_i64 = |n: usize| i64::try_from(n).map_err(|_| invalid_field("limit"));
         let mut params = q::ListProjectsParams {
+            github_host: nexora_core::github_host::current().name().into(),
             id: Value::Text(f.id.clone()),
             statuses: json_list(f.statuses.iter().map(|s| s.as_str())),
             text: Value::Text(f.text.clone()),

@@ -14,6 +14,7 @@ fn row(project: &str, remote: &str, provider: &str, owner: &str) -> ListGitHubRe
         provider: provider.into(),
         owner: owner.into(),
         repo_name: "repo".into(),
+        host: format!("{provider}.com"),
         ..ListGitHubRemotesRow::default()
     }
 }
@@ -843,4 +844,25 @@ fn the_commits_of_this_computer_and_of_github_are_one_history(cx: &mut gpui::Tes
     view.update(cx, |v, cx| v.compare(&asked.refs, "next", cx));
     cx.run_until_parked();
     view.update(cx, |v, _| assert!(v.is_ready()));
+}
+
+#[test]
+fn another_server_is_kept_and_disconnects_the_accounts() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().to_string_lossy().into_owned();
+    let paths = AppPaths::resolve(|key| (key == "NEXORA_DATA_DIR").then(|| root.clone())).unwrap();
+    let services = crate::startup::start(paths).unwrap();
+    let github = &services.github;
+    let server = GitHubHost::parse("git.example.com").unwrap();
+    for wrong in ["an id", ""] {
+        let e = github.change_server(&server, wrong).unwrap_err();
+        assert_eq!(e.code(), ErrorCode::InvalidArgument);
+    }
+    assert!(chosen_server(&github.inner.db).is_public());
+    github.change_server(&server, "Iv1.abc").unwrap();
+    assert_eq!(chosen_server(&github.inner.db), server);
+    assert_eq!(github.client_id(), "Iv1.abc");
+    assert!(!github.connected());
+    github.change_server(&GitHubHost::default(), "").unwrap();
+    assert!(chosen_server(&github.inner.db).is_public());
 }

@@ -56,9 +56,9 @@ fn split_repository(full_name: &str) -> Result<(&str, &str), AppError> {
     }
 }
 
-/// The remote whose URL is `owner/name` on github.com.
+/// The remote whose URL is `owner/name` on GitHub.
 fn remote_of<'a>(remotes: &'a [GitRemote], full_name: &str) -> Option<&'a GitRemote> {
-    let wanted = format!("github.com/{full_name}").to_lowercase();
+    let wanted = format!("{}/{full_name}", nexora_core::github_host::current().name()).to_lowercase();
     remotes.iter().find(|r| {
         remote_url::parse(&r.fetch_url)
             .ok()
@@ -89,7 +89,10 @@ fn source(remotes: &[GitRemote], pull: &PullCheckout) -> Result<(String, Option<
         .chain((2..10).map(|i| format!("{owner}-fork-{i}")))
         .find(|n| !taken(n))
         .ok_or_else(|| invalid("remote"))?;
-    Ok((remote, Some(format!("https://github.com/{owner}/{name}.git"))))
+    Ok((
+        remote,
+        Some(nexora_core::github_host::current().page(&format!("{owner}/{name}.git"))),
+    ))
 }
 
 impl Git {

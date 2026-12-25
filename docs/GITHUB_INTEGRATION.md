@@ -48,6 +48,20 @@ Le client est écrit dans le projet (`nexora-github`, [ADR-0008](./adr/0008-clie
   Quand GitHub est injoignable, la copie en cache est rendue.
 - **Hors ligne** : après 3 échecs réseau consécutifs, un bandeau s'affiche et les rafraîchissements de fond sont suspendus. Une sonde (`GET /rate_limit`, gratuite) relance la connexion chaque minute (`github.connectionChanged`).
 
+## Serveur
+
+NEXORA travaille avec un seul serveur à la fois : github.com, un GitHub Enterprise Server ou une entreprise sur `*.ghe.com`. Il est choisi dans *Paramètres › GitHub* et lu une fois au démarrage (`nexora_core::github_host`).
+
+| Serveur | API REST | GraphQL |
+|---|---|---|
+| github.com | `https://api.github.com` | `https://api.github.com/graphql` |
+| `<nom>.ghe.com` | `https://api.<nom>.ghe.com` | `https://api.<nom>.ghe.com/graphql` |
+| GitHub Enterprise Server | `https://<serveur>/api/v3` | `https://<serveur>/api/graphql` |
+
+Se connecter à un serveur d'entreprise demande le client ID d'une OAuth App créée sur ce serveur, avec le Device Flow activé.
+
+Les dépôts de github.com restent dans les projets quand un autre serveur est choisi, sans leurs pages GitHub. Vérifié avec des tests automatiques, jamais avec un vrai serveur d'entreprise : une fonction que sa version ne connaît pas répond par une erreur.
+
 ## Authentification
 
 Voir [ADR-0009](./adr/0009-authentification-github.md).
