@@ -37,6 +37,7 @@ mod stash;
 mod status;
 mod tags;
 mod version;
+mod worktree;
 
 pub use activity::{is_mine, parse_activity};
 pub use blame::{BlameRange, parse_blame};
@@ -73,6 +74,7 @@ pub use status::{
 };
 pub use tags::{TagRef, parse_remote_tags, parse_tags};
 pub use version::{MIN_VERSION, Version, parse_version};
+pub use worktree::{SubmoduleRef, SubmoduleState, Worktree, parse_worktrees};
 
 #[cfg(test)]
 mod testgit;

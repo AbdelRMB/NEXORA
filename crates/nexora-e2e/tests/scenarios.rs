@@ -2446,3 +2446,54 @@ fn a_link_opens_a_page() {
     app.shot("project-link");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_branch_is_opened_in_its_own_folder() {
+    let world = World::new();
+    let library = world.repository("library");
+    let dir = world.repository("demo");
+    let library = library.display().to_string();
+    world.git(
+        &dir,
+        &["submodule", "--quiet", "add", "--", &library, "vendor/library"],
+    );
+    world.git(&dir, &["commit", "-q", "-m", "with a library"]);
+    world.git(&dir, &["submodule", "--quiet", "deinit", "--force", "--all"]);
+    let app = world.start();
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-git"));
+    app.click(Control::TAB, &msg!("git-view-worktrees"));
+
+    app.see(&app.t(&msg!("git-submodules-missing")));
+    app.click(Control::BUTTON, &msg!("git-submodules-download"));
+    wait_for("the submodule is downloaded", || {
+        dir.join("vendor/library/README.md").is_file()
+    });
+    app.gone(&app.t(&msg!("git-submodules-missing")));
+
+    app.click(Control::BUTTON, &msg!("git-worktrees-new"));
+    app.fill(&app.t(&msg!("git-worktrees-branch")), "main");
+    app.fill(&app.t(&msg!("git-worktrees-branch")), "fix/login");
+    app.shot("worktree-new");
+    app.click(Control::BUTTON, &msg!("git-worktrees-add"));
+    app.see("fix/login");
+    let made = world.projects().join("demo-fix-login");
+    assert!(made.join("README.md").is_file());
+    app.shot("worktrees");
+
+    // Removing asks first.
+    let remove = app.t(&msg!("git-worktrees-remove", name = "demo-fix-login"));
+    app.click_named(Control::BUTTON, &remove);
+    app.shot("worktree-remove");
+    app.click(Control::BUTTON, &msg!("ui-confirm-cancel"));
+    assert!(made.is_dir());
+
+    // It is a project like another.
+    app.click(Control::BUTTON, &msg!("git-worktrees-open"));
+    app.see("demo-fix-login");
+    app.click(Control::TAB, &msg!("git-view-worktrees"));
+    app.see(&app.t(&msg!("git-worktrees-main")));
+    app.shot("worktree-project");
+    app.close();
+}

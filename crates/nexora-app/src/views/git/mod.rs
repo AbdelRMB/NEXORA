@@ -27,6 +27,7 @@ pub use desktop::BranchCommand;
 pub use desktop_layout::{SyncStep, next_step};
 mod stash;
 mod tags;
+mod worktrees;
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -65,6 +66,8 @@ pub enum Tab {
     Stashes,
     /// Tags.
     Tags,
+    /// Worktrees and submodules.
+    Worktrees,
     /// Pull requests (GitHub Desktop layout, when given).
     PullRequests,
     /// Issues (same layout, when given).
@@ -83,7 +86,14 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ALL: [Tab; 5] = [Tab::Changes, Tab::History, Tab::Branches, Tab::Stashes, Tab::Tags];
+    const ALL: [Tab; 6] = [
+        Tab::Changes,
+        Tab::History,
+        Tab::Branches,
+        Tab::Stashes,
+        Tab::Tags,
+        Tab::Worktrees,
+    ];
 
     const fn id(self) -> &'static str {
         match self {
@@ -92,6 +102,7 @@ impl Tab {
             Tab::Branches => "branches",
             Tab::Stashes => "stashes",
             Tab::Tags => "tags",
+            Tab::Worktrees => "worktrees",
             Tab::PullRequests => "pulls",
             Tab::Issues => "issues",
             Tab::Actions => "actions",
@@ -149,6 +160,7 @@ pub struct GitView {
     branches: branches::State,
     stashes: stash::State,
     tags: tags::State,
+    worktrees: worktrees::State,
     desktop: desktop::State,
     /// Drawn as in GitHub Desktop (current repository of the GitHub section).
     desktop_layout: bool,
@@ -274,6 +286,7 @@ impl GitView {
             branches,
             stashes,
             tags,
+            worktrees: worktrees::State::default(),
             desktop,
             desktop_layout: false,
             web_page: None,
@@ -325,6 +338,7 @@ impl GitView {
             Tab::Branches => self.load_branches(window, cx),
             Tab::Stashes => self.load_stashes(cx),
             Tab::Tags => self.load_tags(cx),
+            Tab::Worktrees => self.load_worktrees(window, cx),
             Tab::Changes
             | Tab::PullRequests
             | Tab::Issues
@@ -452,6 +466,7 @@ impl GitView {
             if this.tags.loaded_once {
                 this.load_tags(cx);
             }
+            this.refresh_worktrees(window, cx);
             // And the last commit of the branches (merge, rebase).
             if this.branches.list.ready().is_some() {
                 this.load_branches(window, cx);
@@ -944,6 +959,7 @@ impl GitView {
                         msg!("git-view-stashes")
                     }
                     Tab::Tags => msg!("git-view-tags"),
+                    Tab::Worktrees => msg!("git-view-worktrees"),
                 };
                 TabItem::new(tab.id(), label)
             })
@@ -1037,6 +1053,7 @@ impl Render for GitView {
                 | Tab::Code
                 | Tab::Commits => self.render_stashes(&theme, window, cx),
                 Tab::Tags => self.render_tags(&theme, window, cx),
+                Tab::Worktrees => self.render_worktrees(&theme, cx),
             };
             root.child(self.header(&details, &theme, cx))
                 .children(Self::operation_banner(&details, &theme, cx))
@@ -1053,6 +1070,7 @@ impl Render for GitView {
         root.when_some(self.confirm.clone(), ParentElement::child)
             .when_some(self.commit.identity.clone(), ParentElement::child)
             .when_some(self.branches.naming.clone(), ParentElement::child)
+            .children(self.worktrees.adding.as_ref().map(|(d, _)| d.clone()))
             .when_some(self.picker.as_ref().map(|(p, _)| p.clone()), ParentElement::child)
             .when_some(self.desktop.compare.clone(), ParentElement::child)
             .when_some(self.desktop.merge.clone(), ParentElement::child)

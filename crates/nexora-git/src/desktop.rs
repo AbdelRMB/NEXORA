@@ -112,7 +112,7 @@ fn valid_folder_name(name: &str) -> Result<(), AppError> {
 }
 
 /// `parent/name`, which must not exist yet; `parent` must.
-fn new_folder(parent: &str, name: &str) -> Result<PathBuf, AppError> {
+pub(crate) fn new_folder(parent: &str, name: &str) -> Result<PathBuf, AppError> {
     valid_folder_name(name)?;
     let clean = pathguard::clean(parent)?;
     if !clean.is_dir() {

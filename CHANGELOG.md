@@ -96,6 +96,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Guide utilisateur complet, en français et en anglais (`docs/user`).
 - Snippets : importer les fichiers de vos GitHub Gists.
 - Version portable : une archive qui garde ses données à côté du programme.
+- Git : worktrees (ouvrir une branche dans un autre dossier) et sous-modules (télécharger, mettre à jour).
 
 ### Corrigé
 

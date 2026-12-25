@@ -19,6 +19,7 @@ Les trois boutons sont en haut de l’onglet. Un pull qui demanderait un merge v
 - `Ctrl+Maj+B` ouvre les branches : créer, changer, renommer, supprimer, comparer, merge, rebase.
 - Un merge, un rebase ou un reset montre ce qu’il fera avant de commencer : commits, fichiers et conflits prévus.
 - L’historique se cherche, montre le graphe des branches et propose cherry-pick, revert, tags et reset sur chaque commit.
+- *Worktrees et sous-modules* ouvre une branche dans un autre dossier, sans quitter la vôtre, et télécharge les dépôts dont celui-ci a besoin.
 - Les stashes mettent vos modifications de côté ; *Abandonner* en garde une copie, pour récupérer une modification abandonnée par erreur.
 
 ## Conflits

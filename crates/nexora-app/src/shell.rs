@@ -32,7 +32,7 @@ use crate::commands::{self, Action, Command, TerminalCommand, Zoom};
 use crate::dialogs::{CustomizeSidebar, DialogDone, ShortcutsHelp};
 use crate::keymap;
 use crate::layout::{self, Layout};
-use crate::nav::{History, Page, Route};
+use crate::nav::{History, Page, ProjectTab, Route};
 use crate::palette::Palette;
 use crate::placement;
 use crate::startup::Services;
@@ -559,7 +559,7 @@ impl Shell {
         match target {
             Target::ProjectGit(id) => {
                 if let Ok(id) = uuid::Uuid::parse_str(&id) {
-                    self.navigate(Route::Project(id, crate::nav::ProjectTab::Git), window, cx);
+                    self.navigate(Route::Project(id, ProjectTab::Git), window, cx);
                 }
             }
             Target::Terminal(id) => self.show_terminal(&id, window, cx),
@@ -1057,8 +1057,8 @@ impl Shell {
             Toasts::info(msg!("git-picker-noProject"), ToastOptions::default(), cx);
             return;
         };
-        if tab != crate::nav::ProjectTab::Git {
-            self.navigate(Route::Project(id, crate::nav::ProjectTab::Git), window, cx);
+        if tab != ProjectTab::Git {
+            self.navigate(Route::Project(id, ProjectTab::Git), window, cx);
         }
         let git = self
             .view
@@ -1081,7 +1081,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let route = Route::Project(project, crate::nav::ProjectTab::Files);
+        let route = Route::Project(project, ProjectTab::Files);
         if let Some(other) = self.elsewhere(route, cx) {
             let path = path.to_string();
             windows::act(other, cx, move |s, window, cx| {
@@ -1110,7 +1110,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let route = Route::Project(project, crate::nav::ProjectTab::Git);
+        let route = Route::Project(project, ProjectTab::Git);
         if let Some(other) = self.elsewhere(route, cx) {
             windows::act(other, cx, move |s, window, cx| s.navigate(route, window, cx));
             windows::act(other, cx, move |s, window, cx| s.in_git(act, window, cx));
@@ -1140,10 +1140,7 @@ impl Shell {
     /// Opens the files of the project shown, the cursor in their search.
     /// The files of the project shown, when one of them is edited.
     fn shown_file(&self, cx: &App) -> Option<Entity<crate::views::files::FilesView>> {
-        if !matches!(
-            self.history.current(),
-            Route::Project(_, crate::nav::ProjectTab::Files)
-        ) {
+        if !matches!(self.history.current(), Route::Project(_, ProjectTab::Files)) {
             return None;
         }
         let project = self
@@ -1161,8 +1158,8 @@ impl Shell {
             Toasts::info(msg!("files-noProject"), ToastOptions::default(), cx);
             return;
         };
-        if tab != crate::nav::ProjectTab::Files {
-            self.navigate(Route::Project(id, crate::nav::ProjectTab::Files), window, cx);
+        if tab != ProjectTab::Files {
+            self.navigate(Route::Project(id, ProjectTab::Files), window, cx);
         }
         let files = self
             .view
@@ -1324,7 +1321,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let route = Route::Project(project, crate::nav::ProjectTab::Terminals);
+        let route = Route::Project(project, ProjectTab::Terminals);
         if let Some(other) = self.elsewhere(route, cx) {
             windows::act(other, cx, move |s, window, cx| {
                 s.run_saved_command(project, command, window, cx);
@@ -1953,6 +1950,19 @@ fn shell_of(window: &Window, cx: &App) -> Option<Entity<Shell>> {
 pub(crate) struct ShellRef(gpui::WeakEntity<Shell>);
 
 impl gpui::Global for ShellRef {}
+
+/// Opens the Git tab of a project, from anywhere: once the view asking is
+/// done.
+pub(crate) fn open_git_of(project: &str, window: &mut Window, cx: &mut App) {
+    let (Ok(project), Some(shell)) = (uuid::Uuid::parse_str(project), shell_of(window, cx)) else {
+        return;
+    };
+    window.defer(cx, move |window, cx| {
+        shell.update(cx, |s, cx| {
+            s.navigate(Route::Project(project, ProjectTab::Git), window, cx);
+        });
+    });
+}
 
 /// Opens a file of a project in its Files tab, from anywhere: once the view
 /// asking is done.

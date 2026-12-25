@@ -823,6 +823,82 @@ impl GitService {
         self.git().tags(&dir, &CancelToken::new())
     }
 
+    /// The worktrees of the repository, the main one first.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_*`.
+    pub fn worktrees(&self, project_id: &str) -> Result<Vec<nexora_git::Worktree>, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git().worktrees(&dir, &CancelToken::new())
+    }
+
+    /// Checks `branch` out in the new folder `parent/name`, in a job. With
+    /// `create`, the branch is made first.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_REF_INVALID`, `INVALID_ARGUMENT`, `PATH_*`, `CONFLICT`, `GIT_*`.
+    pub fn add_worktree(
+        &self,
+        project_id: &str,
+        parent: String,
+        name: String,
+        branch: String,
+        create: bool,
+    ) -> Result<(), AppError> {
+        self.network(project_id, "worktree", move |g, dir, p, c| {
+            g.add_worktree(dir, (&parent, &name), &branch, create, Some(p), c)
+                .map(drop)
+        })
+    }
+
+    /// Moves a worktree to the recycle bin; its branch stays.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `GIT_DIRTY`, `PATH_*`, `GIT_*`.
+    pub fn remove_worktree(&self, project_id: &str, path: &std::path::Path) -> Result<(), AppError> {
+        self.change(project_id, "worktree", |g, dir, c| {
+            g.remove_worktree(dir, path, c)
+        })
+    }
+
+    /// Adds a worktree of the repository to the projects and returns the
+    /// ID of that project.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND` (not one of its worktrees), `GIT_*`, `PATH_*`.
+    pub fn open_worktree(&self, project_id: &str, path: &std::path::Path) -> Result<String, AppError> {
+        if !self.worktrees(project_id)?.iter().any(|t| t.path == path) {
+            return Err(AppError::new(ErrorCode::NotFound));
+        }
+        self.inner.discovery.add_project(&path.to_string_lossy())
+    }
+
+    /// The submodules of the repository.
+    ///
+    /// # Errors
+    ///
+    /// `GIT_*`.
+    pub fn submodules(&self, project_id: &str) -> Result<Vec<nexora_git::SubmoduleRef>, AppError> {
+        let dir = self.dir(project_id)?;
+        self.git().submodules(&dir, &CancelToken::new())
+    }
+
+    /// Downloads submodules, in a job, and puts them on the expected
+    /// commit; all of them when `paths` is empty.
+    ///
+    /// # Errors
+    ///
+    /// `PATH_INVALID`, `GIT_*`.
+    pub fn update_submodules(&self, project_id: &str, paths: Vec<String>) -> Result<(), AppError> {
+        self.network(project_id, "submodules", move |g, dir, p, c| {
+            g.update_submodules(dir, &paths, Some(p), c)
+        })
+    }
+
     /// The names of the tags the remote has, asked over the network;
     /// `None` when the repository has no remote.
     ///

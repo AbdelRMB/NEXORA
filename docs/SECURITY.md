@@ -89,6 +89,8 @@ Le terminal est le seul endroit où l'utilisateur fait exécuter ce qu'il veut, 
 
 ### Opérations Git
 
+Les sous-modules ne sont téléchargés qu'à la demande de l'utilisateur, qui voit leur adresse. `--checkout` écarte la commande qu'une configuration peut nommer (`submodule.<nom>.update = !…`), et un sous-module cloné depuis un chemin local est refusé : par Git dès 2.38.1, par `protocol.file.allow=user` avant.
+
 Les chemins reçus de l'interface sont relatifs au dépôt (refus des chemins absolus et de `..`), passés après `--` ou par l'entrée standard avec `GIT_LITERAL_PATHSPECS=1`. Les noms de branches, de remotes et de références sont validés avant Git ; le message de commit passe par l'entrée standard. Les écritures d'un dépôt sont sérialisées. Les opérations destructrices (annulation des modifications, suppression d'une branche non fusionnée ou distante, push forcé, suppression d'un stash) demandent une confirmation qui en décrit les conséquences ; le push forcé n'existe qu'en `--force-with-lease` et exige de taper le nom de la branche. Les fichiers non suivis annulés vont à la corbeille ; une copie des fichiers suivis dont on annule les modifications est gardée dans `<données>/discarded/` (64 Mo au plus par annulation). La suppression d'une branche distante exige la saisie de son nom. Aucune demande d'identifiants dans un terminal invisible ; les identifiants écrits dans les URL sont masqués dans les messages et les logs. Les images d'un diff ne sont rendues qu'après reconnaissance de leur format (SVG exclu).
 
 ### Dépôts piégés

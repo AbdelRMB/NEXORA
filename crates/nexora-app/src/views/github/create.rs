@@ -74,7 +74,11 @@ pub(crate) fn name_from_url(url: &str) -> String {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Done(pub Option<String>);
 
-fn error_line(id: &'static str, error: Option<&AppError>, cx: &gpui::App) -> Option<impl IntoElement> {
+pub(crate) fn error_line(
+    id: &'static str,
+    error: Option<&AppError>,
+    cx: &gpui::App,
+) -> Option<impl IntoElement> {
     let theme = cx.global::<Theme>();
     error.map(|e| {
         let message = t(&Msg::error(e), cx);
@@ -88,7 +92,7 @@ fn error_line(id: &'static str, error: Option<&AppError>, cx: &gpui::App) -> Opt
 }
 
 /// The folder that receives the repository, chosen with the system picker.
-fn folder_field<V: 'static>(
+pub(crate) fn folder_field<V: 'static>(
     value: &str,
     cx: &mut Context<V>,
     on_pick: impl Fn(&mut V, String, &mut Context<V>) + Clone + 'static,
