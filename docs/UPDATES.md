@@ -29,7 +29,7 @@ server {
     autoindex off;
 
     # Toujours relu : c'est lui qui annonce la dernière version.
-    location ~ ^/(latest|beta|extensions)\.json$ {
+    location ~ ^/(latest|beta|extensions|community)\.json$ {
         add_header Cache-Control "no-cache";
     }
     # Un installateur publié ne change jamais.
@@ -45,7 +45,7 @@ Avec Caddy, le certificat est automatique :
 updates.example.com {
     root * /var/www/nexora-updates
     file_server
-    @manifest path /latest.json /beta.json /extensions.json
+    @manifest path /latest.json /beta.json /extensions.json /community.json
     header @manifest Cache-Control "no-cache"
 }
 ```

@@ -577,9 +577,14 @@ fn catalogue() -> crate::catalogue::Catalogue {
         let url = url.filter(|url| on_this_computer(url));
         let key = std::env::var(ENV_E2E_CATALOGUE_KEY).ok();
         let key = key.and_then(|key| PublicKey::from_hex(&key).ok());
-        return crate::catalogue::Catalogue::new(url.as_deref(), key);
+        // The same key signs both in a test.
+        return crate::catalogue::Catalogue::new(url.as_deref(), key, key);
     }
-    crate::catalogue::Catalogue::new(nexora_updates::server_url(), nexora_updates::public_key())
+    crate::catalogue::Catalogue::new(
+        nexora_updates::server_url(),
+        nexora_updates::public_key(),
+        nexora_updates::extensions_key(),
+    )
 }
 
 /// The updates of this build and this copy.

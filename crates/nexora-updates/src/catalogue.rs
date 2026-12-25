@@ -1,5 +1,6 @@
 //! The catalogue of extensions: `extensions.json` on the update server,
 //! signed like the manifest of an update, and the `.dwx` files next to it.
+//! `community.json`: those accepted on the site, signed by its own key.
 
 use std::collections::BTreeSet;
 
@@ -10,6 +11,10 @@ use crate::manifest::{Installer, Notes, PublicKey, SecretKey, is_sha256, plain_n
 
 /// Name of the catalogue on the server.
 pub const FILE: &str = "extensions.json";
+/// Name of the catalogue of the extensions accepted on the site.
+pub const COMMUNITY_FILE: &str = "community.json";
+/// Identifiers kept for the extensions of NEXORA.
+const OWN: [&str; 2] = ["app.nexora.", "com.nexora."];
 /// Largest catalogue read.
 pub const MAX_CATALOGUE: u64 = 1024 * 1024;
 /// Largest extension.
@@ -135,6 +140,19 @@ pub fn open(bytes: &[u8], key: &PublicKey) -> Result<Vec<Listed>, AppError> {
     Ok(catalogue.extensions)
 }
 
+/// The extensions of NEXORA, then those accepted on the site: the key of
+/// the site cannot speak for NEXORA.
+#[must_use]
+pub fn merge(own: Vec<Listed>, community: Vec<Listed>) -> Vec<Listed> {
+    let mut all = own;
+    for entry in community {
+        if !OWN.iter().any(|o| entry.id.starts_with(o)) && !all.iter().any(|e| e.id == entry.id) {
+            all.push(entry);
+        }
+    }
+    all
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, reason = "tests")]
@@ -195,6 +213,23 @@ mod tests {
             change(&mut entry);
             assert!(sign(vec![entry], &key).is_err());
         }
+    }
+
+    #[test]
+    fn the_site_cannot_speak_for_nexora() {
+        let own = vec![listed("app.nexora.todos"), listed("com.example.a")];
+        let mut false_one = listed("com.example.a");
+        false_one.version = "9.0.0".into();
+        let site = vec![
+            false_one,
+            listed("app.nexora.new"),
+            listed("com.nexora.git"),
+            listed("com.example.b"),
+        ];
+        let all = merge(own, site);
+        let ids: Vec<&str> = all.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, ["app.nexora.todos", "com.example.a", "com.example.b"]);
+        assert_eq!(all[1].version, "1.0.0");
     }
 
     #[test]

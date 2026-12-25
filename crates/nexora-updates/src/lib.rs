@@ -33,6 +33,14 @@ pub fn public_key() -> Option<manifest::PublicKey> {
     manifest::PublicKey::from_hex(env!("NEXORA_UPDATE_KEY_EMBEDDED")).ok()
 }
 
+/// The public key that signs the extensions accepted on the site
+/// (`build/extensions-key.pub`). Its secret is on the server: it signs no
+/// update.
+#[must_use]
+pub fn extensions_key() -> Option<manifest::PublicKey> {
+    manifest::PublicKey::from_hex(env!("NEXORA_EXTENSIONS_KEY_EMBEDDED")).ok()
+}
+
 /// Whether `candidate` is a newer version than `current` (semantic
 /// versioning; a pre-release is older than its release).
 #[must_use]

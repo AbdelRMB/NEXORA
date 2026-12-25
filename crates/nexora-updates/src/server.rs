@@ -117,6 +117,16 @@ impl Server {
         self.small(catalogue::FILE, catalogue::MAX_CATALOGUE)
     }
 
+    /// The catalogue of the extensions accepted on the site, as
+    /// [`Server::catalogue`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Server::manifest`].
+    pub fn community(&self) -> Result<Option<Vec<u8>>, AppError> {
+        self.small(catalogue::COMMUNITY_FILE, catalogue::MAX_CATALOGUE)
+    }
+
     /// The file of an extension, once its size and fingerprint match.
     ///
     /// # Errors

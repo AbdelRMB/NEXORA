@@ -16,6 +16,7 @@ const FRESH: Duration = Duration::from_mins(30);
 struct Source {
     server: Server,
     key: PublicKey,
+    community: Option<PublicKey>,
     read: Mutex<Option<(Instant, Arc<Vec<Listed>>)>>,
 }
 
@@ -40,14 +41,34 @@ fn about_extension(e: AppError) -> AppError {
     }
 }
 
+impl Source {
+    /// The extensions accepted on the site. Without them, those of NEXORA
+    /// are still offered.
+    fn community(&self) -> Vec<Listed> {
+        let Some(key) = &self.community else {
+            return Vec::new();
+        };
+        let read = || match self.server.community()? {
+            Some(bytes) => catalogue::open(&bytes, key),
+            None => Ok(Vec::new()),
+        };
+        read().unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "the extensions of the site cannot be read");
+            Vec::new()
+        })
+    }
+}
+
 impl Catalogue {
     /// The catalogue at `url`, signed by `key`; without them, there is none.
+    /// `community`: the key of the extensions accepted on the site.
     #[must_use]
-    pub fn new(url: Option<&str>, key: Option<PublicKey>) -> Self {
+    pub fn new(url: Option<&str>, key: Option<PublicKey>, community: Option<PublicKey>) -> Self {
         let source = url.zip(key).and_then(|(url, key)| {
             Some(Source {
                 server: Server::new(url).ok()?,
                 key,
+                community,
                 read: Mutex::default(),
             })
         });
@@ -78,10 +99,11 @@ impl Catalogue {
             return Ok(list.clone());
         }
         // No catalogue on the server: nothing published yet.
-        let mut list = match source.server.catalogue()? {
+        let own = match source.server.catalogue()? {
             Some(bytes) => catalogue::open(&bytes, &source.key).map_err(about_extension)?,
             None => Vec::new(),
         };
+        let mut list = catalogue::merge(own, source.community());
         let api = API_VERSION.to_string();
         list.retain(|e| e.accepts(&api));
         let list = Arc::new(list);
