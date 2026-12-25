@@ -232,6 +232,11 @@ impl App {
         self.window.expect("started")
     }
 
+    /// Its process.
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
     /// Drives the other window, once there are two.
     pub fn switch_window(&mut self) {
         let start = Instant::now();

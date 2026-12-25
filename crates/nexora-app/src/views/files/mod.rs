@@ -62,9 +62,21 @@ use crate::views::projects::name_dialog::NameDialog;
 const NARROW: f32 = 960.0;
 
 /// The files of the projects seen, kept for the session: leaving the tab
-/// loses neither the files open nor what was typed in them.
+/// loses neither the files open nor what was typed in them. The last one
+/// asked for comes last.
 #[derive(Default)]
-struct Kept(HashMap<String, Entity<FilesView>>);
+struct Kept(Vec<(String, Entity<FilesView>)>);
+
+impl Kept {
+    fn take(&mut self, project: &str) -> Option<Entity<FilesView>> {
+        let at = self.0.iter().position(|(p, _)| p == project)?;
+        Some(self.0.remove(at).1)
+    }
+}
+
+/// Projects whose files stay in memory; the tabs of the others are read
+/// again from the disk.
+const MAX_KEPT: usize = 8;
 
 impl Global for Kept {}
 
@@ -162,12 +174,44 @@ impl FilesView {
         window: &mut Window,
         cx: &mut App,
     ) -> Entity<Self> {
-        if let Some(view) = cx.default_global::<Kept>().0.get(&project) {
-            return view.clone();
-        }
-        let view = cx.new(|cx| Self::new(project.clone(), services, window, cx));
-        cx.default_global::<Kept>().0.insert(project, view.clone());
+        let view = match cx.default_global::<Kept>().take(&project) {
+            Some(view) => view,
+            None => cx.new(|cx| Self::new(project.clone(), services, window, cx)),
+        };
+        cx.default_global::<Kept>().0.push((project, view.clone()));
+        Self::forget_old(cx);
         view
+    }
+
+    /// The projects whose files are in memory.
+    #[cfg(test)]
+    pub(crate) fn kept_projects(cx: &mut App) -> Vec<String> {
+        let kept = &cx.default_global::<Kept>().0;
+        kept.iter().map(|(project, _)| project.clone()).collect()
+    }
+
+    /// Lets go of the projects seen long ago: neither those with changes
+    /// not saved, nor those shown in their own window.
+    fn forget_old(cx: &mut App) {
+        let kept = &cx.default_global::<Kept>().0;
+        let Some(over) = kept.len().checked_sub(MAX_KEPT).filter(|n| *n > 0) else {
+            return;
+        };
+        let candidates = kept[..kept.len() - 1].to_vec();
+        let old: Vec<String> = candidates
+            .into_iter()
+            .filter(|(project, view)| {
+                let apart = project.parse().is_ok_and(|id| {
+                    crate::windows::handle_of(crate::windows::Scene::Project(id), cx).is_some()
+                });
+                !apart && view.read(cx).unsaved(cx) == 0
+            })
+            .take(over)
+            .map(|(project, _)| project)
+            .collect();
+        for project in old {
+            Self::release(&project, cx);
+        }
     }
 
     /// The files of the project `project`.

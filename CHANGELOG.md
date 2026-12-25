@@ -108,6 +108,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - GitHub : la vérification de tous les dépôts demande beaucoup moins de requêtes.
 - Recherche des projets : les recherches automatiques vont plus vite, sans relire les dossiers vides de projets qui n’ont pas changé. *Actualiser* relit toujours tout.
 - Disque plein : le message le dit clairement, au lieu d’une erreur inattendue, et rappelle que rien n’a été écrit.
+- Fichiers : passer d’un projet à l’autre toute la journée n’occupe plus toujours plus de mémoire ; les fichiers des huit derniers projets restent ouverts, les autres sont relus du disque.
 
 ### Sécurité
 

@@ -52,7 +52,7 @@ Mesures du 2026-12-18 sur la machine du prototype (Intel Core i7-12700F, RTX 306
 | Processeur au repos | 0 % | **Aucune image redessinée** ; 0,8 à 1,7 % d'un cœur (réveil du `VSyncProvider` de GPUI, accepté en R04) | ⚠️ accepté |
 | Latence de frappe du terminal | < 8 ms (médiane) | **7,1 ms** médiane, 9,1 ms au 95e centile, 16 ms au plus (200 frappes) | ✅ |
 | Défilement de 10 000 projets | 120 images/s | **240 images/s** (1 200 images en 5 s, 0 à 3 perdues), `DataList` de 10 000 lignes | ✅ |
-| Taille du binaire | < 30 Mo | **22,3 Mo** (31,5 Mo avec `opt-level = 3`), sans dépendance d'exécution | ✅ |
+| Taille du binaire | < 30 Mo | **22,3 Mo** (31,5 Mo avec `opt-level = 3`), sans dépendance d'exécution ; 74 Mo depuis l’éditeur de code, voir plus bas | ✅ alors |
 
 Corrections faites pendant la mesure :
 
@@ -70,3 +70,65 @@ Reproduire :
 | Latence de frappe | `NEXORA_TERMINAL_METRICS=1`, puis taper dans un terminal : résumé dans le log toutes les 100 frappes |
 | Défilement | `cargo run --release -p nexora-widgets --example list_bench` (10 000 lignes, une ligne par image pendant 5 s, résultat en JSON) |
 | Mémoire et processeur | Compteurs du processus (`Get-Process nexora` : `WorkingSet64`, `PrivateMemorySize64`, `TotalProcessorTime`) après 60 s, puis sur 30 s |
+
+## Mesures sur les données de référence (PERF-001 à PERF-008)
+
+Mesures du 2026-12-25 sur la machine du prototype (Intel Core i7-12700F, SSD NVMe, Windows 11), profil `release-fast`. Données faites par `crates/nexora-app/examples/perf.rs` : 500 projets, dont 300 dépôts Git (un de 50 000 commits), 5 000 tâches, 5 000 notes et une arborescence de 200 000 dossiers. Médiane de onze mesures, sauf pour les scans et le statut des 300 dépôts. La première image, la mémoire et le processeur sont ceux de l'application, compilée avec le même profil et les vérifications de développement.
+
+| Mesure | Objectif | Résultat |
+|---|---|---|
+| Première image (500 projets) | < 400 ms | **258 à 276 ms** ✅ |
+| Scan de 200 000 dossiers | – | **4,5 s** |
+| Scan d'un million de dossiers | < 5 min | ≈ 23 s, **extrapolé** des 200 000 dossiers |
+| Nouveau scan de 300 dépôts | < 30 s | **0,96 s** ✅ |
+| Lecture du catalogue de 500 projets | < 100 ms | **2,9 ms** ✅ |
+| Statut d'un dépôt | < 300 ms | **25 ms**, 26 ms avec 50 000 commits ✅ |
+| Vue Git complète d'un dépôt | – | **46 ms** |
+| Première page du graphe, 50 000 commits | – | **177 ms** |
+| Statut des 300 dépôts | – | **4,2 s** |
+| Catalogue de 5 000 tâches, de 5 000 notes | – | **7,7 ms** et **15 ms** |
+| Recherche dans tout | – | **0,7 ms** |
+| Mémoire au repos (500 projets) | privée < 100 Mo, ensemble de travail < 80 Mo | **109 Mo** et **103 Mo** ⚠️ |
+| Processeur au repos | 0 % | 0,3 à 0,8 % d'un cœur (réveil de GPUI, accepté) |
+
+Les objectifs de mémoire visaient cinq projets : avec cent fois plus, ils sont dépassés de 9 et 23 Mo.
+
+**Non mesuré** : une machine modeste (4 cœurs, disque dur, 8 Go) et l'ouverture de la page GitHub avec un vrai compte.
+
+### Longue session
+
+`crates/nexora-e2e/tests/endurance.rs` refait le même travail en boucle (toutes les pages, tous les onglets d'un projet, un terminal ouvert puis fermé) et surveille le processus. Le test échoue si la fin dépasse le début de 40 Mo, 6 threads ou 150 handles.
+
+Session de 4 minutes, 56 tours : mémoire privée de 97 à 99 Mo, threads de 76 à 79, handles de 738 à 746. Aucune croissance.
+
+### Taille du binaire
+
+**74 Mo**, pour un objectif de 30 Mo : **objectif non tenu**. Il faisait 22 Mo avant l'éditeur de code. Les grammaires `tree-sitter` prennent environ 33 Mo de tables (SQL 13, C# 5, C++ et TypeScript 3 chacun), lues par Windows seulement quand un fichier du langage s'ouvre ; le code compte pour 29 Mo. Ces tables se compressent dix fois : l'installateur fait **12,7 Mo**. Retirer SQL ramènerait le binaire à 61 Mo, au prix de sa coloration précise et de son plan.
+
+### Bornes de ce qui est gardé
+
+| Donnée | Borne |
+|---|---|
+| Cache GitHub | Taille des paramètres, purge automatique ; 60 listes de recherche |
+| Sortie d'un terminal | Lignes et taille des paramètres |
+| Fichiers ouverts en mémoire | 8 projets : au-delà, les onglets du plus ancien sont relus du disque (jamais ceux qui ont des modifications non enregistrées) |
+| Liste d'un dossier, d'un statut Git | 20 000 et 5 000 entrées |
+| Sortie d'un programme | 16 Mo par flux |
+| Historique de navigation, de la palette | 50 et 300 entrées |
+| Notifications, journal des extensions | 30 jours ; 50 entrées par extension |
+
+### Robustesse
+
+| Panne | Comportement vérifié |
+|---|---|
+| Programme tué pendant des écritures | Quatre fois de suite : base intègre, aucune transaction à moitié écrite (test) |
+| Base verrouillée par un autre programme | `DB_BUSY`, lectures toujours possibles, écriture possible ensuite (test) |
+| Disque plein | `DISK_FULL` ; un fichier enregistré garde son ancien contenu (écriture à côté puis renommage) ; non reproduit sur un vrai disque plein |
+| Téléchargement d'une mise à jour interrompu | Reprise (test) |
+| Git absent ou retiré | `GIT_NOT_INSTALLED` (test) |
+| Dossier disparu pendant un scan | Compté et ignoré ; non essayé avec un disque débranché |
+
+```powershell
+cargo run --profile release-fast -p nexora-app --example perf -- <dossier vide> [dossiers]
+cargo test -p nexora-e2e --test endurance -- --ignored --nocapture   # NEXORA_ENDURANCE_MINUTES=60
+```

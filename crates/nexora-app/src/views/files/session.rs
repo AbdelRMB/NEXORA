@@ -145,7 +145,7 @@ impl FilesView {
     /// The project goes to another window: what is open and not saved is
     /// written now, for the view made there.
     pub(crate) fn release(project: &str, cx: &mut gpui::App) {
-        let Some(view) = cx.default_global::<super::Kept>().0.remove(project) else {
+        let Some(view) = cx.default_global::<super::Kept>().take(project) else {
             return;
         };
         view.update(cx, |this, cx| {

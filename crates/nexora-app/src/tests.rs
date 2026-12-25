@@ -3336,3 +3336,31 @@ fn a_module_turned_off_leaves_the_interface(cx: &mut TestAppContext) {
     f.cx.run_until_parked();
     assert!(!f.services.extensions.enabled("com.nexora.snippets"));
 }
+
+#[gpui::test]
+fn the_files_of_the_last_projects_only_stay_in_memory(cx: &mut TestAppContext) {
+    use crate::views::files::FilesView;
+    let f = open(cx);
+    let dir = tempfile::tempdir().unwrap();
+    let ids: Vec<String> = (0..12)
+        .map(|n| {
+            let path = dir.path().join(format!("project-{n}"));
+            std::fs::create_dir_all(&path).unwrap();
+            let service = f.services.discovery.service();
+            service.add_project(&path.display().to_string()).unwrap()
+        })
+        .collect();
+    let services = f.services.clone();
+    f.cx.update(|window, cx| {
+        for id in &ids {
+            FilesView::kept(id.clone(), &services, window, cx);
+        }
+        assert_eq!(FilesView::kept_projects(cx), ids[4..]);
+        // Seen again: it becomes the last one.
+        FilesView::kept(ids[5].clone(), &services, window, cx);
+        FilesView::kept(ids[0].clone(), &services, window, cx);
+        let kept = FilesView::kept_projects(cx);
+        assert_eq!(kept.len(), 8);
+        assert!(kept.contains(&ids[5]) && !kept.contains(&ids[4]), "{kept:?}");
+    });
+}
