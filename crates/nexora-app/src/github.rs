@@ -126,6 +126,8 @@ pub struct PullDetail {
     pub queue: bool,
     /// Who could review it (an open one only).
     pub hints: nexora_github::ReviewHints,
+    /// The reactions, and what mentions it.
+    pub echoes: nexora_github::Echoes,
 }
 
 impl PullDetail {
@@ -900,6 +902,7 @@ impl GitHubService {
             // Only an open pull request may join a queue, or be reviewed.
             let open = pull.state == "open";
             let base = pull.base.branch.clone();
+            let echoes = s.spawn(|| c.echoes(owner, name, number).unwrap_or_default());
             let queue = s.spawn({
                 let base = base.clone();
                 move || open && c.merge_queue(owner, name, &base).unwrap_or(false)
@@ -920,6 +923,7 @@ impl GitHubService {
                 repo: joined(repo),
                 queue,
                 hints,
+                echoes: joined(echoes),
             })
         })
     }
@@ -1156,6 +1160,8 @@ pub use actions::{FOLLOW_EVERY, LogView, RunDetail, WORKFLOW_COMPLETED, Workflow
 #[path = "github_code.rs"]
 mod code;
 pub use code::{CodeCommit, RepoHome, RepoRefs};
+#[path = "github_mentions.rs"]
+mod mentions;
 #[path = "github_sorting.rs"]
 mod sorting;
 pub use sorting::{Sorting, SortingChange, branch_for_issue};

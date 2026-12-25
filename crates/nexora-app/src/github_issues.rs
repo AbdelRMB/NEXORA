@@ -38,6 +38,8 @@ pub struct IssueDetail {
     pub sub_issues: Vec<Issue>,
     /// The types an issue of its organization may have.
     pub types: Vec<nexora_github::IssueType>,
+    /// The reactions, and what mentions it.
+    pub echoes: nexora_github::Echoes,
 }
 
 /// A template of the repository (`.github/ISSUE_TEMPLATE/*.md`).
@@ -209,6 +211,7 @@ impl GitHubService {
             let flags = s.spawn(|| c.issue_flags(owner, name, number).unwrap_or_default());
             let subs = s.spawn(|| c.sub_issues(owner, name, number, force).unwrap_or_default());
             let types = s.spawn(|| c.issue_types(owner).unwrap_or_default());
+            let echoes = s.spawn(|| c.echoes(owner, name, number).unwrap_or_default());
             Ok(IssueDetail {
                 issue: c.issue(p, owner, name, number, force)?,
                 comments: joined(comments),
@@ -216,6 +219,7 @@ impl GitHubService {
                 flags: joined(flags),
                 sub_issues: joined(subs),
                 types: joined(types),
+                echoes: joined(echoes),
             })
         })
     }

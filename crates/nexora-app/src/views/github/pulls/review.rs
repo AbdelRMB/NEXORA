@@ -18,14 +18,15 @@ use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, text};
 use nexora_widgets::dialog::Confirmation;
 use nexora_widgets::feedback::{Badge, Spinner, Tone};
-use nexora_widgets::input::TextField;
+use nexora_widgets::markdown_editor::MarkdownEditor;
 use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
+use super::super::reactions::writing;
 use super::actions::Action;
 use super::{PullView, Shown};
-use crate::github::PendingReview;
+use crate::github::{GitHubService, PendingReview};
 use crate::views::git::diff::{Commenting, LineRef, line_ref};
 
 /// Width of the panel.
@@ -42,11 +43,11 @@ pub(super) struct Review {
     /// The lines chosen: file, side (old), first and last.
     chosen: Option<(usize, bool, u32, u32)>,
     /// The comment on the lines chosen.
-    comment: Entity<TextField>,
+    pub(super) comment: Entity<MarkdownEditor>,
     /// The summary of the review.
-    summary: Entity<TextField>,
+    pub(super) summary: Entity<MarkdownEditor>,
     /// The answer being written, and the thread it answers.
-    reply: Entity<TextField>,
+    pub(super) reply: Entity<MarkdownEditor>,
     replying: Option<String>,
     show_resolved: bool,
     /// The summary field must show the review read.
@@ -57,34 +58,36 @@ pub(super) struct Review {
 }
 
 impl Review {
-    pub(super) fn new(window: &mut Window, cx: &mut Context<PullView>) -> Self {
-        let comment = cx.new(|cx| {
-            TextField::multiline(
-                msg!("github-review-comment"),
-                msg!("github-review-commentHint"),
-                4,
-                window,
-                cx,
-            )
-        });
-        let summary = cx.new(|cx| {
-            TextField::multiline(
-                msg!("github-review-summary"),
-                msg!("github-review-summaryHint"),
-                3,
-                window,
-                cx,
-            )
-        });
-        let reply = cx.new(|cx| {
-            TextField::multiline(
-                msg!("github-review-reply"),
-                msg!("github-review-replyHint"),
-                2,
-                window,
-                cx,
-            )
-        });
+    pub(super) fn new(
+        github: &GitHubService,
+        project: &str,
+        window: &mut Window,
+        cx: &mut Context<PullView>,
+    ) -> Self {
+        let comment = writing(
+            github,
+            project,
+            (msg!("github-review-comment"), msg!("github-review-commentHint")),
+            4,
+            window,
+            cx,
+        );
+        let summary = writing(
+            github,
+            project,
+            (msg!("github-review-summary"), msg!("github-review-summaryHint")),
+            3,
+            window,
+            cx,
+        );
+        let reply = writing(
+            github,
+            project,
+            (msg!("github-review-reply"), msg!("github-review-replyHint")),
+            2,
+            window,
+            cx,
+        );
         let subscriptions = vec![
             cx.subscribe(&comment, |_: &mut PullView, _, _: &Changed, cx| cx.notify()),
             cx.subscribe(&reply, |_: &mut PullView, _, _: &Changed, cx| cx.notify()),

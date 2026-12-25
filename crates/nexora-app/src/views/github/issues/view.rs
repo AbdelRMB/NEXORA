@@ -8,18 +8,20 @@ use gpui::{
     prelude::FluentBuilder,
 };
 use nexora_core::AppError;
-use nexora_github::{ACCOUNT_CHANGED, CloseReason, Issue, IssueEvent, IssueStatus, time_millis};
+use nexora_github::{
+    ACCOUNT_CHANGED, CloseReason, CrossReference, Echoes, Issue, IssueEvent, IssueStatus, Reactions,
+    time_millis,
+};
 use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::{Theme, text};
-use nexora_widgets::data::RelativeTime;
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner, Tone};
-use nexora_widgets::input::TextField;
 use nexora_widgets::markdown::Markdown;
+use nexora_widgets::markdown_editor::MarkdownEditor;
 use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::toast::{ToastOptions, Toasts};
@@ -31,6 +33,9 @@ use crate::github::{GitHubService, IssueDetail};
 use crate::views::github::conversation::{Loading, Message, label_tag, markdown};
 use crate::views::github::external;
 use crate::views::github::meta::{MetaClosed, MetaDialog, MetaTarget};
+use crate::views::github::reactions::{
+    Reacting, Reacts, event_line, people_of, reactions, reference, writing,
+};
 use crate::views::prompt::{Prompt, PromptAnswer, PromptDialog};
 
 /// Narrowest title beside the buttons.
@@ -43,10 +48,13 @@ pub struct IssueChanged;
 /// A line of the conversation.
 enum Entry {
     Comment {
+        /// REST identifier.
+        id: u64,
         author: String,
         body: Option<Entity<Markdown>>,
     },
     Event(IconName, Msg),
+    Reference(CrossReference),
 }
 
 /// Rendered once per issue read.
@@ -65,6 +73,8 @@ struct Shown {
     sub_issues: Vec<Issue>,
     /// The types an issue may have here.
     types: Vec<nexora_github::IssueType>,
+    /// The reactions.
+    echoes: Echoes,
 }
 
 /// What is sent to GitHub.
@@ -96,7 +106,8 @@ pub struct IssueView {
     shown: Loading<Shown>,
     /// Raised by each read: an older one that ends later is ignored.
     reading: u64,
-    comment: Entity<TextField>,
+    comment: Entity<MarkdownEditor>,
+    reacting: Reacting,
     menu: Entity<Menu>,
     /// Lock, pin, transfer, delete.
     more: Entity<Menu>,
@@ -122,7 +133,7 @@ impl std::fmt::Debug for IssueView {
 
 /// The line of an event; none for those that say nothing to a reader
 /// (mentions, subscriptions, references).
-fn event_line(e: &IssueEvent) -> Option<(IconName, Msg)> {
+fn event_of(e: &IssueEvent) -> Option<(IconName, Msg)> {
     let actor = e
         .actor
         .as_ref()
@@ -196,6 +207,23 @@ fn event_line(e: &IssueEvent) -> Option<(IconName, Msg)> {
     })
 }
 
+impl Reacts for IssueView {
+    fn github(&self) -> &GitHubService {
+        &self.github
+    }
+
+    fn reacting(&mut self) -> &mut Reacting {
+        &mut self.reacting
+    }
+
+    fn echoes(&mut self) -> Option<&mut Echoes> {
+        match &mut self.shown {
+            Loading::Ready(shown) => Some(&mut shown.echoes),
+            _ => None,
+        }
+    }
+}
+
 impl IssueView {
     /// Nothing chosen yet.
     pub fn new(github: GitHubService, project: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -204,15 +232,17 @@ impl IssueView {
             this.shown = Loading::Idle;
             this.load(false, cx);
         });
-        let comment = cx.new(|cx| {
-            TextField::multiline(
+        let comment = writing(
+            &github,
+            &project,
+            (
                 msg!("github-pulls-comment"),
                 msg!("github-pulls-commentPlaceholder"),
-                2,
-                window,
-                cx,
-            )
-        });
+            ),
+            2,
+            window,
+            cx,
+        );
         let menu = cx.new(|cx| Menu::new(msg!("github-issues-closeAs"), Vec::new(), cx));
         let more = cx.new(|cx| Menu::new(msg!("github-issues-more"), Vec::new(), cx));
         let types = cx.new(|cx| Menu::new(msg!("github-issues-typeOf"), Vec::new(), cx));
@@ -251,6 +281,7 @@ impl IssueView {
             shown: Loading::Idle,
             reading: 0,
             comment,
+            reacting: Reacting::new(cx),
             menu,
             more,
             types,
@@ -279,6 +310,7 @@ impl IssueView {
                     flags: nexora_github::IssueFlags::default(),
                     sub_issues: Vec::new(),
                     types: Vec::new(),
+                    echoes: Echoes::default(),
                 }),
                 None => Loading::Busy,
             };
@@ -328,6 +360,7 @@ impl IssueView {
             .iter()
             .map(|c| {
                 let entry = Entry::Comment {
+                    id: c.id,
                     author: c.user.login.clone(),
                     body: markdown(&c.body, cx),
                 };
@@ -335,10 +368,14 @@ impl IssueView {
             })
             .collect();
         conversation.extend(detail.events.iter().filter_map(|e| {
-            let (icon, line) = event_line(e)?;
+            let (icon, line) = event_of(e)?;
             Some((time_millis(&e.created_at), Entry::Event(icon, line)))
         }));
+        let references = detail.echoes.references.iter();
+        conversation.extend(references.map(|r| (r.at, Entry::Reference(r.clone()))));
         conversation.sort_by_key(|(at, _)| *at);
+        let people = people_of(&detail.issue.user.login, &detail.comments);
+        self.comment.update(cx, |c, _| c.set_near(people));
         Shown {
             complete: true,
             preview: false,
@@ -348,6 +385,7 @@ impl IssueView {
             flags: detail.flags,
             sub_issues: detail.sub_issues,
             types: detail.types,
+            echoes: detail.echoes,
         }
     }
 
@@ -1004,13 +1042,23 @@ impl IssueView {
     }
 
     fn conversation(&self, shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let message = |i: usize, author: &str, at: i64, body: Option<&Entity<Markdown>>| Message {
-            id: ("github-issue-entry", i),
-            author: author.to_string(),
-            label: None,
-            at,
-            body: body.cloned(),
-            empty: msg!("github-pulls-noDescription"),
+        let echoes = &shown.echoes;
+        let message = |i: usize,
+                       author: &str,
+                       at: i64,
+                       body: Option<&Entity<Markdown>>,
+                       to: Option<&Reactions>,
+                       cx: &mut Context<Self>| {
+            Message {
+                id: ("github-issue-entry", i),
+                author: author.to_string(),
+                label: None,
+                at,
+                body: body.cloned(),
+                empty: msg!("github-pulls-noDescription"),
+                reactions: reactions(i, to, theme, cx),
+            }
+            .render(theme, cx)
         };
         let issue = &shown.issue;
         let first = message(
@@ -1018,43 +1066,28 @@ impl IssueView {
             &issue.user.login,
             issue.created_millis(),
             shown.description.as_ref(),
+            Some(&echoes.description),
+            cx,
         );
-        // They scroll with the messages, which need the room.
-        let meta = self.meta_line(shown, theme, cx);
-        let mut children = vec![meta];
-        children.extend(Self::sub_issues(shown, theme, cx));
-        children.push(first.render(theme, cx));
-        for (i, (at, entry)) in shown.conversation.iter().enumerate() {
-            children.push(match entry {
-                Entry::Comment { author, body } => {
-                    message(i + 1, author, *at, body.as_ref()).render(theme, cx)
+        let entries: Vec<AnyElement> = shown
+            .conversation
+            .iter()
+            .enumerate()
+            .map(|(i, (at, entry))| match entry {
+                Entry::Comment { id, author, body } => {
+                    message(i + 1, author, *at, body.as_ref(), echoes.comments.get(id), cx)
                 }
-                Entry::Event(icon, line) => div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(8.0))
-                    .px(px(12.0))
-                    .text_size(text_px(text::SM.size))
-                    .text_color(theme.palette.text_muted)
-                    .child(
-                        Icon::new(*icon)
-                            .size(IconSize::Sm)
-                            .color(theme.palette.text_muted),
-                    )
-                    .child(div().min_w_0().child(t(line, cx)))
-                    .when(*at > 0, |d| {
-                        d.child(
-                            div()
-                                .flex_none()
-                                .text_size(text_px(text::XS.size))
-                                .text_color(theme.palette.text_faint)
-                                .child(RelativeTime::new(("github-issue-entry", i + 1), *at)),
-                        )
-                    })
-                    .into_any_element(),
-            });
-        }
+                Entry::Event(icon, line) => {
+                    event_line(i, *icon, div().min_w_0().child(t(line, cx)), *at, theme).into_any_element()
+                }
+                Entry::Reference(r) => reference(i, r, &issue.html_url, theme, cx),
+            })
+            .collect();
+        // They scroll with the messages, which need the room.
+        let mut children = vec![self.meta_line(shown, theme, cx)];
+        children.extend(Self::sub_issues(shown, theme, cx));
+        children.push(first);
+        children.extend(entries);
         div()
             .id("github-issue-conversation")
             .flex()
@@ -1177,7 +1210,8 @@ impl Render for IssueView {
             Loading::Ready(shown) => root
                 .child(Self::header(shown, &theme, cx))
                 .child(self.conversation(shown, &theme, cx))
-                .child(self.footer(shown, &theme, cx)),
+                .child(self.footer(shown, &theme, cx))
+                .child(self.reacting.menu()),
         }
         .children(self.dialog.as_ref().map(|(d, _)| d.clone()))
     }
@@ -1200,7 +1234,7 @@ mod tests {
             state_reason: reason.map(String::from),
             ..IssueEvent::default()
         };
-        let icon = |e: &IssueEvent| event_line(e).map(|(icon, _)| icon);
+        let icon = |e: &IssueEvent| event_of(e).map(|(icon, _)| icon);
         assert_eq!(icon(&event("closed", None)), Some(IconName::CircleCheck));
         assert_eq!(
             icon(&event("closed", Some("not_planned"))),

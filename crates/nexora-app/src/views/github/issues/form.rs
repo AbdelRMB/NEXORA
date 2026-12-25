@@ -20,6 +20,7 @@ use nexora_widgets::dialog::{self, Dialog, DialogSize};
 use nexora_widgets::field::Field;
 use nexora_widgets::input::TextField;
 use nexora_widgets::markdown::Markdown;
+use nexora_widgets::markdown_editor::MarkdownEditor;
 use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::{Button, ButtonVariant};
@@ -27,6 +28,7 @@ use nexora_widgets::{Button, ButtonVariant};
 use crate::github::{GitHubService, IssueDraft};
 use crate::views::github::conversation::{faint_line, markdown};
 use crate::views::github::meta::MetaPicker;
+use crate::views::github::reactions::writing;
 
 /// Visible lines of the description.
 const BODY_ROWS: usize = 12;
@@ -72,7 +74,7 @@ pub struct IssueDialog {
     project: String,
     mode: Mode,
     title: Entity<TextField>,
-    body: Entity<TextField>,
+    body: Entity<MarkdownEditor>,
     pane: Pane,
     preview: Option<Entity<Markdown>>,
     busy: bool,
@@ -180,15 +182,14 @@ impl IssueDialog {
         cx: &mut Context<Self>,
     ) -> Self {
         let title = cx.new(|cx| TextField::new(msg!("github-newPull-title"), Text::data(""), window, cx));
-        let body = cx.new(|cx| {
-            TextField::multiline(
-                msg!("github-newPull-body"),
-                msg!("github-newPull-bodyHint"),
-                BODY_ROWS,
-                window,
-                cx,
-            )
-        });
+        let body = writing(
+            &github,
+            &project,
+            (msg!("github-newPull-body"), msg!("github-newPull-bodyHint")),
+            BODY_ROWS,
+            window,
+            cx,
+        );
         let subscriptions = vec![
             cx.subscribe(&title, |_, _, _: &Changed, cx| cx.notify()),
             cx.subscribe(&body, |_, _, _: &Changed, cx| cx.notify()),

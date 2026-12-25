@@ -4,8 +4,8 @@
 //! since it was shown.
 
 use gpui::{
-    AnyElement, AnyView, AppContext, Context, Entity, IntoElement, ParentElement, Styled, Subscription,
-    Window, div, prelude::FluentBuilder,
+    AnyElement, AnyView, AppContext, Context, Entity, IntoElement, ParentElement, SharedString, Styled,
+    Subscription, Window, div, prelude::FluentBuilder,
 };
 use nexora_core::AppError;
 use nexora_github::{MergeMethod, PullStatus};
@@ -14,14 +14,16 @@ use nexora_ui::scale::px;
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::Theme;
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
-use nexora_widgets::input::TextField;
+use nexora_widgets::markdown_editor::MarkdownEditor;
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconName};
 
 use super::super::meta::{MetaClosed, MetaDialog, MetaTarget};
+use super::super::reactions::{Reacting, writing};
 use super::edit::{EditPullClosed, EditPullDialog};
 use super::merge::{MergeChosen, MergeDialog, MergeOffer, MergePlan, When};
 use super::{Loading, PullChanged, PullView, Shown};
+use crate::github::GitHubService;
 
 /// What is sent to GitHub.
 pub(super) enum Action {
@@ -46,7 +48,8 @@ pub(super) enum Action {
 
 /// The state of the actions of a [`PullView`].
 pub(super) struct Actions {
-    comment: Entity<TextField>,
+    comment: Entity<MarkdownEditor>,
+    pub(super) reacting: Reacting,
     confirm: Option<Entity<ConfirmDialog>>,
     merging: Option<Entity<MergeDialog>>,
     editing: Option<Entity<EditPullDialog>>,
@@ -64,19 +67,27 @@ pub(super) const fn method_label(method: MergeMethod) -> Msg {
 }
 
 impl Actions {
-    pub(super) fn new(window: &mut Window, cx: &mut Context<PullView>) -> Self {
-        let comment = cx.new(|cx| {
-            TextField::multiline(
+    pub(super) fn new(
+        github: &GitHubService,
+        project: &str,
+        window: &mut Window,
+        cx: &mut Context<PullView>,
+    ) -> Self {
+        let comment = writing(
+            github,
+            project,
+            (
                 msg!("github-pulls-comment"),
                 msg!("github-pulls-commentPlaceholder"),
-                3,
-                window,
-                cx,
-            )
-        });
+            ),
+            3,
+            window,
+            cx,
+        );
         let subscriptions = vec![cx.subscribe(&comment, |_: &mut PullView, _, _: &Changed, cx| cx.notify())];
         Self {
             comment,
+            reacting: Reacting::new(cx),
             merging: None,
             confirm: None,
             editing: None,
@@ -102,6 +113,19 @@ impl Actions {
 }
 
 impl PullView {
+    /// The people of the conversation, completed first.
+    pub(super) fn set_near(&mut self, people: &[SharedString], cx: &mut Context<Self>) {
+        let review = &self.review;
+        for field in [
+            &self.actions.comment,
+            &review.comment,
+            &review.summary,
+            &review.reply,
+        ] {
+            field.update(cx, |f, _| f.set_near(people.to_vec()));
+        }
+    }
+
     pub(super) fn shown_pull(&self) -> Option<&nexora_github::PullRequest> {
         match &self.shown {
             Loading::Ready(shown) => Some(&shown.detail.pull),

@@ -19,6 +19,7 @@ pub mod new_pull;
 pub mod notifications;
 pub mod page;
 pub mod pulls;
+mod reactions;
 pub mod releases;
 pub mod repo_picker;
 pub mod repo_settings;

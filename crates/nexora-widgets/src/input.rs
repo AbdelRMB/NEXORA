@@ -21,7 +21,7 @@ const FIELD_HEIGHT: f32 = 28.0;
 
 /// The frame of a field: border, background, focus ring when focused,
 /// red border when invalid.
-fn frame(theme: &Theme, focused: bool, invalid: bool) -> gpui::Div {
+pub(crate) fn frame(theme: &Theme, focused: bool, invalid: bool) -> gpui::Div {
     let border = if invalid {
         theme.palette.danger.into()
     } else if focused {
@@ -47,7 +47,7 @@ fn frame(theme: &Theme, focused: bool, invalid: bool) -> gpui::Div {
 }
 
 /// Redraws `this` when `focus` gains or loses the focus (for the ring).
-fn watch_focus<T: 'static>(
+pub(crate) fn watch_focus<T: 'static>(
     focus: &FocusHandle,
     window: &mut Window,
     cx: &mut Context<T>,

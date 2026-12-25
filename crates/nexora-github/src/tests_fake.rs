@@ -1329,3 +1329,51 @@ fn reviewers_are_suggested_and_the_owners_of_the_code_known() {
     assert_eq!(owners.of_all(["a.rs", "b.md"]), ["octo", "ada"]);
     assert!(f.client.review_hints("octo", "repo-1", 2, "a..b").is_err());
 }
+
+#[test]
+fn reactions_and_references_are_read_and_a_reaction_is_sent() {
+    use crate::Reaction;
+    use serde_json::json;
+    let group = |mine: bool, count: u64| json!([{"content": "HEART", "viewerHasReacted": mine, "reactors": {"totalCount": count}}]);
+    let gh = github(1);
+    gh.with(|s| {
+        // The second page of comments, asked with the cursor.
+        s.graphql.push((
+            "\"after\":\"next\"".into(),
+            json!({"data": {"repository": {"target": {"id": "I_1", "comments": {
+                "pageInfo": {"hasNextPage": false, "endCursor": null},
+                "nodes": [{"id": "C_2", "databaseId": 12, "reactionGroups": group(true, 1)}],
+            }}}}}),
+        ));
+        s.graphql.push((
+            "issueOrPullRequest".into(),
+            json!({"data": {"repository": {"target": {
+                "id": "I_1", "reactionGroups": group(false, 3),
+                "comments": {
+                    "pageInfo": {"hasNextPage": true, "endCursor": "next"},
+                    "nodes": [{"id": "C_1", "databaseId": 11, "reactionGroups": group(false, 0)}],
+                },
+                "timelineItems": {"nodes": [
+                    {"createdAt": "2026-12-01T10:00:00Z", "willCloseTarget": true, "actor": {"login": "ada"},
+                     "source": {"__typename": "PullRequest", "number": 9, "title": "Zoom", "url": "https://github.com/octo/repo-1/pull/9",
+                                "repository": {"nameWithOwner": "octo/repo-1"}}},
+                    {"createdAt": "2026-12-01T10:00:00Z", "willCloseTarget": false, "actor": null, "source": {}},
+                ]},
+            }}}}),
+        ));
+        s.graphql.push(("addReaction".into(), json!({"data": {}})));
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let mut echoes = f.client.echoes("octo", "repo-1", 7).unwrap();
+    assert_eq!(echoes.description.counts[0].count, 3);
+    assert_eq!(echoes.comments[&11].counts, []);
+    assert!(echoes.comments[&12].mine(Reaction::Heart));
+    assert_eq!(echoes.references.len(), 1);
+    assert!(echoes.references[0].closes && echoes.references[0].pull);
+    assert_eq!(echoes.of_mut("C_1").unwrap().subject, "C_1");
+    assert!(echoes.of_mut("").is_none());
+    f.client.react("C_1", Reaction::Up, true).unwrap();
+    assert!(f.client.react("", Reaction::Up, true).is_err());
+    assert!(f.client.echoes("octo", "repo-1", 0).is_err());
+}

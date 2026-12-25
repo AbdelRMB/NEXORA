@@ -11,7 +11,9 @@ use gpui::{
     prelude::FluentBuilder,
 };
 use nexora_git::{FileDiff, parse_patch};
-use nexora_github::{ACCOUNT_CHANGED, Blocker, CheckState, PullFilter, PullRequest, PullState, PullStatus};
+use nexora_github::{
+    ACCOUNT_CHANGED, Blocker, CheckState, Echoes, PullFilter, PullRequest, PullState, PullStatus,
+};
 use nexora_i18n::{Msg, msg};
 use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
@@ -29,6 +31,7 @@ use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
 use super::conversation::{Loading, Message, faint_line, label_tag, markdown};
+use super::reactions::{Reacting, Reacts, people_of, reactions, reference};
 use crate::github::{GitHubService, PullDetail};
 use crate::views::git::diff::{self, Layout, Prepared};
 
@@ -424,6 +427,8 @@ impl Part {
 
 /// A message of the conversation: a comment or a review.
 struct Entry {
+    /// REST identifier.
+    id: u64,
     author: String,
     at: i64,
     review: Option<String>,
@@ -463,6 +468,23 @@ pub struct PullView {
     reading: u64,
     actions: actions::Actions,
     review: review::Review,
+}
+
+impl Reacts for PullView {
+    fn github(&self) -> &GitHubService {
+        &self.github
+    }
+
+    fn reacting(&mut self) -> &mut Reacting {
+        &mut self.actions.reacting
+    }
+
+    fn echoes(&mut self) -> Option<&mut Echoes> {
+        match &mut self.shown {
+            Loading::Ready(shown) => Some(&mut shown.detail.echoes),
+            _ => None,
+        }
+    }
 }
 
 impl EventEmitter<CheckoutPullRequested> for PullView {}
@@ -559,6 +581,8 @@ impl PullView {
             };
             this.load(false, cx);
         });
+        let actions = actions::Actions::new(&github, &project, window, cx);
+        let review = review::Review::new(&github, &project, window, cx);
         Self {
             github,
             project,
@@ -566,8 +590,8 @@ impl PullView {
             number: None,
             part: Part::Conversation,
             shown: Loading::Idle,
-            actions: actions::Actions::new(window, cx),
-            review: review::Review::new(window, cx),
+            actions,
+            review,
         }
     }
 
@@ -637,6 +661,7 @@ impl PullView {
                             .comments
                             .iter()
                             .map(|c| Entry {
+                                id: c.id,
                                 author: c.user.login.clone(),
                                 at: nexora_github::time_millis(&c.created_at),
                                 review: None,
@@ -645,6 +670,7 @@ impl PullView {
                             .collect();
                         conversation.extend(detail.reviews.iter().filter(|r| r.state != "PENDING").map(
                             |r| Entry {
+                                id: r.id,
                                 author: r.user.login.clone(),
                                 at: nexora_github::time_millis(r.submitted_at.as_deref().unwrap_or_default()),
                                 review: Some(r.state.clone()),
@@ -652,6 +678,8 @@ impl PullView {
                             },
                         ));
                         conversation.sort_by_key(|e| e.at);
+                        let people = people_of(&detail.pull.user.login, &detail.comments);
+                        this.set_near(&people, cx);
                         Loading::Ready(Shown {
                             stage: Stage::Complete,
                             detail,
@@ -923,6 +951,7 @@ impl PullView {
     fn conversation(shown: &Shown, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let pull = &shown.detail.pull;
         let empty = || msg!("github-pulls-noDescription");
+        let echoes = &shown.detail.echoes;
         let description = Message {
             id: ("github-pull-entry", 0),
             author: pull.user.login.clone(),
@@ -930,13 +959,23 @@ impl PullView {
             at: pull.created_millis(),
             body: shown.description.clone(),
             empty: empty(),
+            reactions: reactions(0, Some(&echoes.description), theme, cx),
         };
         let mut children = vec![description.render(theme, cx)];
+        let mut references = echoes.references.iter().enumerate().peekable();
         for (i, entry) in shown.conversation.iter().enumerate() {
+            while let Some((n, r)) = references.next_if(|(_, r)| r.at < entry.at) {
+                children.push(reference(n, r, &pull.html_url, theme, cx));
+            }
             let label = entry.review.as_deref().and_then(review_label);
             if entry.body.is_none() && label.is_none() {
                 continue;
             }
+            let of = if entry.review.is_some() {
+                &echoes.reviews
+            } else {
+                &echoes.comments
+            };
             let message = Message {
                 id: ("github-pull-entry", i + 1),
                 author: entry.author.clone(),
@@ -944,9 +983,11 @@ impl PullView {
                 at: entry.at,
                 body: entry.body.clone(),
                 empty: empty(),
+                reactions: reactions(i + 1, of.get(&entry.id), theme, cx),
             };
             children.push(message.render(theme, cx));
         }
+        children.extend(references.map(|(n, r)| reference(n, r, &pull.html_url, theme, cx)));
         let checks = &shown.detail.checks;
         let blockers: Vec<Msg> = nexora_github::blockers(pull, checks)
             .into_iter()
@@ -1211,6 +1252,7 @@ impl PullView {
                 .min_h_0()
                 .child(Self::conversation(&shown, theme, cx))
                 .child(self.actions_footer(&shown, theme, cx))
+                .child(self.actions.reacting.menu())
                 .into_any_element(),
             _ if shown.stage == Stage::Preview => div().p(px(16.0)).child(Spinner::new()).into_any_element(),
             Part::Commits => Self::commits(&shown, theme),

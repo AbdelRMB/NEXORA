@@ -15,10 +15,12 @@ use nexora_ui::theme::{Theme, text};
 use nexora_widgets::dialog::{self, Dialog, DialogSize};
 use nexora_widgets::field::Field;
 use nexora_widgets::input::TextField;
+use nexora_widgets::markdown_editor::MarkdownEditor;
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::{Button, ButtonVariant};
 
 use crate::github::GitHubService;
+use crate::views::github::reactions::writing;
 
 /// Visible lines of the description.
 const BODY_ROWS: usize = 10;
@@ -38,7 +40,7 @@ pub struct EditPullDialog {
     base_was: String,
     base_value: String,
     title: Entity<TextField>,
-    body: Entity<TextField>,
+    body: Entity<MarkdownEditor>,
     base: Entity<Select>,
     busy: bool,
     error: Option<AppError>,
@@ -77,15 +79,14 @@ impl EditPullDialog {
             Select::new("edit-pull-base", msg!("github-newPull-base"), options, chosen, cx).searchable()
         });
         let title = cx.new(|cx| TextField::new(msg!("github-newPull-title"), Text::data(""), window, cx));
-        let body = cx.new(|cx| {
-            TextField::multiline(
-                msg!("github-newPull-body"),
-                msg!("github-newPull-bodyHint"),
-                BODY_ROWS,
-                window,
-                cx,
-            )
-        });
+        let body = writing(
+            &github,
+            &project,
+            (msg!("github-newPull-body"), msg!("github-newPull-bodyHint")),
+            BODY_ROWS,
+            window,
+            cx,
+        );
         let body_was = pull.body.clone().unwrap_or_default();
         title.update(cx, |f, cx| f.load_text(&pull.title, window, cx));
         body.update(cx, |f, cx| f.load_text(&body_was, window, cx));

@@ -15,9 +15,11 @@ use nexora_widgets::dialog::{self, Dialog, DialogSize};
 use nexora_widgets::feedback::{StatusText, Tone};
 use nexora_widgets::field::Field;
 use nexora_widgets::input::TextField;
+use nexora_widgets::markdown_editor::MarkdownEditor;
 use nexora_widgets::{Button, ButtonVariant, IconName};
 
 use crate::github::GitHubService;
+use crate::views::github::reactions::writing;
 
 /// The release saved; `None` when the form was closed.
 #[derive(Clone, Debug)]
@@ -33,7 +35,7 @@ pub struct ReleaseDialog {
     tag: Entity<TextField>,
     target: Entity<TextField>,
     name: Entity<TextField>,
-    body: Entity<TextField>,
+    body: Entity<MarkdownEditor>,
     draft: bool,
     prerelease: bool,
     generate: bool,
@@ -93,21 +95,22 @@ impl ReleaseDialog {
             window,
             cx,
         );
-        let body = cx.new(|cx| {
-            let mut f = TextField::multiline(
-                msg!("github-releases-notes"),
-                msg!("github-releases-notesHint"),
-                10,
-                window,
-                cx,
-            );
+        let body = writing(
+            &github,
+            &project,
+            (msg!("github-releases-notes"), msg!("github-releases-notesHint")),
+            10,
+            window,
+            cx,
+        );
+        body.update(cx, |f, cx| {
             f.set_text(r.body.as_deref().unwrap_or_default(), window, cx);
-            f
         });
-        let subscriptions = [&tag, &target, &name, &body]
+        let mut subscriptions: Vec<gpui::Subscription> = [&tag, &target, &name]
             .into_iter()
             .map(|f| cx.subscribe(f, |_, _, _: &Changed, cx| cx.notify()))
             .collect();
+        subscriptions.push(cx.subscribe(&body, |_, _, _: &Changed, cx| cx.notify()));
         let first = tag.focus_handle(cx);
         dialog::open(
             vec![
@@ -145,7 +148,7 @@ impl ReleaseDialog {
             tag: text(&self.tag).trim().to_string(),
             target: text(&self.target).trim().to_string(),
             name: text(&self.name).trim().to_string(),
-            body: text(&self.body),
+            body: self.body.read(cx).text(cx).to_string(),
             draft: self.draft,
             prerelease: self.prerelease,
             generate_notes: self.generate && self.id.is_none(),

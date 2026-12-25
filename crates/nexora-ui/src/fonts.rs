@@ -13,9 +13,13 @@ use crate::theme::Theme;
 pub const SANS: &str = "Inter";
 /// Code and terminal font family.
 pub const MONO: &str = "JetBrains Mono";
+/// The font of a lone emoji: the interface font draws some (a heart) in
+/// black and white.
+pub const EMOJI: &str = "Segoe UI Emoji";
 /// Used when a glyph is missing from the embedded fonts.
-const SANS_FALLBACKS: [&str; 2] = ["Segoe UI", "Segoe UI Symbol"];
-const MONO_FALLBACKS: [&str; 2] = ["Cascadia Code", "Consolas"];
+/// The emoji come before the symbols, which draw them without colour.
+const SANS_FALLBACKS: [&str; 3] = ["Segoe UI", EMOJI, "Segoe UI Symbol"];
+const MONO_FALLBACKS: [&str; 3] = ["Cascadia Code", "Consolas", EMOJI];
 
 const FILES: [&[u8]; 6] = [
     include_bytes!("../assets/fonts/Inter-Regular.ttf"),
@@ -105,6 +109,6 @@ mod tests {
         for bytes in FILES {
             assert!(bytes.starts_with(&[0, 1, 0, 0]), "not a TrueType font");
         }
-        assert_eq!(sans().fallbacks.map(|f| f.fallback_list().len()), Some(2));
+        assert_eq!(sans().fallbacks.map(|f| f.fallback_list().len()), Some(3));
     }
 }

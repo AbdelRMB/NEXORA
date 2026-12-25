@@ -11,6 +11,7 @@ use gpui::{
 };
 use nexora_i18n::Text;
 use nexora_ui::a11y::Accessible;
+use nexora_ui::fonts;
 use nexora_ui::layers::dropdown_priority;
 use nexora_ui::scale::px;
 use nexora_ui::theme::{radius, text};
@@ -40,6 +41,8 @@ pub struct MenuItem {
     pub label: Text,
     /// An icon before the label.
     pub icon: Option<IconName>,
+    /// An emoji before the label, in place of the icon.
+    pub emoji: Option<&'static str>,
     /// The shortcut shown on the right (`Mod+Shift+P`).
     pub shortcut: Option<SharedString>,
     /// Destructive (red).
@@ -56,10 +59,18 @@ impl MenuItem {
             id: id.into(),
             label: label.into(),
             icon: None,
+            emoji: None,
             shortcut: None,
             danger: false,
             disabled: false,
         }
+    }
+
+    /// An emoji.
+    #[must_use]
+    pub fn emoji(mut self, emoji: &'static str) -> Self {
+        self.emoji = Some(emoji);
+        self
     }
 
     /// An icon.
@@ -312,6 +323,8 @@ impl Render for Menu {
             return div().into_any_element();
         };
         let theme = theme(cx);
+        let mut items = self.entries.iter();
+        let icons = items.any(|e| matches!(e, MenuEntry::Item(i) if i.icon.is_some()));
         let rows: Vec<_> = self
             .entries
             .iter()
@@ -362,9 +375,15 @@ impl Render for Menu {
                             }),
                         text::SM,
                     )
-                    .child(match item.icon {
-                        Some(icon) => Icon::new(icon).size(IconSize::Sm).color(color).into_any_element(),
-                        None => div().w(px(14.0)).into_any_element(),
+                    .children(match (item.icon, item.emoji) {
+                        (Some(icon), _) => {
+                            Some(Icon::new(icon).size(IconSize::Sm).color(color).into_any_element())
+                        }
+                        (None, Some(emoji)) => {
+                            Some(div().font_family(fonts::EMOJI).child(emoji).into_any_element())
+                        }
+                        // Aligned with those that have one.
+                        (None, None) => icons.then(|| div().w(px(14.0)).into_any_element()),
                     })
                     .child(div().flex_1().child(label))
                     .when_some(item.shortcut.clone(), |d, keys| d.child(KbdSequence::new(keys)))

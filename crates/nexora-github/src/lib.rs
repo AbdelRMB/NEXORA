@@ -22,6 +22,7 @@ mod merging;
 mod notifications;
 mod owners;
 mod pulls;
+mod reactions;
 mod releases;
 mod repos;
 mod review;
@@ -72,6 +73,7 @@ pub use pulls::{
     PullCommit, PullEdit, PullFile, PullFilter, PullMeta, PullRef, PullRequest, PullState, PullStatus,
     RefRepo, Review, time_millis,
 };
+pub use reactions::{CrossReference, Echoes, Reaction, ReactionCount, Reactions};
 pub use releases::{MAX_ASSET, Release, ReleaseAsset, ReleaseDraft};
 pub use repos::{
     Access, Collaborator, Comparison, Email, NewRepository, Organization, Repository, key, no_reply_email,

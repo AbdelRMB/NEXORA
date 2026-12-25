@@ -12,16 +12,17 @@ use std::rc::Rc;
 use gpui::{
     Anchor, App, AppContext as _, ClipboardEntry, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement,
-    Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
-    prelude::FluentBuilder,
+    Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, anchored, deferred,
+    div, prelude::FluentBuilder,
 };
 use nexora_i18n::{Msg, Text, msg};
 use nexora_ui::a11y::Accessible;
-use nexora_ui::layers::{Layer, floating};
+use nexora_ui::layers::dropdown_priority;
 use nexora_ui::scale::px;
 use nexora_ui::text_input::{Changed, Submitted, TextInput, keep_keys};
 use nexora_ui::theme::text;
 
+use crate::input::{frame, watch_focus};
 use crate::markdown_source::{self as source, CodeColors, Edit, LineKind};
 use crate::style::{text_size, theme, tr};
 use crate::{ButtonSize, IconButton, IconName};
@@ -33,17 +34,34 @@ pub enum EditorEvent {
     ImageRefused,
     /// A link between notes was followed: its title.
     Follow(String),
+    /// A mention starts: [`MarkdownEditor::set_mentions`] is expected.
+    Mentioning,
+}
+
+/// Who and what a mention may name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Mentions {
+    /// After `@`, the likeliest first.
+    pub people: Vec<SharedString>,
+    /// After `#`: the number and the title, the likeliest first.
+    pub items: Vec<(u64, SharedString)>,
 }
 
 /// The editor.
 pub struct MarkdownEditor {
     input: Entity<TextInput>,
+    /// Drawn as a field of its own, in a frame.
+    framed: bool,
+    /// Who and what is suggested after `@` and `#`.
+    mentions: Mentions,
+    /// The people of the conversation, suggested first.
+    near: Vec<SharedString>,
     /// The titles suggested after `[[`.
     titles: Vec<SharedString>,
     hints: Option<Hints>,
     /// Whether titles are shown, read by the keys of the window.
     hinting: Rc<Cell<bool>>,
-    _subscriptions: Vec<Subscription>,
+    subscriptions: Vec<Subscription>,
 }
 
 impl std::fmt::Debug for MarkdownEditor {
@@ -105,13 +123,22 @@ fn commands() -> [Command; 8] {
 /// Most titles suggested.
 const MAX_HINTS: usize = 8;
 
-/// The titles suggested for a link being typed.
+/// What is suggested for a link or a mention being typed.
 #[derive(Debug)]
 struct Hints {
-    /// Where the title starts in the text.
+    /// Where what is typed starts in the text, after its mark.
     open: usize,
-    titles: Vec<SharedString>,
+    /// `[` for a link between notes, `@` or `#` for a mention.
+    mark: char,
+    found: Vec<Hint>,
     chosen: usize,
+}
+
+/// A suggestion: what is written, and what tells more about it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Hint {
+    text: SharedString,
+    detail: Option<SharedString>,
 }
 
 /// The titles for what is typed: those that start with it first.
@@ -137,7 +164,71 @@ fn matching(titles: &[SharedString], typed: &str) -> Vec<SharedString> {
     found
 }
 
+/// The issues for what is typed: a number, or a part of the title.
+fn matching_items(items: &[(u64, SharedString)], typed: &str) -> Vec<Hint> {
+    let typed = typed.to_lowercase();
+    let found: Vec<_> = items
+        .iter()
+        .filter(|(n, title)| n.to_string().starts_with(&typed) || title.to_lowercase().contains(&typed))
+        .take(MAX_HINTS)
+        .collect();
+    if let [(n, _)] = found[..]
+        && n.to_string() == typed
+    {
+        return Vec::new();
+    }
+    found
+        .into_iter()
+        .map(|(n, title)| Hint {
+            text: n.to_string().into(),
+            detail: Some(title.clone()),
+        })
+        .collect()
+}
+
 impl MarkdownEditor {
+    /// Suggests these people and issues after `@` and `#`.
+    pub fn set_mentions(&mut self, mentions: Mentions, cx: &mut Context<Self>) {
+        if self.mentions != mentions {
+            self.mentions = mentions;
+            self.look_up(cx);
+        }
+    }
+
+    /// The people of the conversation, suggested before the others.
+    pub fn set_near(&mut self, people: Vec<SharedString>) {
+        self.near = people;
+    }
+
+    /// What is being typed: where it starts, its mark and its text.
+    fn typed<'a>(&self, text: &'a str, cursor: usize) -> Option<(usize, char, &'a str)> {
+        if self.framed {
+            source::mention_typed(text, cursor).map(|(at, mark, typed)| (at + 1, mark, typed))
+        } else {
+            source::wiki_typed(text, cursor).map(|(open, typed)| (open, '[', typed))
+        }
+    }
+
+    fn found(&self, mark: char, typed: &str) -> Vec<Hint> {
+        let named = |titles: &[SharedString]| {
+            let titles = matching(titles, typed).into_iter();
+            titles.map(|text| Hint { text, detail: None }).collect()
+        };
+        match mark {
+            '#' => matching_items(&self.mentions.items, typed),
+            '@' => {
+                let mut people = self.near.clone();
+                for person in &self.mentions.people {
+                    if !people.contains(person) {
+                        people.push(person.clone());
+                    }
+                }
+                named(&people)
+            }
+            _ => named(&self.titles),
+        }
+    }
+
     /// Suggests these titles after `[[`.
     pub fn suggest(&mut self, titles: Vec<SharedString>) {
         self.titles = titles;
@@ -155,15 +246,25 @@ impl MarkdownEditor {
     fn look_up(&mut self, cx: &mut Context<Self>) {
         let state = self.input.read(cx).state();
         let selection = state.selection();
-        let hints = source::wiki_typed(state.text(), selection.end)
-            .filter(|_| selection.is_empty())
-            .map(|(open, typed)| Hints {
+        let typed = self
+            .typed(state.text(), selection.end)
+            .filter(|_| selection.is_empty());
+        let hints = typed
+            .map(|(open, mark, typed)| Hints {
                 open,
-                titles: matching(&self.titles, typed),
+                mark,
+                found: self.found(mark, typed),
                 chosen: 0,
             })
-            .filter(|h| !h.titles.is_empty());
+            .filter(|h| !h.found.is_empty());
         self.set_hints(hints, cx);
+    }
+
+    /// Whether a mention was just started: its mark, and nothing after it.
+    fn mentioning(&self, cx: &App) -> bool {
+        let state = self.input.read(cx).state();
+        self.framed
+            && source::mention_typed(state.text(), state.cursor()).is_some_and(|(.., typed)| typed.is_empty())
     }
 
     /// The cursor left the link: nothing is suggested any more.
@@ -172,31 +273,30 @@ impl MarkdownEditor {
             return;
         };
         let state = self.input.read(cx).state();
-        let at = source::wiki_typed(state.text(), state.selection().end);
-        if at.is_none_or(|(start, _)| start != open) {
+        let at = self.typed(state.text(), state.selection().end);
+        if at.is_none_or(|(start, ..)| start != open) {
             self.set_hints(None, cx);
         }
     }
 
-    /// Writes a suggested title, and closes the link.
+    /// Writes a suggestion, and closes the link or the mention.
     fn take_hint(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(hints) = &self.hints else { return };
-        let (open, Some(title)) = (hints.open, hints.titles.get(index).cloned()) else {
+        let (open, mark, Some(hint)) = (hints.open, hints.mark, hints.found.get(index).cloned()) else {
             return;
         };
         self.set_hints(None, cx);
+        let close = if mark == '[' { "]]" } else { " " };
         self.apply(
             |text, selection| {
-                let end = selection.end;
-                let closed = if text[end..].starts_with("]]") {
-                    end + 2
-                } else {
-                    end
-                };
-                let after = open + title.len() + 2;
+                let mut end = selection.end;
+                if text[end..].starts_with(close) {
+                    end += close.len();
+                }
+                let after = open + hint.text.len() + close.len();
                 Some(Edit {
-                    range: open..closed,
-                    text: format!("{title}]]"),
+                    range: open..end,
+                    text: format!("{}{close}", hint.text),
                     selection: after..after,
                 })
             },
@@ -212,7 +312,7 @@ impl MarkdownEditor {
         let Some(hints) = self.hints.as_mut().filter(|_| !key.modifiers.modified()) else {
             return false;
         };
-        let count = hints.titles.len();
+        let count = hints.found.len();
         match key.key.as_str() {
             "down" => hints.chosen = (hints.chosen + 1) % count,
             "up" => hints.chosen = (hints.chosen + count - 1) % count,
@@ -227,24 +327,33 @@ impl MarkdownEditor {
         true
     }
 
-    fn hint_list(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    fn hint_list(&self, window: &Window, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let hints = self.hints.as_ref()?;
         let at = self.input.read(cx).position_of(hints.open)?;
         let theme = theme(cx);
         let p = theme.palette;
-        let count = hints.titles.len();
-        let rows = hints.titles.iter().enumerate().map(|(i, title)| {
+        let count = hints.found.len();
+        let rows = hints.found.iter().enumerate().map(|(i, hint)| {
             let on = i == hints.chosen;
+            let title = match hints.mark {
+                '#' => SharedString::from(format!("#{}", hint.text)),
+                _ => hint.text.clone(),
+            };
+            let name = match &hint.detail {
+                Some(detail) => SharedString::from(format!("{title} {detail}")),
+                None => title.clone(),
+            };
             div()
                 .id(("md-hint", i))
-                .accessible(Role::ListBoxOption, title.clone())
+                .accessible(Role::ListBoxOption, name)
                 .aria_selected(on)
                 .aria_position_in_set(i + 1)
                 .aria_size_of_set(count)
                 .px(px(8.0))
                 .py(px(3.0))
                 .rounded(px(4.0))
-                .truncate()
+                .flex()
+                .gap(px(6.0))
                 .cursor_pointer()
                 .when(on, |d| d.bg(p.surface_hover))
                 .hover(|d| d.bg(p.surface))
@@ -257,17 +366,23 @@ impl MarkdownEditor {
                         this.take_hint(i, window, cx);
                     }),
                 )
-                .child(title.clone())
+                .child(div().min_w_0().truncate().child(title))
+                .when_some(hint.detail.clone(), |d, detail| {
+                    d.child(div().min_w_0().truncate().text_color(p.text_muted).child(detail))
+                })
         });
+        // Above the line when there is no room below it.
+        let height = px(28.0) * count + px(14.0);
+        let above = at.bottom() + height > window.viewport_size().height;
         let list = text_size(div(), text::SM)
             .id("md-hints")
             .accessible(Role::ListBox, tr(&msg!("ui-editor-suggestions").into(), cx))
             .occlude()
             .flex()
             .flex_col()
-            .mt(px(4.0))
+            .my(px(4.0))
             .p(px(4.0))
-            .w(px(260.0))
+            .w(px(if hints.mark == '#' { 360.0 } else { 260.0 }))
             .rounded(px(6.0))
             .border_1()
             .border_color(p.border)
@@ -275,18 +390,52 @@ impl MarkdownEditor {
             .shadow_lg()
             .text_color(p.text)
             .children(rows);
-        Some(floating(Layer::Dropdown, at.bottom_left(), Anchor::TopLeft, list))
+        let (position, corner) = if above {
+            (at.origin, Anchor::BottomLeft)
+        } else {
+            (at.bottom_left(), Anchor::TopLeft)
+        };
+        let list = anchored().position(position).anchor(corner).child(list);
+        Some(deferred(list).with_priority(dropdown_priority(cx)))
     }
 
     /// An editor named `name`, as high as its container.
     pub fn new(name: impl Into<Text>, placeholder: impl Into<Text>, cx: &mut Context<Self>) -> Self {
+        Self::build(name.into(), placeholder.into(), None, cx)
+    }
+
+    /// A field in its frame, of `rows` visible lines, which suggests the
+    /// mentions ([`set_mentions`](Self::set_mentions)). Ctrl+Enter submits.
+    pub fn framed(
+        name: impl Into<Text>,
+        placeholder: impl Into<Text>,
+        rows: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut this = Self::build(name.into(), placeholder.into(), Some(rows), cx);
+        let focus = this.input.focus_handle(cx);
+        this.subscriptions.extend(watch_focus(&focus, window, cx));
+        this
+    }
+
+    fn build(name: Text, placeholder: Text, rows: Option<usize>, cx: &mut Context<Self>) -> Self {
         let codes = CodeColors::default();
         let styler = Rc::new(move |text: &str, theme: &_| source::styles(text, theme, &codes));
-        let (name, placeholder) = (name.into(), placeholder.into());
-        let input = cx.new(|cx| TextInput::new(name, placeholder, cx).filling().styled_by(styler));
+        let input = cx.new(|cx| {
+            let input = TextInput::new(name, placeholder, cx);
+            let input = match rows {
+                Some(rows) => input.multiline(rows),
+                None => input.filling(),
+            };
+            input.styled_by(styler)
+        });
         let subscriptions = vec![
             cx.subscribe(&input, |this: &mut Self, _, e: &Changed, cx| {
                 this.look_up(cx);
+                if this.mentioning(cx) {
+                    cx.emit(EditorEvent::Mentioning);
+                }
                 cx.emit(e.clone());
             }),
             cx.observe(&input, |this: &mut Self, _, cx| this.follow_cursor(cx)),
@@ -311,10 +460,13 @@ impl MarkdownEditor {
         );
         Self {
             input,
+            framed: rows.is_some(),
+            mentions: Mentions::default(),
+            near: Vec::new(),
             titles: Vec::new(),
             hints: None,
             hinting,
-            _subscriptions: subscriptions,
+            subscriptions,
         }
     }
 
@@ -328,6 +480,11 @@ impl MarkdownEditor {
     #[must_use]
     pub fn text<'a>(&self, cx: &'a App) -> &'a str {
         self.input.read(cx).text()
+    }
+
+    /// Replaces the text.
+    pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.input.update(cx, |i, cx| i.set_text(text, window, cx));
     }
 
     /// Replaces the text and shows it from its start.
@@ -469,13 +626,19 @@ fn command_of(key: &Keystroke) -> Option<fn(&str, &Range<usize>) -> Edit> {
 }
 
 impl Render for MarkdownEditor {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx);
-        text_size(div(), text::SM)
+        let shape = if self.framed {
+            let focused = self.input.focus_handle(cx).is_focused(window);
+            frame(&theme, focused, false).h_auto().items_start().py(px(4.0))
+        } else {
+            text_size(div(), text::SM)
+                .size_full()
+                .text_color(theme.palette.text)
+                .line_height(px(22.0))
+        };
+        shape
             .id("markdown-editor")
-            .size_full()
-            .text_color(theme.palette.text)
-            .line_height(px(22.0))
             .capture_key_down(cx.listener(Self::on_key))
             .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, window, cx| {
                 if event.button == MouseButton::Left {
@@ -483,7 +646,7 @@ impl Render for MarkdownEditor {
                 }
             }))
             .child(self.input.clone())
-            .children(self.hint_list(cx))
+            .children(self.hint_list(window, cx))
     }
 }
 
@@ -556,6 +719,57 @@ mod tests {
     }
 
     #[gpui::test]
+    fn people_and_issues_are_completed(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Theme::default()));
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let mut e = MarkdownEditor::framed(Text::data("Text"), Text::data(""), 3, window, cx);
+            e.set_near(vec!["zoe".into()]);
+            window.focus(&e.focus_handle(cx), cx);
+            e
+        });
+        let asked = Rc::new(Cell::new(0));
+        let count = asked.clone();
+        let mut mentions = Mentions {
+            people: ["ada", "zoe", "adam"].map(SharedString::from).to_vec(),
+            items: vec![(12, "Zoom again".into()), (7, "Blurry text".into())],
+        };
+        cx.update(|_, cx| {
+            cx.subscribe(&view, move |view, e: &EditorEvent, cx| {
+                if *e == EditorEvent::Mentioning {
+                    count.set(count.get() + 1);
+                    let known = std::mem::take(&mut mentions);
+                    if !known.people.is_empty() {
+                        view.update(cx, |v, cx| v.set_mentions(known, cx));
+                    }
+                }
+            })
+            .detach();
+        });
+        let shown = |view: &Entity<MarkdownEditor>, cx: &mut VisualTestContext| {
+            view.read_with(cx, |v, _| {
+                v.hints
+                    .as_ref()
+                    .map_or_default(|h| h.found.iter().map(|f| f.text.clone()).collect::<Vec<_>>())
+            })
+        };
+        cx.simulate_input("Hi @");
+        assert_eq!(shown(&view, cx), ["zoe", "ada", "adam"]);
+        cx.simulate_input("ad");
+        assert_eq!(shown(&view, cx), ["ada", "adam"]);
+        cx.simulate_keystrokes("down enter");
+        cx.simulate_input("see #blur");
+        assert_eq!(shown(&view, cx), ["7"]);
+        cx.simulate_keystrokes("tab");
+        assert_eq!(text(&view, cx), "Hi @adam see #7 ");
+        // Nothing for an address, or once the number is whole.
+        cx.simulate_input("a@ad");
+        assert_eq!(shown(&view, cx), [""; 0]);
+        cx.simulate_input(" #12");
+        assert_eq!(shown(&view, cx), [""; 0]);
+        assert_eq!(asked.get(), 3);
+    }
+
+    #[gpui::test]
     fn a_link_is_completed(cx: &mut TestAppContext) {
         let (view, cx) = editor("", cx);
         view.update(cx, |v, _| {
@@ -563,7 +777,10 @@ mod tests {
         });
         cx.simulate_input("Voir [[pl");
         view.update(cx, |v, _| {
-            let hints = v.hints.as_ref().map_or_default(|h| h.titles.clone());
+            let hints = v
+                .hints
+                .as_ref()
+                .map_or_default(|h| h.found.iter().map(|f| f.text.clone()).collect::<Vec<_>>());
             assert_eq!(hints, ["Plan", "Mon plan"]);
         });
         cx.simulate_keystrokes("down enter");

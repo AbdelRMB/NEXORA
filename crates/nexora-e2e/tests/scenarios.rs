@@ -878,3 +878,85 @@ fn a_pull_request_names_who_could_review_it() {
     app.shot("pull-update");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn an_issue_is_reacted_to_and_people_are_mentioned() {
+    let world = World::new();
+    world.repository("demo");
+    let repo = |path: &str| format!("/repos/octo/demo{path}");
+    let issue = |number: u32, title: &str| {
+        json!({"number": number, "id": number * 10, "node_id": format!("I_{number}"), "title": title,
+            "state": "open", "body": "It is **lost** on the second screen.", "user": {"login": "zoe"},
+            "html_url": format!("https://github.com/octo/demo/issues/{number}"),
+            "created_at": "2026-12-01T10:00:00Z", "updated_at": "2026-12-01T10:00:00Z"})
+    };
+    let group = |content: &str, mine: bool, count: u32| json!({"content": content, "viewerHasReacted": mine, "reactors": {"totalCount": count}});
+    world.github.with(|s| {
+        s.routes.extend([
+            (
+                repo("/issues"),
+                json!([issue(7, "Fix the zoom"), issue(8, "Blurry text")]),
+            ),
+            (repo("/issues/7"), issue(7, "Fix the zoom")),
+            (
+                repo("/issues/7/comments"),
+                json!([{"id": 11, "user": {"login": "ada"}, "body": "Same here :+1:",
+                    "created_at": "2026-12-02T10:00:00Z"}]),
+            ),
+            (repo("/issues/7/events"), json!([])),
+            (repo("/pulls"), json!([])),
+            (repo("/collaborators"), json!([{"login": "bob", "id": 3}])),
+        ]);
+        s.graphql.push((
+            "issueOrPullRequest".into(),
+            json!({"data": {"repository": {"target": {
+                "id": "I_7",
+                "reactionGroups": [group("THUMBS_UP", true, 4), group("HEART", false, 1)],
+                "comments": {"pageInfo": {"hasNextPage": false}, "nodes": [
+                    {"id": "C_11", "databaseId": 11, "reactionGroups": []}]},
+                "timelineItems": {"nodes": [
+                    {"createdAt": "2026-12-03T10:00:00Z", "willCloseTarget": true, "actor": {"login": "ada"},
+                     "source": {"__typename": "PullRequest", "number": 9, "title": "Keep the zoom of each screen",
+                        "url": "https://github.com/octo/demo/pull/9", "repository": {"nameWithOwner": "octo/demo"}}},
+                    {"createdAt": "2026-12-04T10:00:00Z", "willCloseTarget": false, "actor": {"login": "bob"},
+                     "source": {"__typename": "Issue", "number": 3, "title": "Screens to test",
+                        "url": "https://github.com/octo/plan/issues/3", "repository": {"nameWithOwner": "octo/plan"}}},
+                ]},
+            }}}}),
+        ));
+        s.graphql.push(("addReaction".into(), json!({"data": {}})));
+    });
+    let app = world.start();
+    page(&app, &msg!("shell-nav-github"));
+    app.click(Control::TAB, &msg!("github-page-repositories"));
+    app.row("octo/demo");
+    app.click(Control::BUTTON, &msg!("github-settings-connect"));
+    app.click(Control::BUTTON, &msg!("github-connect-start"));
+    app.gone(&app.t(&msg!("github-settings-connect")));
+    app.click(Control::TAB, &msg!("github-page-current"));
+    app.click(Control::TAB, &msg!("git-desktop-issues"));
+    app.click_named(Control::LIST_ITEM, "Fix the zoom");
+    app.find(Control::LINK, "Screens to test octo/plan#3");
+    app.shot("issue-reactions");
+    app.click_last(Control::BUTTON, &app.t(&msg!("github-reaction-add")));
+    app.find(Control::MENU_ITEM, &app.t(&msg!("github-reaction-rocket")));
+    app.shot("issue-react");
+    app.click(Control::MENU_ITEM, &msg!("github-reaction-rocket"));
+    let rocket = app.t(&msg!("github-reaction-rocket"));
+    app.find(
+        Control::BUTTON,
+        &app.t(&msg!("github-reaction-count", count = 1, name = rocket)),
+    );
+    let field = app.find(Control::EDIT, &app.t(&msg!("github-pulls-comment")));
+    app.click_on(&field);
+    app.type_text("Thanks @");
+    app.find(Control::LIST_ITEM, "bob");
+    app.shot("issue-mention");
+    app.type_text("bo");
+    app.press(Key::Enter);
+    app.type_text("see #");
+    app.find(Control::LIST_ITEM, "#8 Blurry text");
+    app.shot("issue-mention-issue");
+    app.close();
+}

@@ -18,10 +18,12 @@ use nexora_widgets::choice::Checkbox;
 use nexora_widgets::dialog::{self, Dialog, DialogSize};
 use nexora_widgets::field::Field;
 use nexora_widgets::input::TextField;
+use nexora_widgets::markdown_editor::MarkdownEditor;
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::{Button, ButtonVariant};
 
 use crate::github::{GitHubService, PullDraft, PushFirst};
+use crate::views::github::reactions::writing;
 
 /// Visible lines of the description.
 const BODY_ROWS: usize = 8;
@@ -40,7 +42,7 @@ pub struct NewPullDialog {
     base: Entity<Select>,
     base_value: String,
     title: Entity<TextField>,
-    body: Entity<TextField>,
+    body: Entity<MarkdownEditor>,
     draft: bool,
     confirming: bool,
     busy: bool,
@@ -82,15 +84,14 @@ impl NewPullDialog {
             Select::new("new-pull-base", msg!("github-newPull-base"), options, chosen, cx).searchable()
         });
         let title = cx.new(|cx| TextField::new(msg!("github-newPull-title"), Text::data(""), window, cx));
-        let body = cx.new(|cx| {
-            TextField::multiline(
-                msg!("github-newPull-body"),
-                msg!("github-newPull-bodyHint"),
-                BODY_ROWS,
-                window,
-                cx,
-            )
-        });
+        let body = writing(
+            &github,
+            &project,
+            (msg!("github-newPull-body"), msg!("github-newPull-bodyHint")),
+            BODY_ROWS,
+            window,
+            cx,
+        );
         title.update(cx, |f, cx| f.set_text(&from.title, window, cx));
         body.update(cx, |f, cx| f.set_text(&from.body, window, cx));
         let subscriptions = vec![

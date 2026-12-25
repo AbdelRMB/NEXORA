@@ -55,6 +55,8 @@ pub(super) struct Message {
     pub(super) body: Option<Entity<Markdown>>,
     /// Shown without text.
     pub(super) empty: Msg,
+    /// The reactions to it.
+    pub(super) reactions: Option<AnyElement>,
 }
 
 impl Message {
@@ -92,6 +94,9 @@ impl Message {
                 Some(view) => view.into_any_element(),
                 None => faint_line(t(&self.empty, cx), theme).into_any_element(),
             }))
+            .when_some(self.reactions, |d, row| {
+                d.child(div().px(px(12.0)).pb(px(8.0)).child(row))
+            })
             .into_any_element()
     }
 }

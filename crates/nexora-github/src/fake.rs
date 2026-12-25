@@ -521,7 +521,12 @@ fn api(s: &mut State, req: &Request, path: &str, params: &[(String, String)]) ->
                 return error(400, "Problems parsing JSON");
             };
             let query = body["query"].as_str().unwrap_or_default();
-            if let Some((_, reply)) = s.graphql.iter().find(|(key, _)| query.contains(key.as_str())) {
+            let variables = body["variables"].to_string();
+            if let Some((_, reply)) = s
+                .graphql
+                .iter()
+                .find(|(key, _)| query.contains(key.as_str()) || variables.contains(key.as_str()))
+            {
                 return Reply::json(200, &reply.to_string());
             }
             let id = body["variables"]["id"].clone();

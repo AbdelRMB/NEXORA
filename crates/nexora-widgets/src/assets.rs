@@ -76,6 +76,7 @@ icons! {
     CopyPlus = "copy-plus",
     DatabaseBackup = "database-backup",
     ExternalLink = "external-link",
+    Smile = "smile",
     Eye = "eye",
     EyeOff = "eye-off",
     File = "file",

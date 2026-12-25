@@ -620,6 +620,27 @@ pub fn wiki_typed(text: &str, cursor: usize) -> Option<(usize, &str)> {
     (!typed.contains([']', '|']) && typed.chars().count() <= 80).then_some((open, typed))
 }
 
+/// The start of a mention being typed: where its `@` or `#` is, which one,
+/// and what follows it. One inside a word (an address) is not a mention.
+#[must_use]
+pub fn mention_typed(text: &str, cursor: usize) -> Option<(usize, char, &str)> {
+    let line = line_at(text, cursor);
+    let before = &text[line.start..cursor];
+    let at = before.rfind(['@', '#'])?;
+    let typed = &before[at + 1..];
+    let sigil = before[at..].chars().next()?;
+    let apart = before[..at]
+        .chars()
+        .next_back()
+        .is_none_or(|c| c.is_whitespace() || matches!(c, '(' | '[' | ',' | ';' | ':' | '"' | '*' | '_'));
+    (apart
+        && typed.chars().count() <= 40
+        && typed
+            .chars()
+            .all(|c| c.is_alphanumeric() || (sigil == '@' && c == '-')))
+    .then_some((line.start + at, sigil, typed))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -630,6 +651,16 @@ mod tests {
         text.replace_range(edit.range.clone(), &edit.text);
         assert!(text.get(edit.selection.clone()).is_some(), "{edit:?}");
         text
+    }
+
+    #[test]
+    fn a_mention_starts_a_word() {
+        assert_eq!(mention_typed("Voir @ad", 8), Some((5, '@', "ad")));
+        assert_eq!(mention_typed("é\n(#12", 7), Some((4, '#', "12")));
+        assert_eq!(mention_typed("@", 1), Some((0, '@', "")));
+        for none in ["a@b", "@ada ", "# Titre", "##", "", "#a-b"] {
+            assert_eq!(mention_typed(none, none.len()), None, "{none}");
+        }
     }
 
     #[test]

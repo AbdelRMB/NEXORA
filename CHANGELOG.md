@@ -45,6 +45,9 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - GitHub : créer une branche depuis une issue ; la pull request ouverte depuis cette branche fermera l’issue.
 - GitHub : les propriétaires du code (`CODEOWNERS`) et les relecteurs proposés par GitHub apparaissent en premier dans le choix des relecteurs.
 - GitHub : mettre à jour la branche d’une pull request par rebase.
+- GitHub : réagir aux descriptions, aux commentaires et aux reviews, et voir les réactions des autres.
+- GitHub : en écrivant, `@` propose les personnes et `#` les issues et pull requests ; le Markdown est coloré, avec les raccourcis de l’éditeur des notes.
+- GitHub : une issue ou une pull request montre celles qui la citent, et celle qui la fermera.
 
 ### Corrigé
 
@@ -56,6 +59,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Dialogues : la touche Tab atteint tous les éléments, y compris les cases à cocher et les listes.
 - GitHub : les listes d’issues, de pull requests, d’exécutions et de releases s’utilisent au clavier et avec un lecteur d’écran.
 - Une infobulle ne recouvre plus un dialogue qui vient de s’ouvrir.
+- Les emojis s’affichent en couleur.
 
 ## [0.1.0-alpha.19] - 2026-12-23
 

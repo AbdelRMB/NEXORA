@@ -237,6 +237,8 @@ impl NoteEditor {
                     Toasts::info(msg!("notes-imageRefused"), ToastOptions::default(), cx);
                 }
                 EditorEvent::Follow(title) => cx.emit(NoteEvent::Follow(title.clone())),
+                // Only the fields of GitHub mention people.
+                EditorEvent::Mentioning => {}
             }),
             cx.subscribe(&folder, |this: &mut Self, _, e: &SelectChanged, cx| {
                 this.file(Change::Folder((!e.0.is_empty()).then(|| e.0.to_string())), cx);
