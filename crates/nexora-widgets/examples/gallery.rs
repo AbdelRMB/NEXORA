@@ -22,6 +22,7 @@ use nexora_widgets::choice::{Checkbox, Choice, RadioGroup, SegmentedControl, Swi
 use nexora_widgets::code::CodeBlock;
 use nexora_widgets::data::{Column, DataList, RelativeTime, SortKey, now_millis};
 use nexora_widgets::dialog::{self, ConfirmDialog, ConfirmOutcome, Confirmation, Dialog, DialogSize};
+use nexora_widgets::disclosure::{Accordion, Collapsible};
 use nexora_widgets::feedback::{
     Badge, EmptyState, ErrorState, OfflineBanner, ProgressBar, Skeleton, Spinner, StatusDot, Tag, Tone,
 };
@@ -31,6 +32,7 @@ use nexora_widgets::kbd::KbdSequence;
 use nexora_widgets::markdown::Markdown;
 use nexora_widgets::menu::{Menu, MenuEntry, MenuItem};
 use nexora_widgets::navigation::{TabBar, TabBarItem, TabItem, Tabs, ViewHeader};
+use nexora_widgets::popover::{Popover, hover_card};
 use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::select::{Select, SelectOption};
 use nexora_widgets::splitter::{PanelSide, PanelState, Splitter};
@@ -70,6 +72,9 @@ struct Gallery {
     number: Entity<NumberInput>,
     select: Entity<Select>,
     menu: Entity<Menu>,
+    popover: Entity<Popover>,
+    details: bool,
+    question: Option<SharedString>,
     tree: Entity<TreeView>,
     list: Entity<DataList<File>>,
     code: Entity<CodeBlock>,
@@ -131,6 +136,17 @@ impl Gallery {
                     .into(),
             ];
             Menu::new(msg!("dev-gallery-menu"), entries, cx)
+        });
+        let popover = cx.new(|cx| {
+            Popover::new(
+                msg!("dev-gallery-popover"),
+                |_, cx| {
+                    div()
+                        .child(nexora_ui::i18n::t(&msg!("dev-gallery-popoverText"), cx))
+                        .into_any_element()
+                },
+                cx,
+            )
         });
         let tree = cx.new(|cx| {
             let roots = vec![
@@ -230,6 +246,9 @@ impl Gallery {
             number,
             select,
             menu,
+            popover,
+            details: true,
+            question: Some("first".into()),
             tree,
             list,
             code,
@@ -356,6 +375,39 @@ impl Gallery {
                         .detach();
                     },
                 )),
+            )
+            .into_any_element()
+    }
+
+    fn sections(&self, cx: &mut Context<Self>) -> AnyElement {
+        let text = || nexora_ui::i18n::t(&msg!("dev-gallery-popoverText"), cx);
+        let (first, second, alone) = (text(), text(), text());
+        let (one, many) = (cx.entity().downgrade(), cx.entity().downgrade());
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .max_w(px(480.0))
+            .child(
+                Collapsible::new("details", msg!("dev-gallery-collapsible"), self.details)
+                    .content(alone)
+                    .on_toggle(move |open, _, cx| {
+                        let _ = one.update(cx, |g, cx| {
+                            g.details = open;
+                            cx.notify();
+                        });
+                    }),
+            )
+            .child(
+                Accordion::new("questions", msg!("dev-gallery-accordion"), self.question.clone())
+                    .section("first", msg!("dev-gallery-tabOne"), first)
+                    .section("second", msg!("dev-gallery-tabTwo"), second)
+                    .on_change(move |open, _, cx| {
+                        let _ = many.update(cx, |g, cx| {
+                            g.question = open;
+                            cx.notify();
+                        });
+                    }),
             )
             .into_any_element()
     }
@@ -531,43 +583,62 @@ impl Render for Gallery {
             .child(Field::new(msg!("dev-gallery-number"), self.number.clone()))
             .child(Field::new(msg!("dev-gallery-language"), self.select.clone()));
 
-        let overlays = row()
-            .child(
-                Button::new("open-dialog", msg!("dev-gallery-openDialog"))
-                    .on_click(cx.listener(|this, _, window, cx| this.open_dialog(window, cx))),
-            )
-            .child(
-                Button::new("open-confirm", msg!("dev-gallery-openConfirm"))
-                    .variant(ButtonVariant::Danger)
-                    .on_click(cx.listener(|this, _, window, cx| this.open_confirm(window, cx))),
-            )
-            .child(
-                div()
-                    .child(
-                        IconButton::new("more", IconName::MoreHorizontal, msg!("dev-gallery-more")).on_click(
+        let overlays =
+            row()
+                .child(
+                    Button::new("open-dialog", msg!("dev-gallery-openDialog"))
+                        .on_click(cx.listener(|this, _, window, cx| this.open_dialog(window, cx))),
+                )
+                .child(
+                    Button::new("open-confirm", msg!("dev-gallery-openConfirm"))
+                        .variant(ButtonVariant::Danger)
+                        .on_click(cx.listener(|this, _, window, cx| this.open_confirm(window, cx))),
+                )
+                .child(
+                    div()
+                        .child(
+                            IconButton::new("more", IconName::MoreHorizontal, msg!("dev-gallery-more"))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.menu.update(cx, |m, cx| m.toggle(window, cx));
+                                })),
+                        )
+                        .child(self.menu.clone()),
+                )
+                .child(
+                    div()
+                        .child(Button::new("open-popover", msg!("dev-gallery-popover")).on_click(
                             cx.listener(|this, _, window, cx| {
-                                this.menu.update(cx, |m, cx| m.toggle(window, cx));
+                                this.popover.update(cx, |p, cx| p.toggle(window, cx));
+                            }),
+                        ))
+                        .child(self.popover.clone()),
+                )
+                .child(
+                    div()
+                        .id("hover-card")
+                        .child(nexora_ui::i18n::t(&msg!("dev-gallery-hoverCard"), cx))
+                        .hoverable_tooltip(hover_card(|_, cx| {
+                            div()
+                                .child(nexora_ui::i18n::t(&msg!("dev-gallery-popoverText"), cx))
+                                .into_any_element()
+                        })),
+                )
+                .child(
+                    div()
+                        .id("right-click")
+                        .px(px(12.0))
+                        .py(px(8.0))
+                        .rounded(px(6.0))
+                        .border_1()
+                        .border_color(theme.palette.border_strong)
+                        .child(nexora_ui::i18n::t(&msg!("dev-gallery-rightClick"), cx))
+                        .on_mouse_down(
+                            gpui::MouseButton::Right,
+                            cx.listener(|this, e: &gpui::MouseDownEvent, window, cx| {
+                                this.menu.update(cx, |m, cx| m.open_at(e.position, window, cx));
                             }),
                         ),
-                    )
-                    .child(self.menu.clone()),
-            )
-            .child(
-                div()
-                    .id("right-click")
-                    .px(px(12.0))
-                    .py(px(8.0))
-                    .rounded(px(6.0))
-                    .border_1()
-                    .border_color(theme.palette.border_strong)
-                    .child(nexora_ui::i18n::t(&msg!("dev-gallery-rightClick"), cx))
-                    .on_mouse_down(
-                        gpui::MouseButton::Right,
-                        cx.listener(|this, e: &gpui::MouseDownEvent, window, cx| {
-                            this.menu.update(cx, |m, cx| m.open_at(e.position, window, cx));
-                        }),
-                    ),
-            );
+                );
 
         let tab_items = vec![
             TabItem::new("one", msg!("dev-gallery-tabOne")).icon(IconName::FileDiff),
@@ -654,6 +725,7 @@ impl Render for Gallery {
             .child(section(msg!("dev-gallery-inputs"), inputs, cx))
             .child(section(msg!("dev-gallery-choices"), self.choices(cx), cx))
             .child(section(msg!("dev-gallery-overlays"), overlays, cx))
+            .child(section(msg!("dev-gallery-sections"), self.sections(cx), cx))
             .child(section(msg!("dev-gallery-display"), Self::display(), cx))
             .child(section(msg!("dev-gallery-tabs"), tabs, cx))
             .child(section(msg!("dev-gallery-lists"), lists, cx))

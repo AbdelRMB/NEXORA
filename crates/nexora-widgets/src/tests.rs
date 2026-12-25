@@ -15,8 +15,10 @@ use nexora_ui::theme::Theme;
 use crate::button::Button;
 use crate::choice::{Checkbox, Choice, RadioGroup, Switch};
 use crate::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
+use crate::disclosure::Accordion;
 use crate::input::SearchInput;
 use crate::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
+use crate::popover::Popover;
 use crate::select::{Select, SelectChanged, SelectOption};
 
 type Builder = Box<dyn Fn(&mut Window, &mut Context<Harness>) -> AnyElement>;
@@ -625,4 +627,85 @@ fn a_field_follows_a_change_of_language(cx: &mut TestAppContext) {
     cx.update(|_, cx| nexora_ui::i18n::set_language(Lang::Fr, cx));
     cx.run_until_parked();
     assert!(Tree::capture(cx).find(Role::TextInput, "Rechercher").is_some());
+}
+
+#[gpui::test]
+fn an_accordion_keeps_one_section_open(cx: &mut TestAppContext) {
+    setup(cx, Lang::En);
+    let open = Rc::new(RefCell::new(None::<SharedString>));
+    let state = open.clone();
+    let (_, cx) = window(cx, move |_, _| {
+        let change = state.clone();
+        Accordion::new("faq", Text::data("Questions"), state.borrow().clone())
+            .section(
+                "a",
+                Text::data("First"),
+                Button::new("in-a", Text::data("Inside A")),
+            )
+            .section(
+                "b",
+                Text::data("Second"),
+                Button::new("in-b", Text::data("Inside B")),
+            )
+            .on_change(move |id, window, _| {
+                *change.borrow_mut() = id;
+                window.refresh();
+            })
+            .into_any_element()
+    });
+    assert!(Tree::capture(cx).find(Role::Button, "Inside A").is_none());
+    assert!(testing::click(cx, Role::Button, "First"));
+    assert!(Tree::capture(cx).find(Role::Button, "Inside A").is_some());
+    assert!(testing::click(cx, Role::Button, "Second"));
+    let tree = Tree::capture(cx);
+    assert!(tree.find(Role::Button, "Inside A").is_none());
+    assert!(tree.find(Role::Button, "Inside B").is_some());
+    assert!(testing::click(cx, Role::Button, "Second"));
+    assert_eq!(*open.borrow(), None);
+}
+
+#[gpui::test]
+fn a_popover_closes_with_escape_and_a_click_elsewhere(cx: &mut TestAppContext) {
+    setup(cx, Lang::En);
+    let popover = Rc::new(RefCell::new(None::<Entity<Popover>>));
+    let made = popover.clone();
+    let (_, cx) = window(cx, move |_, cx| {
+        let popover = made
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                cx.new(|cx| {
+                    Popover::new(
+                        Text::data("Filters"),
+                        |_, _| Button::new("apply", Text::data("Apply")).into_any_element(),
+                        cx,
+                    )
+                })
+            })
+            .clone();
+        let toggled = popover.clone();
+        div()
+            .size_full()
+            .child(
+                Button::new("open", Text::data("Open"))
+                    .on_click(move |_, window, cx| toggled.update(cx, |p, cx| p.toggle(window, cx))),
+            )
+            .child(popover)
+            .into_any_element()
+    });
+    let is_open = |cx: &mut VisualTestContext| {
+        let p = popover.borrow().clone().unwrap();
+        cx.update(|_, cx| p.read(cx).is_open())
+    };
+    assert!(testing::click(cx, Role::Button, "Open"));
+    assert!(is_open(cx));
+    assert!(testing::click(cx, Role::Button, "Apply"), "its content is live");
+    assert!(is_open(cx));
+    testing::keys(cx, "escape");
+    assert!(!is_open(cx));
+    assert!(testing::click(cx, Role::Button, "Open"));
+    cx.simulate_click(
+        gpui::point(gpui::px(600.0), gpui::px(500.0)),
+        gpui::Modifiers::default(),
+    );
+    assert!(!is_open(cx));
 }
