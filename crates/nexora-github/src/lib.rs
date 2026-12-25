@@ -36,6 +36,7 @@ mod runs;
 mod search;
 mod slots;
 mod wire;
+mod workflow_check;
 mod workflows;
 
 #[cfg(any(test, feature = "fake"))]
@@ -99,4 +100,5 @@ pub use review::{DraftComment, ReviewEvent, ReviewState, ReviewThread, Side, Thr
 pub use rulesets::{Branches, MAX_APPROVALS, ProtectedBranch, Rule, Ruleset, RulesetDraft};
 pub use runs::{Job, JobLog, Run, RunFilter, RunRepository, RunState, RunStatusFilter, Step, branch_state};
 pub use search::{CachedSubject, Concern, FoundPull};
+pub use workflow_check::{Fault, WorkflowProblem, is_workflow_file, workflow_problems};
 pub use workflows::{InputKind, Workflow, WorkflowInput, dispatch_inputs};

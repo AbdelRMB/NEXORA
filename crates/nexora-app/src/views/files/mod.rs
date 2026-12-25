@@ -12,6 +12,7 @@ mod run;
 pub(crate) mod session;
 mod state;
 mod tabs;
+mod workflow;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

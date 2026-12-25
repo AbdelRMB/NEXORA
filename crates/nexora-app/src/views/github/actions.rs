@@ -19,14 +19,17 @@ use nexora_ui::theme::{Theme, text};
 use nexora_widgets::choice::{Choice, SegmentedControl};
 use nexora_widgets::data::{RelativeTime, now_millis};
 use nexora_widgets::feedback::{EmptyState, ErrorState, Spinner, Tone};
+use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::select::{Select, SelectChanged, SelectOption};
+use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
 use self::start::{StartClosed, StartDialog};
 use super::conversation::Loading;
 use crate::git::{OPERATION_COMPLETED, OperationCompleted};
 use crate::github::{FOLLOW_EVERY, GitHubService, WORKFLOW_COMPLETED, WorkflowCompleted};
+use crate::views::prompt::{Prompt, PromptAnswer, PromptDialog};
 
 pub mod artifacts;
 pub mod log;
@@ -98,6 +101,9 @@ pub struct RunList {
     /// Reads left after a push, or a workflow started here.
     expecting: u8,
     start: Option<(Entity<StartDialog>, Subscription)>,
+    /// The files of the workflows, and a new one.
+    files: Entity<Menu>,
+    naming: Option<(Entity<PromptDialog>, Subscription)>,
     /// The next read of runs that move; none while the list is not shown.
     next: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
@@ -110,6 +116,9 @@ impl std::fmt::Debug for RunList {
             .finish_non_exhaustive()
     }
 }
+
+/// The entry of the menu that makes a new file: never a path.
+const NEW_FILE: &str = ":new";
 
 impl EventEmitter<RunSelected> for RunList {}
 
@@ -147,7 +156,7 @@ fn offer(
 
 impl RunList {
     /// The runs of `project`; read when first shown.
-    pub fn new(github: GitHubService, project: String, cx: &mut Context<Self>) -> Self {
+    pub fn new(github: GitHubService, project: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let workflows = cx.new(|cx| {
             Select::new(
                 "github-actions-workflow",
@@ -167,7 +176,16 @@ impl RunList {
             )
             .searchable()
         });
+        let files = cx.new(|cx| Menu::new(msg!("github-actions-files"), Vec::new(), cx));
         let subscriptions = vec![
+            cx.subscribe_in(
+                &files,
+                window,
+                |this: &mut Self, _, chosen: &MenuChosen, window, cx| match chosen.0.as_ref() {
+                    NEW_FILE => this.ask_name(window, cx),
+                    path => crate::shell::open_in_files(&this.project, path.to_string(), None, window, cx),
+                },
+            ),
             cx.subscribe(&workflows, |this: &mut Self, _, e: &SelectChanged, cx| {
                 this.filter.workflow = e.0.to_string();
                 cx.notify();
@@ -193,6 +211,8 @@ impl RunList {
             selected: None,
             expecting: 0,
             start: None,
+            files,
+            naming: None,
             next: None,
             _subscriptions: subscriptions,
         }
@@ -299,6 +319,79 @@ impl RunList {
         });
         self.start = Some((dialog, closed));
         cx.notify();
+    }
+
+    /// Lists the files of the workflows, to open one in the editor.
+    fn open_files(&self, keyboard: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let (github, project) = (self.github.clone(), self.project.clone());
+        let task = cx.background_spawn(async move { github.workflow_files(&project) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok(paths) => {
+                    let mut entries: Vec<MenuEntry> = paths
+                        .into_iter()
+                        .map(|p| {
+                            let name = p.rsplit('/').next().unwrap_or_default().to_string();
+                            MenuEntry::Item(MenuItem::new(p, Text::data(name)).icon(IconName::FileCode2))
+                        })
+                        .collect();
+                    if !entries.is_empty() {
+                        entries.push(MenuEntry::Separator);
+                    }
+                    let new = MenuItem::new(NEW_FILE, msg!("github-actions-newFile"));
+                    entries.push(MenuEntry::Item(new.icon(IconName::Plus)));
+                    this.files.update(cx, |m, cx| {
+                        m.set_entries(entries, cx);
+                        m.open_below(keyboard, window, cx);
+                    });
+                }
+                Err(e) => {
+                    Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Asks for the name of a new workflow, then opens its file.
+    fn ask_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let prompt = Prompt {
+            title: msg!("github-actions-newFileTitle").into(),
+            description: Some(msg!("github-actions-newFileHint").into()),
+            label: msg!("github-workflows-name").into(),
+            hint: Text::data("Build"),
+            confirm: msg!("github-actions-newFileCreate").into(),
+        };
+        let dialog = cx.new(|cx| PromptDialog::new(prompt, window, cx));
+        let done = cx.subscribe_in(
+            &dialog,
+            window,
+            |this: &mut Self, _, answer: &PromptAnswer, window, cx| {
+                this.naming = None;
+                if let Some(name) = answer.0.clone() {
+                    this.create(name, window, cx);
+                }
+                cx.notify();
+            },
+        );
+        self.naming = Some((dialog, done));
+        cx.notify();
+    }
+
+    fn create(&self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let (github, project) = (self.github.clone(), self.project.clone());
+        let task = cx.background_spawn(async move { github.new_workflow(&project, &name) });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok(path) => crate::shell::open_in_files(&this.project, path, None, window, cx),
+                Err(e) => {
+                    Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                }
+            });
+        })
+        .detach();
     }
 
     fn select(&mut self, run: Run, cx: &mut Context<Self>) {
@@ -480,6 +573,24 @@ impl Render for RunList {
                                 .on_click(cx.listener(|this, _, window, cx| this.open_start(window, cx))),
                             )
                             .child(
+                                div()
+                                    .child(
+                                        IconButton::new(
+                                            "github-actions-files",
+                                            IconName::FileCode2,
+                                            msg!("github-actions-files"),
+                                        )
+                                        .size(ButtonSize::Sm)
+                                        .variant(ButtonVariant::Ghost)
+                                        .on_click(cx.listener(
+                                            |this, event: &gpui::ClickEvent, window, cx| {
+                                                this.open_files(event.is_keyboard(), window, cx);
+                                            },
+                                        )),
+                                    )
+                                    .child(self.files.clone()),
+                            )
+                            .child(
                                 IconButton::new(
                                     "github-actions-refresh",
                                     IconName::RefreshCw,
@@ -495,6 +606,7 @@ impl Render for RunList {
             )
             .child(body)
             .children(self.start.as_ref().map(|(d, _)| d.clone()))
+            .children(self.naming.as_ref().map(|(d, _)| d.clone()))
     }
 }
 

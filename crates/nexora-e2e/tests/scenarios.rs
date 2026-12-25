@@ -1419,3 +1419,37 @@ fn what_workflows_are_given_and_leave_is_managed() {
     });
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_workflow_is_written_and_checked() {
+    let world = World::new();
+    let folder = world.repository("demo");
+    shared(&world);
+    with_workflows(&world);
+    let file = folder.join(".github/workflows/broken.yml");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let text = "name: Broken\non: pushes\njobs:\n  build:\n    steps:\n      - name: Nothing to do here\n";
+    std::fs::write(&file, text).unwrap();
+    let app = world.start();
+    administration(&app);
+    app.press(Key::Escape);
+    app.click(Control::TAB, &msg!("git-desktop-actions"));
+    app.click(Control::BUTTON, &msg!("github-actions-files"));
+    app.shot("workflow-files");
+    app.click_named(Control::MENU_ITEM, "broken.yml");
+    app.click(Control::BUTTON, &msg!("files-workflow-next"));
+    app.shot("workflow-mistakes");
+    page(&app, &msg!("shell-nav-github"));
+    app.click(Control::TAB, &msg!("git-desktop-actions"));
+    app.click(Control::BUTTON, &msg!("github-actions-files"));
+    app.click(Control::MENU_ITEM, &msg!("github-actions-newFile"));
+    app.fill(&app.t(&msg!("github-workflows-name")), "Release build");
+    app.shot("workflow-new");
+    app.click(Control::BUTTON, &msg!("github-actions-newFileCreate"));
+    app.see("release-build.yml");
+    app.shot("workflow-created");
+    let written = std::fs::read_to_string(folder.join(".github/workflows/release-build.yml")).unwrap();
+    assert!(written.starts_with("name: Release build\n"));
+    app.close();
+}

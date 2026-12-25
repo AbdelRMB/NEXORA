@@ -5,7 +5,8 @@ use std::io::Read as _;
 use std::path::Path;
 
 use nexora_core::{AppError, ErrorCode};
-use nexora_github::{Artifact, Cache, Environment, Place, Priority, SecretName, Variable};
+use nexora_files::{Encoding, Root};
+use nexora_github::{Artifact, Cache, Environment, Place, Priority, SecretName, Variable, is_workflow_file};
 use nexora_secrets::Secret;
 
 use super::GitHubService;
@@ -73,6 +74,28 @@ pub fn read_secret_file(path: &Path) -> Result<Secret, AppError> {
         .map(Secret::new)
         .map_err(|_| wrong("text"))
 }
+
+/// Where GitHub reads the workflows.
+const WORKFLOWS: &str = ".github/workflows";
+
+/// What a new workflow starts from: it does nothing until it is changed.
+const NEW_WORKFLOW: &str = r#"name: {name}
+
+on:
+  workflow_dispatch:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: echo "Replace this line with your commands"
+"#;
 
 /// What a plan without the feature answers is an empty list.
 fn or_none<T>(result: Result<Vec<T>, AppError>) -> Result<Vec<T>, AppError> {
@@ -142,6 +165,43 @@ impl GitHubService {
         }
     }
 
+    /// The files of the workflows of a project, on this computer.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, the `PATH_*` codes.
+    pub fn workflow_files(&self, project_id: &str) -> Result<Vec<String>, AppError> {
+        let root = Root::new(&self.project(project_id)?.path)?;
+        if !root.path().join(WORKFLOWS).is_dir() {
+            return Ok(Vec::new());
+        }
+        let listing = root.list(WORKFLOWS)?;
+        let files = listing.entries.into_iter().map(|e| e.path);
+        Ok(files.filter(|p| is_workflow_file(p)).collect())
+    }
+
+    /// Writes a new workflow, called `name`, in the folder of a project; its
+    /// path. Nothing is sent to GitHub.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT`, `PATH_EXISTS`, the `PATH_*` codes.
+    pub fn new_workflow(&self, project_id: &str, name: &str) -> Result<String, AppError> {
+        let name = name.trim();
+        let file = name.strip_suffix(".yml").or_else(|| name.strip_suffix(".yaml"));
+        let title = file.unwrap_or(name);
+        let good = |c: char| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.');
+        if title.is_empty() || !title.chars().all(good) || title.starts_with('.') {
+            return Err(AppError::new(ErrorCode::InvalidArgument).param("field", "name"));
+        }
+        let root = Root::new(&self.project(project_id)?.path)?;
+        let stem = title.replace(' ', "-").to_lowercase();
+        let path = root.create_at("", &format!("{WORKFLOWS}/{stem}.yml"), false)?;
+        let text = NEW_WORKFLOW.replace("{name}", title);
+        root.save(&path, &text, Encoding::Utf8, None)?;
+        Ok(path)
+    }
+
     /// The artifacts of a run.
     ///
     /// # Errors
@@ -178,6 +238,11 @@ impl GitHubService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_new_workflow_has_no_mistake() {
+        assert_eq!(nexora_github::workflow_problems(NEW_WORKFLOW), []);
+    }
 
     #[test]
     fn a_secret_file_is_a_short_text() {

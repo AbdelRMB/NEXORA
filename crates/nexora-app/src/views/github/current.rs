@@ -390,7 +390,7 @@ impl CurrentRepository {
         cx: &mut Context<Self>,
     ) -> (Entity<RunList>, Entity<RunView>) {
         let (github, id) = (self.github.clone(), project.to_string());
-        let list = cx.new(|cx| RunList::new(github.clone(), id.clone(), cx));
+        let list = cx.new(|cx| RunList::new(github.clone(), id.clone(), window, cx));
         let detail = cx.new(|cx| RunView::new(github, id, window, cx));
         self.pulls.push(cx.subscribe(&list, {
             let detail = detail.clone();

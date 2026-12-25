@@ -1226,3 +1226,8 @@ github-workflows-waits =
        *[other] Waits { $count } minutes
     }
 github-workflows-unprotected = No protection rule
+github-actions-files = Workflow files
+github-actions-newFile = New workflow…
+github-actions-newFileTitle = New workflow
+github-actions-newFileHint = A file is written in .github/workflows, on this computer. GitHub reads it once it is committed and pushed.
+github-actions-newFileCreate = Create

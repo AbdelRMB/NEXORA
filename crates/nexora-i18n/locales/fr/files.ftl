@@ -172,3 +172,21 @@ files-clash-none = Plus aucun conflit dans ce fichier.
 files-clash-saveFirst = Enregistrez pour marquer résolu
 files-clash-markResolved = Marquer comme résolu
 files-clash-resolved = Conflit résolu : le fichier est indexé
+files-workflow-count =
+    { $count ->
+        [one] { $count } erreur
+       *[other] { $count } erreurs
+    }
+files-workflow-at = Ligne { $line } : { $what }
+files-workflow-next = Montrer
+files-workflow-tab = l’indentation contient une tabulation, YAML n’accepte que des espaces
+files-workflow-noTrigger = rien ne lance le workflow : « on » est absent ou vide
+files-workflow-unknownEvent = GitHub n’a pas d’événement « { $name } »
+files-workflow-noJobs = le workflow n’a aucun job
+files-workflow-noRunner = le job « { $name } » ne dit pas où il s’exécute (runs-on)
+files-workflow-noSteps = le job « { $name } » n’a aucune étape
+files-workflow-unknownNeed = « { $name } », attendu par ce job, n’existe pas
+files-workflow-emptyStep = cette étape n’a ni « run » ni « uses »
+files-workflow-doubleStep = cette étape a à la fois « run » et « uses »
+files-workflow-duplicate = « { $name } » est écrit deux fois
+files-workflow-openExpression = une expression n’est pas refermée

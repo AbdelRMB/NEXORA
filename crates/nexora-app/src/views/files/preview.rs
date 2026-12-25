@@ -345,6 +345,8 @@ pub(super) struct FilePreview {
     /// The blocks of a merge in conflict, and whether the file had some.
     pub(super) clashes: Vec<super::clash::Clash>,
     pub(super) had_clashes: bool,
+    /// The mistakes of a workflow of GitHub Actions.
+    pub(super) problems: Vec<nexora_github::WorkflowProblem>,
     /// The disk and the text typed side by side, during a conflict.
     comparing: Option<Rc<diff::Prepared>>,
     /// The automatic save waiting for typing to pause.
@@ -410,6 +412,7 @@ impl FilePreview {
                 EditorEvent::Changed => {
                     this.block = None;
                     this.find_clashes(cx);
+                    this.find_problems(cx);
                     this.mark_later(cx);
                     this.save_later(cx);
                     cx.notify();
@@ -466,6 +469,7 @@ impl FilePreview {
             block: None,
             clashes: Vec::new(),
             had_clashes: false,
+            problems: Vec::new(),
             comparing: None,
             auto_saving: None,
             epoch: 0,
@@ -518,6 +522,7 @@ impl FilePreview {
         self.committed = None;
         self.block = None;
         self.clashes.clear();
+        self.problems.clear();
         self.had_clashes = false;
         self.marking = None;
         self.conflict = false;
@@ -625,6 +630,7 @@ impl FilePreview {
                             this.editor.update(cx, |e, cx| e.restore(&text, cx));
                         }
                         this.find_clashes(cx);
+                        this.find_problems(cx);
                         if let Some((line, column)) = this.at.take() {
                             this.go_to(line, column, cx);
                         }
@@ -1539,6 +1545,7 @@ impl Render for FilePreview {
             })
             .when(self.conflict, |d| d.child(self.conflict_bar(&theme, cx)))
             .children(self.clash_bar(&theme, cx))
+            .children(self.workflow_bar(&theme, cx))
             .when_some(self.block.clone(), |d, block| {
                 d.child(self.block_bar(&block, &theme, cx))
             })

@@ -103,13 +103,25 @@ impl WorkflowInput {
 }
 
 /// A line of YAML: its indentation and its text, without comment.
-struct Line<'a> {
-    indent: usize,
-    text: &'a str,
+#[derive(Clone, Copy)]
+pub(crate) struct Line<'a> {
+    /// From 1.
+    pub number: usize,
+    pub indent: usize,
+    pub text: &'a str,
+}
+
+/// A key of a block, its value on the same line, and the deeper lines
+/// below it.
+pub(crate) struct Block<'a, 'b> {
+    pub key: String,
+    pub value: &'a str,
+    pub line: usize,
+    pub below: &'b [Line<'a>],
 }
 
 /// `text` up to a comment (` #…`), quotes respected.
-fn without_comment(text: &str) -> &str {
+pub(crate) fn without_comment(text: &str) -> &str {
     let mut quote = None;
     let mut before = ' ';
     for (i, c) in text.char_indices() {
@@ -124,7 +136,7 @@ fn without_comment(text: &str) -> &str {
     text.trim_end()
 }
 
-fn scalar(text: &str) -> String {
+pub(crate) fn scalar(text: &str) -> String {
     let text = text.trim();
     if let Some(inner) = text.strip_prefix('\'').and_then(|t| t.strip_suffix('\'')) {
         return inner.replace("''", "'");
@@ -139,7 +151,7 @@ fn scalar(text: &str) -> String {
 }
 
 /// `key: value`, the key without quotes.
-fn pair(text: &str) -> Option<(String, &str)> {
+pub(crate) fn pair(text: &str) -> Option<(String, &str)> {
     let first = text.chars().next()?;
     let (key, value) = if matches!(first, '"' | '\'') {
         let end = text[1..].find(first)? + 1;
@@ -154,9 +166,14 @@ fn pair(text: &str) -> Option<(String, &str)> {
     Some((key.trim().to_string(), value.trim()))
 }
 
-/// The entries of the block at the start of `lines`: each key, its value on
-/// the same line, and the deeper lines below it.
+/// The key, the value and the lines below of each entry of [`blocks`].
 fn entries<'a, 'b>(lines: &'b [Line<'a>]) -> Vec<(String, &'a str, &'b [Line<'a>])> {
+    let all = blocks(lines).into_iter();
+    all.map(|b| (b.key, b.value, b.below)).collect()
+}
+
+/// The entries of the block at the start of `lines`.
+pub(crate) fn blocks<'a, 'b>(lines: &'b [Line<'a>]) -> Vec<Block<'a, 'b>> {
     let Some(indent) = lines.first().map(|l| l.indent) else {
         return Vec::new();
     };
@@ -173,7 +190,12 @@ fn entries<'a, 'b>(lines: &'b [Line<'a>]) -> Vec<(String, &'a str, &'b [Line<'a>
             end += 1;
         }
         if let Some((key, value)) = pair(lines[i].text) {
-            out.push((key, value, &lines[start..end]));
+            out.push(Block {
+                key,
+                value,
+                line: lines[i].number,
+                below: &lines[start..end],
+            });
         }
         i = end;
     }
@@ -192,7 +214,7 @@ fn long_text(value: &str, below: &[Line<'_>]) -> String {
 }
 
 /// The items of `[a, b]`, or of `- a` lines.
-fn list(value: &str, below: &[Line<'_>]) -> Vec<String> {
+pub(crate) fn list(value: &str, below: &[Line<'_>]) -> Vec<String> {
     if let Some(inner) = value.strip_prefix('[') {
         let mut whole = inner.to_string();
         for l in below {
@@ -216,9 +238,11 @@ pub fn dispatch_inputs(yaml: &str) -> Option<Vec<WorkflowInput>> {
     let lines: Vec<Line<'_>> = yaml
         .trim_start_matches('\u{feff}')
         .lines()
-        .map(|l| {
+        .enumerate()
+        .map(|(i, l)| {
             let text = l.trim_start_matches(' ');
             Line {
+                number: i + 1,
                 indent: l.len() - text.len(),
                 text: without_comment(text),
             }

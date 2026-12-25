@@ -172,3 +172,21 @@ files-clash-none = No conflict left in this file.
 files-clash-saveFirst = Save to mark resolved
 files-clash-markResolved = Mark as resolved
 files-clash-resolved = Conflict resolved: the file is staged
+files-workflow-count =
+    { $count ->
+        [one] { $count } mistake
+       *[other] { $count } mistakes
+    }
+files-workflow-at = Line { $line }: { $what }
+files-workflow-next = Show
+files-workflow-tab = the indentation has a tab: YAML only accepts spaces
+files-workflow-noTrigger = nothing starts the workflow: “on” is missing or empty
+files-workflow-unknownEvent = GitHub has no event called “{ $name }”
+files-workflow-noJobs = the workflow has no job
+files-workflow-noRunner = the job “{ $name }” does not say where it runs (runs-on)
+files-workflow-noSteps = the job “{ $name }” has no step
+files-workflow-unknownNeed = “{ $name }”, waited for by this job, does not exist
+files-workflow-emptyStep = this step has neither “run” nor “uses”
+files-workflow-doubleStep = this step has both “run” and “uses”
+files-workflow-duplicate = “{ $name }” is written twice
+files-workflow-openExpression = an expression is not closed
