@@ -82,7 +82,11 @@ impl World {
     /// its path does not change, and the times of the last hour are "now".
     /// One at a time.
     pub fn at_fixed_place() -> Self {
-        let root = std::env::temp_dir().join("nexora-visual");
+        Self::at(std::env::temp_dir().join("nexora-visual"))
+    }
+
+    /// In `root`, emptied first.
+    pub fn at(root: PathBuf) -> Self {
         if root.exists() {
             std::fs::remove_dir_all(&root).unwrap();
         }
@@ -111,6 +115,13 @@ impl World {
     /// The folder discovery looks at.
     pub fn projects(&self) -> PathBuf {
         self.root.join("projects")
+    }
+
+    /// Writes a file of a repository, with its folders.
+    pub fn write(dir: &Path, file: &str, text: &str) {
+        let path = dir.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
     }
 
     /// Runs git in `dir` with the identity of the test; its output.

@@ -2367,7 +2367,14 @@ fn a_module_is_turned_off_and_on() {
     app.click(Control::BUTTON, &switch);
     app.shot("extensions-ask");
     app.click(Control::BUTTON, &msg!("views-extensions-offConfirm"));
-    app.gone(&app.t(&msg!("views-extensions-offConfirm")));
+    // The description of the page says "Turn off" too.
+    let confirm = app.t(&msg!("views-extensions-offConfirm"));
+    app.until("the question closed", |list| {
+        (!list
+            .iter()
+            .any(|e| e.control == Control::BUTTON && e.name == confirm))
+        .then_some(())
+    });
     app.shot("extensions-off");
     open_project(&app, "demo");
     app.shot("extensions-project");

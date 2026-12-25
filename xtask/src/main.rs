@@ -38,8 +38,10 @@ Tasks:
                  (--lang en|fr|en-XA: one language; a name: only the scenarios that contain it)
   visual         Compare the main screens, in both themes, with the images accepted before
                  (--accept: accept the current ones); opens a window
+  screenshots    Take the screenshots of the README (docs/screenshots) on made-up projects; opens a window
   lint           rustfmt, clippy, layers, licences and cargo-deny
   coverage       Line coverage per crate against its threshold (--strict: fail below it)
+                 (--screens: with the end-to-end scenarios; opens windows)
   check-layers   Check the dependencies allowed between crates and the use of unsafe
   i18n-check     Check the Fluent catalogues (--unused: list keys no Rust code uses yet)
   i18n-extract   Add the keys used by the code and defined nowhere, empty, to every language
@@ -71,6 +73,7 @@ fn main() -> ExitCode {
         "test" => tools::test(),
         "e2e" => e2e(rest),
         "visual" => visual(rest),
+        "screenshots" => screenshots(),
         "lint" => lint(),
         "coverage" => coverage::run(rest),
         "check-layers" => layers::check(),
@@ -160,6 +163,27 @@ fn visual(args: &[String]) -> Result<(), String> {
     ];
     tools::cargo_with(&command, &env)
         .map_err(|e| format!("{e}\nthe screens that changed are in {folder} (current, changes)"))
+}
+
+/// Takes the screenshots of the README again.
+fn screenshots() -> Result<(), String> {
+    tools::cargo(&["build", "--locked", "--package", "nexora-app"])?;
+    let folder = tools::root().join("docs/screenshots");
+    std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let folder = folder.to_string_lossy();
+    tools::cargo_with(
+        &[
+            "test",
+            "--locked",
+            "--package",
+            "nexora-e2e",
+            "--test",
+            "screenshots",
+            "--",
+            "--ignored",
+        ],
+        &[("NEXORA_E2E_LANG", "fr"), ("NEXORA_E2E_SHOTS", folder.as_ref())],
+    )
 }
 
 /// Every check that must pass before a commit.

@@ -3,17 +3,20 @@
 > **Le centre de contrôle de tous vos projets de développement.**
 > Projets, dépôts Git, GitHub, terminaux, tâches, notes et environnements : tout est réuni dans une seule application desktop rapide, locale et sécurisée.
 
-> [!WARNING]
-> **Statut du projet : en développement.**
-> NEXORA est écrit en **Rust, avec une interface native écrite avec GPUI, sans WebView** ([ADR-0011](./docs/adr/0011-migration-rust-skia.md), [ADR-0012](./docs/adr/0012-interface-gpui.md)). La découverte et la gestion des projets, Git, GitHub et les terminaux sont en place (section 5) ; les autres modules sont prévus. Ce qui existe réellement est décrit dans [Documentation.md](./Documentation.md).
+> [!NOTE]
+> **Statut du projet : version préliminaire, avant la 1.0.**
+> NEXORA est écrit en **Rust, avec une interface native écrite avec GPUI, sans WebView** ([ADR-0011](./docs/adr/0011-migration-rust-skia.md), [ADR-0012](./docs/adr/0012-interface-gpui.md)). Les fonctions prévues pour la 1.0 sont en place (section 5). Il reste des essais sur d'autres ordinateurs et la signature de l'installateur. Le détail de ce qui existe est dans [Documentation.md](./Documentation.md).
+
+![Le tableau de bord de NEXORA](./docs/screenshots/dashboard-fr.png)
 
 | | |
 |---|---|
-| **Version** | `0.0.0` (développement du socle) |
+| **Version** | Pré-version `0.1.0-alpha` ; voir [CHANGELOG.md](./CHANGELOG.md) |
 | **Plateforme cible initiale** | Windows 10 (1809+) et Windows 11 |
 | **Plateformes futures** | Linux et macOS (architecture prévue dès le départ) |
 | **Stack** | Rust · GPUI (interface native, sans WebView) · SQLite |
 | **Licence** | [PolyForm Strict 1.0.0](./LICENSE) : usage non commercial, modification par Pull Request uniquement (voir [Licence](#25-licence)) |
+| **Guide utilisateur** | [En français](./docs/user/fr/README.md) · [in English](./docs/user/en/README.md) |
 | **Documentation** | [Documentation.md](./Documentation.md) |
 | **Roadmap** | [ROADMAP.md](./ROADMAP.md) |
 
@@ -26,11 +29,11 @@
 3. [Problème résolu](#3-problème-résolu)
 4. [Objectifs](#4-objectifs)
 5. [État des fonctionnalités](#5-état-des-fonctionnalités)
-6. [Fonctionnalités prévues](#6-fonctionnalités-prévues)
+6. [Description des fonctionnalités](#6-description-des-fonctionnalités)
 7. [Captures d'écran](#7-captures-décran)
 8. [Architecture technique](#8-architecture-technique)
 9. [Stack technique](#9-stack-technique)
-10. [Structure des dossiers envisagée](#10-structure-des-dossiers-envisagée)
+10. [Structure des dossiers](#10-structure-des-dossiers)
 11. [Prérequis](#11-prérequis)
 12. [Installation de l'environnement de développement](#12-installation-de-lenvironnement-de-développement)
 13. [Lancement en développement](#13-lancement-en-développement)
@@ -77,7 +80,7 @@ Devenir l'application que le développeur ouvre **en premier le matin**, et qui 
 | Principe | Traduction concrète |
 |---|---|
 | **Centralisation utile** | Chaque fonctionnalité doit éviter un changement d'application. Aucune fonctionnalité « vitrine ». |
-| **Rapidité** | Démarrage à froid visé sous 2 s. Aucune opération bloquante dans l'interface : tout est asynchrone. |
+| **Rapidité** | Fenêtre affichée en moins d'une seconde. Aucune opération bloquante dans l'interface : tout est asynchrone. |
 | **Local-first** | Toutes les données restent locales (SQLite). Aucune télémétrie. GitHub est une source optionnelle. |
 | **Sécurité par défaut** | Tokens dans le coffre du système, aucune exécution automatique de commande, confirmations explicites. |
 | **Modularité** | Crates Rust isolés, communication par événements. Les dépendances circulaires sont refusées par Cargo, les couches vérifiées en CI. |
@@ -127,7 +130,7 @@ Devenir l'application que le développeur ouvre **en premier le matin**, et qui 
 
 ## 5. État des fonctionnalités
 
-Ce tableau est la **source de vérité** sur l'état réel du logiciel. Il sera mis à jour à chaque livraison.
+Ce tableau est la **source de vérité** sur l'état réel du logiciel. Il est mis à jour à chaque livraison.
 
 Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Prévue · 🔭 Future (après V1.0)
 
@@ -144,10 +147,10 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Design System | Thèmes sombre/clair, couleur d'accent, composants, shell d'application (barre latérale personnalisable, panneaux redimensionnables, barre de statut), raccourcis clavier | ✅ |
 | Langues | Interface en anglais, traduction française complète, changement à chaud, aucun texte en dur (vérifié en CI) | ✅ |
 | Découverte | Recherche automatique des dépôts GitHub de tout l'ordinateur à chaque lancement (lecture seule, priorité basse), bouton pour relancer la recherche, ajout manuel d'un dossier, suppression d'un projet de l'ordinateur (Corbeille, confirmation), clones multiples, projets disparus ; exclusions personnalisées, vérification et surveillance des dépôts en arrière-plan, scan planifié et régulé, sous-modules, monorepos, langage principal | ✅ |
-| Projets | Liste des projets avec recherche floue, filtres, tris, regroupements, cartes et vues sauvegardées ; tags, archivage, ouverture dans l'éditeur ou l'Explorateur, déplacement dans le dossier des dépôts, vue projet ; liste des projets (langage, branche, état Git, dépôt GitHub, clones), favoris épinglés dans la barre latérale | 🚧 |
-| Git | Onglet Git d'un projet : modifications, diff coloré, stage, commit (brouillon, amend, avertissements, message rédigé par Gemini ✨ avec votre clé), fetch, pull, push, historique avec recherche, branches (Ctrl+Maj+B), stashes ; tableau de tous les dépôts avec fetch groupé ; statuts lus en arrière-plan par ordre de priorité | 🚧 |
-| Terminal | Plusieurs terminaux en onglets et en splits (PowerShell, invite de commandes, Git Bash, WSL, shell personnalisé) dans le panneau inférieur, la vue *Terminals* et la vue projet ; profils, commandes enregistrées lancées après consentement, recherche dans la sortie, restauration au démarrage ; processus nettoyés à la fermeture | 🚧 |
-| GitHub | Connexion par le navigateur, tous les dépôts GitHub de l'ordinateur avec leur synchronisation vérifiée, vue façon GitHub Desktop, cloner et créer dans un dossier commun, publier, forker | 🚧 |
+| Projets | Liste des projets avec recherche floue, filtres, tris, regroupements, cartes et vues sauvegardées ; tags, archivage, ouverture dans l'éditeur ou l'Explorateur, déplacement dans le dossier des dépôts, vue projet ; liste des projets (langage, branche, état Git, dépôt GitHub, clones), favoris épinglés dans la barre latérale | ✅ |
+| Git | Onglet Git d'un projet : modifications, diff coloré, stage, commit (brouillon, amend, avertissements, message rédigé par Gemini ✨ avec votre clé), fetch, pull, push, historique avec recherche, branches (Ctrl+Maj+B), stashes ; tableau de tous les dépôts avec fetch groupé ; statuts lus en arrière-plan par ordre de priorité | ✅ |
+| Terminal | Plusieurs terminaux en onglets et en splits (PowerShell, invite de commandes, Git Bash, WSL, shell personnalisé) dans le panneau inférieur, la vue *Terminals* et la vue projet ; profils, commandes enregistrées lancées après consentement, recherche dans la sortie, restauration au démarrage ; processus nettoyés à la fermeture | ✅ |
+| GitHub | Connexion par le navigateur, tous les dépôts GitHub de l'ordinateur avec leur synchronisation vérifiée, vue façon GitHub Desktop, cloner et créer dans un dossier commun, publier, forker | ✅ |
 | Recherche | Palette (Ctrl+K) : commandes, commandes enregistrées, projets et snippets, préfixes `>`, `p:` et `s:`, choix récents en tête | ✅ |
 | Notifications | Toasts quand une opération Git, une commande ou la recherche de projets se termine ou échoue, conflits, connexion GitHub expirée ; rafales regroupées, bouton vers l'élément concerné | ✅ |
 | Paramètres | Recherche dans tous les paramètres, sections Git, Confidentialité (effacement de l'historique) et Avancé (niveau de log, dossiers), apparence (thème, accent, échelle de l'interface, taille du texte, densité, transparence Mica, barre latérale et panneaux), réinitialisation de chaque paramètre | ✅ |
@@ -155,15 +158,9 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 ### Fonctionnalités expérimentales
 
 > Disponible, désactivée par défaut :
-> - Intégration du shell (*Settings › Terminal*) : réussite ou échec de chaque commande dans le terminal, navigation entre elles, dossier courant suivi, notification des commandes longues.
->
-> **Prévues comme expérimentales** à leur arrivée (désactivées par défaut) :
-> - Suivi du temps passé par projet (opt-in strict).
-> - Rebase interactif assisté.
-> - Scan accéléré NTFS (lecture de la table MFT, nécessite des droits administrateur) : après V1.0.
-> - Runtime d'extensions tierces (WASM) : après V1.0.
+> - Intégration du shell (*Settings › Terminal*) : réussite ou échec de chaque commande dans le terminal, navigation entre elles, dossier courant suivi, notification des commandes longues. Automatique avec PowerShell et Git Bash ; à installer à la main pour bash et zsh sous WSL, où elle n'a pas été essayée.
 
-### Fonctionnalités prévues
+### Par jalon
 
 | Module | Fonctionnalité | Statut | Jalon | Priorité |
 |---|---|---|---|---|
@@ -176,8 +173,8 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Git | Reset soft, mixed ou hard avec aperçu (commits retirés, fichiers concernés) | ✅ | Beta | Secondaire |
 | Git | Graphe des branches dans l'historique | ✅ | Beta | Importante |
 | GitHub | Connexion (Device Flow), page GitHub globale, état de synchronisation | ✅ | MVP | Essentielle |
-| GitHub | Pull Requests : liste, détail (conversation, commits, fichiers modifiés, checks), création après confirmation | 🚧 | Beta | Importante |
-| GitHub | Issues : liste, filtres, détail, création après confirmation, commentaires, labels, assignation, fermeture et réouverture | 🚧 | Beta | Importante |
+| GitHub | Pull Requests : liste, détail (conversation, commits, fichiers modifiés, checks), création après confirmation | ✅ | Beta | Importante |
+| GitHub | Issues : liste, filtres, détail, création après confirmation, commentaires, labels, assignation, fermeture et réouverture | ✅ | Beta | Importante |
 | GitHub | Actions : exécutions, filtres, jobs et étapes, logs, relance et annulation après confirmation, lancement manuel d'un workflow, notification après un push, artefacts, caches, secrets, variables et environnements, éditeur de workflows avec vérification | ✅ | Beta | Importante |
 | GitHub | Commits distants | ✅ | Beta | Importante |
 | GitHub | Administration d’un dépôt : réglages, archivage, transfert, suppression, collaborateurs et équipes, protection des branches, webhooks, clés de déploiement, GitHub Pages, étoiles et suivi | ✅ | Beta | Importante |
@@ -189,7 +186,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Snippets | Bibliothèque, coloration, langage deviné, catégories, copie depuis la palette, import/export, variables ✅ | ✅ | Beta | Secondaire |
 | Environnements | Détection d'outils et de leurs versions, gestionnaires de versions, variables du système et par projet | ✅ | Beta | Secondaire |
 | Fichiers | Arborescence, aperçu, état Git, recherche, favoris | ✅ | Beta | Importante |
-| Éditeur | Modification des fichiers texte, coloration, curseurs multiples, rechercher et remplacer, `.editorconfig`, marge Git, onglets, deux volets, `tree-sitter`, problèmes, complétion, navigation et renommage par les serveurs de langage (LSP) ✅ | 🚧 | Beta | Importante |
+| Éditeur | Modification des fichiers texte, coloration, curseurs multiples, rechercher et remplacer, `.editorconfig`, marge Git, onglets, deux volets, `tree-sitter`, problèmes, complétion, navigation et renommage par les serveurs de langage (LSP) ✅ | ✅ | Beta | Importante |
 | Recherche | Palette multi-sources : commandes, commandes enregistrées, projets, snippets | ✅ | MVP | Importante |
 | Recherche | Fichiers, tâches, notes, commits, branches, paramètres, outils, pull requests et issues déjà lues ; page de recherche avec filtres | ✅ | Beta | Importante |
 | Workspaces | Espaces de travail, sauvegarde et restauration de disposition, raccourcis, export et import | ✅ | Beta | Importante |
@@ -201,16 +198,16 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Paramètres | Raccourcis modifiables, notifications, stockage | ✅ | Beta | Essentielle |
 | Paramètres | Export et import des paramètres, réinitialisation par section ou complète | ✅ | RC | Essentielle |
 | Mises à jour | Mise à jour signée intégrée | ✅ | RC | Essentielle |
-| Extensions tierces | Runtime isolé (WASM via wazero), catalogue | 🔭 | V1.x | Future |
+| Extensions tierces | Runtime isolé (WASM), catalogue | 🔭 | V1.x | Future |
 | Forges | GitLab, Bitbucket, GitHub Enterprise | 🔭 | V1.x / V2 | Future |
 | Outils | Docker, bases de données, client API, assistant IA | 🔭 | V2+ | Future |
 | Plateformes | Support officiel Linux et macOS | 🔭 | V1.x | Future |
 
 Le détail complet (identifiants de tâches, priorités P0 à P3, complexité, critères d'acceptation) est dans [ROADMAP.md](./ROADMAP.md).
 
-## 6. Fonctionnalités prévues
+## 6. Description des fonctionnalités
 
-> Toutes les fonctionnalités de cette section sont **prévues** et **non implémentées**.
+> Ce que fait chaque module, dans son intention d'ensemble. L'état réel est dans la [section 5](#5-état-des-fonctionnalités) et le détail dans [Documentation.md](./Documentation.md) ; le mode d'emploi est dans le [guide utilisateur](./docs/user/fr/README.md).
 
 ### 6.1 Dashboard
 
@@ -228,7 +225,7 @@ Par défaut, l'application analyse **l'ensemble des disques locaux** pour trouve
 | **Dossiers choisis** | Seules les racines sélectionnées par l'utilisateur sont analysées. |
 | **Ordinateur entier + exclusions personnalisées** | Scan complet en ignorant des dossiers ou disques précis. |
 
-Au premier lancement, un écran de **consentement** explique ce qui est analysé : lecture seule, données conservées localement, rien n'est envoyé. L'utilisateur choisit le mode, avec « Ordinateur entier » présélectionné.
+La recherche est en lecture seule, ses résultats restent sur l'ordinateur et rien n'est envoyé. Le mode et les exclusions se changent dans *Settings › Projects*.
 
 - **Détection** : dépôts Git (`.git` dossier ou fichier de worktree, dépôts *bare*), lecture directe de la configuration des remotes pour identifier **immédiatement** les dépôts GitHub, et fichiers marqueurs pour les technologies : `package.json`, `Cargo.toml`, `go.mod`, `pyproject.toml`, `requirements.txt`, `pom.xml`, `build.gradle`, `composer.json`, `*.sln`, `*.csproj`, `CMakeLists.txt`, `Dockerfile`, `docker-compose.yml`, etc.
 - **Garde-fous du scan complet** :
@@ -271,7 +268,7 @@ Au premier lancement, un écran de **consentement** explique ce qui est analysé
 
 - Terminaux multiples (onglets, splits horizontaux et verticaux), renommage, duplication, changement rapide, organisation par projet.
 - Shells détectés automatiquement : PowerShell 5.1, PowerShell 7, CMD, Git Bash et distributions WSL (Windows) ; shell par défaut, bash, zsh et fish (Linux/macOS).
-- PTY natif (ConPTY sous Windows) et **xterm.js** : couleurs, Unicode, liens cliquables, recherche dans la sortie, copier/coller, redimensionnement.
+- PTY natif (ConPTY sous Windows) et émulateur `alacritty_terminal` : couleurs, Unicode, liens cliquables, recherche dans la sortie, copier/coller, redimensionnement.
 - Indicateur de processus actif, code de sortie, nettoyage garanti des processus enfants.
 - **Profils par projet** : général, frontend, backend, tests, Git, personnalisé. Chacun a son shell, son dossier de travail et ses variables.
 - **Commandes favorites** (`npm run dev`, `cargo run`, `cargo test`, `docker compose up`…) lançables en un clic. Une commande n'est **jamais** exécutée sans consentement explicite, et une commande modifiée redemande confirmation.
@@ -345,40 +342,14 @@ Pour éviter les fonctionnalités redondantes, ces règles s'appliquent à toute
 
 ## 7. Captures d'écran
 
-> Les images ci-dessous sont des **emplacements réservés**. Aucune capture réelle n'existe : l'interface n'a pas encore été développée.
+Prises par `cargo xtask screenshots` sur des projets inventés.
 
-| Emplacement | Contenu prévu |
+| | |
 |---|---|
-| `[CAPTURE-01 — À VENIR] docs/screenshots/dashboard-dark.png` | Dashboard en thème sombre avec widgets |
-| `[CAPTURE-02 — À VENIR] docs/screenshots/discovery-full-pc.png` | Scan de tout l'ordinateur : progression par disque |
-| `[CAPTURE-03 — À VENIR] docs/screenshots/projects-list.png` | Liste des projets avec filtres, tags et état Git |
-| `[CAPTURE-04 — À VENIR] docs/screenshots/project-git.png` | Onglet Git d'un projet : fichiers modifiés et diff |
-| `[CAPTURE-05 — À VENIR] docs/screenshots/github-overview.png` | Page GitHub globale avec états de synchronisation |
-| `[CAPTURE-06 — À VENIR] docs/screenshots/terminals-split.png` | Terminaux multiples en split |
-| `[CAPTURE-07 — À VENIR] docs/screenshots/tasks-kanban.png` | Vue Kanban des tâches |
-| `[CAPTURE-08 — À VENIR] docs/screenshots/command-palette.png` | Palette de commandes et recherche globale |
-| `[CAPTURE-09 — À VENIR] docs/screenshots/light-theme.png` | Thème clair |
-
-### Maquette de structure (indicative)
-
-```
-┌───────────────────────────────────────────────────────────────────────────┐
-│ ◧ Workspace: Perso ▾   │  Projects › nexora › Git        Ctrl+K Rechercher│  ← Topbar
-├────┬──────────────────────────────────────────────────────────────────────┤
-│ ⌂  │ ┌ Overview  Files  Git  GitHub  Terminals  Tasks  Notes  Deps  ⚙ ┐ │
-│ ▣  │ │ Changes (4)            │ src/app/router.rs                       │ │
-│ ⎇  │ │  ☑ M router.rs         │ - let routes = legacy_routes();         │ │
-│ ▶_ │ │  ☐ M Cargo.toml        │ + let routes = new_routes(&cfg);        │ │
-│ ✓  │ │  ☐ ? notes.md          │                                         │ │
-│ ✎  │ │ [Message de commit…]   │                                         │ │
-│ {} │ │ [ Commit sur main ]    │                                         │ │
-│ ⚙  │ ├────────────────────────┴─────────────────────────────────────────┤ │
-│    │ │ ▶ pwsh — nexora  │ ▶ cargo run ×                      ⊞ ⊟      │ │
-│    │ │ PS D:\dev\nexora> _                                              │ │
-├────┴──────────────────────────────────────────────────────────────────────┤
-│ ⎇ main ↑2 ↓0 · ● 4 modifiés · GitHub: connecté · Scan D:\ 62 % · ⚠ 1    │  ← Status bar
-└───────────────────────────────────────────────────────────────────────────┘
-```
+| ![Liste des projets](./docs/screenshots/projects-fr.png) Liste des projets, avec leur état Git | ![Onglet Git](./docs/screenshots/git-fr.png) Onglet Git d'un projet |
+| ![Onglet Fichiers](./docs/screenshots/files-fr.png) Fichiers et éditeur | ![Terminaux](./docs/screenshots/terminals-fr.png) Terminaux d'un projet |
+| ![Tâches](./docs/screenshots/tasks-fr.png) Tableau des tâches | ![Palette](./docs/screenshots/palette-fr.png) Palette de commandes et recherche |
+| ![Thème clair](./docs/screenshots/light-fr.png) Thème clair | |
 
 ## 8. Architecture technique
 
@@ -399,8 +370,8 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est écrite
 ┌───────────────┴──────────────────────────────▼────────────────────────────────────────┐
 │ nexora-app::services : orchestration entre domaines, validation, tâches de fond       │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ Domaines : discovery · projects · git · github · terminal · (tasks, notes, snippets,   │
-│ environments, files, search, workspaces, notifications, plugins, monitoring : à venir) │
+│ Domaines : discovery · projects · git · github · terminal · tasks, notes, snippets,    │
+│ environments, files, search, workspaces, notifications, plugins, monitoring            │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │ Infrastructure : db (rusqlite, migrations) · process (sans shell,                      │
 │ Job Objects, ConPTY) · secrets (Credential Manager) · settings · jobs · i18n (Fluent)   │
@@ -489,7 +460,7 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est écrite
 | HTTP | `ureq` + `native-tls` (SChannel) | Léger, certificats du système |
 | Terminal | `alacritty_terminal` + ConPTY maison | Émulateur éprouvé, rendu par GPUI (modèle du terminal de Zed) |
 | Recherche floue | `nucleo-matcher` | Très rapide (moteur de Helix) |
-| Coloration | `syntect` | Syntaxes chargées à la demande |
+| Coloration | `tree-sitter`, `syntect` | Éditeur ; blocs de code et langages sans grammaire |
 | Markdown | `pulldown-cmark` | Rendu sûr, sans HTML brut |
 | Diff | Sortie de Git + `imara-diff` (intra-ligne) | Rapide |
 | Traductions | **Fluent** (`fluent-bundle`) + type `Msg` | Anglais et français ; un texte en dur ne compile pas |
@@ -498,11 +469,11 @@ Un seul processus, un seul langage, **aucune WebView** : l'interface est écrite
 | Tests | `cargo test`, `insta`, `proptest`, `cargo-llvm-cov` | Captures de rendu, propriétés, fuzzing sur corpus, couverture |
 | Qualité | `rustfmt`, `clippy`, `cargo-deny`, `cargo-machete` | Bloquant en CI |
 | Build | `cargo xtask`, NSIS | Aucun Node, pnpm ni Task |
-| Plus tard | `rrule` (récurrence), `wasmi` (extensions WASM), `ed25519-dalek` (mises à jour signées) | Voir [ROADMAP.md](./ROADMAP.md) |
+| Mises à jour | `ed25519-dalek` | Manifeste signé |
 
-## 10. Structure des dossiers envisagée
+## 10. Structure des dossiers
 
-> Arborescence envisagée, modules prévus compris. La structure réelle est décrite dans [Documentation.md](./Documentation.md#2-structure-du-dépôt).
+> Vue d'ensemble. Le détail est dans [Documentation.md](./Documentation.md#2-structure-du-dépôt).
 
 ```
 NEXORA/
@@ -523,6 +494,10 @@ NEXORA/
 │   ├── nexora-i18n/
 │   │   └── locales/en|fr/         # Catalogues Fluent (.ftl)
 │   ├── nexora-discovery/  nexora-projects/  nexora-git/  nexora-github/  nexora-terminal/
+│   ├── nexora-tasks/  nexora-notes/  nexora-snippets/  nexora-environments/  nexora-files/
+│   ├── nexora-editor/  nexora-syntax/  nexora-lsp/  nexora-search/  nexora-workspaces/
+│   ├── nexora-monitoring/  nexora-plugins/  nexora-updates/  nexora-ai/
+│   ├── nexora-e2e/                # Tests de bout en bout
 │   ├── nexora-ui/                 # Intégration de GPUI : thème, textes traduits, raccourcis, tests
 │   ├── nexora-widgets/            # Composants écrits sur GPUI
 │   └── nexora-app/                # Binaire nexora.exe : services, vues, routeur
@@ -543,7 +518,7 @@ Chaque crate contient ses tests unitaires (`#[cfg(test)]`) ; les tests d'intégr
 |---|---|---|
 | Rust (`rustup`) | Version de `rust-toolchain.toml`, cible `x86_64-pc-windows-msvc` | Compilation |
 | Visual Studio Build Tools | 2022 ou plus (C++ et SDK Windows) | Éditeur de liens MSVC |
-| Git | ≥ 2.40 | Développement et exécution (requis à l'exécution) |
+| Git | ≥ 2.40 | Développement ; l'application se contente de 2.30, sauf pour réécrire l'historique (2.40) |
 | NSIS | ≥ 3 (optionnel) | Installateur |
 
 Aucun Node.js ni pnpm n'est nécessaire.
@@ -592,11 +567,11 @@ cargo xtask package        # Binaire + installateur NSIS
 cargo xtask licenses       # Régénère THIRD_PARTY_NOTICES.md
 ```
 
-Le Client ID GitHub public et la version sont injectés à la compilation (variables d'environnement lues par `option_env!`). Les builds de release officiels sont produits par la CI, signés (Authenticode) et accompagnés des signatures de mise à jour.
+Le Client ID GitHub public et la version sont injectés à la compilation (variables d'environnement lues par `option_env!`). Les versions sont préparées par `cargo xtask publish`, avec un manifeste de mise à jour signé (ed25519) et l'inventaire des composants. La signature Authenticode est prête mais attend un certificat ([docs/UPDATES.md](./docs/UPDATES.md)).
 
 ## 15. Configuration
 
-| Élément | Emplacement prévu (Windows) | Contenu |
+| Élément | Emplacement (Windows) | Contenu |
 |---|---|---|
 | Base de données | `%APPDATA%\NEXORA\data\nexora.db` | Projets, tâches, notes, paramètres… |
 | Sauvegardes | `%APPDATA%\NEXORA\backups\` | Copies automatiques de la base |
@@ -622,7 +597,7 @@ Le Client ID GitHub public et la version sont injectés à la compilation (varia
 
 Tables principales : `projects`, `discovery_volumes`, `discovery_roots`, `discovery_exclusions`, `discovery_runs`, `discovery_checkpoints`, `ignored_paths`, `project_technologies`, `workspaces`, `workspace_projects`, `git_repositories`, `git_remotes`, `terminal_profiles`, `terminal_sessions`, `saved_commands`, `tasks`, `task_events`, `notes`, `note_folders`, `note_revisions`, `note_links`, `entity_links`, `snippets`, `snippet_categories`, `tags` (avec des tables de liaison par entité), `notifications`, `settings`, `github_accounts`, `github_repository_cache`, `github_api_cache`, `recent_activity`, `plugin_configurations`, `environment_tools`, `project_env_profiles`, `project_env_vars`, `file_favorites`, `search_history`, `usage_sessions`, et l'index FTS5 `search_index`.
 
-Le schéma détaillé (colonnes, contraintes, index, cascades) figure en **annexe B** de [ROADMAP.md](./ROADMAP.md#annexe-b--schéma-sqlite-de-référence) et sera maintenu dans `docs/DATABASE.md`.
+Le schéma détaillé (colonnes, contraintes, index, cascades) figure en **annexe B** de [ROADMAP.md](./ROADMAP.md#annexe-b--schéma-sqlite-de-référence) ; voir aussi `docs/DATABASE.md`.
 
 ## 17. Configuration GitHub
 
@@ -645,11 +620,11 @@ Cette méthode ne nécessite **aucun secret client** embarqué dans l'applicatio
 
 ## 18. Sécurité
 
-> Exigences de conception, à implémenter et auditer (Phases 02, 03, 06, 07, 20).
+> Résumé ; le détail, les mesures en place et les risques acceptés sont dans [docs/SECURITY.md](./docs/SECURITY.md). Aucun audit externe n'a encore eu lieu.
 
 - **Secrets** : tokens dans le coffre système ; jamais en base, jamais dans l'interface, jamais dans les logs. Une couche de masquage des logs reconnaît les motifs de tokens GitHub (`gh[pousr]_…`, `github_pat_…`) et les URL contenant des identifiants.
 - **Aucune WebView, aucun IPC** : l'interface et les domaines sont dans le même processus Rust ; il n'existe aucune surface JavaScript ni aucun port local à protéger. Les services valident néanmoins toutes leurs entrées. `unsafe` est confiné à `nexora-platform`.
-- **Scan de l'ordinateur** : strictement en lecture, consentement explicite au premier lancement, aucune donnée transmise, chemins découverts stockés uniquement en local, exclusions modifiables, option « Dossiers choisis » pour les utilisateurs qui ne veulent pas de scan complet.
+- **Scan de l'ordinateur** : strictement en lecture, aucune donnée transmise, chemins découverts stockés uniquement en local, exclusions modifiables, option « Dossiers choisis » pour les utilisateurs qui ne veulent pas de scan complet.
 - **Validation des chemins** : nettoyage, résolution des liens, vérification d'appartenance à un projet connu, refus des traversées (`..`) et des échappements par lien symbolique, gestion des préfixes Windows.
 - **Exécution de processus** : uniquement par `nexora-process`, avec des arguments toujours séparés, jamais de chaîne passée à un shell ; séparateur `--` avant les chemins ; refus des références commençant par `-` ; `GIT_TERMINAL_PROMPT=0` ; timeouts.
 - **Aucune exécution automatique** : commandes favorites et commandes de démarrage confirmées explicitement ; une modification redemande confirmation.
@@ -660,11 +635,11 @@ Cette méthode ne nécessite **aucun secret client** embarqué dans l'applicatio
 - **Mises à jour** : paquets signés (ed25519), signature vérifiée avant installation.
 - **Dépendances** : `cargo deny` (licences, failles RustSec, doublons) et `cargo audit` en CI.
 
-Une politique de divulgation responsable sera publiée dans `SECURITY.md`.
+Pour signaler une faille : [SECURITY.md](./SECURITY.md).
 
 ## 19. Performance
 
-Objectifs indicatifs, à mesurer en Phase 20 :
+Objectifs ; les mesures, y compris les objectifs manqués (taille du binaire), sont dans [docs/PERFORMANCE.md](./docs/PERFORMANCE.md) :
 
 | Indicateur | Objectif |
 |---|---|
@@ -683,7 +658,7 @@ Moyens : parcours parallèle à concurrence bornée et **élagage** des sous-arb
 
 ## 20. Tests
 
-> Stratégie de test ; les tests en place sont décrits dans [Documentation.md](./Documentation.md#9-tests-et-qualité).
+> Résumé ; les tests en place sont décrits dans [Documentation.md](./Documentation.md#9-tests-et-qualité).
 
 | Niveau | Outils | Portée |
 |---|---|---|
@@ -693,20 +668,21 @@ Moyens : parcours parallèle à concurrence bornée et **élagage** des sous-arb
 | Sécurité | Tests dédiés, `cargo deny`, `cargo audit` | Traversées, injection d'arguments, masquage des secrets |
 | Interface | Rendu sans écran (CPU) et captures `insta` ; requêtes sur l'arbre d'accessibilité (rôle, nom) ; injection d'événements clavier et souris | Composants, vues, états d'erreur et de chargement, navigation clavier |
 | Bout en bout | Application réelle pilotée par l'arbre d'accessibilité | Parcours utilisateurs complets |
-| Performance | Bancs `criterion` (MIT / Apache-2.0), mesures de mémoire et de latence | Scan, statut Git, recherche, rendu |
+| Performance | `examples/perf.rs`, session d'endurance, mesures de mémoire et de latence | Scan, statut Git, recherche, rendu |
 | Qualité | `clippy` (pedantic), `rustfmt`, `cargo xtask check-layers`, `cargo xtask i18n-check` | Bloquant en CI |
-| Couverture | `cargo llvm-cov` via `cargo xtask coverage` | 80 % pour les domaines sensibles, 60 % ailleurs ; bloquant à partir des RC |
+| Couverture | `cargo llvm-cov` via `cargo xtask coverage` | 80 % pour les domaines sensibles, 60 % ailleurs ; bloquant |
 
 ```powershell
 cargo xtask test          # Tous les tests
 cargo xtask lint          # rustfmt, clippy, couches, traductions, cargo-deny
 cargo test --release --workspace fuzz_   # Fuzzing des parsers
-cargo xtask coverage      # Couverture par crate
+cargo xtask coverage      # Couverture par crate (--screens : avec les parcours de bout en bout)
+cargo xtask e2e           # Parcours dans l'application réelle (ouvre des fenêtres)
 ```
 
 ## 21. Roadmap
 
-La roadmap complète (24 phases, identifiants de tâches, priorités, estimations, critères d'acceptation) est disponible dans **[ROADMAP.md](./ROADMAP.md)**. La réécriture en Rust (phases R00 à R13) est terminée ; les phases 08 et suivantes reprennent en Rust.
+La roadmap complète (24 phases, identifiants de tâches, priorités, estimations, critères d'acceptation) est disponible dans **[ROADMAP.md](./ROADMAP.md)**. La réécriture en Rust (phases R00 à R13) est terminée.
 
 | Jalon | Contenu principal |
 |---|---|
@@ -779,14 +755,14 @@ Toute autre utilisation nécessite un accord écrit du titulaire, à demander vi
 
 ## 26. Avertissements
 
-- **Aucune fonctionnalité n'est disponible.** Ce document décrit un produit en conception.
-- Les captures d'écran sont des **emplacements réservés**.
-- Les objectifs de performance sont des **cibles**, pas des mesures.
+- NEXORA est une **pré-version** : elle a été essayée surtout sur un seul ordinateur, sous Windows 11. Windows 10, les processeurs ARM et les disques lents n'ont pas été vérifiés.
+- L'installateur n'est **pas signé** : Windows SmartScreen avertit à l'installation.
+- Les objectifs de performance sont des **cibles** ; les mesures sont à part.
 - Les estimations de la roadmap sont **indicatives** et ne constituent pas des engagements de délai.
-- Le **scan de tout l'ordinateur** lira la structure de tous les disques locaux (en lecture seule) ; il pourra être limité à des dossiers choisis.
+- Le **scan de tout l'ordinateur** lit la structure de tous les disques locaux (en lecture seule) ; il peut être limité à des dossiers choisis.
 - Le support **Linux et macOS** est prévu dans l'architecture mais **pas garanti** avant une version ultérieure à la V1.0.
-- Le **système d'extensions tierces** ne sera pas disponible en V1.0 ; seules les fondations et les modules internes le seront.
-- L'application **ne modifiera jamais** les fichiers des projets découverts sans action explicite de l'utilisateur (opérations Git demandées).
+- Le **système d'extensions tierces** ne sera pas disponible en V1.0 ; seuls les modules internes s'activent et se désactivent.
+- L'application **ne modifie jamais** les fichiers des projets découverts sans action explicite de l'utilisateur (opérations Git demandées).
 - Les fonctionnalités GitHub dépendent de l'API GitHub, de ses limites et de ses conditions d'utilisation.
 
 ## 27. Risques identifiés
@@ -795,16 +771,16 @@ Toute autre utilisation nécessite un accord écrit du titulaire, à demander vi
 |---|---|---|
 | Durée et coût du scan de tous les disques (millions de dossiers, HDD, antivirus) | Lenteur, machine ralentie | Priorité CPU/E/S basse, élagage agressif, concurrence bornée, pause et reprise, points de reprise, scan NTFS accéléré en version future |
 | Fichiers cloud (OneDrive), lecteurs réseau, `\\wsl$` | Téléchargements involontaires, blocages | Attributs « à la demande » détectés et ignorés, réseau et WSL exclus par défaut, timeouts par dossier |
-| Perception d'intrusion du scan complet | Méfiance des utilisateurs | Écran de consentement, lecture seule, données locales, mode « Dossiers choisis » |
+| Perception d'intrusion du scan complet | Méfiance des utilisateurs | Lecture seule, données locales, mode « Dossiers choisis » |
 | Particularités de ConPTY (redimensionnement, séquences, anciens Windows 10) | Terminaux instables | Prototype précoce, version minimale de Windows documentée |
 | GPUI n'est pas en version 1.0 (changements d'API) | Travail de mise à niveau | Version figée, montées de version dédiées et testées, vues isolées derrière `nexora-ui` |
 | Saisie de texte (IME, touches mortes) et accessibilité d'une interface native | Utilisateurs exclus | Testées dès le prototype ; accessibilité de GPUI ; parcours au Narrateur avant la bascule |
 | Mémoire du pilote graphique | Objectif de mémoire au repos difficile à tenir | Mesurée dès le prototype ; objectif révisé avec les mesures si nécessaire |
 | Prompts d'identifiants Git bloquants (HTTPS, passphrase SSH) | Opérations figées | `GIT_TERMINAL_PROMPT=0`, timeouts, annulation, délégation au Git Credential Manager |
 | Rate limits GitHub avec des centaines de dépôts découverts | Données incomplètes | ETag, cache, priorisation, synchronisation manuelle, affichage du quota |
-| Coût et réputation de la signature de code (SmartScreen) | Avertissements à l'installation | Budget certificat ou Azure Trusted Signing anticipé en Phase 22 |
+| Coût et réputation de la signature de code (SmartScreen) | Avertissements à l'installation | Signature prête dans l'installateur, certificat à obtenir |
 | Dérive du périmètre | V1.0 jamais livrée | Jalons stricts, priorités P0 à P3, fonctionnalités avancées en versions futures |
 
 ---
 
-<sub>NEXORA : nom provisoire. Document de conception.</sub>
+<sub>NEXORA : nom provisoire.</sub>
