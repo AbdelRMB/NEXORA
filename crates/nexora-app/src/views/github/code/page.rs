@@ -6,13 +6,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, EventEmitter, FontWeight, Image, InteractiveElement,
+    AnyElement, AppContext, ClickEvent, Context, Entity, EventEmitter, FontWeight, Image, InteractiveElement,
     IntoElement, ObjectFit, ParentElement, Render, StatefulInteractiveElement, Styled, StyledImage,
     Subscription, Window, div, img, prelude::FluentBuilder, uniform_list,
 };
 use nexora_core::AppError;
 use nexora_files::{Content, Encoding};
-use nexora_github::{ACCOUNT_CHANGED, BlameRange, EntryKind, FileChange, PullCommit, TreeEntry, time_millis};
+use nexora_github::{
+    ACCOUNT_CHANGED, Attention, BlameRange, EntryKind, FileChange, PullCommit, TreeEntry, Watch, time_millis,
+};
 use nexora_i18n::{Msg, Text, format, msg};
 use nexora_ui::i18n::{language, t};
 use nexora_ui::scale::{px, text_px};
@@ -22,6 +24,7 @@ use nexora_widgets::code_view::CodeView;
 use nexora_widgets::data::RelativeTime;
 use nexora_widgets::feedback::{Badge, EmptyState, ErrorState, Spinner, Tag, Tone};
 use nexora_widgets::markdown::Markdown;
+use nexora_widgets::menu::{Menu, MenuChosen, MenuEntry, MenuItem};
 use nexora_widgets::navigation::{TabItem, Tabs, TabsVariant};
 use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::toast::{ToastOptions, Toasts};
@@ -127,6 +130,15 @@ fn blame_lines(text: &str, ranges: &[BlameRange]) -> Vec<BlameLine> {
         .collect()
 }
 
+/// What the account is told of a repository.
+const fn watch_label(watch: Watch) -> Msg {
+    match watch {
+        Watch::Participating => msg!("github-watch-participating"),
+        Watch::All => msg!("github-watch-all"),
+        Watch::Ignored => msg!("github-watch-ignored"),
+    }
+}
+
 /// The share of each language, in percent; the small ones are left out.
 fn shares(languages: &[(String, u64)]) -> Vec<(&str, f64)> {
     let total: u64 = languages.iter().map(|(_, bytes)| bytes).sum();
@@ -149,6 +161,9 @@ pub struct CodePage {
     part: Part,
     home: Loading<Box<RepoHome>>,
     readme: Option<Entity<Markdown>>,
+    /// The star and the notifications of the account; none until read.
+    attention: Option<Attention>,
+    watching: Entity<Menu>,
     file: Loading<Body>,
     /// The text of the file, for its blame and to copy it.
     source: String,
@@ -187,6 +202,13 @@ impl CodePage {
             this.source.clear();
             cx.notify();
         });
+        let watching = cx.new(|cx| Menu::new(msg!("github-watch"), Vec::new(), cx));
+        cx.subscribe(&watching, |this: &mut Self, _, e: &MenuChosen, cx| {
+            if let Some(level) = Watch::ALL.into_iter().find(|w| w.as_str() == e.0.as_ref()) {
+                this.attend(None, Some(level), cx);
+            }
+        })
+        .detach();
         Self {
             github,
             project,
@@ -194,6 +216,8 @@ impl CodePage {
             part: Part::Content,
             home: Loading::Idle,
             readme: None,
+            attention: None,
+            watching,
             file: Loading::Idle,
             source: String::new(),
             encoding: None,
@@ -362,6 +386,7 @@ impl CodePage {
 
     fn load_home(&mut self, force: bool, cx: &mut Context<Self>) {
         self.home = Loading::Busy;
+        self.load_attention(cx);
         let sha = self.at().sha;
         self.read(
             move |github, project| github.code_home(project, &sha, force),
@@ -376,6 +401,90 @@ impl CodePage {
             },
             cx,
         );
+    }
+
+    /// Reads the star and the notifications: without them, their buttons
+    /// are not shown.
+    fn load_attention(&mut self, cx: &mut Context<Self>) {
+        self.read(
+            GitHubService::attention,
+            |this, result, _| this.attention = result.ok(),
+            cx,
+        );
+    }
+
+    /// Stars the repository or takes the star back, or chooses what the
+    /// account is told of it: shown at once, undone when GitHub refuses.
+    fn attend(&mut self, star: Option<bool>, level: Option<Watch>, cx: &mut Context<Self>) {
+        let Some(attention) = &mut self.attention else {
+            return;
+        };
+        let was = attention.clone();
+        let id = was.id.clone();
+        if let Some(on) = star {
+            attention.starred = on;
+        }
+        if level.is_some() {
+            attention.watch = level;
+        }
+        self.read(
+            move |github, _| {
+                star.map_or(Ok(()), |on| github.star(&id, on))?;
+                level.map_or(Ok(()), |w| github.watch(&id, w))
+            },
+            move |this, result, cx| {
+                if let Err(e) = result {
+                    this.attention = Some(was);
+                    Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                }
+            },
+            cx,
+        );
+        cx.notify();
+    }
+
+    fn attention_buttons(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let attention = self.attention.as_ref()?;
+        let starred = attention.starred;
+        let star = Button::new(
+            "github-code-star",
+            if starred {
+                msg!("github-star-starred")
+            } else {
+                msg!("github-star-add")
+            },
+        )
+        .icon(IconName::Star)
+        .size(ButtonSize::Sm)
+        .pressed(starred)
+        .on_click(cx.listener(move |this, _, _, cx| this.attend(Some(!starred), None, cx)));
+        let watch = attention.watch.map(|now| {
+            Button::new("github-code-watch", watch_label(now))
+                .icon(IconName::Eye)
+                .size(ButtonSize::Sm)
+                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    let entries = Watch::ALL.map(|w| {
+                        let item = MenuItem::new(w.as_str(), watch_label(w));
+                        MenuEntry::Item(if w == now {
+                            item.icon(IconName::Check)
+                        } else {
+                            item
+                        })
+                    });
+                    this.watching.update(cx, |m, cx| {
+                        m.set_entries(entries.into(), cx);
+                        m.open_at(event.position(), window, cx);
+                    });
+                }))
+        });
+        Some(
+            div()
+                .flex()
+                .gap(px(8.0))
+                .child(star)
+                .children(watch)
+                .into_any_element(),
+        )
     }
 
     fn load_file(&mut self, entry: &TreeEntry, cx: &mut Context<Self>) {
@@ -729,6 +838,7 @@ impl CodePage {
                     ))
                     .children(licence.map(|l| fact(IconName::ShieldCheck, l.into()))),
             )
+            .children(self.attention_buttons(cx))
             .when(!repo.topics.is_empty(), |d| {
                 d.child(
                     div().flex().flex_wrap().gap(px(4.0)).children(
@@ -1087,6 +1197,7 @@ impl Render for CodePage {
         };
         root.child(header)
             .child(body)
+            .child(self.watching.clone())
             .children(self.deleting.as_ref().map(|(d, _)| d.clone()))
     }
 }

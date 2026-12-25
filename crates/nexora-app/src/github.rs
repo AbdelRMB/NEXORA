@@ -1160,6 +1160,9 @@ pub use actions::{FOLLOW_EVERY, LogView, RunDetail, WORKFLOW_COMPLETED, Workflow
 #[path = "github_code.rs"]
 mod code;
 pub use code::{CodeCommit, RepoHome, RepoRefs};
+#[path = "github_admin.rs"]
+mod admin;
+pub use admin::RepoAdmin;
 #[path = "github_mentions.rs"]
 mod mentions;
 #[path = "github_sorting.rs"]

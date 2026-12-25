@@ -1,6 +1,6 @@
 # Intégration GitHub
 
-La Phase 06 (MVP) ajoute la connexion du compte, l'inventaire GitHub de tous les dépôts de l'ordinateur, une synchronisation honnête et la section GitHub façon GitHub Desktop. La Bêta ajoute les Pull Requests, les issues et GitHub Actions ; les releases suivront.
+La Phase 06 (MVP) ajoute la connexion du compte, l'inventaire GitHub de tous les dépôts de l'ordinateur, une synchronisation honnête et la section GitHub façon GitHub Desktop. La Bêta ajoute les Pull Requests, les issues, GitHub Actions, les releases, le code distant et l’administration des dépôts.
 
 ## Identification des dépôts
 
@@ -110,6 +110,7 @@ Le rafraîchissement est manuel (« Rafraîchir », « Tout rafraîchir ») ou p
   - Branche ou tag au choix, ou commit de l'historique ; arborescence lue en une requête (`git/trees?recursive=1`, un avertissement signale une liste tronquée par GitHub) ; recherche d'un fichier par son nom ou son chemin.
   - Fichier : code coloré (2 Mio au plus), Markdown sans HTML, images (20 Mio au plus) ; *blame* (GraphQL) ; historique (100 commits) ; copie ; téléchargement (100 Mio au plus) vers un emplacement choisi. Le contenu n'est pas gardé en cache.
   - Accueil : description, topics, étoiles, forks, abonnés, licence, langages, dernières releases, contributeurs et README.
+- **Étoiles** : dépôts étoilés (1 000 au plus), filtrés par nom, description, langage ou liste d’étoiles ; les classer dans une liste, les cloner, les ouvrir sur GitHub ou retirer l’étoile. L’accueil du code permet de donner une étoile et de choisir le niveau de notification.
 - **Notifications** : boîte de réception filtrée par dépôt, raison et non lues ; marquer lue ou terminée, se désabonner, tout marquer comme lu (confirmé). Une PR, une issue, un run ou une release s'ouvre dans NEXORA si le dépôt est sur cet ordinateur, sinon sur GitHub après confirmation (les discussions aussi).
 - **Cloner** : depuis les dépôts du compte et des organisations (recherche), ou depuis une URL HTTPS ou SSH. Le dossier proposé est le **dossier des dépôts** (`C:\Nexora\Github` par défaut, créé au premier clone, modifiable dans Paramètres › GitHub) ; un autre dossier peut être choisi. Le dépôt rejoint *Projects*. « Nouveau dépôt » propose le même dossier.
 - **Déplacer dans le dossier des dépôts…** : au clic droit sur un dépôt qui n'y est pas ([détails](./DISCOVERY.md#déplacement-dans-le-dossier-des-dépôts)).
@@ -129,12 +130,19 @@ Ouverts par le menu *Dépôt › Détails du dépôt* de l'onglet Dépôt couran
 - **Synchroniser le fork** (`merge-upstream`) ;
 - mettre à jour le remote d'un dépôt renommé.
 
+## Administration d’un dépôt
+
+Le menu *Dépôt › Administrer sur GitHub…* lit les réglages du dépôt courant. Un compte qui n’est pas administrateur les voit sans pouvoir les changer.
+
+- **Général** : nom, description, site, topics, visibilité, branche par défaut, fonctionnalités et options de fusion. Seuls les champs changés sont envoyés. Un renommage, un changement de visibilité ou de branche par défaut affiche ses conséquences avant d’enregistrer ; après un renommage, le remote de chaque dossier de l’ordinateur est mis à jour.
+- **Zone dangereuse** : archiver ou désarchiver, transférer (saisie de `owner/nom`), supprimer (saisie de `owner/nom`, permission `delete_repo` à ajouter dans Paramètres › GitHub). Les dossiers de l’ordinateur liés au dépôt supprimé sont listés et ne sont pas touchés.
+
 ## Règles
 
 - Toute écriture sur GitHub affiche ce qui va changer et demande une confirmation.
 - Les contenus venant de GitHub (descriptions, noms, messages) sont affichés comme du texte.
 - Un lien vers github.com ne s'ouvre qu'après une confirmation qui montre l'adresse (https et domaines GitHub uniquement).
-- Les avatars sont chargés depuis `avatars.githubusercontent.com`, seul domaine externe autorisé par la politique de contenu (CSP).
+- Aucune image distante n’est chargée : les avatars ne sont pas affichés.
 
 ## Indicateur GitHub Actions
 
@@ -142,7 +150,7 @@ La liste des projets et la page des dépôts montrent une icône pour le dernier
 
 ## Ce qui reste à faire
 
-- **Bêta** : modifier un fichier sur GitHub, réglages d'un dépôt, commits distants et timeline ; Actions : artefacts, dernier état dans la liste des dépôts.
+- **Bêta** : collaborateurs, protection des branches et webhooks ; Actions : artefacts, dernier état dans la liste des dépôts.
 - **Parité GitHub Desktop** : réordonner ou fusionner des commits par glisser-déposer (le menu d’un commit le fait déjà), créer une branche depuis une PR.
 - **Page globale** : colonne du dernier commit distant, liste des dépôts sans remote GitHub (comptés seulement), vue de comparaison des clones.
 - **Autres** : taille maximale configurable du cache ; demande automatique d'un scope au premier usage d'une fonctionnalité.

@@ -48,6 +48,9 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - GitHub : réagir aux descriptions, aux commentaires et aux reviews, et voir les réactions des autres.
 - GitHub : en écrivant, `@` propose les personnes et `#` les issues et pull requests ; le Markdown est coloré, avec les raccourcis de l’éditeur des notes.
 - GitHub : une issue ou une pull request montre celles qui la citent, et celle qui la fermera.
+- - GitHub : administrer un dépôt depuis le menu « Dépôt » : nom, description, site, topics, visibilité, branche par défaut, fonctionnalités et façons de fusionner. Après un renommage, les dossiers de l’ordinateur suivent.
+- - GitHub : archiver, transférer ou supprimer un dépôt, après confirmation.
+- - GitHub : donner une étoile à un dépôt et choisir ses notifications depuis l’onglet « Code » ; onglet « Étoiles » pour retrouver, filtrer, classer et cloner les dépôts étoilés.
 
 ### Corrigé
 

@@ -185,6 +185,18 @@ pub struct Repository {
     /// Other repositories can be made from it.
     #[serde(default)]
     pub is_template: bool,
+    /// Issues are on.
+    #[serde(default)]
+    pub has_issues: bool,
+    /// The wiki is on.
+    #[serde(default)]
+    pub has_wiki: bool,
+    /// Discussions are on.
+    #[serde(default)]
+    pub has_discussions: bool,
+    /// Projects are on.
+    #[serde(default)]
+    pub has_projects: bool,
 }
 
 /// The licence of a repository.

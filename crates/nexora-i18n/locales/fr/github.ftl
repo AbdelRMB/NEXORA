@@ -894,3 +894,103 @@ github-reaction-eyes = Yeux
 github-reaction-count = { $name } : { $count }
 github-reference-mentions = { $actor } a mentionné ceci dans
 github-reference-closes = { $actor } fermera ceci avec
+github-menu-admin = Administrer sur GitHub…
+github-page-stars = Étoiles
+github-star-add = Ajouter une étoile
+github-star-starred = Étoile ajoutée
+github-star-remove = Retirer l’étoile
+github-watch = Notifications de ce dépôt
+github-watch-participating = Participations et @mentions
+github-watch-all = Toute l’activité
+github-watch-ignored = Ignorer
+github-stars-filter = Filtrer par nom, description ou langage
+github-stars-lists = Listes d’étoiles
+github-stars-every = Toutes les étoiles
+github-stars-open = Ouvrir sur GitHub
+github-stars-connectHint = Les dépôts auxquels vous avez donné une étoile s’affichent ici.
+github-stars-none = Aucune étoile
+github-stars-noneHint = Donnez une étoile à un dépôt depuis son onglet Code pour le retrouver ici.
+github-stars-noMatch = Aucun dépôt étoilé ne correspond
+github-stars-removed = Étoile retirée de { $name }
+github-stars-count =
+    { $count ->
+        [one] { $count } dépôt
+       *[other] { $count } dépôts
+    }
+github-stars-more =
+    { $count ->
+        [one] Et un autre : filtrez pour le trouver.
+       *[other] Et { $count } autres : filtrez pour les trouver.
+    }
+github-admin-title = Administration sur GitHub
+github-admin-titleOf = Administration de { $name }
+github-admin-parts = Parties de l’administration
+github-admin-general = Général
+github-admin-danger = Zone dangereuse
+github-admin-name = Nom
+github-admin-description = Description
+github-admin-site = Site web
+github-admin-topics = Topics
+github-admin-topicsHint = rust windows git
+github-admin-visibility = Visibilité
+github-admin-branch = Branche par défaut
+github-admin-newOwner = Nouveau propriétaire
+github-admin-features = Fonctionnalités
+github-admin-merges = Pull requests
+github-admin-option-issues = Issues
+github-admin-option-wiki = Wiki
+github-admin-option-discussions = Discussions
+github-admin-option-projects = Projets
+github-admin-option-template = Dépôt modèle
+github-admin-option-merge = Autoriser les commits de merge
+github-admin-option-squash = Autoriser le squash
+github-admin-option-rebase = Autoriser le rebase
+github-admin-option-autoMerge = Autoriser la fusion automatique
+github-admin-option-deleteBranch = Supprimer la branche après la fusion
+github-admin-badName = Lettres, chiffres, tirets, points et tirets bas uniquement.
+github-admin-badDescription = 350 caractères au plus, sur une ligne.
+github-admin-badSite = Une adresse qui commence par https:// ou http://.
+github-admin-badTopics = 20 topics au plus : lettres minuscules, chiffres et tirets, séparés par des espaces.
+github-admin-badMerge = Autorisez au moins une façon de fusionner : commit de merge, squash ou rebase.
+github-admin-notAdmin = Votre compte n’administre pas ce dépôt : ses réglages sont en lecture seule.
+github-admin-isArchived = Ce dépôt est archivé : désarchivez-le pour changer ses réglages.
+github-admin-saveTitle = Changer les réglages de { $name } ?
+github-admin-renameWhat =
+    { $count ->
+        [one] Le dépôt est renommé, et le remote de son dossier sur cet ordinateur suit.
+       *[other] Le dépôt est renommé, et les remotes de ses { $count } dossiers sur cet ordinateur suivent.
+    }
+github-admin-publicWhat = Tout le monde verra le code, son historique, les issues et les pull requests.
+github-admin-privateWhat = Seules les personnes qui y ont accès le verront ; ses étoiles et ses abonnés peuvent être perdus.
+github-admin-branchWhat = { $branch } devient la branche affichée en premier et la cible des nouvelles pull requests.
+github-admin-saved = Réglages enregistrés sur GitHub
+github-admin-archive = Archiver ce dépôt
+github-admin-archiveHint = Il passe en lecture seule pour tout le monde. Vous pourrez le désarchiver.
+github-admin-archiveAction = Archiver
+github-admin-archiveTitle = Archiver { $name } ?
+github-admin-archived = { $name } est archivé
+github-admin-unarchive = Désarchiver ce dépôt
+github-admin-unarchiveHint = Il accepte de nouveau commits, issues et pull requests.
+github-admin-unarchiveAction = Désarchiver
+github-admin-unarchiveTitle = Désarchiver { $name } ?
+github-admin-unarchived = { $name } n’est plus archivé
+github-admin-transfer = Transférer ce dépôt
+github-admin-transferHint = À un autre compte ou à une organisation, par son nom.
+github-admin-transferAction = Transférer
+github-admin-transferTitle = Transférer { $name } à { $owner } ?
+github-admin-transferWhat = Le nouveau propriétaire décide qui y a accès, vous compris. Un compte doit d’abord accepter le transfert.
+github-admin-transferLinks = GitHub redirige l’ancienne adresse vers la nouvelle.
+github-admin-transferred = Transfert de { $name } à { $owner } demandé
+github-admin-delete = Supprimer ce dépôt
+github-admin-deleteHint = Le code, les issues, les pull requests et les releases sont perdus pour toujours.
+github-admin-deleteScope = Votre connexion ne permet pas de supprimer un dépôt : ajoutez la permission delete_repo dans Paramètres › GitHub.
+github-admin-deleteAction = Supprimer
+github-admin-deleteTitle = Supprimer { $name } de GitHub ?
+github-admin-deleteWhat = C’est irréversible : le code, les issues, les pull requests, le wiki et les releases sont perdus.
+github-admin-deleteClones =
+    { $count ->
+        [0] Aucun dossier de cet ordinateur n’y est lié.
+        [one] Ce dossier reste sur cet ordinateur, sans son dépôt sur GitHub :
+       *[other] Ces dossiers restent sur cet ordinateur, sans leur dépôt sur GitHub :
+    }
+github-admin-deleted = { $name } est supprimé de GitHub

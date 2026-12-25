@@ -242,6 +242,16 @@ impl CloneDialog {
         this
     }
 
+    /// Opens the dialog for the repository at `url`.
+    pub fn of(github: GitHubService, url: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut this = Self::new(github, window, cx);
+        this.from_account = false;
+        this.url_field.update(cx, |f, cx| f.set_text(url, window, cx));
+        this.set_url(url, window, cx);
+        window.focus(&this.name_field.focus_handle(cx), cx);
+        this
+    }
+
     fn load(&mut self, cx: &mut Context<Self>) {
         let github = self.github.clone();
         let task = cx.background_spawn(async move { github.user_repositories(false) });

@@ -1377,3 +1377,97 @@ fn reactions_and_references_are_read_and_a_reaction_is_sent() {
     assert!(f.client.react("", Reaction::Up, true).is_err());
     assert!(f.client.echoes("octo", "repo-1", 0).is_err());
 }
+
+#[test]
+fn a_repository_is_administered() {
+    use crate::{RepoOption, RepoSettings};
+    use serde_json::json;
+    let gh = github(1);
+    gh.with(|s| {
+        for (route, status) in [
+            ("PATCH /repos/octo/repo-1", 200),
+            ("PUT /repos/octo/repo-1/topics", 200),
+            ("POST /repos/octo/repo-1/transfer", 202),
+            ("DELETE /repos/octo/repo-1", 204),
+        ] {
+            s.write_routes.insert(route.into(), (status, json!({})));
+        }
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let was = RepoSettings {
+        name: "repo-1".into(),
+        visibility: "private".into(),
+        default_branch: "main".into(),
+        options: vec![RepoOption::Merge],
+        ..RepoSettings::default()
+    };
+    let mut now = was.clone();
+    f.client.edit_repository("octo", "repo-1", &was, &now).unwrap();
+    now.topics = vec!["rust".into()];
+    now.name = "renamed".into();
+    f.client.edit_repository("octo", "repo-1", &was, &now).unwrap();
+    f.client.archive_repository("octo", "repo-1", true).unwrap();
+    f.client.transfer_repository("octo", "repo-1", "ada").unwrap();
+    assert!(f.client.transfer_repository("octo", "repo-1", "Octo").is_err());
+    assert!(f.client.transfer_repository("octo", "repo-1", "a/b").is_err());
+    f.client.delete_repository("octo", "repo-1").unwrap();
+    // Nothing for the settings left as they were.
+    let bodies = gh.with(|s| s.writes.iter().map(|w| w.2.clone()).collect::<Vec<_>>());
+    assert_eq!(
+        bodies[..4],
+        [
+            json!({"names": ["rust"]}),
+            json!({"name": "renamed"}),
+            json!({"archived": true}),
+            json!({"new_owner": "ada"}),
+        ]
+    );
+}
+
+#[test]
+fn stars_and_notifications_follow_the_account() {
+    use crate::Watch;
+    use serde_json::json;
+    let gh = github(1);
+    let repo = |id: &str, name: &str| json!({"id": id, "nameWithOwner": name, "stargazerCount": 4, "url": "https://github.com/a/b", "isArchived": false});
+    gh.with(|s| {
+        s.graphql.push((
+            "viewerSubscription".into(),
+            json!({"data": {"repository": {"id": "R_1", "viewerHasStarred": true, "viewerSubscription": "IGNORED"}}}),
+        ));
+        s.graphql.push((
+            "\"after\":\"next\"".into(),
+            json!({"data": {"viewer": {"starredRepositories": {
+                "pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": [repo("R_2", "c/d")]}}}}),
+        ));
+        s.graphql.push((
+            "starredRepositories".into(),
+            json!({"data": {"viewer": {"starredRepositories": {
+                "pageInfo": {"hasNextPage": true, "endCursor": "next"}, "nodes": [repo("R_1", "a/b")]}}}}),
+        ));
+        s.graphql.push((
+            "lists(first".into(),
+            json!({"data": {"viewer": {"lists": {"nodes": [
+                {"id": "L_1", "name": "Tools", "items": {"nodes": [{"id": "R_2"}, {}]}}]}}}}),
+        ));
+        for change in ["addStar", "removeStar", "updateSubscription", "updateUserListsForItem"] {
+            s.graphql.push((change.into(), json!({"data": {}})));
+        }
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let attention = f.client.attention("octo", "repo-1").unwrap();
+    assert!(attention.starred);
+    assert_eq!(attention.watch, Some(Watch::Ignored));
+    let stars = f.client.stars().unwrap();
+    let lists: Vec<_> = stars.repositories.iter().map(|r| r.lists.len()).collect();
+    assert_eq!(lists, [0, 1]);
+    assert_eq!(stars.lists[0].name, "Tools");
+    f.client.star("R_1", false).unwrap();
+    f.client.star("R_1", true).unwrap();
+    f.client.watch("R_1", Watch::All).unwrap();
+    f.client.set_star_lists("R_1", &["L_1".into()]).unwrap();
+    assert!(f.client.star("", true).is_err());
+    assert!(f.client.watch("", Watch::All).is_err());
+}

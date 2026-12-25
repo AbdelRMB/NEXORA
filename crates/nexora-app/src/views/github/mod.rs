@@ -2,6 +2,7 @@
 //! the details of a repository and the dialogs.
 
 pub mod actions;
+pub mod admin;
 pub mod badges;
 pub mod code;
 pub mod commits;
@@ -27,4 +28,5 @@ pub mod repositories;
 pub mod repository;
 pub mod settings;
 pub mod sorting;
+pub mod stars;
 pub mod status;

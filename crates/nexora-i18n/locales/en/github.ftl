@@ -893,3 +893,103 @@ github-reaction-eyes = Eyes
 github-reaction-count = { $name }: { $count }
 github-reference-mentions = { $actor } mentioned this in
 github-reference-closes = { $actor } will close this with
+github-menu-admin = Administer on GitHub…
+github-page-stars = Stars
+github-star-add = Star
+github-star-starred = Starred
+github-star-remove = Remove the star
+github-watch = Notifications of this repository
+github-watch-participating = Participating and @mentions
+github-watch-all = All activity
+github-watch-ignored = Ignore
+github-stars-filter = Filter by name, description or language
+github-stars-lists = Lists of stars
+github-stars-every = All stars
+github-stars-open = Open on GitHub
+github-stars-connectHint = The repositories you starred appear here.
+github-stars-none = No star yet
+github-stars-noneHint = Star a repository from its Code tab to find it here.
+github-stars-noMatch = No starred repository matches
+github-stars-removed = Star removed from { $name }
+github-stars-count =
+    { $count ->
+        [one] { $count } repository
+       *[other] { $count } repositories
+    }
+github-stars-more =
+    { $count ->
+        [one] And one more: filter to find it.
+       *[other] And { $count } more: filter to find them.
+    }
+github-admin-title = Administration on GitHub
+github-admin-titleOf = Administration of { $name }
+github-admin-parts = Parts of the administration
+github-admin-general = General
+github-admin-danger = Danger zone
+github-admin-name = Name
+github-admin-description = Description
+github-admin-site = Website
+github-admin-topics = Topics
+github-admin-topicsHint = rust windows git
+github-admin-visibility = Visibility
+github-admin-branch = Default branch
+github-admin-newOwner = New owner
+github-admin-features = Features
+github-admin-merges = Pull requests
+github-admin-option-issues = Issues
+github-admin-option-wiki = Wiki
+github-admin-option-discussions = Discussions
+github-admin-option-projects = Projects
+github-admin-option-template = Template repository
+github-admin-option-merge = Allow merge commits
+github-admin-option-squash = Allow squash merging
+github-admin-option-rebase = Allow rebase merging
+github-admin-option-autoMerge = Allow auto-merge
+github-admin-option-deleteBranch = Delete the branch after a merge
+github-admin-badName = Letters, digits, hyphens, dots and underscores only.
+github-admin-badDescription = 350 characters at most, on one line.
+github-admin-badSite = An address that starts with https:// or http://.
+github-admin-badTopics = 20 topics at most: lower case letters, digits and hyphens, separated by spaces.
+github-admin-badMerge = Allow at least one way to merge: merge commit, squash or rebase.
+github-admin-notAdmin = Your account does not administer this repository: its settings are read only.
+github-admin-isArchived = This repository is archived: unarchive it to change its settings.
+github-admin-saveTitle = Change the settings of { $name }?
+github-admin-renameWhat =
+    { $count ->
+        [one] The repository is renamed, and the remote of its folder on this computer follows.
+       *[other] The repository is renamed, and the remotes of its { $count } folders on this computer follow.
+    }
+github-admin-publicWhat = Everyone will see the code, its history, the issues and the pull requests.
+github-admin-privateWhat = Only the people with access will see it; its stars and watchers may be lost.
+github-admin-branchWhat = { $branch } becomes the branch shown first and the target of new pull requests.
+github-admin-saved = Settings saved on GitHub
+github-admin-archive = Archive this repository
+github-admin-archiveHint = It becomes read only for everyone. You can bring it back later.
+github-admin-archiveAction = Archive
+github-admin-archiveTitle = Archive { $name }?
+github-admin-archived = { $name } is archived
+github-admin-unarchive = Unarchive this repository
+github-admin-unarchiveHint = Commits, issues and pull requests are accepted again.
+github-admin-unarchiveAction = Unarchive
+github-admin-unarchiveTitle = Unarchive { $name }?
+github-admin-unarchived = { $name } is no longer archived
+github-admin-transfer = Transfer this repository
+github-admin-transferHint = To another account or organization, by its name.
+github-admin-transferAction = Transfer
+github-admin-transferTitle = Transfer { $name } to { $owner }?
+github-admin-transferWhat = The new owner decides who has access, you included. An account has to accept the transfer first.
+github-admin-transferLinks = GitHub redirects the old address to the new one.
+github-admin-transferred = Transfer of { $name } to { $owner } requested
+github-admin-delete = Delete this repository
+github-admin-deleteHint = The code, the issues, the pull requests and the releases are lost for good.
+github-admin-deleteScope = Your connection may not delete repositories: add the delete_repo permission in Settings › GitHub.
+github-admin-deleteAction = Delete
+github-admin-deleteTitle = Delete { $name } from GitHub?
+github-admin-deleteWhat = This cannot be undone: the code, the issues, the pull requests, the wiki and the releases are lost.
+github-admin-deleteClones =
+    { $count ->
+        [0] No folder of this computer is linked to it.
+        [one] This folder stays on this computer, without its repository on GitHub:
+       *[other] These folders stay on this computer, without their repository on GitHub:
+    }
+github-admin-deleted = { $name } is deleted from GitHub

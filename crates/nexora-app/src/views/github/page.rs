@@ -18,6 +18,7 @@ use super::current::{CurrentRepository, OpenTerminal};
 use super::my_pulls::MyPulls;
 use super::notifications::{Inbox, OpenSubject};
 use super::repositories::{OpenHere, OpenProject, RepositoriesTable};
+use super::stars::{CloneUrl, StarsView};
 use crate::git::GitService;
 use crate::github::GitHubService;
 use crate::nav::{Page, ProjectTab, Route};
@@ -31,6 +32,7 @@ enum Section {
     Current,
     Repositories,
     MyPulls,
+    Stars,
     Notifications,
 }
 
@@ -40,6 +42,7 @@ impl Section {
             Self::Current => "current",
             Self::Repositories => "repositories",
             Self::MyPulls => "pulls",
+            Self::Stars => "stars",
             Self::Notifications => "notifications",
         }
     }
@@ -48,6 +51,7 @@ impl Section {
         match key {
             "repositories" => Self::Repositories,
             "pulls" => Self::MyPulls,
+            "stars" => Self::Stars,
             "notifications" => Self::Notifications,
             _ => Self::Current,
         }
@@ -64,6 +68,7 @@ pub struct GitHubPage {
     table: Entity<RepositoriesTable>,
     current: Option<Entity<CurrentRepository>>,
     pulls: Option<Entity<MyPulls>>,
+    stars: Option<Entity<StarsView>>,
     inbox: Option<Entity<Inbox>>,
     section: Section,
     clone: Option<Entity<CloneDialog>>,
@@ -114,6 +119,7 @@ impl GitHubPage {
             table,
             current: None,
             pulls: None,
+            stars: None,
             inbox: None,
             section: Section::Current,
             clone: None,
@@ -171,9 +177,12 @@ impl GitHubPage {
         cx.notify();
     }
 
-    fn open_clone(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_clone(&mut self, url: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let github = self.github.clone();
-        let dialog = cx.new(|cx| CloneDialog::new(github, window, cx));
+        let dialog = cx.new(|cx| match url {
+            Some(url) => CloneDialog::of(github, &url, window, cx),
+            None => CloneDialog::new(github, window, cx),
+        });
         self.subscriptions
             .push(cx.subscribe_in(&dialog, window, Self::on_clone_done));
         self.clone = Some(dialog);
@@ -238,6 +247,16 @@ impl GitHubPage {
             ));
             self.pulls = Some(pulls);
         }
+        if section == Section::Stars && self.stars.is_none() {
+            let github = self.github.clone();
+            let stars = cx.new(|cx| StarsView::new(github, window, cx));
+            self.subscriptions.push(
+                cx.subscribe_in(&stars, window, |this, _, e: &CloneUrl, window, cx| {
+                    this.open_clone(Some(e.0.clone()), window, cx);
+                }),
+            );
+            self.stars = Some(stars);
+        }
         if section == Section::Current && self.current.is_none() {
             let (github, git, projects, data) = (
                 self.github.clone(),
@@ -263,6 +282,7 @@ impl GitHubPage {
             TabItem::new("current", msg!("github-page-current")),
             TabItem::new("repositories", msg!("github-page-repositories")),
             TabItem::new("pulls", msg!("github-page-pulls")),
+            TabItem::new("stars", msg!("github-page-stars")),
             TabItem::new("notifications", msg!("github-page-notifications")),
         ];
         let this = cx.entity().downgrade();
@@ -283,6 +303,7 @@ impl Render for GitHubPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body: gpui::AnyElement = match self.section {
             Section::Current => self.current.clone().map(IntoElement::into_any_element),
+            Section::Stars => self.stars.clone().map(IntoElement::into_any_element),
             Section::MyPulls => self.pulls.clone().map(IntoElement::into_any_element),
             Section::Notifications => self.inbox.clone().map(IntoElement::into_any_element),
             Section::Repositories => None,
@@ -297,7 +318,7 @@ impl Render for GitHubPage {
                     .size(ButtonSize::Sm)
                     .variant(ButtonVariant::Secondary)
                     .icon(IconName::FolderPlus)
-                    .on_click(cx.listener(|this, _, window, cx| this.open_clone(window, cx))),
+                    .on_click(cx.listener(|this, _, window, cx| this.open_clone(None, window, cx))),
             )
             .child(
                 Button::new("github-create", msg!("github-page-create"))

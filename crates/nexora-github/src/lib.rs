@@ -24,6 +24,7 @@ mod owners;
 mod pulls;
 mod reactions;
 mod releases;
+mod repo_admin;
 mod repos;
 mod review;
 mod runs;
@@ -75,6 +76,7 @@ pub use pulls::{
 };
 pub use reactions::{CrossReference, Echoes, Reaction, ReactionCount, Reactions};
 pub use releases::{MAX_ASSET, Release, ReleaseAsset, ReleaseDraft};
+pub use repo_admin::{Attention, RepoOption, RepoSettings, StarList, Starred, Stars, Watch, valid_topic};
 pub use repos::{
     Access, Collaborator, Comparison, Email, NewRepository, Organization, Repository, key, no_reply_email,
     valid_name,

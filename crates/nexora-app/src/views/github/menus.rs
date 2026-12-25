@@ -107,6 +107,12 @@ impl CurrentRepository {
                 Some(IconName::Settings),
                 true,
             ),
+            item(
+                "admin",
+                msg!("github-menu-admin"),
+                Some(IconName::ShieldCheck),
+                github,
+            ),
         ]
     }
 
@@ -288,6 +294,7 @@ impl CurrentRepository {
             }
             "details" => self.show_details(true, window, cx),
             "settings" => self.open_settings(window, cx),
+            "admin" => self.open_admin(window, cx),
             _ => {}
         }
     }

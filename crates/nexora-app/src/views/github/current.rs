@@ -29,6 +29,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconName, IconSize
 
 use super::actions::view::{RunChanged, RunView};
 use super::actions::{RunList, RunSelected};
+use super::admin::{AdminClosed, AdminDialog};
 use super::code::page::{BrowseCommit, CodePage, Committed};
 use super::code::{CodeOpened, CodeTree, NewFileRequested};
 use super::commits::{CommitChosen, CommitList, CommitView, CompareAsked};
@@ -83,6 +84,8 @@ pub struct CurrentRepository {
     /// The labels and milestones.
     sorting: Option<(Entity<SortingDialog>, Subscription)>,
     settings: Option<(Entity<RepoSettingsDialog>, Subscription)>,
+    /// The administration on GitHub.
+    admin: Option<(Entity<AdminDialog>, Subscription)>,
     drafting: bool,
     /// The window it is in, to show a repository found later.
     window: gpui::AnyWindowHandle,
@@ -182,6 +185,7 @@ impl CurrentRepository {
             new_issue: None,
             sorting: None,
             settings: None,
+            admin: None,
             drafting: false,
             window: window.window_handle(),
         };
@@ -675,7 +679,21 @@ impl CurrentRepository {
         cx.notify();
     }
 
-    /// Reads what the pull request starts with, then opens its form.
+    /// Opens the administration of the repository shown, on GitHub.
+    pub(super) fn open_admin(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = self.project.clone().filter(|_| self.admin.is_none()) else {
+            return;
+        };
+        let github = self.github.clone();
+        let dialog = cx.new(|cx| AdminDialog::new(github, project, window, cx));
+        let done = cx.subscribe(&dialog, |this: &mut Self, _, _: &AdminClosed, cx| {
+            this.admin = None;
+            cx.notify();
+        });
+        self.admin = Some((dialog, done));
+        cx.notify();
+    }
+
     /// Opens the settings of the repository shown.
     pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(project) = self.project.clone() else {
@@ -697,6 +715,7 @@ impl CurrentRepository {
         cx.notify();
     }
 
+    /// Reads what the pull request starts with, then opens its form.
     fn open_new_pull(&mut self, list: Entity<PullList>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(project) = self.project.clone() else {
             return;
@@ -1096,6 +1115,7 @@ impl Render for CurrentRepository {
                 self.settings.as_ref().map(|(d, _)| d.clone()),
                 ParentElement::child,
             )
+            .when_some(self.admin.as_ref().map(|(d, _)| d.clone()), ParentElement::child)
             .into_any_element()
     }
 }

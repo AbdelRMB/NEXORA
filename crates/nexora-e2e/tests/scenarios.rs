@@ -960,3 +960,125 @@ fn an_issue_is_reacted_to_and_people_are_mentioned() {
     app.shot("issue-mention-issue");
     app.close();
 }
+
+/// The repository `octo/demo`, which can be renamed `octo/demo-2`, and the
+/// stars of the account.
+fn administered(world: &World) {
+    let repo = |name: &str| {
+        json!({"id": 1, "name": name, "full_name": format!("octo/{name}"),
+            "owner": {"login": "octo", "type": "User"}, "visibility": "private", "private": true,
+            "default_branch": "main", "description": "A demo of the zoom", "homepage": "",
+            "topics": ["rust", "windows"], "html_url": format!("https://github.com/octo/{name}"),
+            "stargazers_count": 12, "forks_count": 2, "subscribers_count": 3,
+            "has_issues": true, "has_wiki": false, "has_discussions": false, "has_projects": true,
+            "allow_merge_commit": true, "allow_squash_merge": true, "allow_rebase_merge": false,
+            "allow_auto_merge": false, "delete_branch_on_merge": true,
+            "permissions": {"admin": true, "push": true, "pull": true}})
+    };
+    let star = |id: &str, name: &str, language: &str, about: &str, archived: bool| {
+        json!({"id": id, "nameWithOwner": name, "description": about, "stargazerCount": 48210,
+            "url": format!("https://github.com/{name}"), "isArchived": archived,
+            "primaryLanguage": {"name": language}})
+    };
+    world.github.with(|s| {
+        s.scopes = "repo, read:org, user:email, delete_repo".into();
+        for name in ["demo", "demo-2"] {
+            let path = |rest: &str| format!("/repos/octo/{name}{rest}");
+            s.routes.extend([
+                (
+                    path("/branches"),
+                    json!([{"name": "main", "commit": {"sha": "a".repeat(40)}}, {"name": "next", "commit": {"sha": "b".repeat(40)}}]),
+                ),
+                (path("/pulls"), json!([])),
+                (path("/issues"), json!([])),
+            ]);
+            s.repos.retain(|r| r["name"] != name);
+            s.repos.push(repo(name));
+            for method in ["PATCH ", "DELETE "] {
+                s.write_routes
+                    .insert(format!("{method}{}", path("")), (200, json!({})));
+            }
+        }
+        s.graphql.push((
+            "viewerSubscription".into(),
+            json!({"data": {"repository": {"id": "R_1", "viewerHasStarred": false, "viewerSubscription": "SUBSCRIBED"}}}),
+        ));
+        s.graphql.push((
+            "starredRepositories".into(),
+            json!({"data": {"viewer": {"starredRepositories": {"pageInfo": {"hasNextPage": false}, "nodes": [
+                star("R_2", "rust-lang/rust", "Rust", "Empowering everyone to build reliable and efficient software.", false),
+                star("R_3", "acme/old-tool", "C++", "A tool nobody keeps up to date any more, with a description so long that it has to be cut before the buttons of the line, whatever the width of the window", true),
+            ]}}}}),
+        ));
+        s.graphql.push((
+            "lists(first".into(),
+            json!({"data": {"viewer": {"lists": {"nodes": [
+                {"id": "L_1", "name": "Languages", "items": {"nodes": [{"id": "R_2"}]}},
+                {"id": "L_2", "name": "Tools", "items": {"nodes": []}}]}}}}),
+        ));
+        for change in ["addStar", "removeStar", "updateUserListsForItem"] {
+            s.graphql.push((change.into(), json!({"data": {}})));
+        }
+    });
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_repository_is_administered_and_stars_are_sorted() {
+    let world = World::new();
+    let dir = world.repository("demo");
+    administered(&world);
+    let app = world.start();
+    page(&app, &msg!("shell-nav-github"));
+    app.click(Control::TAB, &msg!("github-page-repositories"));
+    app.row("octo/demo");
+    app.click(Control::BUTTON, &msg!("github-settings-connect"));
+    app.click(Control::BUTTON, &msg!("github-connect-start"));
+    app.gone(&app.t(&msg!("github-settings-connect")));
+    app.click(Control::TAB, &msg!("github-page-stars"));
+    app.find(Control::LIST_ITEM, "acme/old-tool");
+    app.shot("stars");
+    app.click_last(Control::BUTTON, &app.t(&msg!("github-stars-lists")));
+    app.find(Control::MENU_ITEM, "Tools");
+    app.shot("stars-lists");
+    app.click_named(Control::MENU_ITEM, "Tools");
+    app.click_last(Control::BUTTON, &app.t(&msg!("github-star-remove")));
+    app.gone("acme/old-tool");
+
+    app.click(Control::TAB, &msg!("github-page-current"));
+    app.click(Control::BUTTON, &msg!("github-menu-repository"));
+    app.click(Control::MENU_ITEM, &msg!("github-menu-admin"));
+    let name = app.t(&msg!("github-admin-name"));
+    app.find(Control::EDIT, &name);
+    app.find(Control::COMBO_BOX, &app.t(&msg!("github-admin-branch")));
+    app.shot("repository-admin");
+    app.click(Control::TAB, &msg!("github-admin-danger"));
+    app.shot("repository-danger");
+    app.click(Control::BUTTON, &msg!("github-admin-deleteAction"));
+    app.see(&app.t(&msg!("github-admin-deleteTitle", name = "octo/demo")));
+    app.shot("repository-delete");
+    app.press(Key::Escape);
+    app.gone(&app.t(&msg!("github-admin-deleteTitle", name = "octo/demo")));
+    app.click(Control::TAB, &msg!("github-admin-general"));
+    // Typed after the name.
+    app.fill(&name, "-2");
+    app.click(Control::BUTTON, &msg!("github-pulls-editSave"));
+    app.see(&app.t(&msg!("github-admin-saveTitle", name = "octo/demo")));
+    app.shot("repository-rename");
+    app.click_last(Control::BUTTON, &app.t(&msg!("github-pulls-editSave")));
+    app.see(&app.t(&msg!("github-admin-titleOf", name = "octo/demo-2")));
+    app.press(Key::Escape);
+    app.gone(&app.t(&msg!("github-admin-titleOf", name = "octo/demo-2")));
+    app.click(Control::TAB, &msg!("git-desktop-code"));
+    app.click(Control::BUTTON, &msg!("github-star-add"));
+    app.find(Control::BUTTON, &app.t(&msg!("github-star-starred")));
+    app.click(Control::BUTTON, &msg!("github-watch-all"));
+    app.find(Control::MENU_ITEM, &app.t(&msg!("github-watch-ignored")));
+    app.shot("repository-star");
+    app.close();
+    // The folder follows the new name.
+    assert_eq!(
+        world.git(&dir, &["remote", "get-url", "origin"]).trim(),
+        "https://github.com/octo/demo-2.git"
+    );
+}
