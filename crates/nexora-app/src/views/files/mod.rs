@@ -726,16 +726,10 @@ impl FilesView {
 
     fn toolbar(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let git = self.marks.git;
-        div()
+        let buttons = div()
             .flex()
-            .flex_none()
             .items_center()
             .gap(px(2.0))
-            .h(px(44.0))
-            .px(px(8.0))
-            .border_b_1()
-            .border_color(theme.palette.border)
-            .child(div().flex_1().min_w_0().mr(px(2.0)).child(self.search.clone()))
             .child(
                 IconButton::new(
                     "files-in-content",
@@ -794,7 +788,18 @@ impl FilesView {
                 .on_click(cx.listener(|this, e: &gpui::ClickEvent, window, cx| {
                     this.open_options(e.position(), window, cx);
                 })),
-            )
+            );
+        // Two lines: the panel can be too narrow for the field and them.
+        div()
+            .flex()
+            .flex_none()
+            .flex_col()
+            .gap(px(6.0))
+            .p(px(8.0))
+            .border_b_1()
+            .border_color(theme.palette.border)
+            .child(self.search.clone())
+            .child(buttons)
     }
 
     fn list(&self, cx: &mut Context<Self>) -> AnyElement {

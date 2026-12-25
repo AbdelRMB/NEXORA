@@ -108,6 +108,9 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Les emojis s’affichent en couleur.
 - Installateur en français : les accents s’affichent correctement.
 - Mémoire : changer souvent de page n’en consomme plus un peu à chaque fois.
+- Page Projets : l’état Git des projets affichés est lu tout de suite, sans devoir ouvrir ou rafraîchir chaque projet.
+- Tableau de bord : les terminaux actifs affichent leur nom.
+- Onglet Fichiers : le champ de recherche n’est plus écrasé par les boutons.
 
 ### Modifié
 

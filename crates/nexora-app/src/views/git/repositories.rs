@@ -84,13 +84,14 @@ impl RepoFilter {
 /// the disk.
 #[must_use]
 pub fn repositories(projects: Vec<Project>) -> Vec<Project> {
-    projects
-        .into_iter()
-        .filter(|p| {
-            p.git.as_ref().is_some_and(|g| g.kind != "bare")
-                && !matches!(p.status, Status::Missing | Status::VolumeUnavailable)
-        })
-        .collect()
+    projects.into_iter().filter(has_status).collect()
+}
+
+/// Whether `project` is a repository there now, with files of its own.
+#[must_use]
+pub fn has_status(project: &Project) -> bool {
+    project.git.as_ref().is_some_and(|g| g.kind != "bare")
+        && !matches!(project.status, Status::Missing | Status::VolumeUnavailable)
 }
 
 /// Keeps the repositories matching the text and every filter.

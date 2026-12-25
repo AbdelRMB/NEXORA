@@ -970,7 +970,8 @@ fn terminals(view: &Dashboard, cx: &mut Context<Dashboard>) -> AnyElement {
             };
             let shell = view.shell.clone();
             let id = s.id.clone();
-            line(format!("terminal-{}", s.id), s.name(), &theme)
+            let title = crate::views::terminal::area::tab_title(&s, cx);
+            line(format!("terminal-{}", s.id), title.clone(), &theme)
                 .on_click(move |_, window, cx| {
                     let _ = shell.update(cx, |sh, cx| sh.show_terminal(&id, window, cx));
                 })
@@ -979,7 +980,7 @@ fn terminals(view: &Dashboard, cx: &mut Context<Dashboard>) -> AnyElement {
                         .size(IconSize::Sm)
                         .color(theme.palette.text_faint),
                 )
-                .child(names(s.name(), Some(place), &theme))
+                .child(names(title, Some(place), &theme))
                 .child(div().flex_none().child(StatusText::new(tone, state)))
         }))
         .into_any_element()

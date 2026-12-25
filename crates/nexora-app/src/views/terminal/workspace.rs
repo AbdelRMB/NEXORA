@@ -948,7 +948,7 @@ impl TerminalWorkspace {
         let Ok(session) = self.services.terminals.get(session) else {
             return;
         };
-        let title = session.name();
+        let title = super::area::tab_title(&session, cx);
         let name = format!(
             "{}.{}",
             nexora_notes::exchange::file_stem(&title),

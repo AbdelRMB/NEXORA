@@ -97,6 +97,9 @@ pub(crate) struct Item {
     pub ci: Option<nexora_github::RunState>,
 }
 
+/// The status is asked for the projects shown first, this many at most.
+const VISIBLE_REQUEST: usize = 200;
+
 /// How the catalogue was read.
 #[derive(Debug)]
 enum Loaded {
@@ -134,6 +137,8 @@ pub struct ProjectsView {
     filters_menu: Entity<Menu>,
     row_menu: Entity<Menu>,
     menu_targets: Vec<Rc<Project>>,
+    /// The projects whose Git status was asked for.
+    requested: Vec<String>,
     selection: HashSet<SharedString>,
     confirm: Option<Entity<ConfirmDialog>>,
     naming: Option<Entity<name_dialog::NameDialog>>,
@@ -297,6 +302,7 @@ impl ProjectsView {
             filters_menu,
             row_menu,
             menu_targets: Vec::new(),
+            requested: Vec::new(),
             selection: HashSet::new(),
             confirm: None,
             naming: None,
@@ -401,6 +407,7 @@ impl ProjectsView {
                 }
             })
             .collect();
+        self.request_statuses();
         let items = self.items.clone();
         let grouped = group != GroupKey::None;
         self.list.update(cx, |list, cx| {
@@ -415,6 +422,23 @@ impl ProjectsView {
         let ids: HashSet<SharedString> = self.items.iter().map(|i| i.id.clone()).collect();
         self.selection.retain(|id| ids.contains(id));
         cx.notify();
+    }
+
+    /// Asks for the Git status of the first projects shown.
+    fn request_statuses(&mut self) {
+        let shown: Vec<String> = self
+            .items
+            .iter()
+            .filter(|i| crate::views::git::repositories::has_status(&i.project))
+            .take(VISIBLE_REQUEST)
+            .map(|i| i.project.id.clone())
+            .collect();
+        if shown != self.requested {
+            if let Err(e) = self.services.git.request_statuses(&shown) {
+                tracing::debug!(error = %e, "statuses not requested");
+            }
+            self.requested = shown;
+        }
     }
 
     fn project(&self, id: &str) -> Option<Rc<Project>> {
