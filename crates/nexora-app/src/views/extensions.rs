@@ -51,6 +51,7 @@ fn about(manifest: &Manifest) -> Text {
         Some(Page::Notes) => msg!("views-extensions-about-notes").into(),
         Some(Page::Snippets) => msg!("views-extensions-about-snippets").into(),
         Some(Page::Environments) => msg!("views-extensions-about-environments").into(),
+        Some(Page::Databases) => msg!("views-extensions-about-databases").into(),
         Some(Page::Docker) => msg!("views-extensions-about-docker").into(),
         Some(Page::Statistics) => msg!("views-extensions-about-statistics").into(),
         _ => Text::data(manifest.description.clone()),

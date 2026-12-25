@@ -2844,3 +2844,45 @@ fn the_containers_of_docker_are_managed() {
     app.see("c3d4c3d4");
     app.shot("docker-refused");
 }
+
+#[test]
+#[ignore = "drives the real application: cargo xtask e2e"]
+fn a_database_is_added_and_read() {
+    let world = World::new();
+    let file = world.projects().join("shop.db");
+    world.database(&file);
+    let app = world.start();
+    page(&app, &msg!("shell-nav-extensions"));
+    let name = app.t(&msg!("shell-nav-databases"));
+    app.scroll(-60);
+    app.click(Control::BUTTON, &msg!("views-extensions-switch", name = name));
+    page(&app, &msg!("shell-nav-databases"));
+    app.shot("databases-empty");
+    app.click(Control::BUTTON, &msg!("databases-new"));
+    app.fill(&app.t(&msg!("databases-name")), "Shop");
+    app.shot("databases-form");
+    app.click(Control::COMBO_BOX, &msg!("databases-kind"));
+    app.click_named(Control::LIST_ITEM, "PostgreSQL");
+    app.click(Control::BUTTON, &msg!("databases-save"));
+    app.see(&app.t(&msg!("databases-password")));
+    app.shot("databases-server");
+    app.click(Control::COMBO_BOX, &msg!("databases-kind"));
+    app.click_named(Control::LIST_ITEM, "SQLite");
+    app.click(Control::BUTTON, &msg!("databases-save"));
+    app.see(&app.t(&msg!("databases-wrongFile")));
+    app.shot("databases-wrong");
+    app.fill(&app.t(&msg!("databases-file")), &file.to_string_lossy());
+    app.click(Control::BUTTON, &msg!("databases-test"));
+    std::thread::sleep(Duration::from_secs(1));
+    app.shot("databases-works");
+    app.click(Control::BUTTON, &msg!("databases-save"));
+    app.see("customers");
+    app.fill(&app.t(&msg!("databases-query")), "DELETE FROM customers");
+    app.click(Control::BUTTON, &msg!("databases-run"));
+    app.see(&app.t(&msg!("common-errors-DATABASE_READ_ONLY")));
+    app.shot("databases-read-only");
+    app.click_named(Control::BUTTON, "customers");
+    app.see("1, Ada Lovelace, London, NULL");
+    app.click_beside("customers", &app.t(&msg!("databases-showColumns")));
+    app.shot("databases-rows");
+}

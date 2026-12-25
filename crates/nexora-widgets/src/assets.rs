@@ -75,6 +75,7 @@ icons! {
     Construction = "construction",
     Copy = "copy",
     CopyPlus = "copy-plus",
+    Database = "database",
     DatabaseBackup = "database-backup",
     ExternalLink = "external-link",
     Smile = "smile",

@@ -41,3 +41,12 @@ Turn *Docker* on in the *Extensions* page to add a page to the sidebar. It shows
 - Removing a container asks for a confirmation and keeps its volumes.
 
 Docker must be installed and started. NEXORA never connects to a remote Docker.
+
+## Databases
+
+Turn *Databases* on in the *Extensions* page to add a page to the sidebar. It opens a SQLite file, or connects to a PostgreSQL, MySQL or MariaDB server.
+
+- Click a table to see its first 100 rows, or write a query then press `Ctrl+Enter`. One query at a time, 1,000 rows at most.
+- A connection only reads until you tick *Allow queries that change the data*. This guards against mistakes: for a database that matters, also use an account that may only read.
+- The password is kept in the vault of Windows. The queries you wrote are forgotten when NEXORA closes.
+- For a server outside your computer, tick *Encrypt the connection (TLS) and check the certificate of the server*.

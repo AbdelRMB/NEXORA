@@ -130,6 +130,10 @@ error_codes! {
     RequestVariableMissing = "REQUEST_VARIABLE_MISSING",
     /// A secret in clear. Parameter `header`.
     RequestSecret = "REQUEST_SECRET",
+    DatabaseUnavailable = "DATABASE_UNAVAILABLE",
+    DatabasePassword = "DATABASE_PASSWORD",
+    DatabaseReadOnly = "DATABASE_READ_ONLY",
+    DatabaseRefused = "DATABASE_REFUSED",
     DockerUnavailable = "DOCKER_UNAVAILABLE",
     DockerForbidden = "DOCKER_FORBIDDEN",
     DockerRefused = "DOCKER_REFUSED",

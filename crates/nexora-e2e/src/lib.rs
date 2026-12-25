@@ -122,6 +122,19 @@ impl World {
         self.root.join("projects")
     }
 
+    /// Makes a SQLite file with a few customers and orders.
+    pub fn database(&self, file: &Path) {
+        let conn = rusqlite::Connection::open(file).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT, note TEXT);
+             INSERT INTO customers (name, city) VALUES
+                 ('Ada Lovelace', 'London'), ('Blaise Pascal', 'Paris'), ('Grace Hopper', 'New York');
+             CREATE TABLE orders (id INTEGER PRIMARY KEY, customer INTEGER, total REAL);
+             CREATE VIEW customers_of_paris AS SELECT * FROM customers WHERE city = 'Paris';",
+        )
+        .unwrap();
+    }
+
     /// Writes a file of a repository, with its folders.
     pub fn write(dir: &Path, file: &str, text: &str) {
         let path = dir.join(file);

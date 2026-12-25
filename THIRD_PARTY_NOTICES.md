@@ -12,7 +12,7 @@ Ces logos restent des marques de leurs propriétaires ; ils servent uniquement �
 
 ## Icônes de l'interface
 
-L'application embarque 122 icônes de [Lucide](https://lucide.dev) 1.89.0, copiées en SVG dans `crates/nexora-widgets/assets/icons`. Lucide est sous licence **ISC** ; sa licence est conservée à côté des fichiers (`crates/nexora-widgets/assets/icons/LICENSE`).
+L'application embarque 123 icônes de [Lucide](https://lucide.dev) 1.89.0, copiées en SVG dans `crates/nexora-widgets/assets/icons`. Lucide est sous licence **ISC** ; sa licence est conservée à côté des fichiers (`crates/nexora-widgets/assets/icons/LICENSE`).
 
 ## Grammaires de coloration syntaxique
 
@@ -51,6 +51,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `anes` | 0.1.6 | MIT OR Apache-2.0 | https://github.com/zrzka/anes-rs |
 | `anstyle` | 1.0.15 | MIT OR Apache-2.0 | https://github.com/rust-cli/anstyle.git |
 | `anyhow` | 1.0.105 | MIT OR Apache-2.0 | https://github.com/dtolnay/anyhow |
+| `arc-swap` | 1.9.5 | MIT OR Apache-2.0 | https://github.com/vorner/arc-swap |
 | `arg_enum_proc_macro` | 0.3.4 | MIT | https://github.com/lu-zero/arg_enum_proc_macro |
 | `arraydeque` | 0.5.1 | MIT/Apache-2.0 | https://github.com/andylokandy/arraydeque |
 | `arrayref` | 0.3.9 | BSD-2-Clause | https://github.com/droundy/arrayref |
@@ -58,6 +59,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `as-slice` | 0.2.1 | MIT OR Apache-2.0 | https://github.com/japaric/as-slice |
 | `async-channel` | 2.5.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/async-channel |
 | `async-task` | 4.8.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/async-task |
+| `async-trait` | 0.1.92 | MIT OR Apache-2.0 | https://github.com/dtolnay/async-trait |
 | `atomic` | 0.5.3 | Apache-2.0/MIT | https://github.com/Amanieu/atomic-rs |
 | `atomic-waker` | 1.1.2 | Apache-2.0 OR MIT | https://github.com/smol-rs/atomic-waker |
 | `av-scenechange` | 0.14.1 | MIT | https://github.com/rust-av/av-scenechange |
@@ -75,9 +77,12 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `bit_field` | 0.10.4 | MIT OR Apache-2.0 | https://github.com/phil-opp/rust-bit-field |
 | `bitflags` | 2.13.2 | MIT OR Apache-2.0 | https://github.com/bitflags/bitflags |
 | `bitstream-io` | 4.10.0 | MIT/Apache-2.0 | https://github.com/tuffy/bitstream-io |
+| `block-buffer` | 0.10.4 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | `block-buffer` | 0.12.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | `borsh` | 1.9.0 | MIT OR Apache-2.0 | https://github.com/near/borsh-rs |
 | `borsh-derive` | 1.9.0 | Apache-2.0 | https://github.com/near/borsh-rs |
+| `btoi` | 0.5.0 | MIT OR Apache-2.0 | https://github.com/niklasf/rust-btoi |
+| `bufstream` | 0.1.4 | MIT/Apache-2.0 | https://github.com/alexcrichton/bufstream |
 | `bumpalo` | 3.20.4 | MIT OR Apache-2.0 | https://github.com/fitzgen/bumpalo |
 | `bytemuck` | 1.25.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/Lokathor/bytemuck |
 | `bytemuck_derive` | 1.12.1 | Zlib OR Apache-2.0 OR MIT | https://github.com/Lokathor/bytemuck |
@@ -101,6 +106,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `convert_case` | 0.11.0 | MIT | https://github.com/rutrum/convert-case |
 | `core_detect` | 1.0.0 | MIT/Apache-2.0 | https://github.com/thomcc/core_detect |
 | `core_maths` | 0.1.1 | MIT | https://github.com/robertbastian/core_maths |
+| `cpufeatures` | 0.2.17 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | `cpufeatures` | 0.3.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | `crc32fast` | 1.5.6 | MIT OR Apache-2.0 | https://github.com/srijs/rust-crc32fast |
 | `criterion` | 0.8.2 | Apache-2.0 OR MIT | https://github.com/criterion-rs/criterion.rs |
@@ -110,6 +116,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `crossbeam-epoch` | 0.9.21 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
 | `crossbeam-queue` | 0.3.14 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
 | `crossbeam-utils` | 0.8.23 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
+| `crypto-common` | 0.1.7 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | `crypto-common` | 0.2.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | `ctutils` | 0.4.9 | Apache-2.0 OR MIT | https://github.com/RustCrypto/utils |
 | `cursor-icon` | 1.2.0 | MIT OR Apache-2.0 OR Zlib | https://github.com/rust-windowing/cursor-icon |
@@ -123,6 +130,8 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `deranged` | 0.5.9 | MIT OR Apache-2.0 | https://github.com/jhpratt/deranged |
 | `derive_more` | 2.1.1 | MIT | https://github.com/JelteF/derive_more |
 | `derive_more-impl` | 2.1.1 | MIT | https://github.com/JelteF/derive_more |
+| `derive_utils` | 0.16.0 | Apache-2.0 OR MIT | https://github.com/taiki-e/derive_utils |
+| `digest` | 0.10.7 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | `digest` | 0.11.3 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | `displaydoc` | 0.2.7 | MIT OR Apache-2.0 | https://github.com/yaahc/displaydoc |
 | `dryoc` | 2.1.2 | MIT | https://github.com/brndnmtthws/dryoc |
@@ -140,6 +149,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `event-listener` | 5.4.2 | Apache-2.0 OR MIT | https://github.com/smol-rs/event-listener |
 | `event-listener-strategy` | 0.5.4 | Apache-2.0 OR MIT | https://github.com/smol-rs/event-listener-strategy |
 | `exr` | 1.74.3 | BSD-3-Clause | https://github.com/johannesvollmer/exrs |
+| `fallible-iterator` | 0.2.0 | MIT/Apache-2.0 | https://github.com/sfackler/rust-fallible-iterator |
 | `fallible-iterator` | 0.3.0 | MIT/Apache-2.0 | https://github.com/sfackler/rust-fallible-iterator |
 | `fallible-streaming-iterator` | 0.1.9 | MIT/Apache-2.0 | https://github.com/sfackler/fallible-streaming-iterator |
 | `fancy-regex` | 0.16.2 | MIT | https://github.com/fancy-regex/fancy-regex |
@@ -170,6 +180,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `futures-sink` | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs |
 | `futures-task` | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs |
 | `futures-util` | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs |
+| `generic-array` | 0.14.7 | MIT | https://github.com/fizyk20/generic-array.git |
 | `getrandom` | 0.3.4 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom |
 | `getrandom` | 0.4.4 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom |
 | `gif` | 0.14.2 | MIT OR Apache-2.0 | https://github.com/image-rs/image-gif |
@@ -196,6 +207,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `heapless` | 0.9.4 | MIT OR Apache-2.0 | https://github.com/rust-embedded/heapless |
 | `heck` | 0.5.0 | MIT OR Apache-2.0 | https://github.com/withoutboats/heck |
 | `hex` | 0.4.3 | MIT OR Apache-2.0 | https://github.com/KokaKiwi/rust-hex |
+| `hmac` | 0.13.0 | MIT OR Apache-2.0 | https://github.com/RustCrypto/MACs |
 | `home` | 0.5.12 | MIT OR Apache-2.0 | https://github.com/rust-lang/cargo |
 | `http` | 1.6.0 | MIT OR Apache-2.0 | https://github.com/hyperium/http |
 | `http-body` | 1.1.0 | MIT | https://github.com/hyperium/http-body |
@@ -224,6 +236,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `intl-memoizer` | 0.5.3 | Apache-2.0 OR MIT | https://github.com/projectfluent/fluent-rs |
 | `intl_pluralrules` | 7.0.2 | Apache-2.0/MIT | https://github.com/zbraniecki/pluralrules |
 | `inventory` | 0.3.26 | MIT OR Apache-2.0 | https://github.com/dtolnay/inventory |
+| `io-enum` | 1.3.0 | Apache-2.0 OR MIT | https://github.com/taiki-e/io-enum |
 | `itertools` | 0.13.0 | MIT OR Apache-2.0 | https://github.com/rust-itertools/itertools |
 | `itertools` | 0.14.0 | MIT OR Apache-2.0 | https://github.com/rust-itertools/itertools |
 | `itoa` | 1.0.19 | MIT OR Apache-2.0 | https://github.com/dtolnay/itoa |
@@ -243,17 +256,23 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `lock_api` | 0.4.14 | MIT OR Apache-2.0 | https://github.com/Amanieu/parking_lot |
 | `log` | 0.4.35 | MIT OR Apache-2.0 | https://github.com/rust-lang/log |
 | `loop9` | 0.1.5 | MIT | https://gitlab.com/kornelski/loop9.git |
+| `lru` | 0.18.5 | MIT | https://github.com/jeromefroe/lru-rs.git |
 | `lyon_geom` | 1.0.20 | MIT OR Apache-2.0 | https://github.com/nical/lyon |
 | `lyon_path` | 1.0.19 | MIT OR Apache-2.0 | https://github.com/nical/lyon |
 | `maybe-rayon` | 0.1.1 | MIT | https://github.com/shssoichiro/maybe-rayon |
+| `md-5` | 0.11.0 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
 | `memchr` | 2.8.4 | Unlicense OR MIT | https://github.com/BurntSushi/memchr |
 | `memmap2` | 0.9.12 | MIT OR Apache-2.0 | https://github.com/RazrFalcon/memmap2-rs |
 | `miniz_oxide` | 0.8.9 | MIT OR Zlib OR Apache-2.0 | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide |
 | `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide |
+| `mio` | 1.2.6 | MIT | https://github.com/tokio-rs/mio |
 | `miow` | 0.6.1 | MIT OR Apache-2.0 | https://github.com/yoshuawuyts/miow |
 | `moxcms` | 0.8.2 | BSD-3-Clause OR Apache-2.0 | https://github.com/awxkee/moxcms.git |
 | `multiversion` | 0.8.1 | MIT OR Apache-2.0 | https://github.com/calebzulawski/multiversion |
 | `multiversion-macros` | 0.8.1 | MIT OR Apache-2.0 | https://github.com/calebzulawski/multiversion |
+| `mysql` | 28.0.4 | MIT/Apache-2.0 | https://github.com/blackbeam/rust-mysql-simple |
+| `mysql_common` | 0.37.3 | MIT OR Apache-2.0 | https://github.com/blackbeam/rust_mysql_common |
+| `named_pipe` | 0.4.1 | MIT OR Apache-2.0 | https://github.com/blackbeam/named_pipe |
 | `native-tls` | 0.2.18 | MIT OR Apache-2.0 | https://github.com/rust-native-tls/rust-native-tls |
 | `new_debug_unreachable` | 1.0.6 | MIT | https://github.com/mbrubeck/rust-debug-unreachable |
 | `no_std_io2` | 0.9.4 | Apache-2.0 OR MIT | https://github.com/wcampbell0x2a/no-std-io2 |
@@ -280,8 +299,11 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `paste` | 1.0.15 | MIT OR Apache-2.0 | https://github.com/dtolnay/paste |
 | `pastey` | 0.1.1 | MIT OR Apache-2.0 | https://github.com/as1100k/pastey |
 | `pastey` | 0.2.3 | MIT OR Apache-2.0 | https://github.com/as1100k/pastey |
+| `pem` | 4.0.1 | MIT | https://github.com/jcreekmore/pem-rs.git |
 | `pem-rfc7468` | 1.0.0 | Apache-2.0 OR MIT | https://github.com/RustCrypto/formats |
 | `percent-encoding` | 2.3.2 | MIT OR Apache-2.0 | https://github.com/servo/rust-url/ |
+| `phf` | 0.13.1 | MIT | https://github.com/rust-phf/rust-phf |
+| `phf_shared` | 0.13.1 | MIT | https://github.com/rust-phf/rust-phf |
 | `pico-args` | 0.5.0 | MIT | https://github.com/RazrFalcon/pico-args |
 | `pin-project` | 1.2.0 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project |
 | `pin-project-internal` | 1.2.0 | Apache-2.0 OR MIT | https://github.com/taiki-e/pin-project |
@@ -296,6 +318,9 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `pollster` | 0.4.0 | Apache-2.0/MIT | https://github.com/zesterer/pollster |
 | `polycool` | 0.4.0 | MIT OR Apache-2.0 | https://github.com/linebender/kurbo |
 | `postage` | 0.5.0 | MIT | https://github.com/austinjones/postage-rs |
+| `postgres-native-tls` | 0.5.3 | MIT OR Apache-2.0 | https://github.com/rust-postgres/rust-postgres |
+| `postgres-protocol` | 0.6.13 | MIT OR Apache-2.0 | https://github.com/rust-postgres/rust-postgres |
+| `postgres-types` | 0.2.15 | MIT OR Apache-2.0 | https://github.com/rust-postgres/rust-postgres |
 | `potential_utf` | 0.1.6 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | `powerfmt` | 0.2.1 | MIT OR Apache-2.0 | https://github.com/jhpratt/powerfmt |
 | `ppv-lite86` | 0.2.21 | MIT OR Apache-2.0 | https://github.com/cryptocorrosion/cryptocorrosion |
@@ -335,9 +360,11 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `rustc-demangle` | 0.1.28 | MIT/Apache-2.0 | https://github.com/rust-lang/rustc-demangle |
 | `rustc-hash` | 2.1.5 | Apache-2.0 OR MIT | https://github.com/rust-lang/rustc-hash |
 | `rustls-pki-types` | 1.16.0 | MIT OR Apache-2.0 | https://github.com/rustls/pki-types |
+| `rustversion` | 1.0.23 | MIT OR Apache-2.0 | https://github.com/dtolnay/rustversion |
 | `rusty-fork` | 0.3.1 | MIT/Apache-2.0 | https://github.com/altsysrq/rusty-fork |
 | `ryu` | 1.0.23 | Apache-2.0 OR BSL-1.0 | https://github.com/dtolnay/ryu |
 | `same-file` | 1.0.6 | Unlicense/MIT | https://github.com/BurntSushi/same-file |
+| `saturating` | 0.1.0 | MIT | https://github.com/breeswish/saturating-rs |
 | `schannel` | 0.1.31 | MIT | https://github.com/steffengy/schannel-rs |
 | `schemars` | 1.2.3 | MIT | https://github.com/GREsau/schemars |
 | `schemars_derive` | 1.2.3 | MIT | https://github.com/GREsau/schemars |
@@ -352,7 +379,9 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `serde_json` | 1.0.157 | MIT OR Apache-2.0 | https://github.com/serde-rs/json |
 | `serde_spanned` | 1.1.3 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
 | `serde_urlencoded` | 0.7.1 | MIT/Apache-2.0 | https://github.com/nox/serde_urlencoded |
+| `sha1` | 0.10.7 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
 | `sha1_smol` | 1.0.1 | BSD-3-Clause | https://github.com/mitsuhiko/sha1-smol |
+| `sha2` | 0.10.9 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
 | `sha2` | 0.11.3 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
 | `sharded-slab` | 0.1.7 | MIT | https://github.com/hawkw/sharded-slab |
 | `signature` | 3.0.0 | Apache-2.0 OR MIT | https://github.com/RustCrypto/traits |
@@ -365,12 +394,14 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `slotmap` | 1.1.1 | Zlib | https://github.com/orlp/slotmap |
 | `smallvec` | 1.16.6 | MIT OR Apache-2.0 | https://github.com/smallvec/smallvec |
 | `smol_str` | 0.3.7 | MIT OR Apache-2.0 | https://github.com/rust-lang/rust-analyzer/tree/master/lib/smol_str |
+| `socket2` | 0.6.7 | MIT OR Apache-2.0 | https://github.com/rust-lang/socket2 |
 | `spin` | 0.10.1 | MIT | https://github.com/mvdnes/spin-rs.git |
 | `spin` | 0.9.9 | MIT | https://github.com/mvdnes/spin-rs.git |
 | `stable_deref_trait` | 1.2.1 | MIT OR Apache-2.0 | https://github.com/storyyeller/stable_deref_trait |
 | `static_assertions` | 1.1.0 | MIT OR Apache-2.0 | https://github.com/nvzqz/static-assertions-rs |
 | `streaming-iterator` | 0.1.9 | MIT OR Apache-2.0 | https://github.com/sfackler/streaming-iterator |
 | `strict-num` | 0.1.1 | MIT | https://github.com/RazrFalcon/strict-num |
+| `stringprep` | 0.1.5 | MIT/Apache-2.0 | https://github.com/sfackler/rust-stringprep |
 | `strsim` | 0.11.1 | MIT | https://github.com/rapidfuzz/strsim-rs |
 | `strum` | 0.28.0 | MIT | https://github.com/Peternator7/strum |
 | `strum_macros` | 0.28.0 | MIT | https://github.com/Peternator7/strum |
@@ -400,6 +431,10 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `tinystr` | 0.8.5 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | `tinytemplate` | 1.2.1 | Apache-2.0 OR MIT | https://github.com/bheisler/TinyTemplate |
 | `tinyvec` | 1.13.3 | Zlib OR Apache-2.0 OR MIT | https://github.com/Lokathor/tinyvec |
+| `tokio` | 1.54.2 | MIT | https://github.com/tokio-rs/tokio |
+| `tokio-native-tls` | 0.3.1 | MIT | https://github.com/tokio-rs/tls |
+| `tokio-postgres` | 0.7.19 | MIT OR Apache-2.0 | https://github.com/rust-postgres/rust-postgres |
+| `tokio-util` | 0.7.20 | MIT | https://github.com/tokio-rs/tokio |
 | `toml` | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
 | `toml_datetime` | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
 | `toml_edit` | 0.25.21+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
@@ -432,6 +467,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `tree-sitter-typescript` | 0.23.2 | MIT | https://github.com/tree-sitter/tree-sitter-typescript |
 | `tree-sitter-yaml` | 0.7.2 | MIT | https://github.com/tree-sitter-grammars/tree-sitter-yaml |
 | `ttf-parser` | 0.25.1 | MIT OR Apache-2.0 | https://github.com/harfbuzz/ttf-parser |
+| `twox-hash` | 2.1.5 | MIT | https://github.com/shepmaster/twox-hash |
 | `type-map` | 0.5.1 | MIT/Apache-2.0 | https://github.com/kardeiz/type-map |
 | `typenum` | 1.20.1 | MIT OR Apache-2.0 | https://github.com/paholg/typenum |
 | `unarray` | 0.1.4 | MIT OR Apache-2.0 | https://github.com/cameron1024/unarray |
@@ -440,6 +476,8 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `unicase` | 2.10.0 | MIT OR Apache-2.0 | https://github.com/seanmonstar/unicase |
 | `unicode-bidi` | 0.3.18 | MIT OR Apache-2.0 | https://github.com/servo/unicode-bidi |
 | `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/dtolnay/unicode-ident |
+| `unicode-normalization` | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/unicode-rs/unicode-normalization |
+| `unicode-properties` | 0.1.3 | MIT/Apache-2.0 | https://github.com/unicode-rs/unicode-properties |
 | `unicode-script` | 0.5.9 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-script |
 | `unicode-segmentation` | 1.14.0 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-segmentation |
 | `unicode-vo` | 0.1.0 | MIT/Apache-2.0 | https://github.com/RazrFalcon/unicode-vo |
@@ -464,6 +502,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `web-time` | 1.1.0 | MIT OR Apache-2.0 | https://github.com/daxpedda/web-time |
 | `weezl` | 0.1.12 | MIT OR Apache-2.0 | https://github.com/image-rs/weezl |
 | `which` | 8.0.7 | MIT | https://github.com/harryfei/which-rs.git |
+| `whoami` | 2.1.3 | Apache-2.0 OR BSL-1.0 OR MIT | https://github.com/ardaku/whoami |
 | `winapi` | 0.3.9 | MIT/Apache-2.0 | https://github.com/retep998/winapi-rs |
 | `winapi-util` | 0.1.11 | Unlicense OR MIT | https://github.com/BurntSushi/winapi-util |
 | `wincode` | 0.6.3 | Apache-2.0 | https://github.com/anza-xyz/wincode |

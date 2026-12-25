@@ -1,6 +1,7 @@
 //! One function per query, by domain. The SQL text is next to it.
 
 pub mod app_meta;
+pub mod connections;
 pub mod discovery;
 pub mod environments;
 pub mod files;
@@ -25,6 +26,7 @@ pub mod terminal;
 pub(crate) fn all() -> Vec<(&'static str, &'static str)> {
     [
         app_meta::ALL,
+        connections::ALL,
         discovery::ALL,
         environments::ALL,
         git::ALL,

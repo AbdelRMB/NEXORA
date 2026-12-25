@@ -242,6 +242,8 @@ pub struct Services {
     pub code_help: crate::code_help::CodeHelp,
     /// The HTTP requests of the projects.
     pub requests: crate::requests::RequestService,
+    /// The databases of the user.
+    pub databases: crate::databases::DatabaseService,
     /// The Docker engine of this computer.
     pub docker: nexora_docker::Docker,
     /// The snippets.
@@ -348,6 +350,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     let projects =
         crate::projects::Projects::new(db.clone(), discovery.clone(), settings.clone(), bus.clone());
     let store = Arc::new(vault());
+    let databases = crate::databases::DatabaseService::new(db.clone(), store.clone());
     // Tests never touch Google: the fake server of the registry answers.
     let server = (cfg!(test) || e2e().is_some()).then(registry_server);
     let assistant = crate::assistant::Assistant::new(store.clone(), server);
@@ -428,6 +431,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
             bus.clone(),
         ),
         snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
+        databases,
         docker: nexora_docker::Docker::new(docker_place()),
         requests: crate::requests::RequestService::new(
             db.clone(),

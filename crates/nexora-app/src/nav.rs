@@ -28,6 +28,8 @@ pub enum Page {
     Statistics,
     /// The Docker engine.
     Docker,
+    /// The databases of the user.
+    Databases,
     /// Extensions.
     Extensions,
     /// Settings: never hidden, so the sidebar can always be restored.
@@ -36,7 +38,7 @@ pub enum Page {
 
 impl Page {
     /// Every page, in the default order of the sidebar.
-    pub const ALL: [Page; 13] = [
+    pub const ALL: [Page; 14] = [
         Page::Dashboard,
         Page::Projects,
         Page::GitHub,
@@ -48,6 +50,7 @@ impl Page {
         Page::Search,
         Page::Statistics,
         Page::Docker,
+        Page::Databases,
         Page::Extensions,
         Page::Settings,
     ];
@@ -67,6 +70,7 @@ impl Page {
             Page::Search => "search",
             Page::Statistics => "statistics",
             Page::Docker => "docker",
+            Page::Databases => "databases",
             Page::Extensions => "extensions",
             Page::Settings => "settings",
         }
@@ -93,6 +97,7 @@ impl Page {
             Page::Search => IconName::Search,
             Page::Statistics => IconName::ChartColumn,
             Page::Docker => IconName::Box,
+            Page::Databases => IconName::Database,
             Page::Extensions => IconName::Blocks,
             Page::Settings => IconName::Settings,
         }
@@ -113,6 +118,7 @@ impl Page {
             Page::Search => msg!("shell-nav-search"),
             Page::Statistics => msg!("shell-nav-statistics"),
             Page::Docker => msg!("shell-nav-docker"),
+            Page::Databases => msg!("shell-nav-databases"),
             Page::Extensions => msg!("shell-nav-extensions"),
             Page::Settings => msg!("shell-nav-settings"),
         }

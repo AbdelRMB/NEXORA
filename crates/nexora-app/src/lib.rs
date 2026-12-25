@@ -4,6 +4,7 @@ pub mod assistant;
 mod chrome;
 pub mod code_help;
 pub mod commands;
+pub mod databases;
 pub mod deep;
 pub mod dependency_check;
 pub mod dialogs;

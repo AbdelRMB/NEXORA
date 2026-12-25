@@ -41,3 +41,12 @@ Activez *Docker* dans la page *Extensions* pour ajouter une page à la barre lat
 - Supprimer un conteneur demande une confirmation et garde ses volumes.
 
 Docker doit être installé et démarré. NEXORA ne se connecte jamais à un Docker distant.
+
+## Bases de données
+
+Activez *Bases de données* dans la page *Extensions* pour ajouter une page à la barre latérale. Elle ouvre un fichier SQLite, ou se connecte à un serveur PostgreSQL, MySQL ou MariaDB.
+
+- Cliquez sur une table pour voir ses 100 premières lignes, ou écrivez une requête puis `Ctrl+Entrée`. Une requête à la fois, 1 000 lignes au plus.
+- Une connexion est en lecture seule tant que vous ne cochez pas *Autoriser les requêtes qui modifient les données*. C’est une protection contre les erreurs : pour une base importante, utilisez aussi un compte qui n’a que le droit de lire.
+- Le mot de passe est gardé dans le coffre de Windows. Les requêtes écrites sont oubliées quand NEXORA se ferme.
+- Pour un serveur hors de votre ordinateur, cochez *Chiffrer la connexion (TLS) et vérifier le certificat du serveur*.

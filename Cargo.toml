@@ -40,6 +40,7 @@ nexora-ai = { path = "crates/nexora-ai" }
 nexora-registry = { path = "crates/nexora-registry" }
 nexora-requests = { path = "crates/nexora-requests" }
 nexora-docker = { path = "crates/nexora-docker" }
+nexora-databases = { path = "crates/nexora-databases" }
 nexora-environments = { path = "crates/nexora-environments" }
 nexora-search = { path = "crates/nexora-search" }
 nexora-syntax = { path = "crates/nexora-syntax" }
@@ -99,6 +100,12 @@ imara-diff = "0.2"
 yaml-rust2 = { version = "0.13", default-features = false }
 ureq = { version = "3", default-features = false, features = ["native-tls-no-default", "gzip"] }
 ed25519-dalek = "3"
+# The databases of the user. TLS is that of Windows, as for HTTP.
+mysql = { version = "28", default-features = false, features = ["minimal-rust", "native-tls"] }
+native-tls = "0.2"
+postgres-native-tls = "0.5"
+tokio = { version = "1", default-features = false, features = ["net", "rt", "time"] }
+tokio-postgres = "0.7"
 hex = "0.4"
 getrandom = "0.3"
 semver = "1"

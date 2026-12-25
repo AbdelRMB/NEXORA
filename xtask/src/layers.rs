@@ -90,6 +90,10 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
     ("nexora-registry", &["nexora-core"]),
     ("nexora-requests", &["nexora-core", "nexora-db"]),
     ("nexora-docker", &["nexora-core"]),
+    (
+        "nexora-databases",
+        &["nexora-core", "nexora-db", "nexora-secrets"],
+    ),
     ("nexora-tasks", &["nexora-core", "nexora-db"]),
     ("nexora-notes", &["nexora-core", "nexora-db"]),
     ("nexora-snippets", &["nexora-core", "nexora-db"]),
@@ -138,6 +142,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "nexora-registry",
             "nexora-requests",
             "nexora-docker",
+            "nexora-databases",
             "nexora-platform",
             "nexora-process",
             "nexora-secrets",

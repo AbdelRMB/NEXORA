@@ -1,0 +1,24 @@
+{
+  "$schema": "../schema/manifest.schema.json",
+  "id": "com.nexora.databases",
+  "name": "Databases",
+  "version": "1.0.0",
+  "engine": "^1.0",
+  "description": "SQLite, PostgreSQL and MySQL databases: tables, queries and rows.",
+  "author": "NEXORA",
+  "license": "LicenseRef-PolyForm-Strict-1.0.0",
+  "permissions": [
+    "storage:own"
+  ],
+  "contributes": {
+    "views": [
+      "databases"
+    ],
+    "commands": [
+      "nav.databases"
+    ]
+  },
+  "activationEvents": [
+    "onStartup"
+  ]
+}

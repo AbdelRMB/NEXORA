@@ -15,5 +15,6 @@ nexora-github = { workspace = true, features = ["fake"] }
 nexora-i18n.workspace = true
 nexora-platform = { workspace = true, features = ["automation"] }
 png.workspace = true
+rusqlite.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
