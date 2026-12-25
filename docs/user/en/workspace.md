@@ -1,0 +1,31 @@
+# Search, workspaces and dashboard
+
+## The palette
+
+`Ctrl+K` opens it from anywhere. Type a few letters to find a command, a project, a file, a task, a note, a branch or a setting. A prefix limits the search:
+
+| Prefix | Finds |
+|---|---|
+| `>` | Commands (`Ctrl+Shift+P`) |
+| `p:` | Projects |
+| `f:` | Files |
+| `b:`, `c:` | Branches and commits |
+| `s:` | Snippets |
+
+The *Search* page (`Ctrl+Shift+F`) shows every result, with filters by type, project and date.
+
+## Workspaces
+
+A workspace gathers projects, with its own dashboard, windows and terminals: one for work, one for your own projects, for instance. Switch with the button at the top left or `Ctrl+Alt+W`. *Settings › Workspaces* orders, copies, exports and deletes them. Deleting a workspace deletes no project.
+
+## Dashboard
+
+It is made of widgets: recent projects, Git, tasks, notes, GitHub, statistics… *Customize* adds, moves and resizes them, and offers ready-made layouts.
+
+## Notifications
+
+The bell at the top keeps the notifications of the last 30 days. *Settings › Notifications* chooses, for each kind, whether it shows in the window, in Windows, or not at all, and when not to disturb you.
+
+## Statistics
+
+They are off until you turn them on in *Statistics*: commits, time by project, languages. They are computed on your computer and stay there.

@@ -93,6 +93,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Liens `nexora://` : ouvrir un projet ou une page de NEXORA depuis une note, un document ou un navigateur. Un bouton à côté du chemin d’un projet copie son lien.
 - Installateur : choix du raccourci sur le bureau et des liens vers NEXORA.
 - Désinstallation : une case permet de supprimer aussi vos données et vos connexions. Sans elle, tout est conservé.
+- Guide utilisateur complet, en français et en anglais (`docs/user`).
 
 ### Corrigé
 

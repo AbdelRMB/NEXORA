@@ -1,0 +1,33 @@
+# Confidentialité et sécurité
+
+## Ce qui reste sur votre ordinateur
+
+Tout : la liste des projets, les tâches, les notes, les snippets, les paramètres et les statistiques sont dans une base locale. NEXORA n’a ni compte, ni serveur qui reçoit vos données, ni télémétrie.
+
+| Quoi | Où |
+|---|---|
+| Base, paramètres, sauvegardes | `%APPDATA%\NEXORA` |
+| Logs et fichiers temporaires | `%LOCALAPPDATA%\NEXORA` |
+| Connexion GitHub, clé Gemini, variables secrètes | Gestionnaire d’identification de Windows |
+
+## Ce qui passe par le réseau
+
+- GitHub, quand vous utilisez ses fonctions ou une fois connecté.
+- Le serveur des mises à jour, pour chercher une nouvelle version. Cela se désactive dans *Paramètres › Mises à jour*.
+- Google Gemini, seulement si vous avez ajouté une clé et appuyez sur ✨ : les modifications indexées sont envoyées pour rédiger le message.
+- Les remotes de vos dépôts, par Git : fetch, pull et push.
+- Ce que font d’eux-mêmes les programmes lancés dans un terminal et les serveurs de langage.
+
+## Effacer
+
+- *Paramètres › Confidentialité* efface l’historique de recherche, les notifications, les statistiques, ou toutes les connexions et les clés.
+- *Paramètres › Stockage* réinitialise NEXORA.
+- Le désinstallateur peut tout supprimer.
+
+## Liens
+
+Un lien `nexora://` peut venir de n’importe quelle page ou document. Il ne peut que montrer une page de NEXORA : il ne peut ni lancer une commande, ni modifier des données, ni ouvrir un fichier.
+
+## Signaler une faille
+
+Suivez la [politique de sécurité](../../../SECURITY.md) du projet. N’ouvrez pas d’issue publique.

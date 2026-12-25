@@ -1,0 +1,41 @@
+# Settings and keyboard shortcuts
+
+`Settings` has a search field that looks in every section. A setting you changed has a button that gives its default value back.
+
+| Section | What is in it |
+|---|---|
+| General | Language, start with Windows, first page, code editor |
+| Appearance | Theme, accent colour, size of the interface and of the text, sidebar |
+| Projects | Where to search, exclusions, tags |
+| Workspaces | Create, order, copy, export |
+| Git, GitHub | Behaviour of Git, Gemini key, accounts and permissions |
+| Terminal | Default shell, font, profiles |
+| Notifications | What to show, and where |
+| Keyboard shortcuts | Every shortcut, to change, export and import |
+| Privacy | What is kept, and how to erase it |
+| Storage | Space used, backups, reset |
+| Updates | Version, channel, what is new |
+| Advanced | Export and import of the settings, logs, diagnostic file |
+
+*Extensions* turns the parts of NEXORA you do not use off. Their data is kept.
+
+## Main shortcuts
+
+| Keys | Action |
+|---|---|
+| `Ctrl+K` | Palette |
+| `Ctrl+Shift+P` | Commands |
+| `Ctrl+P` | Go to a project; inside a project, to a file |
+| `Ctrl+Shift+F` | Search page |
+| `Ctrl+/` | List of the shortcuts |
+| `Ctrl+B`, `Ctrl+J`, `Ctrl+Alt+B` | Sidebar, bottom panel, details panel |
+| `Alt+Left`, `Alt+Right` | Back, forward |
+| `Ctrl+Shift+T` | New terminal |
+| `Ctrl+Shift+B` | Branches |
+| `Ctrl+Shift+N`, `Ctrl+Alt+N`, `Ctrl+Alt+S` | New task, note, snippet |
+| `Ctrl+Alt+W` | Switch workspace |
+| `Ctrl++`, `Ctrl+-`, `Ctrl+0` | Size of the interface |
+
+## Move to another computer
+
+*Settings › Advanced* exports the settings to a file. Paths, commands and secrets are left out: set them again on the other computer. Tasks and notes are not in that file: export the notes from their page. *Settings › Storage* makes a backup of the whole database.

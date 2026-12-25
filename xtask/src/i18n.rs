@@ -263,7 +263,8 @@ fn partial(catalogues: &Catalogues) -> Vec<(String, usize)> {
 pub fn check(list_unused: bool) -> Result<(), String> {
     let catalogues = read_catalogues()?;
     let (used, prefixes) = used_keys()?;
-    let found = problems(&catalogues, &used);
+    let mut found = problems(&catalogues, &used);
+    found.extend(guide_problems(&guide("en")?, &guide("fr")?));
     if list_unused {
         let defined: BTreeSet<String> = catalogues
             .get(SOURCE)
@@ -328,9 +329,59 @@ pub fn extract() -> Result<(), String> {
     Ok(())
 }
 
+/// The pages of the user guide in `lang`, by file name.
+fn guide(lang: &str) -> Result<BTreeMap<String, String>, String> {
+    let dir = tools::root().join("docs").join("user").join(lang);
+    let entries = fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut pages = BTreeMap::new();
+    for entry in entries.flatten() {
+        let text = fs::read_to_string(entry.path()).map_err(|e| e.to_string())?;
+        pages.insert(entry.file_name().to_string_lossy().into_owned(), text);
+    }
+    Ok(pages)
+}
+
+/// Where the two versions of the user guide went apart: a page in one
+/// language only, or not the same titles, list entries and table rows.
+fn guide_problems(en: &BTreeMap<String, String>, fr: &BTreeMap<String, String>) -> Vec<String> {
+    let shape = |text: &str| -> Vec<char> {
+        text.lines()
+            .filter_map(|l| {
+                let first = l.chars().next()?;
+                (first.is_ascii_digit() || "#|->".contains(first)).then_some(if first.is_ascii_digit() {
+                    '1'
+                } else {
+                    first
+                })
+            })
+            .collect()
+    };
+    let names: BTreeSet<&String> = en.keys().chain(fr.keys()).collect();
+    names
+        .into_iter()
+        .filter_map(|name| match (en.get(name), fr.get(name)) {
+            (Some(a), Some(b)) if shape(a) == shape(b) => None,
+            (Some(_), Some(_)) => Some(format!(
+                "user guide, {name}: titles, lists or tables differ between English and French"
+            )),
+            _ => Some(format!("user guide, {name}: exists in one language only")),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_two_guides_keep_the_same_shape() {
+        let page = |text: &str| BTreeMap::from([("a.md".to_string(), text.to_string())]);
+        let en = page("# A\n\nText.\n- one\n1. first\n");
+        let same = page("# B\nTexte.\n\n- un\n1. premier\n");
+        assert_eq!(guide_problems(&en, &same), Vec::<String>::new());
+        assert_eq!(guide_problems(&en, &page("# B\n- un\n- deux\n")).len(), 1);
+        assert_eq!(guide_problems(&en, &BTreeMap::new()).len(), 1);
+    }
 
     #[test]
     fn keys_are_found_in_source_and_prefixes_kept_apart() {

@@ -1,0 +1,41 @@
+# Paramètres et raccourcis clavier
+
+Le champ de recherche des paramètres cherche dans toutes les sections. Un paramètre que vous avez changé a un bouton qui lui rend sa valeur par défaut.
+
+| Section | Ce qu’elle contient |
+|---|---|
+| Général | Langue, démarrage avec Windows, première page, éditeur de code |
+| Apparence | Thème, couleur d’accent, taille de l’interface et du texte, barre latérale |
+| Projets | Où chercher, exclusions, tags |
+| Espaces de travail | Créer, ordonner, copier, exporter |
+| Git, GitHub | Comportement de Git, clé Gemini, comptes et autorisations |
+| Terminal | Shell par défaut, police, profils |
+| Notifications | Quoi montrer, et où |
+| Raccourcis clavier | Tous les raccourcis, à changer, exporter et importer |
+| Confidentialité | Ce qui est gardé, et comment l’effacer |
+| Stockage | Place occupée, sauvegardes, réinitialisation |
+| Mises à jour | Version, canal, nouveautés |
+| Avancé | Export et import des paramètres, logs, fichier de diagnostic |
+
+*Extensions* désactive les parties de NEXORA que vous n’utilisez pas. Leurs données sont conservées.
+
+## Raccourcis principaux
+
+| Touches | Action |
+|---|---|
+| `Ctrl+K` | Palette |
+| `Ctrl+Maj+P` | Commandes |
+| `Ctrl+P` | Aller à un projet ; dans un projet, à un fichier |
+| `Ctrl+Maj+F` | Page de recherche |
+| `Ctrl+/` | Liste des raccourcis |
+| `Ctrl+B`, `Ctrl+J`, `Ctrl+Alt+B` | Barre latérale, panneau du bas, panneau de détails |
+| `Alt+Gauche`, `Alt+Droite` | Retour, suivant |
+| `Ctrl+Maj+T` | Nouveau terminal |
+| `Ctrl+Maj+B` | Branches |
+| `Ctrl+Maj+N`, `Ctrl+Alt+N`, `Ctrl+Alt+S` | Nouvelle tâche, note, nouveau snippet |
+| `Ctrl+Alt+W` | Changer d’espace de travail |
+| `Ctrl++`, `Ctrl+-`, `Ctrl+0` | Taille de l’interface |
+
+## Passer à un autre ordinateur
+
+*Paramètres › Avancé* exporte les paramètres dans un fichier. Les chemins, les commandes et les secrets n’y sont pas : réglez-les de nouveau sur l’autre ordinateur. Les tâches et les notes n’y sont pas non plus : exportez les notes depuis leur page. *Paramètres › Stockage* sauvegarde toute la base.
