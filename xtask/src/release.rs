@@ -9,7 +9,7 @@ use nexora_secrets::{Secret, Store};
 use nexora_updates::manifest::{self, Channel, Installer, Installers, Notes, Release, SecretKey};
 use nexora_updates::server::sha256_file;
 
-use crate::{package, sbom, tools};
+use crate::{package, sbom, tools, winget};
 
 /// Vault entry of the private key, on the computer that publishes.
 const KEY_SERVICE: &str = "NEXORA-release";
@@ -99,9 +99,8 @@ fn build(args: &[String]) -> Result<Built, String> {
             "NEXORA_GITHUB_CLIENT_ID is not set (.env): this version could not connect to GitHub".into(),
         );
     }
-    if tools::build_var("NEXORA_UPDATE_URL").is_none() {
-        return Err("NEXORA_UPDATE_URL is not set (.env): this version would never look for updates".into());
-    }
+    let url = tools::build_var("NEXORA_UPDATE_URL")
+        .ok_or("NEXORA_UPDATE_URL is not set (.env): this version would never look for updates")?;
     let key = signing_key()?;
     let embedded = std::fs::read_to_string(public_key_file())
         .map_err(|_| "no build/update-key.pub: run cargo xtask keygen")?;
@@ -135,6 +134,7 @@ fn build(args: &[String]) -> Result<Built, String> {
     for file in &manifests {
         std::fs::write(out.join(file), &signed).map_err(|e| e.to_string())?;
     }
+    winget::write(&version, &release.installers, &url, &out)?;
     let inventory = sbom::write()?;
     let name = inventory.file_name().ok_or("inventory without a name")?;
     std::fs::copy(&inventory, out.join(name)).map_err(|e| e.to_string())?;

@@ -582,7 +582,7 @@ Le Client ID GitHub public et la version sont injectés à la compilation (varia
 - Les **paramètres utilisateur** sont stockés en base (table `settings`) et exportables en JSON, sans secrets.
 - Les paramètres sont **déclarés par chaque module** dans un registre typé (clé, type, défaut, validation, catégorie). L'écran de paramètres est généré à partir de ce registre.
 - Paramètres de découverte principaux : mode (`full_computer` par défaut, `selected_roots`), disques inclus et exclus, inclusion des disques amovibles, des lecteurs réseau et de WSL, exclusions, détection des projets sans Git, dépôts imbriqués, fréquence du re-scan complet, priorité du scan.
-- Un mode **portable** (données à côté de l'exécutable) est envisagé après la V1.
+- La version **portable** (`cargo xtask package --portable`) garde ses données à côté de l'exécutable, dans `nexora-data`.
 
 ## 16. Base de données
 

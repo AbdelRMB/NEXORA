@@ -138,7 +138,7 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
             title: Some(crate::startup::APP_TITLE.into()),
             ..Default::default()
         }),
-        app_id: Some(crate::startup::APP_ID.into()),
+        app_id: Some(crate::startup::app_id()),
         ..Default::default()
     };
     nexora_ui::scale::set(scale_from(&services.settings));

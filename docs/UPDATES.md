@@ -84,6 +84,12 @@ Sans signature, Windows SmartScreen avertit à l'installation. Pour signer :
 
 La clé privée du certificat ne va jamais dans le dépôt, ni dans `.env`. La réputation SmartScreen se construit avec les téléchargements : l'avertissement peut rester un temps après la première version signée. En cas de détection à tort par Windows Defender, envoyer le fichier à <https://www.microsoft.com/wdsi/filesubmission>.
 
+## Autres paquets
+
+- **Portable** : `cargo xtask package --portable`. L'archive n'est pas envoyée par `publish`. Mettre à jour une copie portable consiste à remplacer `nexora.exe`.
+- **winget** : `release` écrit les manifestes dans `target/release/update/winget`. Les vérifier (`winget validate --manifest <dossier>`), les essayer, puis les proposer au dépôt `microsoft/winget-pkgs`. Rien ne les envoie.
+- **MSI** : pas de paquet. L'outil habituel (WiX) n'a pas une licence acceptée par le projet. En entreprise, l'installateur s'utilise en silencieux : `/S`, avec `/D=<dossier>` en dernier.
+
 ## Publier une version
 
 1. Vérifier que la section `[Non publié]` de `CHANGELOG.md` décrit tout ce qui change ; `cargo xtask changelog` affiche le brouillon des commits depuis la dernière version pour n'oublier rien.

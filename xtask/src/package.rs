@@ -15,6 +15,55 @@ pub fn run(user: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// `target/release/nexora-<version>-x64-portable.zip`: the program, and the
+/// file that makes it keep its data beside itself.
+pub fn portable() -> Result<(), String> {
+    let version = version()?;
+    build()?;
+    let release = tools::root().join("target").join("release");
+    sign(&release.join("nexora.exe"))?;
+    let staging = release.join("portable");
+    let folder = staging.join("NEXORA");
+    let error = |e: std::io::Error| format!("{}: {e}", folder.display());
+    if staging.exists() {
+        std::fs::remove_dir_all(&staging).map_err(error)?;
+    }
+    std::fs::create_dir_all(&folder).map_err(error)?;
+    std::fs::copy(release.join("nexora.exe"), folder.join("nexora.exe")).map_err(error)?;
+    for name in ["LICENSE", "THIRD_PARTY_NOTICES.md"] {
+        std::fs::copy(tools::root().join(name), folder.join(name)).map_err(error)?;
+    }
+    std::fs::write(
+        folder.join("nexora.portable"),
+        "NEXORA keeps its data in the folder nexora-data, beside this file.\r\n\
+         NEXORA garde ses données dans le dossier nexora-data, à côté de ce fichier.\r\n",
+    )
+    .map_err(error)?;
+    let out = release.join(format!("nexora-{version}-x64-portable.zip"));
+    if out.exists() {
+        std::fs::remove_file(&out).map_err(error)?;
+    }
+    // The archiver of Windows: the one of Git does not write zip files.
+    let tar = Path::new(&std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()))
+        .join("System32")
+        .join("tar.exe");
+    tools::run(
+        &tar.to_string_lossy(),
+        &[
+            "-a",
+            "-c",
+            "-f",
+            &out.to_string_lossy(),
+            "-C",
+            &staging.to_string_lossy(),
+            "NEXORA",
+        ],
+    )?;
+    std::fs::remove_dir_all(&staging).map_err(error)?;
+    println!("{}", out.display());
+    Ok(())
+}
+
 /// The release build of `nexora.exe`: the same sources give the same file,
 /// and the folders of this computer are not in it.
 pub fn build() -> Result<(), String> {

@@ -16,6 +16,10 @@ There are two installers. They hold the same application:
 
 The installer lets you choose a desktop shortcut and the *Links to NEXORA*: a `nexora://` link then opens a project or a page. A link only shows a page; it never runs anything.
 
+### Portable version
+
+The archive `nexora-…-x64-portable.zip` needs no installation: extract it, on a USB stick for instance, and start `nexora.exe`. Your data stays in the folder `nexora-data`, beside the program. Your connections stay in the vault of each computer: you connect again elsewhere. This version does not update itself: replace `nexora.exe` with the new one.
+
 ### If Windows warns you
 
 Windows SmartScreen warns about applications it does not know yet: *Windows protected your PC*. Only go on if you downloaded the installer from the official address of the project: select *More info*, then *Run anyway*.

@@ -227,6 +227,16 @@ impl SettingsView {
             transfer: (section == SettingsSection::Advanced)
                 .then(|| cx.new(|_| SettingsTransfer::new(services.settings.clone(), shell.clone()))),
             generic: generic_keys(section)
+                .map(|keys| match keys {
+                    // Windows never starts a copy that can be moved.
+                    [first, rest @ ..]
+                        if *first == definitions::START_WITH_SYSTEM
+                            && crate::startup::portable().is_some() =>
+                    {
+                        rest
+                    }
+                    all => all,
+                })
                 .map(|keys| cx.new(|cx| GenericSettings::new(&services, keys, window, cx))),
             size: (section == SettingsSection::Appearance)
                 .then(|| cx.new(|cx| GenericSettings::new(&services, APPEARANCE_SIZE, window, cx))),

@@ -94,6 +94,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Installateur : choix du raccourci sur le bureau et des liens vers NEXORA.
 - Désinstallation : une case permet de supprimer aussi vos données et vos connexions. Sans elle, tout est conservé.
 - Guide utilisateur complet, en français et en anglais (`docs/user`).
+- Version portable : une archive qui garde ses données à côté du programme.
 
 ### Corrigé
 

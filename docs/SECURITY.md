@@ -122,6 +122,11 @@ Aucune commande Git ne peut attendre des identifiants : `GIT_TERMINAL_PROMPT=0`,
 - La base, les événements et les logs ne contiennent jamais de secret. Le type `Secret` ne s'affiche jamais (`***`).
 - Tous les logs passent par le masquage, qui remplace les tokens GitHub, les en-têtes `Authorization`, les jetons `Bearer`, les clés privées et les identifiants dans les URL. Un test vérifie qu'aucun token d'un corpus d'exemples n'apparaît dans la sortie.
 
+## Version portable
+
+- Ses données sont lisibles par quiconque a le support qui les porte : aucun chiffrement propre.
+- Les jetons n'y sont jamais : ils sont dans le coffre de Windows, sous un autre nom que ceux de NEXORA installé.
+
 ## Liens `nexora://`
 
 - N’importe quelle page web peut ouvrir un tel lien : il ne fait que montrer une page. Aucun lien ne lance, ne modifie ni n’ouvre un fichier.

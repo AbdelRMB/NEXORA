@@ -16,6 +16,10 @@ Il existe deux installateurs. Ils contiennent la même application :
 
 L’installateur propose un raccourci sur le bureau et les *Liens vers NEXORA* : un lien `nexora://` ouvre alors un projet ou une page. Un lien ne fait que montrer une page, il ne lance jamais rien.
 
+### Version portable
+
+L’archive `nexora-…-x64-portable.zip` s’utilise sans installation : décompressez-la, sur une clé USB par exemple, et lancez `nexora.exe`. Les données restent dans le dossier `nexora-data`, à côté du programme. Vos connexions, elles, restent dans le coffre de chaque ordinateur : il faut se connecter de nouveau ailleurs. Cette version ne se met pas à jour seule : remplacez `nexora.exe` par le nouveau.
+
 ### Si Windows vous avertit
 
 Windows SmartScreen signale les applications qu’il ne connaît pas encore : *Windows a protégé votre ordinateur*. Ne continuez que si vous avez téléchargé l’installateur à l’adresse officielle du projet : choisissez *Informations complémentaires*, puis *Exécuter quand même*.

@@ -1,6 +1,7 @@
 //! What runs before the window: data folders, a pending restore, the
 //! database and its migrations, the settings, discovery.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime};
@@ -27,11 +28,36 @@ pub const APP_ID: &str = if cfg!(debug_assertions) {
     "com.nexora.app"
 };
 
-/// The folder-independent identity of a run driven by the end-to-end tests:
-/// [`APP_ID`] followed by the value of [`ENV_E2E`].
+/// The identity of this copy for Windows: a run of the end-to-end tests has
+/// its own (the value of [`ENV_E2E`]), and so has a portable copy, that can
+/// be open at the same time as the installed one.
 #[must_use]
 pub fn app_id() -> String {
-    e2e().map_or_else(|| APP_ID.to_string(), |run| format!("{APP_ID}.e2e.{run}"))
+    match e2e() {
+        Some(run) => format!("{APP_ID}.e2e.{run}"),
+        None if portable().is_some() => format!("{APP_ID}.portable"),
+        None => APP_ID.to_string(),
+    }
+}
+
+/// The file beside `nexora.exe` that makes the copy portable.
+pub const PORTABLE_FILE: &str = "nexora.portable";
+/// The folder of the data of a portable copy, beside `nexora.exe`.
+pub const PORTABLE_DIR: &str = "nexora-data";
+
+/// Where a portable copy keeps its files; `None` for the other copies.
+#[must_use]
+pub fn portable() -> Option<&'static Path> {
+    static PORTABLE: std::sync::LazyLock<Option<PathBuf>> = std::sync::LazyLock::new(|| {
+        std::env::current_exe()
+            .ok()
+            .and_then(|exe| portable_in(exe.parent()?))
+    });
+    PORTABLE.as_deref()
+}
+
+fn portable_in(dir: &Path) -> Option<PathBuf> {
+    dir.join(PORTABLE_FILE).is_file().then(|| dir.join(PORTABLE_DIR))
 }
 
 /// Set by the end-to-end tests to the name of their run. Development builds
@@ -86,7 +112,7 @@ pub fn system_toasts(paths: &AppPaths) -> Option<nexora_platform::toast::Toasts>
             tracing::warn!(error = %e, "cannot write the icon of the notifications");
         }
     }
-    nexora_platform::toast::Toasts::register(APP_ID, APP_TITLE, &icon)
+    nexora_platform::toast::Toasts::register(&app_id(), APP_TITLE, &icon)
         .map_err(|e| tracing::warn!(error = %e, "no notifications of Windows"))
         .ok()
 }
@@ -401,8 +427,12 @@ pub fn erase() -> i32 {
         Ok(Acquired::AlreadyRunning) => return 2,
         Err(_) => return 1,
     };
-    let known = |key: &str| key != ENV_DATA_DIR || e2e().is_some();
-    AppPaths::resolve(|key| known(key).then(|| std::env::var(key).ok()).flatten())
+    let known = |key: &str| match portable() {
+        Some(dir) if key == ENV_DATA_DIR => Some(dir.display().to_string()),
+        _ if key == ENV_DATA_DIR && e2e().is_none() => None,
+        _ => std::env::var(key).ok(),
+    };
+    AppPaths::resolve(known)
         .and_then(|paths| crate::storage::erase(&paths, &vault()))
         .map_or(1, |()| 0)
 }
@@ -411,6 +441,9 @@ pub fn erase() -> i32 {
 fn vault() -> nexora_secrets::Store {
     if cfg!(test) || e2e().is_some() {
         nexora_secrets::Store::memory()
+    } else if portable().is_some() {
+        // Its accounts are not those of the installed application.
+        nexora_secrets::Store::system_for(&format!("{}-portable", nexora_secrets::SERVICE_NAME))
     } else {
         nexora_secrets::Store::system()
     }
@@ -469,11 +502,7 @@ fn terminal_manager(settings: &Arc<Registry>, bus: &Bus, paths: &AppPaths) -> ne
             sessions: count(&limits, keys::TERMINAL_MAX_SESSIONS),
             scrollback_mb: count(&limits, keys::TERMINAL_SCROLLBACK),
         })
-        .with_home(|| {
-            Some(home_dir())
-                .filter(|h| !h.is_empty())
-                .map(std::path::PathBuf::from)
-        })
+        .with_home(|| Some(home_dir()).filter(|h| !h.is_empty()).map(PathBuf::from))
 }
 
 impl Services {
@@ -516,7 +545,7 @@ impl Services {
     /// the database (which publishes [`DATABASE_DAMAGED`] on failure), and
     /// discovery (a scan at startup, then its periodic work).
     pub fn start_background(&self) {
-        if e2e().is_none() {
+        if e2e().is_none() && portable().is_none() {
             self.follow_autostart();
         }
         crate::notifications::start(
@@ -695,6 +724,14 @@ pub fn wait_for_previous_instance(args: &[String]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_beside_the_program_makes_it_portable() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(portable_in(dir.path()), None);
+        std::fs::write(dir.path().join(PORTABLE_FILE), "").unwrap();
+        assert_eq!(portable_in(dir.path()), Some(dir.path().join("nexora-data")));
+    }
 
     #[test]
     fn an_end_to_end_test_only_reaches_this_computer() {
