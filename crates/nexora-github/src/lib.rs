@@ -28,6 +28,7 @@ mod releases;
 mod repo_admin;
 mod repos;
 mod review;
+mod rulesets;
 mod runs;
 mod search;
 mod slots;
@@ -84,6 +85,7 @@ pub use repos::{
     valid_name,
 };
 pub use review::{DraftComment, ReviewEvent, ReviewState, ReviewThread, Side, ThreadComment, suggestion};
+pub use rulesets::{Branches, MAX_APPROVALS, ProtectedBranch, Rule, Ruleset, RulesetDraft};
 pub use runs::{Job, JobLog, Run, RunFilter, RunRepository, RunState, RunStatusFilter, Step, branch_state};
 pub use search::{CachedSubject, Concern, FoundPull};
 pub use workflows::{InputKind, Workflow, WorkflowInput, dispatch_inputs};

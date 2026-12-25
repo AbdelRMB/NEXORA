@@ -1531,3 +1531,54 @@ fn who_has_access_is_read_and_changed() {
     assert_eq!(bodies[3], json!({"permissions": "triage"}));
     assert_eq!(bodies[5], json!({"permission": "push"}));
 }
+
+#[test]
+fn branches_are_protected() {
+    use crate::{Rule, RulesetDraft};
+    use serde_json::json;
+    let gh = github(1);
+    let at = |rest: &str| format!("/repos/octo/repo-1{rest}");
+    gh.with(|s| {
+        s.routes.extend([
+            (at("/rulesets"), json!([{"id": 7}, {"id": 8}])),
+            (
+                at("/rulesets/7"),
+                json!({"id": 7, "name": "main", "target": "branch", "source_type": "Repository",
+                    "enforcement": "active", "rules": [{"type": "deletion"}]}),
+            ),
+            (
+                at("/rulesets/8"),
+                json!({"id": 8, "name": "all", "target": "branch", "source_type": "Organization", "rules": []}),
+            ),
+            (at("/branches"), json!([{"name": "main"}, {"name": "by-ruleset"}])),
+            (at("/branches/main/protection"), json!({"required_signatures": {"enabled": true}})),
+        ]);
+        for route in ["POST /rulesets", "PUT /rulesets/7", "DELETE /rulesets/7", "DELETE /branches/main/protection"] {
+            let (method, path) = route.split_once(' ').unwrap();
+            s.write_routes
+                .insert(format!("{method} {}", at(path)), (200, json!({})));
+        }
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let (c, owner, name) = (&f.client, "octo", "repo-1");
+    let rulesets = c.rulesets(owner, name).unwrap();
+    assert_eq!(rulesets[0].draft.rules, [Rule::Deletion]);
+    assert!(rulesets[1].inherited);
+    let branches = c.protected_branches(owner, name).unwrap();
+    assert_eq!(branches.len(), 1);
+    assert!(branches[0].rules.contains(&Rule::Signatures));
+    let draft = RulesetDraft {
+        name: "new".into(),
+        ..RulesetDraft::default()
+    };
+    c.save_ruleset(owner, name, None, &draft).unwrap();
+    c.save_ruleset(owner, name, Some(&rulesets[0]), &draft).unwrap();
+    // That of the organization is changed there.
+    assert!(c.save_ruleset(owner, name, Some(&rulesets[1]), &draft).is_err());
+    c.delete_ruleset(owner, name, 7).unwrap();
+    c.unprotect_branch(owner, name, "main").unwrap();
+    assert!(c.unprotect_branch(owner, name, "a..b").is_err());
+    let sent = gh.with(|s| s.writes[0].2.clone());
+    assert_eq!(sent["enforcement"], "disabled");
+}

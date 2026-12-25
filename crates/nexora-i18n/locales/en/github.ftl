@@ -1026,3 +1026,64 @@ github-people-removeTeam = Its members lose the access this team gave them.
 github-people-cancel = Cancel the invitation of { $name }
 github-people-cancelTitle = Cancel the invitation of { $name }?
 github-people-cancelAction = Cancel the invitation
+github-admin-protection = Branches
+github-rule-deletion = Prevent deletion
+github-rule-forcePush = Block force pushes
+github-rule-linear = Require a linear history (no merge commit)
+github-rule-signatures = Require signed commits
+github-rule-pullRequest = Require a pull request
+github-rule-staleReviews = Dismiss approvals after a new commit
+github-rule-codeOwners = Require the approval of the code owners
+github-rule-threads = Require resolved conversations
+github-rule-checks = Require checks to succeed
+github-rule-upToDate = Require the branch to be up to date
+github-rule-approvals =
+    { $count ->
+        [one] Pull request with { $count } approval
+       *[other] Pull request with { $count } approvals
+    }
+github-protection-hint = A ruleset says what is refused on the branches it covers.
+github-protection-new = New ruleset
+github-protection-rulesets = Rulesets
+github-protection-noRuleset = No ruleset protects the branches.
+github-protection-older = Classic branch protection
+github-protection-name = Name of the ruleset
+github-protection-active = Active
+github-protection-branches = Branches covered
+github-protection-default = Default branch
+github-protection-all = All branches
+github-protection-named = Chosen by name
+github-protection-namedHint = Separated by commas; * stands for any text.
+github-protection-approvals = Approvals required
+github-protection-checks = Names of the checks
+github-protection-checksHint = As they appear on a pull request, separated by commas.
+github-protection-badName = A name is required, of 100 characters at most.
+github-protection-badBranches = Write at least one valid branch name.
+github-protection-badChecks = Write the name of at least one check.
+github-protection-others =
+    { $count ->
+        [one] This ruleset has another rule that NEXORA does not show: it is kept.
+       *[other] This ruleset has { $count } other rules that NEXORA does not show: they are kept.
+    }
+github-protection-more =
+    { $count ->
+        [one] { $count } other rule
+       *[other] { $count } other rules
+    }
+github-protection-nothing = No rule
+github-protection-save = Save the ruleset
+github-protection-saved = Ruleset { $name } saved
+github-protection-on = Active
+github-protection-off = Disabled
+github-protection-inherited = Organization
+github-protection-notBranches = Not for branches
+github-protection-edit = Edit { $name }
+github-protection-delete = Delete { $name }
+github-protection-deleteTitle = Delete the ruleset { $name }?
+github-protection-deleteAction = Remove the protection
+github-protection-deleteWhat = What it refused becomes possible at once, force pushes and deletions included.
+github-protection-deleted = Ruleset { $name } deleted
+github-protection-unprotect = Remove the protection of { $name }
+github-protection-unprotectTitle = Remove the protection of { $name }?
+github-protection-unprotected = { $name } is no longer protected
+github-protection-names = Names of the branches

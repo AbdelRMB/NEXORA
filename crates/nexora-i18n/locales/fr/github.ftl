@@ -1027,3 +1027,64 @@ github-people-removeTeam = Ses membres perdent l’accès que cette équipe leur
 github-people-cancel = Annuler l’invitation de { $name }
 github-people-cancelTitle = Annuler l’invitation de { $name } ?
 github-people-cancelAction = Annuler l’invitation
+github-admin-protection = Branches
+github-rule-deletion = Empêcher la suppression
+github-rule-forcePush = Bloquer les push forcés
+github-rule-linear = Exiger un historique linéaire (sans commit de merge)
+github-rule-signatures = Exiger des commits signés
+github-rule-pullRequest = Exiger une pull request
+github-rule-staleReviews = Annuler les approbations après un nouveau commit
+github-rule-codeOwners = Exiger l’approbation des propriétaires du code
+github-rule-threads = Exiger que les conversations soient résolues
+github-rule-checks = Exiger la réussite des checks
+github-rule-upToDate = Exiger une branche à jour
+github-rule-approvals =
+    { $count ->
+        [one] Pull request avec { $count } approbation
+       *[other] Pull request avec { $count } approbations
+    }
+github-protection-hint = Un ruleset dit ce qui est refusé sur les branches qu’il couvre.
+github-protection-new = Nouveau ruleset
+github-protection-rulesets = Rulesets
+github-protection-noRuleset = Aucun ruleset ne protège les branches.
+github-protection-older = Protection classique des branches
+github-protection-name = Nom du ruleset
+github-protection-active = Actif
+github-protection-branches = Branches couvertes
+github-protection-default = Branche par défaut
+github-protection-all = Toutes les branches
+github-protection-named = Choisies par nom
+github-protection-namedHint = Séparées par des virgules ; * remplace n’importe quel texte.
+github-protection-approvals = Approbations requises
+github-protection-checks = Noms des checks
+github-protection-checksHint = Tels qu’ils s’affichent sur une pull request, séparés par des virgules.
+github-protection-badName = Un nom est obligatoire, de 100 caractères au plus.
+github-protection-badBranches = Écrivez au moins un nom de branche valide.
+github-protection-badChecks = Écrivez le nom d’au moins un check.
+github-protection-others =
+    { $count ->
+        [one] Ce ruleset a une autre règle que NEXORA n’affiche pas : elle est conservée.
+       *[other] Ce ruleset a { $count } autres règles que NEXORA n’affiche pas : elles sont conservées.
+    }
+github-protection-more =
+    { $count ->
+        [one] { $count } autre règle
+       *[other] { $count } autres règles
+    }
+github-protection-nothing = Aucune règle
+github-protection-save = Enregistrer le ruleset
+github-protection-saved = Ruleset { $name } enregistré
+github-protection-on = Actif
+github-protection-off = Désactivé
+github-protection-inherited = Organisation
+github-protection-notBranches = Hors branches
+github-protection-edit = Modifier { $name }
+github-protection-delete = Supprimer { $name }
+github-protection-deleteTitle = Supprimer le ruleset { $name } ?
+github-protection-deleteAction = Retirer la protection
+github-protection-deleteWhat = Ce qu’elle refusait devient possible aussitôt, push forcés et suppressions compris.
+github-protection-deleted = Ruleset { $name } supprimé
+github-protection-unprotect = Retirer la protection de { $name }
+github-protection-unprotectTitle = Retirer la protection de { $name } ?
+github-protection-unprotected = { $name } n’est plus protégée
+github-protection-names = Noms des branches

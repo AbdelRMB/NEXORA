@@ -3,6 +3,7 @@
 
 use nexora_core::{AppError, ErrorCode};
 use nexora_github::{Attention, Invitation, Member, Priority, RepoSettings, Role, Stars, Watch, key};
+use nexora_github::{ProtectedBranch, Ruleset, RulesetDraft};
 
 use super::GitHubService;
 use super::desktop::same_form;
@@ -82,6 +83,28 @@ pub enum PeopleChange {
     Invitation(i64, Option<Role>),
     /// A team.
     Team(String, Option<Role>),
+}
+
+/// How the branches of a repository are protected.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RepoProtection {
+    /// The account administers the repository.
+    pub admin: bool,
+    /// The rulesets.
+    pub rulesets: Vec<Ruleset>,
+    /// The branches with the older protection.
+    pub branches: Vec<ProtectedBranch>,
+}
+
+/// A change of the protection of the branches.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ProtectionChange {
+    /// A ruleset changed, or a new one.
+    Save(Option<Box<Ruleset>>, RulesetDraft),
+    /// A ruleset deleted.
+    Delete(i64),
+    /// The older protection of a branch removed.
+    Unprotect(String),
 }
 
 impl GitHubService {
@@ -319,6 +342,50 @@ impl GitHubService {
             PeopleChange::Member(login, None) => c.remove_member(owner, name, login),
             PeopleChange::Invitation(id, role) => c.set_invitation(owner, name, *id, *role),
             PeopleChange::Team(team, role) => c.set_team(owner, name, team, *role),
+        }
+    }
+
+    /// How the branches of the repository of a project are protected. Only
+    /// an administrator may read the older protection.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `GITHUB_*`.
+    pub fn repo_protection(&self, project_id: &str) -> Result<RepoProtection, AppError> {
+        let item = self.project(project_id)?;
+        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let admin = c
+            .repository(Priority::User, owner, name, false)?
+            .permissions
+            .admin;
+        std::thread::scope(|s| {
+            let rulesets = s.spawn(|| c.rulesets(owner, name));
+            let branches = if admin {
+                c.protected_branches(owner, name)?
+            } else {
+                Vec::new()
+            };
+            Ok(RepoProtection {
+                admin,
+                rulesets: joined(rulesets)?,
+                branches,
+            })
+        })
+    }
+
+    /// Changes how the branches of the repository of a project are
+    /// protected.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, `INVALID_ARGUMENT` (parameter `field`), `GITHUB_*`.
+    pub fn change_protection(&self, project_id: &str, change: &ProtectionChange) -> Result<(), AppError> {
+        let item = self.project(project_id)?;
+        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        match change {
+            ProtectionChange::Save(ruleset, draft) => c.save_ruleset(owner, name, ruleset.as_deref(), draft),
+            ProtectionChange::Delete(id) => c.delete_ruleset(owner, name, *id),
+            ProtectionChange::Unprotect(branch) => c.unprotect_branch(owner, name, branch),
         }
     }
 }

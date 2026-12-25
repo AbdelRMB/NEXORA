@@ -1124,6 +1124,7 @@ fn shared(world: &World) {
         for route in [
             "PUT /repos/octo/demo/collaborators/bob",
             "PUT /repos/octo/demo/collaborators/leo",
+            "PUT /repos/octo/demo/rulesets/7",
         ] {
             s.write_routes.insert(route.into(), (200, json!({})));
         }
@@ -1183,5 +1184,61 @@ fn who_has_access_to_a_repository_is_managed() {
     app.gone(&app.t(&msg!("github-people-removeTitle", name = "bob")));
     app.press(Key::Escape);
     app.gone(&app.t(&msg!("github-admin-titleOf", name = "octo/demo")));
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_branches_of_a_repository_are_protected() {
+    let world = World::new();
+    world.repository("demo");
+    shared(&world);
+    let at = |rest: &str| format!("/repos/octo/demo{rest}");
+    world.github.with(|s| {
+        s.routes.extend([
+            (at("/rulesets"), json!([{"id": 7}, {"id": 8}])),
+            (
+                at("/rulesets/7"),
+                json!({"id": 7, "name": "Main branch", "target": "branch", "source_type": "Repository",
+                    "enforcement": "active",
+                    "conditions": {"ref_name": {"include": ["refs/heads/main", "refs/heads/release/*"], "exclude": []}},
+                    "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}, {"type": "file_path_restriction"},
+                        {"type": "pull_request", "parameters": {"required_approving_review_count": 2}},
+                        {"type": "required_status_checks", "parameters": {
+                            "required_status_checks": [{"context": "build"}, {"context": "test (windows)"}]}}]}),
+            ),
+            (
+                at("/rulesets/8"),
+                json!({"id": 8, "name": "Rules of the company", "target": "branch", "source_type": "Organization",
+                    "enforcement": "disabled", "rules": [{"type": "required_signatures"}]}),
+            ),
+            (
+                at("/branches/main/protection"),
+                json!({"required_linear_history": {"enabled": true}}),
+            ),
+        ]);
+    });
+    let app = world.start();
+    administration(&app);
+    app.click(Control::TAB, &msg!("github-admin-protection"));
+    let edit = app.t(&msg!("github-protection-edit", name = "Main branch"));
+    app.find(Control::BUTTON, &edit);
+    app.shot("protection");
+    app.click_named(Control::BUTTON, &edit);
+    app.find(Control::EDIT, &app.t(&msg!("github-protection-names")));
+    app.shot("protection-form");
+    app.scroll(-20);
+    app.shot("protection-form-end");
+    app.click(Control::BUTTON, &msg!("github-protection-save"));
+    wait_for("the ruleset is sent", || {
+        world.github.with(|s| {
+            s.writes.iter().any(|w| {
+                w.1.ends_with("/rulesets/7") && w.2["rules"].as_array().is_some_and(|r| r.len() == 5)
+            })
+        })
+    });
+    app.find(Control::BUTTON, &edit);
+    app.click(Control::BUTTON, &msg!("github-protection-new"));
+    app.shot("protection-new");
     app.close();
 }
