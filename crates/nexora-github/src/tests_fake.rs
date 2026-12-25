@@ -2063,3 +2063,30 @@ fn a_board_is_read_and_changed() {
     assert!(sent.iter().any(|i| i["value"]["singleSelectOptionId"] == "done"));
     assert!(sent.iter().any(|i| i["contentId"] == "N7"));
 }
+
+#[test]
+fn the_pull_requests_followed_are_read_at_once() {
+    use serde_json::json;
+    let gh = github(1);
+    gh.with(|s| {
+        let pull = |number: u64| {
+            json!({"number": number, "title": "Faster start",
+                "repository": {"nameWithOwner": "octo/repo-1"},
+                "reviews": {"nodes": [{"id": "R1", "state": "APPROVED", "author": {"login": "ana"}}]},
+                "comments": {"nodes": []},
+                "commits": {"nodes": [{"commit": {"oid": "abc", "statusCheckRollup": {"state": "ERROR"}}}]}})
+        };
+        s.graphql.push((
+            "statusCheckRollup".into(),
+            json!({"data": {"own": {"nodes": [pull(1)]}, "assigned": {"nodes": [pull(1), {}]},
+                "review": {"nodes": [pull(2)]}}}),
+        ));
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let list = f.client.watched_pulls().unwrap();
+    assert_eq!(list.len(), 2);
+    assert!(list[0].own && !list[0].to_review && list[1].to_review);
+    assert_eq!(list[0].checks, Some(CheckState::Failure));
+    assert_eq!(list[0].review.as_ref().unwrap().author, "ana");
+}

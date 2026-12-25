@@ -21,6 +21,7 @@ use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::{ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
 use super::conversation::Loading;
+use super::live::Live;
 use super::notifications::OpenSubject;
 use super::pulls::{status_label, status_look};
 use crate::github::{GitHubService, MyPull};
@@ -51,6 +52,7 @@ pub struct MyPulls {
     concern: Concern,
     /// Raised by each read: an older one that ends later is ignored.
     reading: u64,
+    next: Option<gpui::Task<()>>,
 }
 
 impl std::fmt::Debug for MyPulls {
@@ -62,6 +64,16 @@ impl std::fmt::Debug for MyPulls {
 }
 
 impl EventEmitter<OpenSubject> for MyPulls {}
+
+impl Live for MyPulls {
+    fn next(&mut self) -> &mut Option<gpui::Task<()>> {
+        &mut self.next
+    }
+
+    fn reread(&mut self, cx: &mut Context<Self>) {
+        self.load(true, cx);
+    }
+}
 
 impl MyPulls {
     /// The view, read when first shown.
@@ -77,6 +89,7 @@ impl MyPulls {
             pulls: Loading::Idle,
             concern: Concern::Review,
             reading: 0,
+            next: None,
         }
     }
 
@@ -243,10 +256,11 @@ impl MyPulls {
 }
 
 impl Render for MyPulls {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if matches!(self.pulls, Loading::Idle) {
             self.load(false, cx);
         }
+        self.keep_fresh(window, cx);
         let theme = cx.global::<Theme>().clone();
         let this = cx.entity().downgrade();
         let count = match &self.pulls {

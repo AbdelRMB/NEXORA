@@ -42,6 +42,7 @@ mod runs;
 mod search;
 mod slots;
 mod stats;
+mod watched;
 mod wire;
 mod workflow_check;
 mod workflows;
@@ -119,5 +120,6 @@ pub use rulesets::{Branches, MAX_APPROVALS, ProtectedBranch, Rule, Ruleset, Rule
 pub use runs::{Job, JobLog, Run, RunFilter, RunRepository, RunState, RunStatusFilter, Step, branch_state};
 pub use search::{CachedSubject, Concern, FoundPull};
 pub use stats::{Package, PackageVersion, Traffic};
+pub use watched::{PullNews, Trace, WatchedPull};
 pub use workflow_check::{Fault, WorkflowProblem, is_workflow_file, workflow_problems};
 pub use workflows::{InputKind, Workflow, WorkflowInput, dispatch_inputs};

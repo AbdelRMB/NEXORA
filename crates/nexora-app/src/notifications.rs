@@ -9,7 +9,8 @@
 //!   (persistent); conflicts appearing in a repository (persistent).
 //! - GitHub: the connection expired (persistent); the request quota is low
 //!   (once per hour); a workflow started by a push ended (persistent when
-//!   it failed).
+//!   it failed); a review, a comment or the checks of a pull request
+//!   followed (persistent when something is expected from the user).
 //! - Terminals: a command started by NEXORA failed, or ran more than
 //!   30 seconds and ended.
 //! - Tasks: due today or tomorrow, or late, each once (persistent, except
@@ -56,6 +57,7 @@ pub const RULE_EVENTS: &[EventName] = &[
     nexora_github::ACCOUNT_CHANGED,
     nexora_github::RATE_LIMITED,
     crate::github::WORKFLOW_COMPLETED,
+    crate::github::PULL_NEWS,
     nexora_terminal::manager::SESSION_EXITED,
     nexora_discovery::events::COMPLETED,
     nexora_discovery::events::FAILED,
@@ -172,6 +174,10 @@ pub enum Target {
     GitHubSettings,
     /// The workflow runs of a project.
     Actions(String),
+    /// A pull request of a project.
+    Pull(String, u64),
+    /// The pull requests of the account.
+    MyPulls,
     /// The tasks, and one of them.
     Tasks(Option<String>),
 }
@@ -184,6 +190,8 @@ impl Target {
             Target::Projects => "projects".into(),
             Target::GitHubSettings => "settings:github".into(),
             Target::Actions(id) => format!("project:{id}:actions"),
+            Target::Pull(id, number) => format!("pull:{id}:{number}"),
+            Target::MyPulls => "pulls".into(),
             Target::Tasks(None) => "tasks".into(),
             Target::Tasks(Some(id)) => format!("task:{id}"),
         }
@@ -195,12 +203,14 @@ impl Target {
             "projects" => return Some(Target::Projects),
             "settings:github" => return Some(Target::GitHubSettings),
             "tasks" => return Some(Target::Tasks(None)),
+            "pulls" => return Some(Target::MyPulls),
             _ => {}
         }
         let (kind, rest) = text.split_once(':')?;
         match (kind, rest.split_once(':')) {
             ("project", Some((id, "git"))) => Some(Target::ProjectGit(id.into())),
             ("project", Some((id, "actions"))) => Some(Target::Actions(id.into())),
+            ("pull", Some((id, number))) => Some(Target::Pull(id.into(), number.parse().ok()?)),
             ("terminal", None) => Some(Target::Terminal(rest.into())),
             ("task", None) => Some(Target::Tasks(Some(rest.into()))),
             _ => None,
@@ -216,6 +226,8 @@ impl Target {
             Target::Projects => msg!("notifications-actions-projects"),
             Target::GitHubSettings => msg!("notifications-actions-github"),
             Target::Actions(_) => msg!("notifications-actions-runs"),
+            Target::Pull(..) => msg!("notifications-actions-pull"),
+            Target::MyPulls => msg!("notifications-actions-pulls"),
             Target::Tasks(None) => msg!("notifications-actions-tasks"),
             Target::Tasks(Some(_)) => msg!("notifications-actions-task"),
         }
@@ -409,6 +421,8 @@ pub fn draft_of(event: &Event, now: i64, lookup: &dyn Lookup) -> Option<Draft> {
         })
     } else if name == crate::github::WORKFLOW_COMPLETED {
         workflow_completed(event.payload()?, lookup)
+    } else if name == crate::github::PULL_NEWS {
+        Some(pull_news(event.payload()?))
     } else if name == nexora_terminal::manager::SESSION_EXITED {
         terminal_exit(event.payload()?, now, lookup)
     } else if name == crate::tasks::TASKS_DUE {
@@ -527,6 +541,75 @@ fn workflow_completed(done: &crate::github::WorkflowCompleted, lookup: &dyn Look
         persistent: severity != Severity::Success,
         source: crate::github::WORKFLOW_COMPLETED,
     })
+}
+
+fn pull_news(change: &crate::github::PullChange) -> Draft {
+    use nexora_github::PullNews;
+    let pull = format!("{}#{}", change.repository, change.number);
+    let (severity, kind, message) = match &change.news {
+        PullNews::ReviewAsked => (
+            Severity::Info,
+            "asked",
+            msg!("notifications-github-reviewAsked", pull = pull.clone()),
+        ),
+        PullNews::Approved(who) => (
+            Severity::Success,
+            "approved",
+            msg!(
+                "notifications-github-approved",
+                pull = pull.clone(),
+                name = who.clone()
+            ),
+        ),
+        PullNews::ChangesAsked(who) => (
+            Severity::Warning,
+            "changes",
+            msg!(
+                "notifications-github-changesAsked",
+                pull = pull.clone(),
+                name = who.clone()
+            ),
+        ),
+        PullNews::Commented(who) => (
+            Severity::Info,
+            "comment",
+            msg!(
+                "notifications-github-commented",
+                pull = pull.clone(),
+                name = who.clone()
+            ),
+        ),
+        PullNews::ChecksPassed => (
+            Severity::Success,
+            "passed",
+            msg!("notifications-github-checksPassed", pull = pull.clone()),
+        ),
+        PullNews::ChecksFailed => (
+            Severity::Error,
+            "failed",
+            msg!("notifications-github-checksFailed", pull = pull.clone()),
+        ),
+    };
+    Draft {
+        key: format!("github.pull.{pull}.{kind}"),
+        category: Category::GitHub,
+        severity,
+        message,
+        many: None,
+        description: Some(msg!(
+            "notifications-github-pullTitle",
+            title = change.title.clone()
+        )),
+        target: Some(match &change.project_id {
+            Some(project) => Target::Pull(project.clone(), change.number),
+            None => Target::MyPulls,
+        }),
+        persistent: matches!(
+            change.news,
+            PullNews::ReviewAsked | PullNews::ChangesAsked(_) | PullNews::ChecksFailed
+        ),
+        source: crate::github::PULL_NEWS,
+    }
 }
 
 fn error_message(code: ErrorCode) -> Msg {

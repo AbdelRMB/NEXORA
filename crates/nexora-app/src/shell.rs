@@ -464,6 +464,12 @@ impl Shell {
             Target::Terminal(id) => self.show_terminal(&id, window, cx),
             Target::Projects => self.navigate(Route::of(Page::Projects), window, cx),
             Target::Actions(id) => self.show_actions(id, window, cx),
+            Target::MyPulls => self.show_my_pulls(window, cx),
+            Target::Pull(id, number) => {
+                let subject = nexora_github::Subjects::Pull(number);
+                let opened = crate::views::github::notifications::OpenSubject(id, subject);
+                self.show_subject(&opened, window, cx);
+            }
             Target::Tasks(id) => self.show_tasks(id, window, cx),
             Target::GitHubSettings => {
                 self.navigate(Route::Settings(crate::nav::SettingsSection::GitHub), window, cx);

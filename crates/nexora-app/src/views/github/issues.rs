@@ -24,6 +24,7 @@ use nexora_widgets::select::{Select, SelectChanged, SelectOption};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
 use super::conversation::{Loading, label_tag};
+use super::live::Live;
 use crate::github::GitHubService;
 
 pub mod form;
@@ -88,6 +89,7 @@ pub struct IssueList {
     issues: Loading<Vec<Issue>>,
     /// Raised by each read: an older one that ends later is ignored.
     reading: u64,
+    next: Option<gpui::Task<()>>,
     selected: Option<u64>,
     _subscriptions: Vec<Subscription>,
 }
@@ -101,6 +103,17 @@ impl std::fmt::Debug for IssueList {
 }
 
 impl EventEmitter<IssueSelected> for IssueList {}
+
+impl Live for IssueList {
+    fn next(&mut self) -> &mut Option<gpui::Task<()>> {
+        &mut self.next
+    }
+
+    fn reread(&mut self, cx: &mut Context<Self>) {
+        self.fetch(true, true, cx);
+    }
+}
+
 impl EventEmitter<NewIssueRequested> for IssueList {}
 impl EventEmitter<SortingRequested> for IssueList {}
 
@@ -171,6 +184,7 @@ impl IssueList {
             label: String::new(),
             issues: Loading::Idle,
             reading: 0,
+            next: None,
             selected: None,
             _subscriptions: subscriptions,
         }
@@ -179,6 +193,11 @@ impl IssueList {
     /// Reads the list again (from GitHub when `force`).
     pub fn load(&mut self, force: bool, cx: &mut Context<Self>) {
         self.issues = Loading::Busy;
+        self.fetch(force, false, cx);
+    }
+
+    /// Reads them; `quiet`: a failure leaves what is shown.
+    fn fetch(&mut self, force: bool, quiet: bool, cx: &mut Context<Self>) {
         self.reading += 1;
         let reading = self.reading;
         let (github, project, state) = (self.github.clone(), self.project.clone(), self.state);
@@ -198,6 +217,7 @@ impl IssueList {
                         this.offer_labels(&list, cx);
                         this.issues = Loading::Ready(list);
                     }
+                    Err(_) if quiet => {}
                     Err(e) => this.issues = Loading::Failed(e),
                 }
                 cx.notify();
@@ -467,10 +487,11 @@ impl IssueList {
 }
 
 impl Render for IssueList {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if matches!(self.issues, Loading::Idle) {
             self.load(false, cx);
         }
+        self.keep_fresh(window, cx);
         let theme = cx.global::<Theme>().clone();
         let body = self.body(&theme, cx);
         div()

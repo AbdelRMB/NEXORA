@@ -27,6 +27,7 @@ use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
+use super::super::live::Live;
 use super::form::{IssueDialog, IssueFormClosed};
 use super::{status_label, status_look};
 use crate::github::{GitHubService, IssueDetail};
@@ -106,6 +107,7 @@ pub struct IssueView {
     shown: Loading<Shown>,
     /// Raised by each read: an older one that ends later is ignored.
     reading: u64,
+    next: Option<gpui::Task<()>>,
     comment: Entity<MarkdownEditor>,
     reacting: Reacting,
     menu: Entity<Menu>,
@@ -121,6 +123,21 @@ pub struct IssueView {
 }
 
 impl EventEmitter<IssueChanged> for IssueView {}
+
+impl Live for IssueView {
+    fn next(&mut self) -> &mut Option<gpui::Task<()>> {
+        &mut self.next
+    }
+
+    fn reread(&mut self, cx: &mut Context<Self>) {
+        // Nothing while it is read for another reason.
+        if let (Some(number), Loading::Ready(shown)) = (self.number, &self.shown)
+            && shown.complete
+        {
+            self.fetch(number, true, true, cx);
+        }
+    }
+}
 
 impl std::fmt::Debug for IssueView {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -280,6 +297,7 @@ impl IssueView {
             number: None,
             shown: Loading::Idle,
             reading: 0,
+            next: None,
             comment,
             reacting: Reacting::new(cx),
             menu,
@@ -328,6 +346,12 @@ impl IssueView {
         } else {
             self.shown = Loading::Busy;
         }
+        self.fetch(number, force, false, cx);
+    }
+
+    /// Reads it; `quiet`: a failure, or an answer that says nothing new,
+    /// leaves what is shown.
+    fn fetch(&mut self, number: u64, force: bool, quiet: bool, cx: &mut Context<Self>) {
         self.reading += 1;
         let reading = self.reading;
         let (github, project) = (self.github.clone(), self.project.clone());
@@ -336,6 +360,14 @@ impl IssueView {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
                 if this.reading != reading {
+                    return;
+                }
+                if quiet
+                    && let Loading::Ready(shown) = &this.shown
+                    && result
+                        .as_ref()
+                        .map_or(true, |d| d.issue.updated_at == shown.issue.updated_at)
+                {
                     return;
                 }
                 this.shown = match result {
@@ -1194,7 +1226,8 @@ impl IssueView {
 }
 
 impl Render for IssueView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.keep_fresh(window, cx);
         let theme = cx.global::<Theme>().clone();
         let root = div().flex().flex_col().size_full().min_h_0().min_w_0();
         match &self.shown {

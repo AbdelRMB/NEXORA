@@ -26,6 +26,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconNa
 
 use self::form::{ReleaseDialog, ReleaseSaved};
 use super::conversation::{Loading, markdown};
+use super::live::Live;
 use crate::github::GitHubService;
 
 pub mod form;
@@ -72,6 +73,7 @@ pub struct ReleaseList {
     project: String,
     releases: Loading<Vec<Release>>,
     reading: u64,
+    next: Option<gpui::Task<()>>,
     selected: Option<u64>,
 }
 
@@ -84,6 +86,17 @@ impl std::fmt::Debug for ReleaseList {
 }
 
 impl EventEmitter<ReleaseSelected> for ReleaseList {}
+
+impl Live for ReleaseList {
+    fn next(&mut self) -> &mut Option<gpui::Task<()>> {
+        &mut self.next
+    }
+
+    fn reread(&mut self, cx: &mut Context<Self>) {
+        self.load(true, cx);
+    }
+}
+
 impl EventEmitter<NewReleaseRequested> for ReleaseList {}
 
 impl ReleaseList {
@@ -98,6 +111,7 @@ impl ReleaseList {
             project,
             releases: Loading::Idle,
             reading: 0,
+            next: None,
             selected: None,
         }
     }
@@ -238,10 +252,11 @@ impl ReleaseList {
 }
 
 impl Render for ReleaseList {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if matches!(self.releases, Loading::Idle) {
             self.load(false, cx);
         }
+        self.keep_fresh(window, cx);
         let theme = cx.global::<Theme>().clone();
         let body = self.body(&theme, cx);
         div()

@@ -25,6 +25,7 @@ use nexora_widgets::toast::{ToastOptions, Toasts};
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
 use super::conversation::Loading;
+use super::live::Live;
 use crate::github::{GitHubService, InboxThread, ThreadAction};
 
 /// A thread is opened in NEXORA: the project, and what to show there.
@@ -128,6 +129,7 @@ pub struct Inbox {
     reasons: Entity<Select>,
     /// Raised by each read: an older one that ends later is ignored.
     reading: u64,
+    next: Option<gpui::Task<()>>,
     /// An action is being sent.
     sending: bool,
     dialog: Option<(Entity<ConfirmDialog>, Subscription)>,
@@ -143,6 +145,16 @@ impl std::fmt::Debug for Inbox {
 }
 
 impl EventEmitter<OpenSubject> for Inbox {}
+
+impl Live for Inbox {
+    fn next(&mut self) -> &mut Option<gpui::Task<()>> {
+        &mut self.next
+    }
+
+    fn reread(&mut self, cx: &mut Context<Self>) {
+        self.load(true, cx);
+    }
+}
 
 impl Inbox {
     /// The inbox, read when first shown.
@@ -191,6 +203,7 @@ impl Inbox {
             repositories,
             reasons,
             reading: 0,
+            next: None,
             sending: false,
             dialog: None,
             _subscriptions: subscriptions,
@@ -564,10 +577,11 @@ impl Inbox {
 }
 
 impl Render for Inbox {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if matches!(self.threads, Loading::Idle) {
             self.load(false, cx);
         }
+        self.keep_fresh(window, cx);
         let theme = cx.global::<Theme>().clone();
         let shown = self.shown();
         let unread = shown.iter().filter(|i| i.thread.unread).count();

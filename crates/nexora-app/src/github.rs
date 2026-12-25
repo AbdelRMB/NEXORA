@@ -309,6 +309,8 @@ struct Inner {
     runner: nexora_process::Runner,
     background: Mutex<Option<(CancelToken, JoinHandle<()>)>>,
     watches: Mutex<actions::Watches>,
+    /// The pull requests followed.
+    watched: Mutex<watched::Watched>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -511,6 +513,7 @@ impl GitHubService {
                 runner: nexora_process::Runner::new(),
                 background: Mutex::new(None),
                 watches: Mutex::default(),
+                watched: Mutex::default(),
             }),
         }
     }
@@ -1066,6 +1069,7 @@ impl GitHubService {
             .first_delay(Duration::from_mins(2)),
         );
         self.schedule_runs(scheduler);
+        self.schedule_pulls(scheduler);
         self.follow_events();
     }
 
@@ -1175,6 +1179,9 @@ pub use account::{AccountChange, AccountPage};
 #[path = "github_explore.rs"]
 mod explore;
 pub use explore::{ExploreHome, OrgChange, OrgInside, PersonPage, RemoteRepository, RemoteSubject};
+#[path = "github_watched.rs"]
+mod watched;
+pub use watched::{PULL_NEWS, PullChange};
 #[path = "github_boards.rs"]
 mod boards;
 pub use boards::{BoardChange, Boards};

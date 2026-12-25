@@ -62,6 +62,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - - GitHub : voir et fermer les alertes de sécurité d’un dépôt, consulter ses statistiques (commits, contributeurs, visites, clones) et gérer ses paquets.
 - - GitHub : lire, lancer et commenter les discussions d’un dépôt, et retenir la réponse à une question.
 - - GitHub Projects : voir ses projets en tableau ou en liste, déplacer les cartes, modifier leurs champs, ajouter une issue, une PR ou un brouillon.
+- - GitHub : les listes et les détails affichés se mettent à jour tout seuls ; une notification annonce les revues, commentaires et checks de vos pull requests.
 
 ### Corrigé
 

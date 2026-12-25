@@ -26,6 +26,8 @@ Le client est écrit dans le projet (`nexora-github`, [ADR-0008](./adr/0008-clie
   - Durées de fraîcheur : dépôt 1 h, branche 2 min, listes 5 min, profil 6 h.
   - Purge quotidienne des entrées expirées depuis 30 jours.
 - **File à priorités** : action de l'utilisateur, vue affichée, page globale, puis fond. 4 requêtes au plus en même temps ; les lectures identiques en cours sont partagées ; les écritures passent une à une.
+- **Vue ouverte** : relue chaque minute (requête conditionnelle, gratuite si rien n’a changé), seulement tant qu’elle est à l’écran et que la fenêtre est active.
+- **Pull requests suivies** : celles ouvertes par le compte, assignées ou à relire (30 de chaque) sont lues toutes les 5 minutes en une requête GraphQL. Une revue, un commentaire d’une autre personne ou la fin des checks donne une notification ; rien n’est annoncé à la première lecture.
 - **Limites** :
   - en-têtes `X-RateLimit-*` lus ;
   - sous 10 % du quota, les requêtes de la page globale et de fond attendent le renouvellement ;

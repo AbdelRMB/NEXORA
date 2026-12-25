@@ -80,6 +80,29 @@ fn workflows_that_end_are_announced() {
 }
 
 #[test]
+fn news_of_a_pull_request_open_it() {
+    use nexora_github::PullNews;
+    let draft = |project: Option<&str>, news| {
+        let change = crate::github::PullChange {
+            project_id: project.map(Into::into),
+            repository: "octo/demo".into(),
+            number: 7,
+            title: "Faster start".into(),
+            news,
+        };
+        draft_of(&event(crate::github::PULL_NEWS, change), 0, &Fake::default()).unwrap()
+    };
+    let changes = draft(Some("p1"), PullNews::ChangesAsked("ana".into()));
+    assert_eq!((changes.severity, changes.persistent), (Severity::Warning, true));
+    let target = Target::Pull("p1".into(), 7);
+    assert_eq!(Target::parse(&target.as_string()), Some(target.clone()));
+    assert_eq!(changes.target, Some(target));
+    let approved = draft(None, PullNews::Approved("ana".into()));
+    assert_eq!(approved.target, Some(Target::MyPulls));
+    assert_ne!(approved.key, changes.key);
+}
+
+#[test]
 fn conflicts_are_announced() {
     let detected = nexora_git::ConflictDetected {
         project_id: "p1".into(),

@@ -31,6 +31,7 @@ use nexora_widgets::scroll::Scrollable as _;
 use nexora_widgets::{Button, ButtonSize, ButtonVariant, Icon, IconButton, IconName, IconSize};
 
 use super::conversation::{Loading, Message, faint_line, label_tag, markdown};
+use super::live::Live;
 use super::reactions::{Reacting, Reacts, people_of, reactions, reference};
 use crate::github::{GitHubService, PullDetail};
 use crate::views::git::diff::{self, Layout, Prepared};
@@ -99,6 +100,9 @@ pub struct PullList {
     text: String,
     pulls: Loading<Vec<PullRequest>>,
     selected: Option<u64>,
+    /// Raised by each read: an older one that ends later is ignored.
+    reading: u64,
+    next: Option<gpui::Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -111,6 +115,17 @@ impl std::fmt::Debug for PullList {
 }
 
 impl EventEmitter<PullSelected> for PullList {}
+
+impl Live for PullList {
+    fn next(&mut self) -> &mut Option<gpui::Task<()>> {
+        &mut self.next
+    }
+
+    fn reread(&mut self, cx: &mut Context<Self>) {
+        self.fetch(true, true, cx);
+    }
+}
+
 impl EventEmitter<NewPullRequested> for PullList {}
 
 impl PullList {
@@ -144,6 +159,8 @@ impl PullList {
             text: String::new(),
             pulls: Loading::Idle,
             selected: None,
+            reading: 0,
+            next: None,
             _subscriptions: subscriptions,
         }
     }
@@ -151,6 +168,13 @@ impl PullList {
     /// Reads the list again (from GitHub when `force`).
     pub fn load(&mut self, force: bool, cx: &mut Context<Self>) {
         self.pulls = Loading::Busy;
+        self.fetch(force, false, cx);
+    }
+
+    /// Reads them; `quiet`: a failure leaves what is shown.
+    fn fetch(&mut self, force: bool, quiet: bool, cx: &mut Context<Self>) {
+        self.reading += 1;
+        let reading = self.reading;
         let (github, project, state) = (self.github.clone(), self.project.clone(), self.state);
         let task = cx.background_spawn(async move {
             let login = github.login().ok().flatten();
@@ -159,11 +183,15 @@ impl PullList {
         cx.spawn(async move |this, cx| {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
+                if this.reading != reading {
+                    return;
+                }
                 match result {
                     Ok((list, login)) => {
                         this.login = login;
                         this.pulls = Loading::Ready(list);
                     }
+                    Err(_) if quiet => {}
                     Err(e) => this.pulls = Loading::Failed(e),
                 }
                 cx.notify();
@@ -276,10 +304,11 @@ impl PullList {
 
 impl Render for PullList {
     #[allow(clippy::too_many_lines, reason = "the filters and the list")]
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if matches!(self.pulls, Loading::Idle) {
             self.load(false, cx);
         }
+        self.keep_fresh(window, cx);
         let theme = cx.global::<Theme>().clone();
         let this = cx.entity().downgrade();
         let state = SegmentedControl::new(
@@ -457,6 +486,33 @@ struct Shown {
     without_diff: Vec<String>,
 }
 
+/// Nothing moved on GitHub from one read to the other: nothing is drawn
+/// again.
+fn same(shown: &PullDetail, read: &PullDetail) -> bool {
+    let counts = |d: &PullDetail| (d.comments.len(), d.reviews.len(), d.commits.len());
+    let state = |d: &PullDetail| {
+        let pull = &d.pull;
+        (pull.updated_at.clone(), pull.head.sha.clone(), pull.mergeable)
+    };
+    shown.checks == read.checks && counts(shown) == counts(read) && state(shown) == state(read)
+}
+
+impl Live for PullView {
+    fn next(&mut self) -> &mut Option<gpui::Task<()>> {
+        &mut self.next
+    }
+
+    fn reread(&mut self, cx: &mut Context<Self>) {
+        // Nothing while it is read for another reason.
+        if let (Some(number), Loading::Ready(shown)) = (self.number, &self.shown)
+            && shown.stage == Stage::Complete
+        {
+            let head = shown.detail.pull.head.sha.clone();
+            self.fetch(number, Some(head), true, true, cx);
+        }
+    }
+}
+
 /// The pull request chosen.
 pub struct PullView {
     github: GitHubService,
@@ -466,6 +522,7 @@ pub struct PullView {
     shown: Loading<Shown>,
     /// Raised by each read: an older one that ends later is ignored.
     reading: u64,
+    next: Option<gpui::Task<()>>,
     actions: actions::Actions,
     review: review::Review,
 }
@@ -587,6 +644,7 @@ impl PullView {
             github,
             project,
             reading: 0,
+            next: None,
             number: None,
             part: Part::Conversation,
             shown: Loading::Idle,
@@ -631,6 +689,12 @@ impl PullView {
             self.shown = Loading::Busy;
             None
         };
+        self.fetch(number, head, force, false, cx);
+    }
+
+    /// Reads it; `quiet`: a failure, or an answer that says nothing new,
+    /// leaves what is shown.
+    fn fetch(&mut self, number: u64, head: Option<String>, force: bool, quiet: bool, cx: &mut Context<Self>) {
         self.reading += 1;
         let reading = self.reading;
         let (github, project) = (self.github.clone(), self.project.clone());
@@ -646,6 +710,14 @@ impl PullView {
             let result = task.await;
             let _ = this.update(cx, |this, cx| {
                 if this.reading != reading {
+                    return;
+                }
+                if quiet
+                    && let Loading::Ready(shown) = &this.shown
+                    && result
+                        .as_ref()
+                        .map_or(true, |(detail, ..)| same(&shown.detail, detail))
+                {
                     return;
                 }
                 this.shown = match result {
@@ -1213,6 +1285,7 @@ impl PullView {
 impl Render for PullView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
+        self.keep_fresh(window, cx);
         self.sync_summary(window, cx);
         if matches!(self.shown, Loading::Ready(_)) {
             return self.render_ready(&theme, cx);

@@ -18,6 +18,7 @@ pub mod external;
 pub mod gists;
 pub mod insights;
 pub mod issues;
+mod live;
 mod menus;
 pub mod meta;
 pub mod my_pulls;
