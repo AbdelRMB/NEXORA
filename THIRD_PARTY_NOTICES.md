@@ -52,6 +52,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `anstyle` | 1.0.15 | MIT OR Apache-2.0 | https://github.com/rust-cli/anstyle.git |
 | `anyhow` | 1.0.105 | MIT OR Apache-2.0 | https://github.com/dtolnay/anyhow |
 | `arg_enum_proc_macro` | 0.3.4 | MIT | https://github.com/lu-zero/arg_enum_proc_macro |
+| `arraydeque` | 0.5.1 | MIT/Apache-2.0 | https://github.com/andylokandy/arraydeque |
 | `arrayref` | 0.3.9 | BSD-2-Clause | https://github.com/droundy/arrayref |
 | `arrayvec` | 0.7.9 | MIT OR Apache-2.0 | https://github.com/bluss/arrayvec |
 | `as-slice` | 0.2.1 | MIT OR Apache-2.0 | https://github.com/japaric/as-slice |
@@ -516,6 +517,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `writeable` | 0.6.4 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | `xmlwriter` | 0.1.0 | MIT | https://github.com/RazrFalcon/xmlwriter |
 | `y4m` | 0.8.0 | MIT | https://github.com/image-rs/y4m.git |
+| `yaml-rust2` | 0.13.2 | MIT OR Apache-2.0 | https://github.com/Ethiraric/yaml-rust2 |
 | `yoke` | 0.8.4 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | `yoke-derive` | 0.8.4 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | `zed-scap` | 0.3.0 | MIT | https://github.com/helmerapp/scap |

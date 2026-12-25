@@ -222,6 +222,16 @@ impl EnvService {
         self.store.vars(profile)
     }
 
+    /// Every variable of a profile with its value, for a request the user
+    /// sends. Never logged.
+    ///
+    /// # Errors
+    ///
+    /// Database and vault errors.
+    pub fn resolved(&self, profile: &str) -> Result<Vec<(String, Secret)>, AppError> {
+        self.store.resolved(profile)
+    }
+
     /// Writes a variable.
     ///
     /// # Errors

@@ -53,6 +53,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("00026_github_accounts.sql"),
     migration!("00027_statistics.sql"),
     migration!("00028_plugins.sql"),
+    migration!("00029_requests.sql"),
 ];
 
 /// A parsed migration.

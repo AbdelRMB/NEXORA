@@ -125,6 +125,16 @@ error_codes! {
     GitCommitPushed = "GIT_COMMIT_PUSHED",
     // Registries of packages.
     RegistryUnavailable = "REGISTRY_UNAVAILABLE",
+    // HTTP requests of the user.
+    /// Parameter `name`.
+    RequestVariableMissing = "REQUEST_VARIABLE_MISSING",
+    /// A secret in clear. Parameter `header`.
+    RequestSecret = "REQUEST_SECRET",
+    RequestUnreachable = "REQUEST_UNREACHABLE",
+    RequestCertificate = "REQUEST_CERTIFICATE",
+    RequestTimeout = "REQUEST_TIMEOUT",
+    /// Not a description of an API, or too large.
+    RequestDescriptionInvalid = "REQUEST_DESCRIPTION_INVALID",
     // GitHub.
     GitHubNotConnected = "GITHUB_NOT_CONNECTED",
     GitHubOffline = "GITHUB_OFFLINE",

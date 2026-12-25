@@ -2759,3 +2759,44 @@ fn another_github_server_is_asked_twice() {
     app.shot("github-server-wrong");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_request_is_imported_and_sent() {
+    let world = World::new();
+    let demo = world.repository("demo");
+    let server = world.github.url().to_string();
+    std::fs::write(
+        demo.join("openapi.yaml"),
+        format!(
+            "openapi: 3.0.0\nservers: [{{ url: '{server}' }}]\npaths:\n  /pets/1:\n    get: {{ tags: [Pets], summary: Read a pet }}\n    \
+             delete: {{ tags: [Pets], summary: Remove a pet }}\n"
+        ),
+    )
+    .unwrap();
+    world.github.with(|s| {
+        s.elsewhere.insert(
+            "/pets/1".into(),
+            json!({"id": 1, "name": "Rex", "tags": ["good", "dog"]}),
+        );
+    });
+    let app = world.start();
+    open_project(&app, "demo");
+    app.click(Control::TAB, &msg!("views-project-tabs-requests"));
+    app.see(&app.t(&msg!("requests-empty")));
+    app.shot("requests-empty");
+    app.click(Control::BUTTON, &msg!("requests-import"));
+    app.shot("requests-import");
+    app.click_named(Control::MENU_ITEM, "openapi.yaml");
+    app.click_named(Control::BUTTON, "GET Read a pet");
+    app.click(Control::BUTTON, &msg!("requests-send"));
+    app.see("200 OK");
+    app.shot("requests-answer");
+
+    // A secret in clear is refused, and said so.
+    app.click(Control::EDIT, &msg!("requests-headers"));
+    app.type_text("Authorization: Bearer abc");
+    app.see(&app.t(&msg!("common-errors-REQUEST_SECRET", header = "Authorization")));
+    app.shot("requests-secret");
+    app.close();
+}

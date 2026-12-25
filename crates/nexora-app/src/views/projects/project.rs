@@ -124,6 +124,7 @@ pub struct ProjectView {
     notes: Option<Entity<crate::views::notes::NotesView>>,
     files: Option<Entity<FilesView>>,
     dependencies: Option<Entity<super::dependencies::DependenciesView>>,
+    requests: Option<Entity<crate::views::requests::RequestsView>>,
     /// The environment of the project (Overview: versions; Settings:
     /// variables).
     environment: Option<Entity<super::environment::ProjectEnvironment>>,
@@ -233,6 +234,7 @@ impl ProjectView {
             notes: None,
             files: None,
             dependencies: None,
+            requests: None,
             terminal: services.terminal.clone(),
             launchers: Vec::new(),
             environment: None,
@@ -267,6 +269,9 @@ impl ProjectView {
         if tab == ProjectTab::Files {
             view.open_files(&services, window, cx);
         }
+        if tab == ProjectTab::Requests {
+            view.open_requests(&services, window, cx);
+        }
         view.open_environment(&services, window, cx);
         view
     }
@@ -284,6 +289,20 @@ impl ProjectView {
         }
         let (service, id) = (services.environments.clone(), self.id.clone());
         self.environment = Some(cx.new(|cx| ProjectEnvironment::new(service, id, part, window, cx)));
+    }
+
+    fn open_requests(&mut self, services: &Arc<Services>, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::views::requests::{OpenVariables, RequestsView};
+        let (service, id) = (services.requests.clone(), self.id.clone());
+        let requests = cx.new(|cx| RequestsView::new(service, id, window, cx));
+        self.subscriptions.push(cx.subscribe_in(
+            &requests,
+            window,
+            |this: &mut Self, _, _: &OpenVariables, window, cx| {
+                this.go(ProjectTab::Settings, window, cx);
+            },
+        ));
+        self.requests = Some(requests);
     }
 
     fn open_files(&mut self, services: &Arc<Services>, window: &mut Window, cx: &mut Context<Self>) {
@@ -362,6 +381,7 @@ impl ProjectView {
             ProjectTab::Notes => self.notes.is_some(),
             ProjectTab::Files => self.files.is_some() && present(project),
             ProjectTab::Dependencies => self.dependencies.is_some() && present(project),
+            ProjectTab::Requests => self.requests.is_some(),
             ProjectTab::Overview | ProjectTab::Settings => false,
         }
     }
@@ -1310,6 +1330,18 @@ impl ProjectView {
     }
 }
 
+/// In place of a project that is no longer there.
+fn not_found() -> AnyElement {
+    let missing = EmptyState::new(IconName::FolderGit2, msg!("views-project-notFound"));
+    div()
+        .flex()
+        .size_full()
+        .items_center()
+        .justify_center()
+        .child(missing)
+        .into_any_element()
+}
+
 impl Render for ProjectView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
@@ -1323,18 +1355,7 @@ impl Render for ProjectView {
                     .child(Spinner::new())
                     .into_any_element();
             }
-            Loaded::Failed(e) if e.code() == ErrorCode::NotFound => {
-                return div()
-                    .flex()
-                    .size_full()
-                    .items_center()
-                    .justify_center()
-                    .child(EmptyState::new(
-                        IconName::FolderGit2,
-                        msg!("views-project-notFound"),
-                    ))
-                    .into_any_element();
-            }
+            Loaded::Failed(e) if e.code() == ErrorCode::NotFound => return not_found(),
             Loaded::Failed(e) => {
                 return ErrorState::new("project-error", e)
                     .on_retry(cx.listener(|this, _, _, cx| this.load(cx)))
@@ -1372,6 +1393,10 @@ impl Render for ProjectView {
                 None => self.coming_soon(cx).into_any_element(),
             },
             ProjectTab::Dependencies if present(&project) => match &self.dependencies {
+                Some(view) => view.clone().into_any_element(),
+                None => self.coming_soon(cx).into_any_element(),
+            },
+            ProjectTab::Requests => match &self.requests {
                 Some(view) => view.clone().into_any_element(),
                 None => self.coming_soon(cx).into_any_element(),
             },

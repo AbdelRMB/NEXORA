@@ -38,6 +38,7 @@ nexora-terminal = { path = "crates/nexora-terminal" }
 nexora-updates = { path = "crates/nexora-updates" }
 nexora-ai = { path = "crates/nexora-ai" }
 nexora-registry = { path = "crates/nexora-registry" }
+nexora-requests = { path = "crates/nexora-requests" }
 nexora-environments = { path = "crates/nexora-environments" }
 nexora-search = { path = "crates/nexora-search" }
 nexora-syntax = { path = "crates/nexora-syntax" }
@@ -94,6 +95,7 @@ alacritty_terminal = "0.26.0"
 uuid = { version = "1", features = ["v7", "std"] }
 windows = "0.101"
 imara-diff = "0.2"
+yaml-rust2 = { version = "0.13", default-features = false }
 ureq = { version = "3", default-features = false, features = ["native-tls-no-default", "gzip"] }
 ed25519-dalek = "3"
 hex = "0.4"

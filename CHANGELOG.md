@@ -103,6 +103,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Historique Git : graphe des branches que vous choisissez, ligne principale seule, et mise en avant des lignes liées au commit choisi.
 - Bouton ✨ sur un commit (résumé) et dans un terminal (explication d'une erreur), avec votre clé Gemini : le texte est montré avant d'être envoyé.
 - GitHub Enterprise : choisissez le serveur de votre entreprise dans *Paramètres › GitHub*. Un serveur à la fois ; en changer déconnecte les comptes.
+- Projets : onglet *Requêtes*, pour garder et envoyer des requêtes HTTP avec les variables du projet, et importer une description OpenAPI ou Swagger.
 
 ### Corrigé
 

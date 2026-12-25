@@ -27,6 +27,16 @@ Right-click a project, or press *…*, to open it in your code editor or in the 
 | Terminals | The terminals and saved commands of the project ([Terminals](./terminals.md)) |
 | Tasks, Notes | Those of this project |
 | Dependencies | The direct dependencies its manifests declare. Nothing is installed. *Check the versions* looks, with your agreement, for newer versions and known vulnerabilities |
+| Requests | The HTTP requests of the project (see below) |
 | Settings | Name, description, environment variables, and more |
 
 The two buttons beside the path copy it, and copy a `nexora://` link to the project, to paste in a note or a document on this computer.
+
+## Send HTTP requests
+
+The *Requests* tab of a project keeps requests to send to an API. Choose the method, the address, the headers (one a line) and the body, then *Send*. What you write is saved as you go; the answer is not.
+
+- `{{NAME}}` is replaced by the variable of that name in the chosen *Profile*. Variables are set in the *Settings* tab of the project.
+- A token or a password goes in a secret variable: NEXORA refuses to save a header such as `Authorization` written in clear.
+- *Import from OpenAPI* adds the requests of an OpenAPI or Swagger description, in JSON or YAML.
+- A redirection is shown, not followed.

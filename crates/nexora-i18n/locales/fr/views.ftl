@@ -470,3 +470,4 @@ views-explain-copy = Copier la réponse
 views-explain-copied = Réponse copiée
 views-explain-close = Fermer
 views-explain-nothing = Il n’y a rien à envoyer : aucun texte, ou seulement des fichiers qui peuvent contenir des identifiants.
+views-project-tabs-requests = Requêtes

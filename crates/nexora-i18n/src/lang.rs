@@ -47,7 +47,7 @@ macro_rules! languages {
             }
 
             /// Its catalogue, one source per namespace.
-            pub(crate) const fn sources(self) -> &'static [&'static str; 17] {
+            pub(crate) const fn sources(self) -> &'static [&'static str; 18] {
                 match self.base() {
                     $(Lang::$variant => &crate::catalog::catalogue!($tag),)+
                     Lang::Pseudo => &crate::catalog::catalogue!("en"),

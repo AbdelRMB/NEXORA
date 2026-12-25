@@ -229,6 +229,8 @@ pub struct Services {
     pub files: crate::files::Files,
     /// The language servers of the projects.
     pub code_help: crate::code_help::CodeHelp,
+    /// The HTTP requests of the projects.
+    pub requests: crate::requests::RequestService,
     /// The snippets.
     pub snippets: crate::snippets::Snippets,
     /// Tools of the computer, versions and variables of projects.
@@ -413,6 +415,12 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
             bus.clone(),
         ),
         snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
+        requests: crate::requests::RequestService::new(
+            db.clone(),
+            environments.clone(),
+            projects.clone(),
+            bus.clone(),
+        ),
         environments,
         workspaces,
         notifications: crate::notifications::Center::new(db.clone(), bus.clone()),

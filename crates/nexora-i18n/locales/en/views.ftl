@@ -470,3 +470,4 @@ views-explain-copy = Copy the answer
 views-explain-copied = Answer copied
 views-explain-close = Close
 views-explain-nothing = There is nothing to send: no text, or only files that may hold credentials.
+views-project-tabs-requests = Requests

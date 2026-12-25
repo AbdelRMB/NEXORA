@@ -27,6 +27,16 @@ Un clic droit sur un projet, ou le bouton *…*, permet de l’ouvrir dans votre
 | Terminaux | Les terminaux et les commandes enregistrées du projet ([Terminaux](./terminals.md)) |
 | Tâches, Notes | Celles de ce projet |
 | Dépendances | Les dépendances directes déclarées par ses manifestes. Rien n’est installé. *Vérifier les versions* cherche, avec votre accord, les nouvelles versions et les failles connues |
+| Requêtes | Les requêtes HTTP du projet (voir plus bas) |
 | Paramètres | Nom, description, variables d’environnement, etc. |
 
 Les deux boutons à côté du chemin le copient, et copient un lien `nexora://` vers le projet, à coller dans une note ou un document de cet ordinateur.
+
+## Envoyer des requêtes HTTP
+
+L’onglet *Requêtes* d’un projet garde des requêtes à envoyer à une API. Choisissez la méthode, l’adresse, les en-têtes (un par ligne) et le corps, puis *Envoyer*. Ce que vous écrivez est enregistré au fur et à mesure ; la réponse ne l’est pas.
+
+- `{{NOM}}` est remplacé par la variable de ce nom du *Profil* choisi. Les variables se règlent dans l’onglet *Paramètres* du projet.
+- Un jeton ou un mot de passe va dans une variable secrète : NEXORA refuse d’enregistrer un en-tête comme `Authorization` écrit en clair.
+- *Importer depuis OpenAPI* ajoute les requêtes d’une description OpenAPI ou Swagger, en JSON ou YAML.
+- Une redirection est affichée, pas suivie.

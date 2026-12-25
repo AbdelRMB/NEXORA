@@ -13,6 +13,7 @@ pub mod notes;
 pub mod notifications;
 pub mod projects;
 mod prompt;
+pub mod requests;
 pub mod search;
 pub mod servers;
 pub mod settings;
