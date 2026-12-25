@@ -40,6 +40,14 @@ pub const JOB_SYNC: &str = "github.sync";
 const VERIFIED_FOR: i64 = 3600 * 1000;
 /// Repositories verified at the same time.
 const SYNC_CONCURRENCY: usize = 4;
+/// Repositories read together: few enough for GitHub to answer quickly.
+const SYNC_GROUP: usize = 20;
+
+/// The branch of the repository that the current branch follows, if any.
+fn tracked_branch(item: &Repo) -> Option<&str> {
+    let (remote, branch) = item.upstream.split_once('/')?;
+    (remote == item.remote && !item.detached).then_some(branch)
+}
 
 /// Payload of [`REPOSITORIES_CHANGED`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -708,18 +716,22 @@ impl GitHubService {
         let client = &self.inner.client;
         client.repository(p, &item.owner, &item.name, force)?;
         self.read_ci(p, item, force);
-        let Some((remote, branch)) = item.upstream.split_once('/') else {
+        let Some(branch) = tracked_branch(item) else {
             return Ok(());
         };
-        if remote != item.remote || item.detached {
-            return Ok(());
-        }
         let remote_sha = match client.branch_head(p, &item.owner, &item.name, branch, force) {
             Ok(sha) => sha,
             // The branch was deleted on GitHub.
             Err(e) if e.code() == ErrorCode::GitHubNotFound => return Ok(()),
             Err(e) => return Err(e),
         };
+        self.verify(p, item, branch, remote_sha)
+    }
+
+    /// Compares the tracked branch with its commit on GitHub, and keeps the
+    /// answer.
+    fn verify(&self, p: Priority, item: &Repo, branch: &str, remote_sha: String) -> Result<(), AppError> {
+        let client = &self.inner.client;
         let tracking = self
             .inner
             .git
@@ -778,30 +790,68 @@ impl GitHubService {
         }
     }
 
+    /// Verifies `items`, their description and their branch read in one
+    /// request. Those GitHub did not give, or all of them if it refused, are
+    /// read one by one: that tells why.
+    fn refresh_some(&self, items: &[Repo], cancel: &CancelToken, done: &(dyn Fn(&Repo) + Sync)) {
+        let p = Priority::Background;
+        let asked: Vec<nexora_github::Asked> = items
+            .iter()
+            .map(|i| nexora_github::Asked {
+                owner: i.owner.clone(),
+                name: i.name.clone(),
+                branch: tracked_branch(i).unwrap_or_default().to_string(),
+            })
+            .collect();
+        let seen = self.inner.client.overview(p, &asked).unwrap_or_else(|e| {
+            tracing::debug!(error = %e, "repositories not read together");
+            vec![None; items.len()]
+        });
+        for (item, seen) in items.iter().zip(seen) {
+            if cancel.is_cancelled() {
+                return;
+            }
+            let result = if let Some(seen) = seen {
+                self.read_ci(p, item, false);
+                match (tracked_branch(item), seen.head) {
+                    (Some(branch), Some(head)) => self.verify(p, item, branch, head),
+                    // No branch followed, or deleted on GitHub.
+                    _ => Ok(()),
+                }
+            } else {
+                self.refresh_one(p, item, false)
+            };
+            if let Err(e) = result {
+                tracing::debug!(project = %item.project_id, error = %e, "repository not verified");
+            }
+            done(item);
+        }
+    }
+
     /// Verifies the repositories, a few at a time.
     fn sync_all(&self, cancel: &CancelToken, progress: &(dyn Fn(i64, i64) + Sync)) -> Result<(), AppError> {
         if !self.connected() {
             return Ok(());
         }
         let items = self.items()?;
+        let groups: Vec<&[Repo]> = items.chunks(SYNC_GROUP).collect();
         let next = AtomicUsize::new(0);
         let done = AtomicI64::new(0);
         let total = i64::try_from(items.len()).unwrap_or(i64::MAX);
         let ids = Mutex::new(Vec::new());
         std::thread::scope(|s| {
-            for _ in 0..SYNC_CONCURRENCY.min(items.len()) {
+            for _ in 0..SYNC_CONCURRENCY.min(groups.len()) {
                 s.spawn(|| {
                     while !cancel.is_cancelled() {
-                        let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) else {
+                        let Some(group) = groups.get(next.fetch_add(1, Ordering::Relaxed)) else {
                             break;
                         };
-                        if let Err(e) = self.refresh_one(Priority::Background, item, false) {
-                            tracing::debug!(project = %item.project_id, error = %e, "repository not verified");
-                        }
-                        ids.lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .push(item.project_id.clone());
-                        progress(done.fetch_add(1, Ordering::Relaxed) + 1, total);
+                        self.refresh_some(group, cancel, &|item| {
+                            ids.lock()
+                                .unwrap_or_else(PoisonError::into_inner)
+                                .push(item.project_id.clone());
+                            progress(done.fetch_add(1, Ordering::Relaxed) + 1, total);
+                        });
                     }
                 });
             }

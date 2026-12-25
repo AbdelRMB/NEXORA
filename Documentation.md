@@ -602,3 +602,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-25 | 0.1.0-alpha.19 | GitHub Projects : tableaux et listes. |
 | 2026-12-25 | 0.1.0-alpha.19 | GitHub : vues mises à jour en direct, nouvelles des pull requests suivies. |
 | 2026-12-25 | 0.1.0-alpha.19 | Git : signature des commits détectée. |
+| 2026-12-25 | 0.1.0-alpha.19 | GitHub : dépôts de la page globale lus en une requête, couverture mesurée. |

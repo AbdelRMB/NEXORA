@@ -388,13 +388,19 @@ impl Client {
                 return Err(e);
             }
         };
+        self.keep_repository(owner, name, &repo)?;
+        Ok(repo)
+    }
+
+    /// Keeps what GitHub says of the repository known as `owner/name`.
+    pub(crate) fn keep_repository(&self, owner: &str, name: &str, repo: &Repository) -> Result<(), AppError> {
         let renamed = if repo.full_name.eq_ignore_ascii_case(&format!("{owner}/{name}")) {
             String::new()
         } else {
             repo.full_name.clone()
         };
         let params = q::UpsertGitHubRepositoryParams {
-            repo_key,
+            repo_key: key(owner, name),
             full_name: repo.full_name.clone(),
             description: repo.description.clone().unwrap_or_default(),
             visibility: repo.visibility().to_string(),
@@ -412,11 +418,10 @@ impl Client {
             can_push: i64::from(repo.permissions.push),
             access: Access::Accessible.as_str().to_string(),
             renamed_to: renamed,
-            checked_at: now,
+            checked_at: self.now(),
         };
         self.db()
-            .write(|tx| q::upsert_github_repository(tx, &params).db())?;
-        Ok(repo)
+            .write(|tx| q::upsert_github_repository(tx, &params).db())
     }
 
     /// The commit of a branch on GitHub.

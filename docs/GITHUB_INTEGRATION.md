@@ -28,6 +28,7 @@ Le client est écrit dans le projet (`nexora-github`, [ADR-0008](./adr/0008-clie
 - **File à priorités** : action de l'utilisateur, vue affichée, page globale, puis fond. 4 requêtes au plus en même temps ; les lectures identiques en cours sont partagées ; les écritures passent une à une.
 - **Vue ouverte** : relue chaque minute (requête conditionnelle, gratuite si rien n’a changé), seulement tant qu’elle est à l’écran et que la fenêtre est active.
 - **Pull requests suivies** : celles ouvertes par le compte, assignées ou à relire (30 de chaque) sont lues toutes les 5 minutes en une requête GraphQL. Une revue, un commentaire d’une autre personne ou la fin des checks donne une notification ; rien n’est annoncé à la première lecture.
+- **Page globale** : la description et la branche suivie de 20 dépôts sont lues en une requête GraphQL ; ceux que GitHub ne donne pas sont relus un par un en REST, ce qui en dit la raison.
 - **Limites** :
   - en-têtes `X-RateLimit-*` lus ;
   - sous 10 % du quota, les requêtes de la page globale et de fond attendent le renouvellement ;
@@ -162,6 +163,8 @@ La liste des projets et la page des dépôts montrent une icône pour le dernier
 
 ## Faisable sans le site
 
+Liste tenue à jour à chaque livraison : *Fait*, *Pas encore* ou *Impossible par l’API*.
+
 | Action | État |
 |---|---|
 | Se connecter, se déconnecter, voir le quota | Fait |
@@ -178,7 +181,15 @@ La liste des projets et la page des dépôts montrent une icône pour le dernier
 | Projects (v2) : tableaux, listes, champs, déplacement et ajout de cartes | Fait |
 | Discussions : catégories, lecture, création, réponses, réponse retenue | Fait |
 | Alertes de sécurité, avis, statistiques et paquets d’un dépôt | Fait |
-| Facturation, sécurité du compte (2FA, mot de passe, sessions) | Impossible par l'API : lien vers github.com |
+| Administrer un dépôt : réglages, accès, rulesets, webhooks, clés, Pages, transfert, suppression | Fait |
+| Secrets, variables, environnements, caches et artefacts d’Actions ; écrire un workflow | Fait |
+| Étoiles et listes d’étoiles, abonnement à un dépôt | Fait |
+| Vues mises à jour en direct, nouvelles des pull requests suivies | Fait |
+| Créer un projet (Projects), modifier ses champs ou ses vues | Pas encore |
+| Afficher les avatars et les images distantes des textes | Pas encore (aucune image distante n’est chargée) |
+| Wiki : lire et modifier | Pas encore dans une vue dédiée (dépôt Git clonable) |
+| Codespaces, Copilot, Marketplace, Sponsors | Pas encore (non prévu) |
+| Facturation, sécurité du compte (2FA, mot de passe, sessions), création d’une organisation | Impossible par l'API : lien vers github.com |
 
 ## Implémentation (`nexora-github`)
 

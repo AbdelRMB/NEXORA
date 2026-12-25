@@ -3,6 +3,8 @@
 use std::time::Duration;
 
 use nexora_core::ErrorCode;
+use nexora_db::DbResultExt;
+use nexora_db::queries::github as q;
 
 use crate::fake::{self, DeviceAnswer, Failure, FakeGitHub, State};
 use crate::tests::fixture;
@@ -2089,4 +2091,46 @@ fn the_pull_requests_followed_are_read_at_once() {
     assert!(list[0].own && !list[0].to_review && list[1].to_review);
     assert_eq!(list[0].checks, Some(CheckState::Failure));
     assert_eq!(list[0].review.as_ref().unwrap().author, "ana");
+}
+
+#[test]
+fn several_repositories_are_read_in_one_request() {
+    use serde_json::json;
+    let gh = github(1);
+    gh.with(|s| {
+        s.graphql.push((
+            "viewerPermission".into(),
+            json!({"data": {"r0": {"nameWithOwner": "octo/renamed", "visibility": "PRIVATE",
+                "isPrivate": true, "stargazerCount": 3, "viewerPermission": "WRITE",
+                "issues": {"totalCount": 2}, "pullRequests": {"totalCount": 1},
+                "defaultBranchRef": {"name": "main"}, "ref": {"target": {"oid": "abc"}}}, "r1": null},
+                "errors": [{"type": "NOT_FOUND", "message": "gone"}]}),
+        ));
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+    let ask = |name: &str| Asked {
+        owner: "octo".into(),
+        name: name.into(),
+        branch: "main".into(),
+    };
+    let list = f
+        .client
+        .overview(Priority::Background, &[ask("old"), ask("gone")])
+        .unwrap();
+    assert_eq!(list.len(), 2);
+    assert!(list[1].is_none());
+    let seen = list[0].as_ref().unwrap();
+    assert_eq!(seen.head.as_deref(), Some("abc"));
+    assert_eq!(seen.repository.visibility(), "private");
+    assert_eq!(seen.repository.open_issues, 3);
+    assert!(seen.repository.permissions.push && !seen.repository.permissions.admin);
+    let kept = f.db.read(|c| q::list_github_repository_cache(c).db()).unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].renamed_to, "octo/renamed");
+    assert!(
+        f.client
+            .overview(Priority::Background, &vec![ask("x"); MAX_OVERVIEW + 1])
+            .is_err()
+    );
 }

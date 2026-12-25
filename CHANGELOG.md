@@ -77,6 +77,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Une infobulle ne recouvre plus un dialogue qui vient de s’ouvrir.
 - Les emojis s’affichent en couleur.
 
+### Modifié
+
+- GitHub : la vérification de tous les dépôts demande beaucoup moins de requêtes.
+
 ## [0.1.0-alpha.19] - 2026-12-23
 
 ### Ajouté

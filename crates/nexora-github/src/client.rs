@@ -515,6 +515,29 @@ impl Client {
             .map_err(|e| AppError::new(ErrorCode::GitHubUnavailable).with_cause(e))
     }
 
+    /// Runs a GraphQL query that only reads, as often as a read is tried;
+    /// what GitHub could not give is null in the answer.
+    pub(crate) fn graphql_read(
+        &self,
+        p: Priority,
+        query: &str,
+        variables: &serde_json::Value,
+    ) -> Result<serde_json::Value, AppError> {
+        let (_, token) = self.tokens()?.token()?;
+        let body = serde_json::to_vec(&serde_json::json!({ "query": query, "variables": variables }))
+            .map_err(AppError::internal)?;
+        let reply = self.send(p, "POST", "/graphql", Some(&body), &[], &token, true, false)?;
+        let mut answer: serde_json::Value = serde_json::from_slice(&reply.body)
+            .map_err(|e| AppError::new(ErrorCode::GitHubUnavailable).with_cause(e))?;
+        if !answer["data"].is_object() {
+            return Err(AppError::new(ErrorCode::GitHubValidation).param(
+                "message",
+                answer["errors"][0]["message"].as_str().unwrap_or_default(),
+            ));
+        }
+        Ok(answer["data"].take())
+    }
+
     /// Sends `bytes` to the upload host of the API (release assets), at
     /// `path`.
     pub(crate) fn upload<T: DeserializeOwned>(
