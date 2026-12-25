@@ -38,6 +38,7 @@ use crate::github::MyPull;
 use crate::nav::Page;
 use crate::shell::Shell;
 use crate::startup::Services;
+use crate::views::prompt::{Prompt, PromptAnswer, PromptDialog};
 
 /// Version of the application.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -110,6 +111,8 @@ pub(crate) struct Snapshot {
     pub tasks: Vec<nexora_tasks::Task>,
     /// Pinned notes.
     pub notes: Vec<nexora_notes::Note>,
+    /// The identifier and title of every note, the pinned ones first.
+    pub note_titles: Vec<(String, String)>,
     /// The last notifications.
     pub notifications: Vec<crate::notifications::Stored>,
     /// Projects whose last runs failed on their current branch.
@@ -151,6 +154,8 @@ pub struct Dashboard {
     grips: HashMap<Kind, FocusHandle>,
     preset_menu: Entity<Menu>,
     shortcut_menu: Entity<Menu>,
+    /// The dialog that asks for the address of a shortcut.
+    asking_url: Option<(Entity<PromptDialog>, Subscription)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -170,7 +175,9 @@ impl Dashboard {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let file = layout::file_for(&services.paths.data, &services.workspaces.active_id());
+        let file = services
+            .workspaces
+            .dashboard_file(&services.workspaces.active_id());
         let preset_menu = cx.new(|cx| Menu::new(msg!("views-dashboard-presets"), preset_entries(), cx));
         let shortcut_menu = cx.new(|cx| Menu::new(msg!("views-dashboard-shortcuts-add"), Vec::new(), cx));
         let subscriptions = vec![
@@ -191,8 +198,10 @@ impl Dashboard {
             cx.subscribe_in(
                 &shortcut_menu,
                 window,
-                |this: &mut Self, _, chosen: &MenuChosen, _, cx| {
-                    if let Some(shortcut) = widgets::shortcut_of(&chosen.0) {
+                |this: &mut Self, _, chosen: &MenuChosen, window, cx| {
+                    if chosen.0.as_ref() == widgets::ASK_URL {
+                        this.ask_url(window, cx);
+                    } else if let Some(shortcut) = widgets::shortcut_of(&chosen.0) {
                         this.edit(|l| l.add_shortcut(shortcut), cx);
                     }
                 },
@@ -204,6 +213,22 @@ impl Dashboard {
             this.pulls = Pulls::Waiting;
             this.load_pulls(false, cx);
         });
+        observe_events(
+            cx,
+            &[crate::workspaces::WORKSPACE_SWITCHED],
+            |this: &mut Self, _, cx| {
+                // Each workspace has its dashboard.
+                let file = this
+                    .services
+                    .workspaces
+                    .dashboard_file(&this.services.workspaces.active_id());
+                if file != this.file {
+                    this.layout = Layout::load(&file);
+                    this.file = file;
+                    cx.notify();
+                }
+            },
+        );
         observe_events(cx, REDRAW_ON, |_: &mut Self, _, cx| cx.notify());
         let mut view = Self {
             shell,
@@ -221,6 +246,7 @@ impl Dashboard {
             grips: HashMap::new(),
             preset_menu,
             shortcut_menu,
+            asking_url: None,
             _subscriptions: subscriptions,
         };
         view.load(cx);
@@ -344,6 +370,40 @@ impl Dashboard {
             m.set_entries(entries, cx);
             m.open_below(keyboard, window, cx);
         });
+    }
+
+    /// Asks for the address of a new shortcut.
+    fn ask_url(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let prompt = Prompt {
+            title: msg!("views-dashboard-shortcuts-urlTitle").into(),
+            description: None,
+            label: msg!("views-dashboard-shortcuts-urlLabel").into(),
+            hint: nexora_i18n::Text::data("https://example.com"),
+            confirm: msg!("views-dashboard-shortcuts-urlAdd").into(),
+        };
+        let dialog = cx.new(|cx| PromptDialog::new(prompt, window, cx));
+        let done = cx.subscribe(&dialog, |this: &mut Self, _, answer: &PromptAnswer, cx| {
+            this.asking_url = None;
+            if let Some(typed) = &answer.0 {
+                let url = if typed.contains("://") {
+                    typed.clone()
+                } else {
+                    format!("https://{typed}")
+                };
+                if let Some(shortcut) = layout::Shortcut::parse("url", &url) {
+                    this.edit(|l| l.add_shortcut(shortcut), cx);
+                } else {
+                    Toasts::error(
+                        msg!("views-dashboard-shortcuts-urlInvalid"),
+                        ToastOptions::default(),
+                        cx,
+                    );
+                }
+            }
+            cx.notify();
+        });
+        self.asking_url = Some((dialog, done));
+        cx.notify();
     }
 
     /// The buttons above the grid.
@@ -633,6 +693,8 @@ fn snapshot(services: &Services, mine: bool) -> Result<Snapshot, AppError> {
     let mut projects = services.projects.catalogue()?;
     let mut tasks = services.tasks.catalogue()?.tasks;
     let mut notes = services.notes.catalogue()?.notes;
+    notes.sort_by_key(|n| !n.pinned);
+    let note_titles = notes.iter().map(|n| (n.id.clone(), n.title.clone())).collect();
     notes.retain(|n| n.pinned);
     // The widgets show the projects of the active workspace, and the tasks
     // and notes of those projects or of none.
@@ -675,6 +737,7 @@ fn snapshot(services: &Services, mine: bool) -> Result<Snapshot, AppError> {
         commands: commands.into_iter().filter(|c| c.project_id.is_empty()).collect(),
         tasks,
         notes,
+        note_titles,
         notifications,
         failing,
     })
@@ -763,5 +826,6 @@ impl Render for Dashboard {
                     )
                     .children(gallery),
             )
+            .children(self.asking_url.as_ref().map(|(dialog, _)| dialog.clone()))
     }
 }

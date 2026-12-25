@@ -133,7 +133,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 ### Fonctionnalités implémentées
 
-> Le socle de l'application, la découverte et la gestion des projets, Git, GitHub et les terminaux sont en place ; les tâches, les notes, les snippets et les fichiers des projets sont disponibles ; les autres modules (environnements, workspaces…) ne sont pas encore disponibles.
+> Le socle de l'application, la découverte et la gestion des projets, Git, GitHub et les terminaux sont en place ; les tâches, les notes, les snippets, les fichiers des projets, les environnements, la recherche et les espaces de travail sont disponibles ; les extensions et les statistiques d’usage ne le sont pas encore.
 
 | Module | Fonctionnalité | Statut |
 |---|---|---|
@@ -189,7 +189,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Éditeur | Modification des fichiers texte, coloration, curseurs multiples, rechercher et remplacer, `.editorconfig`, marge Git ✅ ; onglets, splits, LSP, `tree-sitter` 📋 | 🚧 | Beta | Importante |
 | Recherche | Palette multi-sources : commandes, commandes enregistrées, projets, snippets | ✅ | MVP | Importante |
 | Recherche | Fichiers, tâches, notes, commits, branches, paramètres, outils, pull requests et issues déjà lues ; page de recherche avec filtres | ✅ | Beta | Importante |
-| Workspaces | Espaces de travail, sauvegarde et restauration de disposition ✅ ; raccourcis, export et import 📋 | 🚧 | Beta | Importante |
+| Workspaces | Espaces de travail, sauvegarde et restauration de disposition, raccourcis, export et import | ✅ | Beta | Importante |
 | Notifications | Toasts des opérations Git, des commandes, de GitHub et de la découverte, regroupés | ✅ | MVP | Importante |
 | Notifications | Centre de notifications, préférences, notifications système, ne pas déranger | ✅ | Beta | Importante |
 | Extensions | Manifest, permissions, modules internes activables | 📋 | RC | Secondaire |

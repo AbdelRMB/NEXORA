@@ -22,6 +22,9 @@ pub struct Tooltip {
 
 impl Render for Tooltip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if crate::menu::any_open(cx) {
+            return div();
+        }
         let theme = theme(cx);
         text_size(
             div()

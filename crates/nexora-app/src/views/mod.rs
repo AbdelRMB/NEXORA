@@ -21,6 +21,7 @@ pub mod settings_storage;
 pub mod settings_tags;
 pub mod settings_terminal;
 pub mod settings_updates;
+pub mod settings_workspaces;
 pub mod snippets;
 pub mod tasks;
 pub mod terminal;

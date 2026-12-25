@@ -6,15 +6,23 @@ use std::fmt::Write as _;
 use std::rc::Rc;
 
 use gpui::{App, Global};
+use nexora_i18n::{Msg, msg};
+
+/// An address to open and why it opens in the browser.
+#[derive(Clone, Debug)]
+pub(crate) struct Link {
+    pub(crate) url: String,
+    pub(crate) about: Msg,
+}
 
 /// The address waiting for the confirmation; the shell shows it. Read
 /// through the cell: changing the global itself notifies its observers.
 #[derive(Debug, Default)]
-pub(crate) struct PendingLink(pub(crate) Rc<RefCell<Option<String>>>);
+pub(crate) struct PendingLink(pub(crate) Rc<RefCell<Option<Link>>>);
 
 impl PendingLink {
     /// Takes the address waiting, if any.
-    pub(crate) fn take(cx: &App) -> Option<String> {
+    pub(crate) fn take(cx: &App) -> Option<Link> {
         cx.try_global::<Self>().and_then(|p| p.0.borrow_mut().take())
     }
 }
@@ -35,6 +43,24 @@ pub(crate) fn is_github_url(url: &str) -> bool {
     host == "github.com" || host.ends_with(".github.com")
 }
 
+/// Whether `url` is an http or https address with a host, without
+/// credentials nor anything a browser would read in another way.
+pub(crate) fn is_web_url(url: &str) -> bool {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"));
+    let Some(rest) = rest else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let odd = |c: char| c.is_whitespace() || c.is_control() || matches!(c, '\\' | '"' | '<' | '>');
+    url.len() <= 2048
+        && !url.contains(odd)
+        && !authority.contains('@')
+        && !authority.is_empty()
+        && !authority.starts_with([':', '.'])
+}
+
 /// `text` as a part of a URL path: everything but the unreserved
 /// characters and `/` is escaped.
 pub(crate) fn escaped(text: &str) -> String {
@@ -53,20 +79,34 @@ pub(crate) fn escaped(text: &str) -> String {
 /// ignored.
 pub(crate) fn open(url: &str, cx: &mut App) {
     if is_github_url(url) {
-        let cell = cx
-            .try_global::<PendingLink>()
-            .map_or_else(Default::default, |p| p.0.clone());
-        *cell.borrow_mut() = Some(url.to_string());
-        // Setting the global again notifies the shell, once.
-        cx.set_global(PendingLink(cell));
+        ask(url, msg!("github-external-description"), cx);
     } else {
         tracing::warn!("ignored a link that does not lead to GitHub");
     }
 }
 
+/// Asks before opening a web address chosen by the user (a shortcut).
+pub(crate) fn open_web(url: &str, cx: &mut App) {
+    if is_web_url(url) {
+        ask(url, msg!("github-external-web"), cx);
+    }
+}
+
+fn ask(url: &str, about: Msg, cx: &mut App) {
+    let cell = cx
+        .try_global::<PendingLink>()
+        .map_or_else(Default::default, |p| p.0.clone());
+    *cell.borrow_mut() = Some(Link {
+        url: url.to_string(),
+        about,
+    });
+    // Setting the global again notifies the shell, once.
+    cx.set_global(PendingLink(cell));
+}
+
 #[cfg(test)]
 mod tests {
-    use super::is_github_url;
+    use super::{is_github_url, is_web_url};
 
     #[test]
     fn only_https_links_to_github_are_opened() {
@@ -80,6 +120,31 @@ mod tests {
         assert!(!is_github_url("https://github.com:8443/"));
         assert!(!is_github_url("javascript:alert(1)"));
         assert!(!is_github_url("file:///C:/"));
+    }
+
+    #[test]
+    fn a_shortcut_opens_web_addresses_only() {
+        for url in [
+            "https://example.com",
+            "http://localhost:3000/a?b=1#c",
+            "https://exemple.fr/é",
+        ] {
+            assert!(is_web_url(url), "{url}");
+        }
+        for url in [
+            "",
+            "example.com",
+            "https://",
+            "https:///path",
+            "https://user:pass@example.com",
+            "https://example.com/a b",
+            "https://example.com\\@evil.example",
+            "file:///C:/Windows",
+            "javascript:alert(1)",
+            "ms-settings:privacy",
+        ] {
+            assert!(!is_web_url(url), "{url}");
+        }
     }
 
     proptest::proptest! {

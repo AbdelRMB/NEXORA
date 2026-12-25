@@ -813,3 +813,4 @@ github-mine-noReview = No review is waiting for you
 github-mine-noAuthor = You have no open pull request
 github-mine-noAssigned = No open pull request is assigned to you
 github-mine-connectHint = Your pull requests appear here once connected (Settings › GitHub).
+github-external-web = This address opens in your default browser:

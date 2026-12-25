@@ -310,7 +310,12 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         files: crate::files::Files::new(db.clone(), projects.clone(), git.clone(), bus.clone()),
         snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),
         environments,
-        workspaces: crate::workspaces::WorkspaceService::new(db.clone(), projects.clone(), bus.clone()),
+        workspaces: crate::workspaces::WorkspaceService::new(
+            db.clone(),
+            projects.clone(),
+            bus.clone(),
+            paths.data.clone(),
+        ),
         notifications: crate::notifications::Center::new(db.clone(), bus.clone()),
         search: nexora_search::Index::new(db.clone()),
         assistant,

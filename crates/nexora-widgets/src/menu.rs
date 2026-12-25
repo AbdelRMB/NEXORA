@@ -5,9 +5,9 @@
 
 use crate::scroll::Scrollable as _;
 use gpui::{
-    Anchor, App, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    Anchor, App, Context, EventEmitter, FocusHandle, Focusable, Global, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement,
-    Styled, Window, anchored, deferred, div, prelude::FluentBuilder,
+    Styled, WeakEntity, Window, anchored, deferred, div, prelude::FluentBuilder,
 };
 use nexora_i18n::Text;
 use nexora_ui::a11y::Accessible;
@@ -151,6 +151,19 @@ impl std::fmt::Debug for Menu {
     }
 }
 
+/// The last menu opened: the pointer rests on the button that opened it, its
+/// tooltip must not cover the menu.
+struct LastMenu(WeakEntity<Menu>);
+
+impl Global for LastMenu {}
+
+/// Whether a menu is open in the application.
+pub(crate) fn any_open(cx: &App) -> bool {
+    cx.try_global::<LastMenu>()
+        .and_then(|m| m.0.upgrade())
+        .is_some_and(|m| m.read(cx).is_open())
+}
+
 impl EventEmitter<MenuChosen> for Menu {}
 impl EventEmitter<MenuClosed> for Menu {}
 
@@ -205,6 +218,8 @@ impl Menu {
             self.restore = window.focused(cx);
         }
         self.open = Some(placement);
+        let this = cx.entity().downgrade();
+        cx.set_global(LastMenu(this));
         self.highlighted = if highlight {
             next_item(&self.entries, None, true)
         } else {

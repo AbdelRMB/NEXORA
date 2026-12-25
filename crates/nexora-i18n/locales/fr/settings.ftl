@@ -425,3 +425,27 @@ settings-advanced-diagnosticTitle = Fichier de diagnostic
 settings-advanced-diagnosticDescription = Un fichier texte à joindre au signalement d’un problème : versions, paramètres modifiés, derniers scans et fin du log. Les secrets sont masqués ; relisez-le avant de l’envoyer.
 settings-advanced-diagnosticExport = Exporter…
 settings-advanced-diagnosticDone = Fichier de diagnostic écrit
+settings-workspaces-description = Un workspace regroupe des projets et garde sa disposition, son tableau de bord et ses raccourcis. Il ne copie rien.
+settings-workspaces-active = Actif
+settings-workspaces-use = L’activer
+settings-workspaces-actions = Actions de { $name }
+settings-workspaces-projects =
+    { $count ->
+        [one] { $count } projet
+       *[other] { $count } projets
+    }
+settings-workspaces-up = Monter
+settings-workspaces-down = Descendre
+settings-workspaces-export = Exporter…
+settings-workspaces-import = Importer…
+settings-workspaces-importChoose = Importer un workspace
+settings-workspaces-exported = Workspace exporté. Les variables des profils de terminal ne sont pas dans le fichier.
+settings-workspaces-imported = Workspace « { $name } » ajouté.
+settings-workspaces-importedPartly =
+    { $count ->
+        [one] Workspace « { $name } » ajouté. { $count } projet n’est pas sur cet ordinateur : { $projects }
+       *[other] Workspace « { $name } » ajouté. { $count } projets ne sont pas sur cet ordinateur : { $projects }
+    }
+settings-workspaces-importVersion = Ce fichier vient d’une version plus récente de NEXORA.
+settings-workspaces-importSize = Ce fichier est trop volumineux.
+settings-workspaces-importFormat = Ce fichier n’est pas un workspace NEXORA.

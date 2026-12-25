@@ -156,6 +156,8 @@ pub enum SettingsSection {
     Appearance,
     /// Discovery of the projects.
     Projects,
+    /// The workspaces.
+    Workspaces,
     /// Shells, appearance, sessions of the terminals.
     Terminal,
     /// Git executable, pull, automatic fetch, protected branches.
@@ -176,10 +178,11 @@ pub enum SettingsSection {
 
 impl SettingsSection {
     /// Every section, in order.
-    pub const ALL: [SettingsSection; 11] = [
+    pub const ALL: [SettingsSection; 12] = [
         SettingsSection::General,
         SettingsSection::Appearance,
         SettingsSection::Projects,
+        SettingsSection::Workspaces,
         SettingsSection::Terminal,
         SettingsSection::Git,
         SettingsSection::GitHub,
@@ -197,6 +200,7 @@ impl SettingsSection {
             SettingsSection::General => "general",
             SettingsSection::Appearance => "appearance",
             SettingsSection::Projects => "projects",
+            SettingsSection::Workspaces => "workspaces",
             SettingsSection::Terminal => "terminal",
             SettingsSection::Git => "git",
             SettingsSection::GitHub => "github",
@@ -215,6 +219,7 @@ impl SettingsSection {
             SettingsSection::General => IconName::SlidersHorizontal,
             SettingsSection::Appearance => IconName::Paintbrush,
             SettingsSection::Projects => IconName::FolderGit2,
+            SettingsSection::Workspaces => IconName::Layers,
             SettingsSection::Terminal => IconName::SquareTerminal,
             SettingsSection::Git => IconName::GitBranch,
             SettingsSection::GitHub => IconName::GitPullRequest,
@@ -233,6 +238,7 @@ impl SettingsSection {
             SettingsSection::General => msg!("settings-sections-general"),
             SettingsSection::Appearance => msg!("settings-sections-appearance"),
             SettingsSection::Projects => msg!("settings-sections-projects"),
+            SettingsSection::Workspaces => msg!("shell-workspace-title"),
             SettingsSection::Terminal => msg!("settings-sections-terminal"),
             SettingsSection::Git => msg!("settings-sections-git"),
             SettingsSection::GitHub => msg!("settings-sections-github"),

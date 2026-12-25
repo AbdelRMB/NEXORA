@@ -4,6 +4,8 @@
 //! one removes no project, task or note. "All projects" always exists and
 //! is not stored.
 
+pub mod exchange;
+
 use std::collections::HashSet;
 use std::sync::Arc;
 

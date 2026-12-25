@@ -42,16 +42,14 @@ const ROW_HEIGHT: f32 = 40.0;
 /// `page:<id>`).
 pub(super) fn shortcut_of(id: &str) -> Option<Shortcut> {
     let (kind, target) = id.split_once(':')?;
-    match kind {
-        "project" => Some(Shortcut::Project(target.to_string())),
-        "command" => Some(Shortcut::Command(target.to_string())),
-        "page" => Page::from_id(target).map(|_| Shortcut::Page(target.to_string())),
-        _ => None,
-    }
+    Shortcut::parse(kind, target)
 }
 
+/// The entry of the "add a shortcut" menu that asks for a web address.
+pub(super) const ASK_URL: &str = "ask-url";
+
 /// The entries of the "add a shortcut" menu: favorite and recent
-/// projects, saved commands, views; those already there are left out.
+/// projects, saved commands, notes, views, a web address; those already there are left out.
 pub(super) fn shortcut_entries(data: Option<&Snapshot>, existing: &[Shortcut]) -> Vec<MenuEntry> {
     let mut entries = Vec::new();
     let absent = |s: &Shortcut| !existing.contains(s);
@@ -102,6 +100,23 @@ pub(super) fn shortcut_entries(data: Option<&Snapshot>, existing: &[Shortcut]) -
             }));
         }
     }
+    if let Some(data) = data {
+        let notes: Vec<_> = data
+            .note_titles
+            .iter()
+            .filter(|(id, _)| absent(&Shortcut::Note(id.clone())))
+            .take(8)
+            .collect();
+        if !notes.is_empty() {
+            entries.push(MenuEntry::Label(msg!("shell-nav-notes").into()));
+            entries.extend(notes.into_iter().map(|(id, title)| {
+                MenuEntry::Item(
+                    MenuItem::new(format!("note:{id}"), nexora_i18n::Text::data(title.clone()))
+                        .icon(IconName::NotebookPen),
+                )
+            }));
+        }
+    }
     let pages: Vec<Page> = SHORTCUT_PAGES
         .into_iter()
         .filter(|p| absent(&Shortcut::Page(p.id().to_string())))
@@ -114,6 +129,10 @@ pub(super) fn shortcut_entries(data: Option<&Snapshot>, existing: &[Shortcut]) -
             }),
         );
     }
+    entries.push(MenuEntry::Separator);
+    entries.push(MenuEntry::Item(
+        MenuItem::new(ASK_URL, msg!("views-dashboard-shortcuts-url")).icon(IconName::ExternalLink),
+    ));
     entries
 }
 
@@ -955,6 +974,27 @@ fn shortcuts(view: &Dashboard, snapshot: &Snapshot, cx: &mut Context<Dashboard>)
                         Box::new(move |window, cx| {
                             let _ = shell.update(cx, |s, cx| s.run(Action::RunSaved(uuid), window, cx));
                         }),
+                    )
+                }
+                Shortcut::Note(id) => {
+                    let (_, title) = snapshot.note_titles.iter().find(|(n, _)| n == id)?;
+                    let uuid = uuid::Uuid::parse_str(id).ok()?;
+                    let shell = view.shell.clone();
+                    (
+                        title.clone(),
+                        IconName::NotebookPen,
+                        Box::new(move |window, cx| {
+                            let _ = shell.update(cx, |s, cx| s.run(Action::ShowNote(uuid), window, cx));
+                        }),
+                    )
+                }
+                Shortcut::Url(url) => {
+                    let short = url.split_once("://").map_or(url.as_str(), |(_, rest)| rest);
+                    let url = url.clone();
+                    (
+                        short.trim_end_matches('/').to_string(),
+                        IconName::ExternalLink,
+                        Box::new(move |_, cx| crate::views::github::external::open_web(&url, cx)),
                     )
                 }
                 Shortcut::Page(id) => {

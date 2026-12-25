@@ -2874,3 +2874,132 @@ fn a_snippet_is_made_from_the_selection(cx: &mut TestAppContext) {
         ("One", "SELECT 1;", "sql")
     );
 }
+
+#[gpui::test]
+fn a_workspace_goes_to_a_file_and_comes_back(cx: &mut TestAppContext) {
+    use crate::views::dashboard::layout::{Kind, Layout as Widgets, Shortcut};
+    use nexora_terminal::store::Profile;
+    let f = open(cx);
+    let (one, two) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let discovery = f.services.discovery.service().clone();
+    let first = discovery.add_project(&one.path().display().to_string()).unwrap();
+    let second = discovery.add_project(&two.path().display().to_string()).unwrap();
+    let workspaces = f.services.workspaces.clone();
+    let store = f.services.terminal.store();
+    let work = workspaces.create("Work").unwrap();
+    workspaces
+        .set_projects(&work, &[first.clone(), second.clone()], true)
+        .unwrap();
+    let tag = f.services.projects.create_tag("client", &[]).unwrap();
+    let rules = nexora_workspaces::Rules {
+        tags: vec![tag.id.clone()],
+        ..nexora_workspaces::Rules::default()
+    };
+    workspaces.set_rules(&work, &rules).unwrap();
+    let mut widgets = Widgets::default();
+    widgets.remove(Kind::Discovery);
+    let url = Shortcut::Url("https://example.com/board".into());
+    for shortcut in [
+        Shortcut::Project(first.clone()),
+        url.clone(),
+        Shortcut::Command("local".into()),
+    ] {
+        widgets.add_shortcut(shortcut);
+    }
+    widgets.save(&workspaces.dashboard_file(&work)).unwrap();
+    let mut profile = Profile {
+        project_id: first.clone(),
+        name: "Server".into(),
+        kind: "custom".into(),
+        dir_mode: "project".into(),
+        startup: "npm start".into(),
+        ..Profile::default()
+    };
+    profile.env.insert("TOKEN".into(), "hidden-value".into());
+    let profile = store.save_profile(profile).unwrap();
+    store.approve_startup(&profile.id).unwrap();
+
+    // The copy has the dashboard; removing it removes the file.
+    let copy = workspaces.duplicate(&work, "Copy").unwrap();
+    let copied = workspaces.dashboard_file(&copy);
+    assert_eq!(Widgets::load(&copied).shortcuts().len(), 3);
+    workspaces.delete(&copy).unwrap();
+    assert!(!copied.exists());
+
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("work.json");
+    workspaces.export(&work, store, &file).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(!text.contains("hidden-value") && !text.contains("TOKEN"));
+    // As if on another computer: no such tag, profile nor second project.
+    store.delete_profile(&profile.id).unwrap();
+    f.services.projects.delete_tag(&tag.id).unwrap();
+    let gone = two.path().file_name().unwrap().to_string_lossy().into_owned();
+    std::fs::write(&file, text.replace(&gone, "elsewhere")).unwrap();
+
+    let done = workspaces.import(&file, store).unwrap();
+    assert_eq!((done.name.as_str(), done.missing.len()), ("Work", 1));
+    let back = workspaces.get(&done.id).unwrap();
+    assert_eq!(back.projects, std::slice::from_ref(&first));
+    let tags = f.services.projects.tags().unwrap();
+    assert_eq!(tags.len(), 1);
+    assert_eq!(back.rules.tags, [tags[0].tag.id.clone()]);
+    let widgets = Widgets::load(&workspaces.dashboard_file(&done.id));
+    assert_eq!(widgets.shortcuts(), [Shortcut::Project(first.clone()), url]);
+    assert!(!widgets.contains(Kind::Discovery));
+    let profiles = store.profiles(&first).unwrap();
+    let server = profiles.iter().find(|p| p.name == "Server").unwrap();
+    assert_eq!((server.startup.as_str(), server.approved), ("npm start", false));
+    // Read again, the profile is not added twice.
+    workspaces.import(&file, store).unwrap();
+    assert_eq!(store.profiles(&first).unwrap().len(), profiles.len());
+
+    // A file that is not one leaves nothing.
+    let before = workspaces.list().unwrap().len();
+    std::fs::write(&file, "{}").unwrap();
+    assert!(workspaces.import(&file, store).is_err());
+    assert_eq!(workspaces.list().unwrap().len(), before);
+}
+
+#[gpui::test]
+fn the_workspaces_are_managed_in_the_settings(cx: &mut TestAppContext) {
+    use crate::nav::SettingsSection;
+    let f = open(cx);
+    let bus = f.services.bus.clone();
+    f.cx.update(|_, cx| nexora_ui::state::BusBridge::install(&bus, cx));
+    let workspaces = f.services.workspaces.clone();
+    let alpha = workspaces.create("Alpha").unwrap();
+    let beta = workspaces.create("Beta").unwrap();
+    f.shell.update_in(f.cx, |s, window, cx| {
+        s.navigate(Route::Settings(SettingsSection::Workspaces), window, cx);
+    });
+    f.cx.run_until_parked();
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(std::time::Duration::from_millis(50));
+        cx.run_until_parked();
+    };
+    let order = || {
+        let list = workspaces.list().unwrap();
+        list.into_iter().map(|w| w.name).collect::<Vec<_>>()
+    };
+    assert!(testing::click(f.cx, Role::Button, "Actions for Beta"));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::MenuItem, "Move up"));
+    settle(f.cx);
+    assert_eq!(order(), ["", "Beta", "Alpha"]);
+    // Renaming one that is not active starts from its own name.
+    assert!(testing::click(f.cx, Role::Button, "Actions for Beta"));
+    f.cx.run_until_parked();
+    assert!(testing::click(f.cx, Role::MenuItem, "Rename…"));
+    f.cx.run_until_parked();
+    f.cx.simulate_input("Gamma");
+    assert!(testing::click(f.cx, Role::Button, "Save"));
+    settle(f.cx);
+    assert_eq!(order().len(), 3);
+    assert_ne!(workspaces.get(&beta).unwrap().name, "Beta");
+    // The last button of that name is the one of the last workspace.
+    assert!(testing::click(f.cx, Role::Button, "Switch to it"));
+    settle(f.cx);
+    assert_eq!(workspaces.active_id(), alpha);
+}

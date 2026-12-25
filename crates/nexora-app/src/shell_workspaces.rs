@@ -111,7 +111,7 @@ impl Shell {
         }
     }
 
-    fn ask_workspace_name(&mut self, naming: Naming, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn ask_workspace_name(&mut self, naming: Naming, window: &mut Window, cx: &mut Context<Self>) {
         let (title, confirm) = match naming {
             Naming::Create => (msg!("shell-workspace-newTitle"), msg!("shell-workspace-create")),
             Naming::Rename(_) => (msg!("shell-workspace-renameTitle"), msg!("shell-workspace-save")),
@@ -130,7 +130,18 @@ impl Shell {
             option: None,
             check: None,
         };
-        let dialog = cx.new(|cx| NameDialog::new(spec, window, cx));
+        // Renaming starts from the name.
+        let name = match &naming {
+            Naming::Rename(id) => self.services().workspaces.get(id).ok().map(|w| w.name),
+            _ => None,
+        };
+        let dialog = cx.new(|cx| {
+            let mut dialog = NameDialog::new(spec, window, cx);
+            if let Some(name) = name {
+                dialog.set_value(&name, window, cx);
+            }
+            dialog
+        });
         let done = cx.subscribe_in(
             &dialog,
             window,
@@ -151,10 +162,10 @@ impl Shell {
         let result = match naming {
             Naming::Create => service.create(name),
             Naming::Duplicate(id) => service.duplicate(id, name),
-            Naming::Rename(id) => {
-                let w = service.active();
-                service.update(id, name, &w.icon, &w.color).map(|()| id.clone())
-            }
+            Naming::Rename(id) => service.get(id).and_then(|w| {
+                service.update(id, name, &w.icon, &w.color)?;
+                Ok(id.clone())
+            }),
         };
         match result {
             Ok(id) if !matches!(naming, Naming::Rename(_)) => self.switch_workspace(&id, window, cx),
@@ -165,10 +176,10 @@ impl Shell {
         }
     }
 
-    fn ask_workspace_rules(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn ask_workspace_rules(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         use crate::views::workspace_rules::{RulesChosen, RulesDialog};
         let service = self.services().workspaces.clone();
-        let rules = service.active().rules;
+        let rules = service.get(&id).map_or_default(|w| w.rules);
         let tags = self.services().projects.tags().unwrap_or_default();
         let dialog = cx.new(|cx| RulesDialog::new(&rules, tags, window, cx));
         let done = cx.subscribe(&dialog, move |this: &mut Self, _, chosen: &RulesChosen, cx| {
@@ -206,7 +217,7 @@ impl Shell {
             .collect()
     }
 
-    fn ask_delete_workspace(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn ask_delete_workspace(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let mut spec = Confirmation::new(
             msg!("shell-workspace-deleteTitle"),
             msg!("shell-workspace-delete"),
@@ -219,9 +230,12 @@ impl Shell {
             move |this: &mut Self, _, outcome: &ConfirmOutcome, window, cx| {
                 this.workspace_confirm = None;
                 if *outcome == ConfirmOutcome::Confirmed {
-                    // "All projects" becomes active: its layout comes back.
+                    // Without the active one, "All projects" becomes active:
+                    // its layout comes back.
+                    let active = this.services().workspaces.active_id() == id;
                     let target = this.services().workspaces.layout_of(ALL);
                     match this.services().workspaces.delete(&id) {
+                        Ok(()) if !active => {}
                         Ok(()) => this.apply_workspace_layout(&target, window, cx),
                         Err(e) => {
                             Toasts::error(Msg::error(&e), ToastOptions::default(), cx);

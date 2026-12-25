@@ -212,6 +212,27 @@ pub enum Shortcut {
     Command(String),
     /// A view (`Page` identifier).
     Page(String),
+    /// A note (its identifier).
+    Note(String),
+    /// A web address, opened in the browser after a confirmation.
+    Url(String),
+}
+
+impl Shortcut {
+    /// The shortcut of a kind and its target; `None` when it is not known
+    /// here.
+    #[must_use]
+    pub fn parse(kind: &str, target: &str) -> Option<Self> {
+        let text = target.to_string();
+        match kind {
+            "project" => Some(Self::Project(text)),
+            "command" => Some(Self::Command(text)),
+            "note" => Some(Self::Note(text)),
+            "page" => crate::nav::Page::from_id(target).map(|_| Self::Page(text)),
+            "url" => crate::views::github::external::is_web_url(target).then_some(Self::Url(text)),
+            _ => None,
+        }
+    }
 }
 
 /// A widget in the layout.
@@ -376,11 +397,18 @@ pub fn file_for(data: &Path, workspace: &str) -> PathBuf {
     if workspace == nexora_workspaces::ALL {
         return file(data);
     }
-    let own = data.join(format!("dashboard-{workspace}.json"));
+    let own = own_file(data, workspace);
     if !own.exists() {
         let _ = std::fs::copy(file(data), &own);
     }
     own
+}
+
+/// The file of the layout of a workspace other than "All projects",
+/// whether it exists or not.
+#[must_use]
+pub fn own_file(data: &Path, workspace: &str) -> PathBuf {
+    data.join(format!("dashboard-{workspace}.json"))
 }
 
 impl Layout {
@@ -556,6 +584,12 @@ impl Layout {
         {
             p.shortcuts.push(shortcut);
         }
+    }
+
+    /// Removes every shortcut and gives them back.
+    pub fn take_shortcuts(&mut self) -> Vec<Shortcut> {
+        self.get_mut(Kind::Shortcuts)
+            .map_or_default(|p| std::mem::take(&mut p.shortcuts))
     }
 
     /// Removes a shortcut.

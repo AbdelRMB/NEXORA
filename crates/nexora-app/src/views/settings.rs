@@ -65,6 +65,7 @@ pub struct SettingsView {
     language: Entity<Select>,
     custom_accent: Entity<TextField>,
     projects: Option<Entity<super::settings_projects::ProjectsSettings>>,
+    workspaces: Option<Entity<super::settings_workspaces::WorkspacesSettings>>,
     github: Option<Entity<super::github::settings::GitHubSettings>>,
     gemini: Option<Entity<super::settings_gemini::GeminiSettings>>,
     terminal: Option<Entity<super::settings_terminal::TerminalSettings>>,
@@ -194,6 +195,16 @@ impl SettingsView {
             storage: (section == SettingsSection::Storage).then(|| {
                 cx.new(|cx| {
                     super::settings_storage::StorageSettings::new(services.clone(), shell.clone(), window, cx)
+                })
+            }),
+            workspaces: (section == SettingsSection::Workspaces).then(|| {
+                cx.new(|cx| {
+                    super::settings_workspaces::WorkspacesSettings::new(
+                        services.clone(),
+                        shell.clone(),
+                        window,
+                        cx,
+                    )
                 })
             }),
             gemini: (section == SettingsSection::Git).then(|| {
@@ -989,6 +1000,12 @@ impl Render for SettingsView {
             SettingsSection::Appearance => self.appearance(cx),
             SettingsSection::Projects => self
                 .projects
+                .clone()
+                .map(IntoElement::into_any_element)
+                .into_iter()
+                .collect(),
+            SettingsSection::Workspaces => self
+                .workspaces
                 .clone()
                 .map(IntoElement::into_any_element)
                 .into_iter()

@@ -784,14 +784,15 @@ impl Shell {
         use crate::views::github::external::PendingLink;
         cx.set_global(PendingLink::default());
         cx.observe_global_in::<PendingLink>(window, |this, window, cx| {
-            let Some(url) = PendingLink::take(cx) else {
+            let Some(link) = PendingLink::take(cx) else {
                 return;
             };
             if this.external.is_some() {
                 return;
             }
             let mut spec = Confirmation::new(msg!("github-external-title"), msg!("github-external-open"));
-            spec.description = Some(msg!("github-external-description").into());
+            let url = link.url;
+            spec.description = Some(link.about.into());
             spec.consequences = vec![Text::data(url.clone())];
             spec.danger = false;
             let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));

@@ -36,12 +36,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Recherche : page « Recherche » (`Ctrl+Shift+F`) avec filtres par type, projet et période ; la palette trouve aussi les pull requests et issues déjà lues, et les outils installés.
 - Tâches : liens vers des notes, des commits, des issues et des pull requests ; créer une tâche depuis le menu d'un commit ou d'une issue.
 - Notes : `[[task:…]]`, `[[project:…]]` et `[[commit:…]]` ouvrent une tâche, un projet ou un commit ; les tâches liées s'affichent sous la note.
+- Paramètres › Espaces de travail : les voir tous avec leur nombre de projets, les activer, renommer, ordonner, dupliquer ou supprimer.
+- Espaces de travail : exporter un espace dans un fichier et l’importer sur un autre ordinateur. Les projets sont retrouvés par leur dossier ou leur dépôt distant ; les variables des profils de terminal ne sont jamais exportées.
+- Tableau de bord : des raccourcis vers une note ou une adresse web. Dupliquer un espace de travail copie aussi son tableau de bord et ses raccourcis.
 
 ### Corrigé
 
 - L’activité des projets expirée est maintenant supprimée de la base ; elle y restait pour toujours.
 - Tableau de bord : deux widgets qui remplissent une ligne restent côte à côte quelle que soit la largeur de la fenêtre.
 - Raccourcis clavier : ils continuent de marcher quand l'élément actif disparaît, par exemple après l'ouverture d'un résultat ; `Alt+←` et `Alt+→` marchent aussi dans un champ de texte.
+- L’infobulle d’un bouton ne recouvre plus le menu qu’il vient d’ouvrir.
+- Supprimer un espace de travail qui n’est pas actif ne change plus la disposition de la fenêtre.
 
 ## [0.1.0-alpha.19] - 2026-12-23
 

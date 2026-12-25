@@ -31,6 +31,7 @@ pub mod tasks;
 pub mod terminals;
 pub mod updates;
 pub mod views;
+pub mod workspace_exchange;
 pub mod workspaces;
 
 #[cfg(test)]

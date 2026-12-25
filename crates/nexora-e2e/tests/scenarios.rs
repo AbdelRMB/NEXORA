@@ -610,3 +610,42 @@ fn a_task_made_from_a_commit_is_linked_to_a_note() {
     app.shot("note-tasks");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_workspaces_are_managed_in_the_settings() {
+    let world = World::new();
+    world.repository("demo");
+    let app = world.start();
+    page(&app, &msg!("shell-nav-projects"));
+    app.row("demo");
+    page(&app, &msg!("shell-nav-settings"));
+    page(&app, &msg!("shell-workspace-title"));
+    app.shot("workspaces-empty");
+    app.click(Control::BUTTON, &msg!("shell-workspace-new"));
+    app.fill(&app.t(&msg!("shell-workspace-name")), "Client A");
+    app.click(Control::BUTTON, &msg!("shell-workspace-create"));
+    let actions = msg!("settings-workspaces-actions", name = "Client A");
+    app.find(Control::BUTTON, &app.t(&actions));
+    app.shot("workspaces");
+    app.click(Control::BUTTON, &actions);
+    app.find(Control::MENU_ITEM, &app.t(&msg!("settings-workspaces-export")));
+    app.shot("workspaces-menu");
+    app.press(Key::Escape);
+    // A web address on its dashboard, opened after a confirmation only.
+    page(&app, &msg!("shell-nav-dashboard"));
+    app.click(Control::BUTTON, &msg!("views-dashboard-shortcuts-add"));
+    app.shot("shortcut-menu");
+    app.click(Control::MENU_ITEM, &msg!("views-dashboard-shortcuts-url"));
+    app.fill(
+        &app.t(&msg!("views-dashboard-shortcuts-urlLabel")),
+        "example.com/board",
+    );
+    app.shot("shortcut-url");
+    app.click(Control::BUTTON, &msg!("views-dashboard-shortcuts-urlAdd"));
+    app.click_named(Control::LINK, "example.com/board");
+    app.find(Control::BUTTON, &app.t(&msg!("github-external-open")));
+    app.shot("shortcut-confirm");
+    app.click(Control::BUTTON, &msg!("ui-confirm-cancel"));
+    app.close();
+}

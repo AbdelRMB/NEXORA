@@ -165,3 +165,62 @@ fn workspaces_are_created_filled_copied_and_removed() {
         .unwrap();
     assert_eq!(projects, 2);
 }
+
+#[test]
+fn a_document_is_checked_and_finds_the_projects_again() {
+    use crate::exchange::{Document, ProjectRef};
+    let remote = |owner: &str, repo: &str| Remote {
+        provider: "github".into(),
+        host: "github.com".into(),
+        owner: owner.into(),
+        repo: repo.into(),
+        clones: 1,
+    };
+    let project = |id: &str, path: &str, remote: Option<Remote>| Project {
+        remote,
+        ..project(id, path)
+    };
+    let there = [
+        project("a", "D:/work/app", Some(remote("me", "app"))),
+        project("b", "D:/copies/app-old", Some(remote("me", "app"))),
+        project("c", "D:/work/tools", None),
+    ];
+    let find = |path: &str, r: Option<Remote>| {
+        ProjectRef::of(&project("", path, r), true)
+            .find(&there)
+            .map(|p| p.id.clone())
+    };
+    // By folder, whatever its case and separators.
+    assert_eq!(find("d:\\Work\\Tools\\", None).as_deref(), Some("c"));
+    // Elsewhere: by remote, the folder of the same name first.
+    assert_eq!(
+        find("C:/dev/APP", Some(remote("Me", "App"))).as_deref(),
+        Some("a")
+    );
+    assert_eq!(
+        find("C:/dev/app-old", Some(remote("me", "app"))).as_deref(),
+        Some("b")
+    );
+    // The same folder with another repository is another project.
+    assert_eq!(find("D:/work/app", Some(remote("me", "other"))), None);
+    assert_eq!(find("", None), None);
+
+    let mut doc = Document::named("  Client   A ");
+    doc.projects.push(ProjectRef::of(&there[0], true));
+    let text = doc.write().unwrap();
+    let back = Document::parse(&format!("\u{feff}{text}")).unwrap();
+    assert_eq!((back.name.as_str(), &back.projects), ("Client A", &doc.projects));
+    let field = |text: &str| Document::parse(text).unwrap_err().params().get("field").cloned();
+    assert_eq!(field("{}").as_deref(), Some("format"));
+    assert_eq!(field("not json").as_deref(), Some("format"));
+    assert_eq!(
+        field(&text.replace("\"version\": 1", "\"version\": 2")).as_deref(),
+        Some("version")
+    );
+    assert_eq!(
+        field(&text.replace("Client", " ").replace('A', " ")).as_deref(),
+        Some("name")
+    );
+    doc.rules.folders = vec!["x".into(); 2001];
+    assert_eq!(field(&doc.write().unwrap()).as_deref(), Some("size"));
+}

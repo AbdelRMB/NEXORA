@@ -2,6 +2,7 @@
 //! change told on the bus ([`WORKSPACES_CHANGED`], [`WORKSPACE_SWITCHED`]).
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use nexora_core::{AppError, Bus, EventName, SystemClock};
@@ -11,6 +12,7 @@ use nexora_projects::Project;
 use nexora_workspaces::{ALL, Rules, Workspace, Workspaces};
 
 use crate::projects::Projects;
+use crate::views::dashboard::layout as dashboard;
 
 /// A workspace was added, renamed, filled or removed.
 pub const WORKSPACES_CHANGED: EventName = EventName::new("workspaces.changed");
@@ -28,6 +30,8 @@ pub struct WorkspaceService {
     db: Arc<Db>,
     projects: Projects,
     bus: Bus,
+    /// The data folder, where the dashboards are.
+    data: PathBuf,
 }
 
 impl std::fmt::Debug for WorkspaceService {
@@ -37,14 +41,15 @@ impl std::fmt::Debug for WorkspaceService {
 }
 
 impl WorkspaceService {
-    /// The workspaces of `db`.
+    /// The workspaces of `db`, their dashboards in the folder `data`.
     #[must_use]
-    pub fn new(db: Arc<Db>, projects: Projects, bus: Bus) -> Self {
+    pub fn new(db: Arc<Db>, projects: Projects, bus: Bus, data: PathBuf) -> Self {
         Self {
             repo: Workspaces::new(db.clone(), Arc::new(SystemClock)),
             db,
             projects,
             bus,
+            data,
         }
     }
 
@@ -53,6 +58,34 @@ impl WorkspaceService {
             self.bus.publish(WORKSPACES_CHANGED, ());
         }
         result
+    }
+
+    pub(crate) fn projects(&self) -> &Projects {
+        &self.projects
+    }
+
+    /// The file of the dashboard of a workspace.
+    #[must_use]
+    pub fn dashboard_file(&self, id: &str) -> PathBuf {
+        dashboard::file_for(&self.data, id)
+    }
+
+    /// The workspace `id`.
+    ///
+    /// # Errors
+    ///
+    /// `NOT_FOUND`, database errors.
+    pub fn get(&self, id: &str) -> Result<Workspace, AppError> {
+        self.repo.get(id)
+    }
+
+    /// Puts the workspaces in the order of `ids`.
+    ///
+    /// # Errors
+    ///
+    /// Database errors.
+    pub fn reorder(&self, ids: &[String]) -> Result<(), AppError> {
+        self.changed(self.repo.reorder(ids))
     }
 
     fn meta(&self, key: &str) -> String {
@@ -226,7 +259,14 @@ impl WorkspaceService {
     ///
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, database errors.
     pub fn duplicate(&self, id: &str, name: &str) -> Result<String, AppError> {
-        self.changed(self.repo.duplicate(id, name))
+        let copy = self.repo.duplicate(id, name)?;
+        // Its dashboard, with its shortcuts.
+        if let Err(e) = std::fs::copy(self.dashboard_file(id), dashboard::own_file(&self.data, &copy))
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(error = %e, "dashboard not copied");
+        }
+        self.changed(Ok(copy))
     }
 
     /// Removes a workspace; when it was active, "All projects" is.
@@ -237,6 +277,7 @@ impl WorkspaceService {
     pub fn delete(&self, id: &str) -> Result<(), AppError> {
         let was_active = id == self.active_id();
         self.changed(self.repo.delete(id))?;
+        let _ = std::fs::remove_file(dashboard::own_file(&self.data, id));
         if was_active {
             self.set_meta(ACTIVE_KEY, ALL)?;
             self.bus.publish(WORKSPACE_SWITCHED, ());

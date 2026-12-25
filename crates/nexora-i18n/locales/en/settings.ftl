@@ -425,3 +425,27 @@ settings-advanced-diagnosticTitle = Diagnostic file
 settings-advanced-diagnosticDescription = A text file to attach to a problem report: versions, changed settings, last scans and end of the log. Secrets are masked; read it before you send it.
 settings-advanced-diagnosticExport = Export…
 settings-advanced-diagnosticDone = Diagnostic file written
+settings-workspaces-description = A workspace groups projects and keeps its own layout, dashboard and shortcuts. It copies nothing.
+settings-workspaces-active = Active
+settings-workspaces-use = Switch to it
+settings-workspaces-actions = Actions for { $name }
+settings-workspaces-projects =
+    { $count ->
+        [one] { $count } project
+       *[other] { $count } projects
+    }
+settings-workspaces-up = Move up
+settings-workspaces-down = Move down
+settings-workspaces-export = Export…
+settings-workspaces-import = Import…
+settings-workspaces-importChoose = Import a workspace
+settings-workspaces-exported = Workspace exported. The variables of the terminal profiles are not in the file.
+settings-workspaces-imported = Workspace “{ $name }” added.
+settings-workspaces-importedPartly =
+    { $count ->
+        [one] Workspace “{ $name }” added. { $count } project is not on this computer: { $projects }
+       *[other] Workspace “{ $name }” added. { $count } projects are not on this computer: { $projects }
+    }
+settings-workspaces-importVersion = This file was written by a later version of NEXORA.
+settings-workspaces-importSize = This file is too large.
+settings-workspaces-importFormat = This file is not a NEXORA workspace.
