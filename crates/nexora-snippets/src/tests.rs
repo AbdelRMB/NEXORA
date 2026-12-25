@@ -339,3 +339,41 @@ proptest! {
         let _ = Library::parse(&text);
     }
 }
+
+#[test]
+fn a_snippet_goes_to_another_computer() {
+    let (here, there) = (open(), open());
+    let shell = here.repo.create_category("Shell").unwrap();
+    let new = Draft {
+        category_id: Some(shell),
+        ..draft("List", "ls -la")
+    };
+    let id = here.repo.create(&new).unwrap();
+    let mut sent = here.repo.outgoing(None).unwrap().remove(0);
+    assert_eq!(sent.snippet.category, "Shell");
+    sent.snippet.tags = vec![("blue".into(), "#0000ff".into())];
+    there.repo.receive(&id, None, &sent.snippet, 50).unwrap();
+    there.repo.used(&id).unwrap();
+    sent.updated_at = 50;
+    assert_eq!(there.repo.outgoing(None).unwrap(), [sent.clone()]);
+
+    // A category renamed there is renamed here; its uses here are kept.
+    sent.snippet.category = "Terminal".into();
+    there.repo.receive(&id, None, &sent.snippet, 60).unwrap();
+    let names: Vec<_> = there
+        .repo
+        .categories()
+        .unwrap()
+        .into_iter()
+        .map(|c| c.name)
+        .collect();
+    assert_eq!(names, ["Terminal"]);
+    assert_eq!(there.repo.list().unwrap()[0].uses, 1);
+
+    let mut wrong = sent.snippet.clone();
+    wrong.language = "nope".into();
+    let refused = there.repo.receive(&id, None, &wrong, 70).unwrap_err();
+    assert_eq!(refused.code(), ErrorCode::InvalidArgument);
+    there.repo.forget(&id).unwrap();
+    assert_eq!(there.repo.outgoing(None).unwrap(), []);
+}

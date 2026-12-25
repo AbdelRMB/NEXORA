@@ -123,7 +123,7 @@ Devenir l'application que le développeur ouvre **en premier le matin**, et qui 
 ### Non-objectifs (volontairement exclus de la V1)
 
 - Remplacer un IDE : pas de débogueur ni d'outils propres à un langage au-delà de ce que donnent les serveurs de langage installés.
-- Collaboration temps réel et synchronisation multi-appareils.
+- Collaboration en temps réel et serveur de synchronisation : le partage passe par un dossier chiffré.
 - Modification depuis NEXORA sur d'autres forges que GitHub (GitLab et Bitbucket : lecture seule).
 - Catalogue d'extensions tierces : une extension s'installe depuis un fichier signé.
 - Modification des installations système : le gestionnaire d'environnements **observe**, il n'installe rien.
@@ -206,6 +206,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Outils | Docker : conteneurs par projet Compose, images, journaux | ✅ | V2+ | Future |
 | Outils | Kubernetes : contextes, pods, journaux (lecture seule) | ✅ | V2+ | Future |
 | Forges | GitLab (gitlab.com et serveurs) et Bitbucket Cloud : merge requests, issues, pipelines (lecture seule) | ✅ | V2+ | Future |
+| Données | Synchronisation de plusieurs ordinateurs et partage en équipe par un dossier chiffré | ✅ | V2+ | Future |
 | Outils | Bases de données : SQLite, PostgreSQL, MySQL et MariaDB | ✅ | V2+ | Future |
 | Plateformes | Support officiel Linux et macOS | 🔭 | V1.x | Future |
 

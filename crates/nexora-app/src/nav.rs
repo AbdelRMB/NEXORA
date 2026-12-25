@@ -184,6 +184,8 @@ pub enum SettingsSection {
     Updates,
     /// What is kept on the computer, and clearing it.
     Privacy,
+    /// The other computers of the user, and the teams.
+    Sync,
     /// Sizes, backups, clean-up, reset.
     Storage,
     /// Logs and diagnostics.
@@ -192,7 +194,7 @@ pub enum SettingsSection {
 
 impl SettingsSection {
     /// Every section, in order.
-    pub const ALL: [SettingsSection; 13] = [
+    pub const ALL: [SettingsSection; 14] = [
         SettingsSection::General,
         SettingsSection::Appearance,
         SettingsSection::Projects,
@@ -204,6 +206,7 @@ impl SettingsSection {
         SettingsSection::Notifications,
         SettingsSection::Updates,
         SettingsSection::Privacy,
+        SettingsSection::Sync,
         SettingsSection::Storage,
         SettingsSection::Advanced,
     ];
@@ -223,6 +226,7 @@ impl SettingsSection {
             SettingsSection::Notifications => "notifications",
             SettingsSection::Updates => "updates",
             SettingsSection::Privacy => "privacy",
+            SettingsSection::Sync => "sync",
             SettingsSection::Storage => "storage",
             SettingsSection::Advanced => "advanced",
         }
@@ -243,6 +247,7 @@ impl SettingsSection {
             SettingsSection::Notifications => IconName::Bell,
             SettingsSection::Updates => IconName::CloudDownload,
             SettingsSection::Privacy => IconName::ShieldCheck,
+            SettingsSection::Sync => IconName::Users,
             SettingsSection::Storage => IconName::DatabaseBackup,
             SettingsSection::Advanced => IconName::Settings,
         }
@@ -263,6 +268,7 @@ impl SettingsSection {
             SettingsSection::Notifications => msg!("settings-sections-notifications"),
             SettingsSection::Updates => msg!("settings-sections-updates"),
             SettingsSection::Privacy => msg!("settings-sections-privacy"),
+            SettingsSection::Sync => msg!("sync-title"),
             SettingsSection::Storage => msg!("settings-sections-storage"),
             SettingsSection::Advanced => msg!("settings-sections-advanced"),
         }

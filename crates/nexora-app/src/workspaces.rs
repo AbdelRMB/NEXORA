@@ -218,6 +218,15 @@ impl WorkspaceService {
         self.changed(self.repo.create(name))
     }
 
+    /// Creates the workspace `id`, made by another computer.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT`, `CONFLICT`, database errors.
+    pub fn create_as(&self, id: &str, name: &str) -> Result<String, AppError> {
+        self.changed(self.repo.create_as(id, name))
+    }
+
     /// Renames a workspace.
     ///
     /// # Errors

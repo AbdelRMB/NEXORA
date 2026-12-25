@@ -14,6 +14,7 @@ Le champ de recherche des paramètres cherche dans toutes les sections. Un param
 | Raccourcis clavier | Tous les raccourcis, à changer, exporter et importer |
 | Confidentialité | Ce qui est gardé, et comment l’effacer |
 | Stockage | Place occupée, sauvegardes, réinitialisation |
+| Synchronisation | Vos autres ordinateurs, les équipes |
 | Mises à jour | Version, canal, nouveautés |
 | Avancé | Export et import des paramètres, logs, fichier de diagnostic |
 
@@ -44,6 +45,22 @@ Dans la page *Extensions*, *Installer une extension…* ouvre un fichier `.dwx`.
 | `Ctrl+Maj+N`, `Ctrl+Alt+N`, `Ctrl+Alt+S` | Nouvelle tâche, note, nouveau snippet |
 | `Ctrl+Alt+W` | Changer d’espace de travail |
 | `Ctrl++`, `Ctrl+-`, `Ctrl+0` | Taille de l’interface |
+
+## Plusieurs ordinateurs
+
+*Paramètres › Synchronisation* garde les mêmes tâches, notes, snippets et paramètres sur vos ordinateurs. Il faut un dossier qu’ils partagent déjà, sur OneDrive ou un lecteur réseau.
+
+1. Sur le premier, *Synchroniser cet ordinateur*, choisissez le dossier et laissez la clé vide.
+2. *Copier la clé*, et gardez-la dans un gestionnaire de mots de passe : sans elle, le dossier est illisible.
+3. Sur les autres, choisissez le même dossier et collez la clé.
+
+NEXORA synchronise toutes les deux minutes. Si la même chose a changé à deux endroits, le changement le plus récent reste. Les chemins, les commandes et les secrets ne partent jamais.
+
+## Partager avec une équipe
+
+*Ajouter une équipe* fait de même avec un dossier commun, sa clé et un nom. Rien n’y va de lui-même : partagez une note, un snippet ou un espace de travail depuis son menu (clic droit). Chaque membre peut le modifier. Si vous arrêtez le partage, chacun garde sa copie.
+
+Qui a la clé et le dossier peut tout lire. Pour écarter quelqu’un, faites un nouveau dossier avec une nouvelle clé.
 
 ## Passer à un autre ordinateur
 

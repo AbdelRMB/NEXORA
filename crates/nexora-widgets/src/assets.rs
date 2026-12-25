@@ -80,6 +80,7 @@ icons! {
     ExternalLink = "external-link",
     ShipWheel = "ship-wheel",
     Smile = "smile",
+    Users = "users",
     Eye = "eye",
     EyeOff = "eye-off",
     File = "file",

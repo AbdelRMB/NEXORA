@@ -6,6 +6,7 @@
 use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
+use nexora_e2e::computer::{Computer, Role};
 use nexora_e2e::{App, Control, Key, World};
 use nexora_github::fake::DeviceAnswer;
 use nexora_i18n::{Msg, msg};
@@ -3018,4 +3019,80 @@ fn the_merge_requests_of_gitlab_are_read() {
     app.shot("forges-code");
     app.see("gitlab.com ann");
     app.shot("forges-account");
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn two_computers_and_a_team_share_a_folder() {
+    let world = World::new();
+    let folder = world.shared();
+    let laptop = Computer::first(Role::Mine, &folder);
+    laptop.note("Packing list", "- charger\n- badge");
+    laptop.sync();
+    let app = world.start();
+    let settings = || {
+        page(&app, &msg!("shell-nav-settings"));
+        app.click(Control::LINK, &msg!("sync-title"));
+    };
+    settings();
+    app.see(&app.t(&msg!("sync-mineAdd")));
+    app.shot("sync-empty");
+    app.click(Control::BUTTON, &msg!("sync-mineAdd"));
+    app.click(Control::BUTTON, &msg!("sync-choose"));
+    app.see("chosen");
+    // Without the key of the folder.
+    app.click(Control::BUTTON, &msg!("sync-go"));
+    app.see(&app.t(&msg!("sync-needsKey")));
+    app.shot("sync-key");
+    app.click(Control::EDIT, &msg!("sync-key"));
+    app.type_text(&laptop.key());
+    app.click(Control::BUTTON, &msg!("sync-go"));
+    app.see("LAPTOP");
+    app.shot("sync-mine");
+    page(&app, &msg!("shell-nav-notes"));
+    app.see("Packing list");
+    // Changed here, read there.
+    app.menu_of(&app.find(Control::LIST_ITEM, "Packing list"));
+    app.click(Control::MENU_ITEM, &msg!("notes-delete"));
+    app.gone("- charger");
+    settings();
+    app.click(Control::BUTTON, &msg!("sync-now"));
+    std::thread::sleep(Duration::from_secs(1));
+    laptop.sync();
+    assert_eq!(laptop.titles(), ["Packing list"]);
+    // Leaving keeps the notes.
+    app.click(Control::BUTTON, &msg!("sync-leave"));
+    app.see(&app.t(&msg!("sync-leaveTitle")));
+    app.shot("sync-leave");
+    app.click_last(Control::BUTTON, &app.t(&msg!("sync-leave")));
+    app.see(&app.t(&msg!("sync-mineAdd")));
+
+    let team = tempfile::tempdir().unwrap();
+    let colleague = Computer::first(Role::Team, team.path());
+    colleague.sync();
+    app.click(Control::BUTTON, &msg!("sync-teamAdd"));
+    app.fill(&app.t(&msg!("sync-teamName")), "Support");
+    app.fill(&app.t(&msg!("sync-folder")), &team.path().display().to_string());
+    app.click(Control::EDIT, &msg!("sync-key"));
+    app.type_text(&colleague.key());
+    app.click(Control::BUTTON, &msg!("sync-go"));
+    app.see("Support");
+    page(&app, &msg!("shell-nav-notes"));
+    app.click(Control::BUTTON, &msg!("notes-new"));
+    app.type_text("Opening hours");
+    app.see("Opening hours");
+    std::thread::sleep(Duration::from_secs(2));
+    app.menu_of(&app.find(Control::LIST_ITEM, "Opening hours"));
+    app.see(&app.t(&msg!("sync-share", name = "Support".to_string())));
+    app.shot("sync-share");
+    app.click(
+        Control::MENU_ITEM,
+        &msg!("sync-share", name = "Support".to_string()),
+    );
+    app.see(&app.t(&msg!("sync-shared")));
+    colleague.sync();
+    assert_eq!(colleague.titles(), ["Opening hours"]);
+    settings();
+    app.see("Support");
+    app.shot("sync-team");
 }

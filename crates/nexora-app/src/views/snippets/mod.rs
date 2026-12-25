@@ -125,6 +125,7 @@ struct Filters {
 
 /// The snippets.
 pub struct SnippetsView {
+    sync: crate::sync::Sync,
     window: gpui::AnyWindowHandle,
     snippets: Snippets,
     state_file: PathBuf,
@@ -202,6 +203,7 @@ impl SnippetsView {
         let mut view = Self {
             window: window.window_handle(),
             snippets: services.snippets.clone(),
+            sync: services.sync.clone(),
             github: services.github.clone(),
             reading_gists: false,
             state: SnippetsState::load(&state_file),

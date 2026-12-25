@@ -244,8 +244,18 @@ impl Workspaces {
     ///
     /// `INVALID_ARGUMENT` (name), database errors.
     pub fn create(&self, name: &str) -> Result<String, AppError> {
+        self.create_as(&Id::new().to_string(), name)
+    }
+
+    /// Creates the workspace `id`, which another computer made, at the end
+    /// of the list.
+    ///
+    /// # Errors
+    ///
+    /// `INVALID_ARGUMENT` (name, id), `CONFLICT`, database errors.
+    pub fn create_as(&self, id: &str, name: &str) -> Result<String, AppError> {
         let name = clean_name(name)?;
-        let id = Id::new().to_string();
+        let id = Id::parse(id)?.to_string();
         let now = self.now();
         self.db.write(|tx| {
             let position: i64 = tx

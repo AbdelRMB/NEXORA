@@ -388,6 +388,29 @@ pub fn move_tag_notes(conn: &Connection, target: &str, source: &str) -> rusqlite
     stmt.execute(params![target, source])
 }
 
+const DELETE_NOTE: &str = r"DELETE FROM notes WHERE id = ?";
+
+/// Deletes a note for good.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn delete_note(conn: &Connection, id: &str) -> rusqlite::Result<usize> {
+    conn.prepare_cached(DELETE_NOTE)?.execute(params![id])
+}
+
+const NOTE_FOLDER_IN_USE: &str = r"SELECT EXISTS (SELECT 1 FROM notes WHERE folder_id = ?1) OR EXISTS (SELECT 1 FROM note_folders WHERE parent_id = ?1)";
+
+/// Whether a folder holds a note or a folder.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn note_folder_in_use(conn: &Connection, id: &str) -> rusqlite::Result<bool> {
+    conn.prepare_cached(NOTE_FOLDER_IN_USE)?
+        .query_row(params![id], |r| r.get(0))
+}
+
 /// Every query of the file, for the test that prepares them.
 #[cfg(test)]
 pub(crate) const ALL: &[(&str, &str)] = &[
@@ -413,4 +436,6 @@ pub(crate) const ALL: &[(&str, &str)] = &[
     ("ListNoteBacklinks", LIST_NOTE_BACKLINKS),
     ("ListNoteTargets", LIST_NOTE_TARGETS),
     ("MoveTagNotes", MOVE_TAG_NOTES),
+    ("DeleteNote", DELETE_NOTE),
+    ("NoteFolderInUse", NOTE_FOLDER_IN_USE),
 ];

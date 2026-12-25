@@ -81,6 +81,7 @@ pub struct SettingsView {
     shortcuts: Option<Entity<super::settings_shortcuts::ShortcutSettings>>,
     notifications: Option<Entity<super::settings_notifications::NotificationSettings>>,
     updates: Option<Entity<super::settings_updates::UpdateSettings>>,
+    sync: Option<Entity<super::settings_sync::SyncSettings>>,
     storage: Option<Entity<super::settings_storage::StorageSettings>>,
     transfer: Option<Entity<SettingsTransfer>>,
     generic: Option<Entity<GenericSettings>>,
@@ -202,6 +203,8 @@ impl SettingsView {
             updates: (section == SettingsSection::Updates).then(|| {
                 cx.new(|cx| super::settings_updates::UpdateSettings::new(services.clone(), shell.clone(), cx))
             }),
+            sync: (section == SettingsSection::Sync)
+                .then(|| cx.new(|cx| super::settings_sync::SyncSettings::new(services.sync.clone(), cx))),
             storage: (section == SettingsSection::Storage).then(|| {
                 cx.new(|cx| {
                     super::settings_storage::StorageSettings::new(services.clone(), shell.clone(), window, cx)
@@ -1177,6 +1180,14 @@ pub(crate) fn section(
         .into_any_element()
 }
 
+/// The view that makes a section on its own.
+fn own<V: Render>(view: Option<&Entity<V>>) -> Vec<AnyElement> {
+    view.cloned()
+        .map(IntoElement::into_any_element)
+        .into_iter()
+        .collect()
+}
+
 impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let searching = !self.search.read(cx).text(cx).trim().is_empty();
@@ -1184,42 +1195,13 @@ impl Render for SettingsView {
             _ if searching => self.results(cx),
             SettingsSection::General => self.general(cx),
             SettingsSection::Appearance => self.appearance(cx),
-            SettingsSection::Projects => self
-                .projects
-                .clone()
-                .map(IntoElement::into_any_element)
-                .into_iter()
-                .collect(),
-            SettingsSection::Workspaces => self
-                .workspaces
-                .clone()
-                .map(IntoElement::into_any_element)
-                .into_iter()
-                .collect(),
-            SettingsSection::Terminal => self
-                .terminal
-                .clone()
-                .map(IntoElement::into_any_element)
-                .into_iter()
-                .collect(),
-            SettingsSection::GitHub => self
-                .github
-                .clone()
-                .map(IntoElement::into_any_element)
-                .into_iter()
-                .collect(),
-            SettingsSection::Updates => self
-                .updates
-                .clone()
-                .map(IntoElement::into_any_element)
-                .into_iter()
-                .collect(),
-            SettingsSection::Storage => self
-                .storage
-                .clone()
-                .map(IntoElement::into_any_element)
-                .into_iter()
-                .collect(),
+            SettingsSection::Projects => own(self.projects.as_ref()),
+            SettingsSection::Workspaces => own(self.workspaces.as_ref()),
+            SettingsSection::Terminal => own(self.terminal.as_ref()),
+            SettingsSection::GitHub => own(self.github.as_ref()),
+            SettingsSection::Updates => own(self.updates.as_ref()),
+            SettingsSection::Sync => own(self.sync.as_ref()),
+            SettingsSection::Storage => own(self.storage.as_ref()),
             SettingsSection::Git => {
                 let gemini = self.gemini.clone().map(IntoElement::into_any_element);
                 gemini

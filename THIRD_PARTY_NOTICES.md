@@ -42,6 +42,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `accesskit_consumer` | 0.38.0 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit |
 | `accesskit_windows` | 0.34.0 | MIT OR Apache-2.0 | https://github.com/AccessKit/accesskit |
 | `adler2` | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | https://github.com/oyvindln/adler2 |
+| `aead` | 0.6.1 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | `aho-corasick` | 1.1.5 | Unlicense OR MIT | https://github.com/BurntSushi/aho-corasick |
 | `alacritty_terminal` | 0.26.0 | Apache-2.0 | https://github.com/alacritty/alacritty |
 | `aligned` | 0.4.3 | MIT OR Apache-2.0 | https://github.com/rust-embedded-community/aligned |
@@ -79,6 +80,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `bitstream-io` | 4.10.0 | MIT/Apache-2.0 | https://github.com/tuffy/bitstream-io |
 | `block-buffer` | 0.10.4 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | `block-buffer` | 0.12.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
+| `block-padding` | 0.4.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | `borsh` | 1.9.0 | MIT OR Apache-2.0 | https://github.com/near/borsh-rs |
 | `borsh-derive` | 1.9.0 | Apache-2.0 | https://github.com/near/borsh-rs |
 | `btoi` | 0.5.0 | MIT OR Apache-2.0 | https://github.com/niklasf/rust-btoi |
@@ -92,9 +94,11 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `cast` | 0.3.0 | MIT OR Apache-2.0 | https://github.com/japaric/cast.rs |
 | `cfg-if` | 1.0.5 | MIT OR Apache-2.0 | https://github.com/rust-lang/cfg-if |
 | `chacha20` | 0.10.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/stream-ciphers |
+| `chacha20poly1305` | 0.11.0 | Apache-2.0 OR MIT | https://github.com/RustCrypto/AEADs |
 | `ciborium` | 0.2.2 | Apache-2.0 | https://github.com/enarx/ciborium |
 | `ciborium-io` | 0.2.2 | Apache-2.0 | https://github.com/enarx/ciborium |
 | `ciborium-ll` | 0.2.2 | Apache-2.0 | https://github.com/enarx/ciborium |
+| `cipher` | 0.5.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | `clap` | 4.6.10 | MIT OR Apache-2.0 | https://github.com/clap-rs/clap |
 | `clap_builder` | 4.6.10 | MIT OR Apache-2.0 | https://github.com/clap-rs/clap |
 | `clap_lex` | 1.1.2 | MIT OR Apache-2.0 | https://github.com/clap-rs/clap |
@@ -233,6 +237,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `imara-diff` | 0.2.0 | Apache-2.0 | https://github.com/pascalkuthe/imara-diff |
 | `imgref` | 1.12.3 | CC0-1.0 OR Apache-2.0 | https://github.com/kornelski/imgref |
 | `indexmap` | 2.15.0 | Apache-2.0 OR MIT | https://github.com/indexmap-rs/indexmap |
+| `inout` | 0.2.6 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | `intl-memoizer` | 0.5.3 | Apache-2.0 OR MIT | https://github.com/projectfluent/fluent-rs |
 | `intl_pluralrules` | 7.0.2 | Apache-2.0/MIT | https://github.com/zbraniecki/pluralrules |
 | `inventory` | 0.3.26 | MIT OR Apache-2.0 | https://github.com/dtolnay/inventory |
@@ -316,6 +321,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `polling` | 3.12.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/polling |
 | `pollster` | 0.2.5 | Apache-2.0/MIT | https://github.com/zesterer/pollster |
 | `pollster` | 0.4.0 | Apache-2.0/MIT | https://github.com/zesterer/pollster |
+| `poly1305` | 0.9.1 | Apache-2.0 OR MIT | https://github.com/RustCrypto/universal-hashes |
 | `polycool` | 0.4.0 | MIT OR Apache-2.0 | https://github.com/linebender/kurbo |
 | `postage` | 0.5.0 | MIT | https://github.com/austinjones/postage-rs |
 | `postgres-native-tls` | 0.5.3 | MIT OR Apache-2.0 | https://github.com/rust-postgres/rust-postgres |
@@ -483,6 +489,7 @@ Crates tiers intégrés à `nexora.exe`, générés par `cargo xtask licenses` e
 | `unicode-segmentation` | 1.14.0 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-segmentation |
 | `unicode-vo` | 0.1.0 | MIT/Apache-2.0 | https://github.com/RazrFalcon/unicode-vo |
 | `unicode-width` | 0.2.3 | MIT OR Apache-2.0 | https://github.com/unicode-rs/unicode-width |
+| `universal-hash` | 0.6.1 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | `ureq` | 3.6.0 | MIT OR Apache-2.0 | https://github.com/algesten/ureq |
 | `ureq-proto` | 0.7.2 | MIT OR Apache-2.0 | https://github.com/algesten/ureq-proto |
 | `url` | 2.5.9 | MIT OR Apache-2.0 | https://github.com/servo/rust-url |

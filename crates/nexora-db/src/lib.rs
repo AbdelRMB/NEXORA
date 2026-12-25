@@ -9,6 +9,7 @@ pub mod backups;
 mod error;
 pub mod migrate;
 pub mod queries;
+pub mod tags;
 
 pub use error::{DbResultExt, err};
 pub use rusqlite::{Connection, Transaction};

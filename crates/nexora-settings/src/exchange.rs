@@ -47,14 +47,26 @@ pub struct Import {
     pub left_out: usize,
 }
 
+/// Whether a setting can leave the computer, or come from another one.
+#[must_use]
+pub fn is_shared(key: &str) -> bool {
+    !LOCAL.contains(&key)
+}
+
+/// The settings changed by the user, but those of this computer only.
+#[must_use]
+pub fn changed(settings: &Registry) -> BTreeMap<&'static str, Json> {
+    settings
+        .schema()
+        .filter(|d| settings.is_modified(d.key) && is_shared(d.key))
+        .filter_map(|d| Some((d.key, settings.value(d.key)?.to_json())))
+        .collect()
+}
+
 /// The settings changed by the user, as a file.
 #[must_use]
 pub fn export(settings: &Registry) -> String {
-    let changed: BTreeMap<&str, Json> = settings
-        .schema()
-        .filter(|d| settings.is_modified(d.key) && !LOCAL.contains(&d.key))
-        .filter_map(|d| Some((d.key, settings.value(d.key)?.to_json())))
-        .collect();
+    let changed = changed(settings);
     let document = json!({ "format": FORMAT, "version": VERSION, "settings": changed });
     format!("{document:#}\n")
 }

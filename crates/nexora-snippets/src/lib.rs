@@ -4,6 +4,7 @@
 pub mod exchange;
 pub mod language;
 pub mod model;
+pub mod portable;
 pub mod repository;
 pub mod variables;
 

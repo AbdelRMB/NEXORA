@@ -26,6 +26,8 @@ use super::settings::section;
 use crate::shell::Shell;
 use crate::shell_workspaces::{Naming, title};
 use crate::startup::Services;
+use crate::sync::Shared;
+use crate::views::share;
 
 /// A workspace and how many projects it has.
 type Row = (Workspace, usize);
@@ -153,7 +155,7 @@ impl WorkspacesSettings {
         };
         self.target = id.to_string();
         let item = |id: &'static str, label: Msg, icon| MenuItem::new(id, label).icon(icon);
-        let entries = vec![
+        let mut entries = vec![
             // "All projects" stays first.
             item("up", msg!("settings-workspaces-up"), IconName::ArrowUp)
                 .disabled(index <= 1)
@@ -176,6 +178,10 @@ impl WorkspacesSettings {
                 .danger()
                 .into(),
         ];
+        entries.splice(
+            entries.len() - 2..entries.len() - 2,
+            share::entries(&self.services.sync, Shared::Workspace, id),
+        );
         self.menu.update(cx, |m, cx| {
             m.set_entries(entries, cx);
             m.open_at(at, window, cx);
@@ -191,6 +197,9 @@ impl WorkspacesSettings {
     ) {
         let id = self.target.clone();
         let action = chosen.0.to_string();
+        if share::chosen(&self.services.sync, Shared::Workspace, &id, &action, cx) {
+            return;
+        }
         match action.as_str() {
             "up" => self.shift(&id, false, cx),
             "down" => self.shift(&id, true, cx),

@@ -33,7 +33,7 @@ pub(crate) fn invalid(field: &str) -> AppError {
     AppError::new(ErrorCode::InvalidArgument).param("field", field)
 }
 
-fn clean_title(title: &str) -> Result<String, AppError> {
+pub(crate) fn clean_title(title: &str) -> Result<String, AppError> {
     let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
     if title.is_empty() || title.chars().count() > MAX_TITLE {
         return Err(invalid("title"));
@@ -41,7 +41,7 @@ fn clean_title(title: &str) -> Result<String, AppError> {
     Ok(title)
 }
 
-fn check_body(body: &str) -> Result<(), AppError> {
+pub(crate) fn check_body(body: &str) -> Result<(), AppError> {
     if body.len() > MAX_BODY {
         return Err(invalid("body"));
     }
@@ -81,7 +81,7 @@ fn known(id: Option<&String>) -> Result<Option<String>, AppError> {
         .map(|i| i.map(|i| i.to_string()))
 }
 
-fn write_links(tx: &Transaction<'_>, row: &NoteRow) -> Result<(), AppError> {
+pub(crate) fn write_links(tx: &Transaction<'_>, row: &NoteRow) -> Result<(), AppError> {
     q::clear_note_links(tx, &row.id).db()?;
     for link in links::extract(&row.body) {
         q::add_note_link(tx, &row.id, &links::key(&link.title), &link.title).db()?;
@@ -89,7 +89,7 @@ fn write_links(tx: &Transaction<'_>, row: &NoteRow) -> Result<(), AppError> {
     Ok(())
 }
 
-fn keep_revision(tx: &Transaction<'_>, row: &NoteRow, now: i64) -> Result<(), AppError> {
+pub(crate) fn keep_revision(tx: &Transaction<'_>, row: &NoteRow, now: i64) -> Result<(), AppError> {
     q::insert_note_revision(
         tx,
         &NoteRevisionRow {

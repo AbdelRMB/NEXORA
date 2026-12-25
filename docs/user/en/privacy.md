@@ -18,6 +18,7 @@ Everything: the list of projects, tasks, notes, snippets, settings and statistic
 - Google Gemini, only if you added a key and press ✨: the staged changes to write a message, or a commit or a terminal output shown to you before it is sent.
 - The domains asked for by an extension you installed, if you accepted it.
 - GitLab, Bitbucket or the GitLab server of your projects, if you turned this module on.
+- The synchronization folder, if you chose one: your data there are encrypted with a key that only your computers or your team have.
 - The Kubernetes clusters whose context you choose, through your `kubectl`.
 - The databases you added, when you open their page.
 - The servers of your HTTP requests, when you press *Send*.

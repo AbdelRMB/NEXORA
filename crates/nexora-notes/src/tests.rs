@@ -320,3 +320,77 @@ fn a_folder_is_written_then_read_again() {
     );
     assert_eq!(Files::read(&[dir.path().join("missing")]).unwrap().skipped, 1);
 }
+
+/// What `f` says of its note `id`.
+fn sent(f: &Fixture, id: &str) -> Option<portable::Portable> {
+    let all = f.repo.outgoing(None).unwrap();
+    all.into_iter().find(|o| o.id == id).map(|o| o.note)
+}
+
+#[test]
+fn a_note_goes_to_another_computer() {
+    let (here, there) = (open(), open());
+    let work = here.repo.create_folder("Work", None).unwrap();
+    let ideas = here.repo.create_folder("Ideas", Some(&work)).unwrap();
+    let id = here.add("Plan", "One [[Other]]");
+    let changes = [Change::Folder(Some(ideas)), Change::Favorite(true)];
+    here.repo.update(std::slice::from_ref(&id), &changes).unwrap();
+    let mut note = sent(&here, &id).unwrap();
+    assert_eq!(note.folder, ["Work", "Ideas"]);
+    note.tags = vec![("blue".into(), "#0000ff".into()), ("odd".into(), "red".into())];
+    there.repo.receive(&id, None, &note, 50).unwrap();
+    // The color that is not one is left out.
+    note.tags[1].1.clear();
+    assert_eq!(sent(&there, &id).unwrap(), note);
+    assert_eq!(there.repo.get(&id).unwrap().version, 1);
+    assert_eq!(there.repo.targets(&id).unwrap().len(), 1);
+
+    // The text replaced is kept, the folder left empty goes away.
+    note.body = "Two".into();
+    note.folder = vec!["Work".into()];
+    there.repo.receive(&id, None, &note, 60).unwrap();
+    let after = there.repo.get(&id).unwrap();
+    assert_eq!((after.version, after.updated_at), (2, 60));
+    assert_eq!(there.repo.revisions(&id).unwrap()[0].body, "One [[Other]]");
+    let folders: Vec<_> = there
+        .repo
+        .folders()
+        .unwrap()
+        .into_iter()
+        .map(|f| f.name)
+        .collect();
+    assert_eq!(folders, ["Work"]);
+
+    note.deleted_at = Some(70);
+    there.repo.receive(&id, None, &note, 70).unwrap();
+    assert_eq!(there.repo.trash().unwrap().len(), 1);
+    there.repo.forget(&id).unwrap();
+    assert_eq!(sent(&there, &id), None);
+}
+
+#[test]
+fn a_wrong_note_of_another_computer_is_refused() {
+    let f = open();
+    let good = portable::Portable {
+        title: "Note".into(),
+        ..portable::Portable::default()
+    };
+    let refused = |id: &str, note: &portable::Portable| {
+        let e = f.repo.receive(id, None, note, 1).unwrap_err();
+        assert_eq!(e.code(), ErrorCode::InvalidArgument);
+    };
+    refused("../x", &good);
+    let id = nexora_core::Id::new().to_string();
+    let with = |change: &dyn Fn(&mut portable::Portable)| {
+        let mut note = good.clone();
+        change(&mut note);
+        note
+    };
+    refused(&id, &with(&|n| n.title.clear()));
+    refused(&id, &with(&|n| n.body = "x".repeat(MAX_BODY + 1)));
+    refused(&id, &with(&|n| n.folder = vec!["deep".into(); 11]));
+    refused(&id, &with(&|n| n.folder = vec![String::new()]));
+    refused(&id, &with(&|n| n.tags = vec![(" ".into(), String::new())]));
+    assert_eq!(f.repo.folders().unwrap(), []);
+    f.repo.receive(&id, None, &good, 1).unwrap();
+}

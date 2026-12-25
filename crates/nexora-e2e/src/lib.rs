@@ -16,6 +16,7 @@
     reason = "a test tool: a failure stops the scenario"
 )]
 
+pub mod computer;
 mod docker;
 pub mod forge;
 
@@ -123,6 +124,13 @@ impl World {
     /// The folder discovery looks at.
     pub fn projects(&self) -> PathBuf {
         self.root.join("projects")
+    }
+
+    /// An empty folder: the one the application finds chosen.
+    pub fn shared(&self) -> PathBuf {
+        let dir = self.root.join("chosen");
+        std::fs::create_dir(&dir).unwrap();
+        dir
     }
 
     /// A repository of another site than GitHub: the folder the application

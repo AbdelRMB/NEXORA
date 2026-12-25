@@ -91,6 +91,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
     ("nexora-requests", &["nexora-core", "nexora-db"]),
     ("nexora-docker", &["nexora-core"]),
     ("nexora-forges", &["nexora-core", "nexora-db", "nexora-secrets"]),
+    ("nexora-sync", &["nexora-core", "nexora-db", "nexora-secrets"]),
     ("nexora-kubernetes", &["nexora-core", "nexora-process"]),
     (
         "nexora-databases",
@@ -145,6 +146,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "nexora-requests",
             "nexora-docker",
             "nexora-forges",
+            "nexora-sync",
             "nexora-kubernetes",
             "nexora-databases",
             "nexora-platform",
@@ -178,7 +180,15 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
     // End-to-end tests: they start the application, never link it.
     (
         "nexora-e2e",
-        &["nexora-platform", "nexora-github", "nexora-i18n", "nexora-core"],
+        &[
+            "nexora-platform",
+            "nexora-github",
+            "nexora-i18n",
+            "nexora-core",
+            "nexora-db",
+            "nexora-secrets",
+            "nexora-sync",
+        ],
     ),
     // Release tools: the update signing and the vault of the signing key.
     ("xtask", &["nexora-secrets", "nexora-updates"]),

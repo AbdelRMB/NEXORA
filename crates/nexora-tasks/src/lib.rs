@@ -6,6 +6,7 @@ pub mod filter;
 pub mod links;
 pub mod model;
 pub mod order;
+pub mod portable;
 pub mod quick;
 pub mod recurrence;
 pub mod repository;

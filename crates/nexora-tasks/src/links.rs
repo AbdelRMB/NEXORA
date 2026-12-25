@@ -70,7 +70,7 @@ pub fn number_of(page: &str) -> Option<u64> {
         .flatten()
 }
 
-fn row_of(link: &Link) -> Result<TaskLinkRow, AppError> {
+pub(crate) fn row_of(link: &Link) -> Result<TaskLinkRow, AppError> {
     let reference = match link.kind {
         LinkKind::Note => Id::parse(&link.reference)?.to_string(),
         LinkKind::Commit

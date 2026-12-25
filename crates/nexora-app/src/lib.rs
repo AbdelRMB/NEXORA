@@ -38,6 +38,7 @@ pub mod snippets;
 pub mod startup;
 pub mod stats;
 pub mod storage;
+pub mod sync;
 pub mod tasks;
 pub mod terminals;
 pub mod updates;

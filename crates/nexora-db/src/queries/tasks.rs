@@ -326,6 +326,17 @@ pub fn list_task_events(conn: &Connection, task_id: &str) -> rusqlite::Result<Ve
     .collect()
 }
 
+const DELETE_TASK: &str = r"DELETE FROM tasks WHERE id = ?";
+
+/// Deletes a task for good, with its subtasks.
+///
+/// # Errors
+///
+/// SQLite errors.
+pub fn delete_task(conn: &Connection, id: &str) -> rusqlite::Result<usize> {
+    conn.prepare_cached(DELETE_TASK)?.execute(params![id])
+}
+
 /// Every query of the file, for the test that prepares them.
 #[cfg(test)]
 pub(crate) const ALL: &[(&str, &str)] = &[
@@ -346,4 +357,5 @@ pub(crate) const ALL: &[(&str, &str)] = &[
     ("MoveTagTasks", MOVE_TAG_TASKS),
     ("InsertTaskEvent", INSERT_TASK_EVENT),
     ("ListTaskEvents", LIST_TASK_EVENTS),
+    ("DeleteTask", DELETE_TASK),
 ];

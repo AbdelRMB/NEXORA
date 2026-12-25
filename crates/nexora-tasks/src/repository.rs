@@ -42,7 +42,7 @@ pub struct Repository {
     clock: Arc<dyn Clock>,
 }
 
-fn invalid(field: &str) -> AppError {
+pub(crate) fn invalid(field: &str) -> AppError {
     AppError::new(ErrorCode::InvalidArgument).param("field", field)
 }
 
@@ -54,7 +54,7 @@ pub(crate) fn clean_title(title: &str) -> Result<String, AppError> {
     Ok(title)
 }
 
-fn clean_description(text: &str) -> Result<String, AppError> {
+pub(crate) fn clean_description(text: &str) -> Result<String, AppError> {
     if text.len() > MAX_DESCRIPTION {
         return Err(invalid("description"));
     }
@@ -99,7 +99,7 @@ struct Moment {
     today: Day,
 }
 
-fn event(
+pub(crate) fn event(
     tx: &Transaction<'_>,
     task: &str,
     kind: EventKind,

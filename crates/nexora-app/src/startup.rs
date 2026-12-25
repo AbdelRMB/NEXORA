@@ -264,6 +264,8 @@ pub struct Services {
     pub restored: bool,
     /// Discovery of the projects of the computer.
     pub discovery: Arc<Discovery>,
+    /// The synchronization with other computers.
+    pub sync: crate::sync::Sync,
     /// The actions on projects.
     pub projects: crate::projects::Projects,
     /// Tasks.
@@ -453,7 +455,16 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         files: files.clone(),
         git: git.clone(),
     })?;
+    let sync = crate::sync::Sync::new(crate::sync::Deps {
+        db: db.clone(),
+        store: store.clone(),
+        settings: settings.clone(),
+        projects: projects.clone(),
+        workspaces: workspaces.clone(),
+        bus: bus.clone(),
+    });
     Ok(Services {
+        sync,
         plugins,
         stats: crate::stats::Stats::new(crate::stats::Deps {
             db: db.clone(),
@@ -724,6 +735,7 @@ impl Services {
         self.git.start_background(&self.scheduler);
         self.github.start_background(&self.scheduler);
         self.updates.schedule(&self.scheduler);
+        self.sync.schedule(&self.scheduler);
         self.stats.start_background(&self.scheduler);
         // The tools of the computer: read again a while after the start,
         // when the cache is older than a day or PATH changed.

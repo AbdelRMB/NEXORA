@@ -13,7 +13,9 @@ use nexora_widgets::toast::{ToastOptions, Toasts};
 use super::import::{ImportDialog, Imported};
 use super::state::Sort;
 use super::{Next, Pick, SnippetsView, copy, failed, language_name, run};
+use crate::sync::Shared;
 use crate::views::projects::name_dialog::{NameDialog, NameSpec, Named};
+use crate::views::share;
 use nexora_snippets::{Library, Plan};
 
 /// Longest name of a category, in characters.
@@ -86,7 +88,7 @@ impl SnippetsView {
         } else {
             msg!("snippets-favorite")
         };
-        let entries = vec![
+        let mut entries = vec![
             item("copy", msg!("snippets-copy"), IconName::Copy).into(),
             item("edit", msg!("snippets-edit"), IconName::Pencil).into(),
             item("duplicate", msg!("snippets-duplicate"), IconName::Plus).into(),
@@ -100,6 +102,7 @@ impl SnippetsView {
                 .danger()
                 .into(),
         ];
+        entries.splice(6..6, share::entries(&self.sync, Shared::Snippet, &id));
         self.target = id;
         self.menu_at = at;
         Self::open_menu(&self.snippet_menu, entries, at, window, cx);
@@ -116,6 +119,9 @@ impl SnippetsView {
         let Some(snippet) = self.of(&id).cloned() else {
             return;
         };
+        if share::chosen(&self.sync, Shared::Snippet, &id, &chosen.0, cx) {
+            return;
+        }
         match chosen.0.as_ref() {
             "copy" => copy(&self.snippets, &snippet, window, cx),
             "edit" => {

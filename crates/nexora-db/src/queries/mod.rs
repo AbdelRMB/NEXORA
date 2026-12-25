@@ -19,6 +19,7 @@ pub mod requests;
 pub mod settings;
 pub mod snippets;
 pub mod stats;
+pub mod sync;
 pub mod task_links;
 pub mod tasks;
 pub mod terminal;
@@ -41,6 +42,7 @@ pub(crate) fn all() -> Vec<(&'static str, &'static str)> {
         forges::ALL,
         snippets::ALL,
         stats::ALL,
+        sync::ALL,
         plugin_packages::ALL,
         plugins::ALL,
         requests::ALL,

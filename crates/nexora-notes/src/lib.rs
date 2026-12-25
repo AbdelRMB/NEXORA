@@ -5,6 +5,7 @@ pub mod exchange;
 pub mod folders;
 pub mod links;
 pub mod model;
+pub mod portable;
 pub mod repository;
 
 pub use folders::Folder;

@@ -20,6 +20,7 @@ nexora-db = { path = "crates/nexora-db" }
 nexora-git = { path = "crates/nexora-git" }
 nexora-github = { path = "crates/nexora-github" }
 nexora-projects = { path = "crates/nexora-projects" }
+nexora-sync = { path = "crates/nexora-sync" }
 nexora-tasks = { path = "crates/nexora-tasks" }
 nexora-notes = { path = "crates/nexora-notes" }
 nexora-snippets = { path = "crates/nexora-snippets" }
@@ -59,6 +60,7 @@ notify = { version = "8", default-features = false }
 png = "0.18"
 resvg = { version = "0.49", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
 # Sealed boxes (libsodium format), for the secrets GitHub keeps.
+chacha20poly1305 = "0.11"
 dryoc = { version = "2.1.2", default-features = false, features = ["std"] }
 regex = "1"
 roxmltree = "0.21"

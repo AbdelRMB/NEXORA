@@ -13,7 +13,9 @@ use nexora_widgets::toast::{ToastOptions, Toasts};
 
 use super::state::{Place, paths, within};
 use super::{Focus, NotesView, Pick, failed, run};
+use crate::sync::Shared;
 use crate::views::projects::name_dialog::{NameDialog, NameSpec, Named};
+use crate::views::share;
 
 /// Longest name of a folder, in characters.
 const MAX_FOLDER: usize = 100;
@@ -112,7 +114,7 @@ impl NotesView {
         } else {
             msg!("notes-pin")
         };
-        let entries = vec![
+        let mut entries = vec![
             item("favorite", favorite, IconName::Star).into(),
             item("pin", pin, IconName::Pin).into(),
             item("move", msg!("notes-move"), IconName::Folder).into(),
@@ -124,6 +126,7 @@ impl NotesView {
                 .danger()
                 .into(),
         ];
+        entries.splice(6..6, share::entries(&self.sync, Shared::Note, &id));
         self.target = id;
         self.menu_at = at;
         self.note_menu.update(cx, |m, cx| {
@@ -143,6 +146,9 @@ impl NotesView {
         let Some(note) = self.catalogue.notes.iter().find(|n| n.id == id) else {
             return;
         };
+        if share::chosen(&self.sync, Shared::Note, &id, &chosen.0, cx) {
+            return;
+        }
         let change = match chosen.0.as_ref() {
             "favorite" => Change::Favorite(!note.favorite),
             "pin" => Change::Pinned(!note.pinned),

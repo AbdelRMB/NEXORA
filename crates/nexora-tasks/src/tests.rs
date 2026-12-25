@@ -388,3 +388,88 @@ fn a_task_is_linked_to_notes_commits_and_issues() {
         .link(&Id::new().to_string(), &link(LinkKind::Issue, page, "t"));
     assert_eq!(unknown.unwrap_err().code(), ErrorCode::NotFound);
 }
+
+#[test]
+fn a_task_goes_to_another_computer() {
+    let (here, there) = (open(), open());
+    let new = |title: &str, parent: Option<String>| NewTask {
+        title: title.into(),
+        parent_id: parent,
+        ..NewTask::default()
+    };
+    let id = here.repo.create(&new("Water", None)).unwrap();
+    let sub = here.repo.create(&new("Balcony", Some(id.clone()))).unwrap();
+    let every_day = Rule::parse("FREQ=DAILY").unwrap();
+    let changes = [
+        Change::Due(Some(day(TODAY))),
+        Change::Recurrence(Some(every_day)),
+        Change::Priority(Priority::High),
+    ];
+    here.repo
+        .update(std::slice::from_ref(&id), &changes, day(TODAY))
+        .unwrap();
+    let commit = Link {
+        kind: LinkKind::Commit,
+        reference: "a".repeat(40),
+        title: "Fix".into(),
+        project_id: None,
+    };
+    here.repo.link(&id, &commit).unwrap();
+    let sent = here.repo.outgoing(None).unwrap();
+    let of = |id: &str| &sent.iter().find(|o| o.id == id).unwrap().task;
+    // A subtask waits for its task.
+    let early = there.repo.receive(&sub, None, of(&sub), 50).unwrap_err();
+    assert_eq!(early.code(), ErrorCode::NotFound);
+    there.repo.receive(&id, None, of(&id), 50).unwrap();
+    there.repo.receive(&sub, None, of(&sub), 50).unwrap();
+    let got: Vec<_> = there
+        .repo
+        .outgoing(None)
+        .unwrap()
+        .into_iter()
+        .map(|o| (o.id, o.task))
+        .collect();
+    let expected: Vec<_> = sent.iter().map(|o| (o.id.clone(), o.task.clone())).collect();
+    assert_eq!(got, expected);
+
+    // Finished there: the next one comes from there too, not from here.
+    let mut done = of(&id).clone();
+    done.status = "done".into();
+    done.completed_at = Some(60);
+    done.recurrence.clear();
+    done.links.clear();
+    there.repo.receive(&id, None, &done, 60).unwrap();
+    assert_eq!(there.repo.outgoing(None).unwrap().len(), 2);
+    assert_eq!(there.repo.links(&id).unwrap(), []);
+    there.repo.forget(&id).unwrap();
+    assert_eq!(there.repo.outgoing(None).unwrap(), []);
+}
+
+#[test]
+fn a_wrong_task_of_another_computer_is_refused() {
+    let f = open();
+    let good = portable::Portable {
+        title: "Task".into(),
+        status: "todo".into(),
+        priority: "none".into(),
+        place: "V".into(),
+        ..portable::Portable::default()
+    };
+    let id = Id::new().to_string();
+    let refused = |change: &dyn Fn(&mut portable::Portable)| {
+        let mut task = good.clone();
+        change(&mut task);
+        let e = f.repo.receive(&id, None, &task, 1).unwrap_err();
+        assert_eq!(e.code(), ErrorCode::InvalidArgument, "{task:?}");
+    };
+    refused(&|t| t.status = "gone".into());
+    refused(&|t| t.priority = "9".into());
+    refused(&|t| t.place = "V0".into());
+    refused(&|t| t.place = "a b".into());
+    refused(&|t| t.due = Some(i64::MAX));
+    refused(&|t| t.recurrence = "FREQ=NEVER".into());
+    refused(&|t| t.links = vec![("commit".into(), "--help".into(), "x".into())]);
+    f.repo.receive(&id, None, &good, 1).unwrap();
+    // Not under itself.
+    refused(&|t| t.parent = Some(id.clone()));
+}

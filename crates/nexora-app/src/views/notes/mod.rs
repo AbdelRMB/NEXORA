@@ -100,6 +100,7 @@ enum Pick {
 /// The notes.
 #[allow(clippy::struct_excessive_bools, reason = "independent states of the view")]
 pub struct NotesView {
+    sync: crate::sync::Sync,
     window: gpui::AnyWindowHandle,
     notes: Notes,
     /// The project whose notes are shown; `None`: all.
@@ -191,6 +192,7 @@ impl NotesView {
         let mut view = Self {
             window: window.window_handle(),
             notes: services.notes.clone(),
+            sync: services.sync.clone(),
             workspaces: services.workspaces.clone(),
             filtered: false,
             show_all: false,

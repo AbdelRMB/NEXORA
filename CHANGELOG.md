@@ -109,6 +109,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Extensions : installer une extension depuis un fichier signé `.dwx`. Elle s'exécute isolée et n'obtient que les autorisations acceptées ; ses pages et ses commandes s'ajoutent à NEXORA. Un SDK et un exemple sont dans `sdk/`.
 - Kubernetes : page en lecture seule, à activer dans *Extensions*. Pods de vos contextes, ceux qui échouent en premier, et leurs journaux.
 - GitLab et Bitbucket : page en lecture seule, à activer dans *Extensions*. Merge requests, issues et pipelines de vos projets, avec descriptions et commentaires ; serveurs GitLab d'entreprise compris.
+- - Synchronisation : gardez les mêmes tâches, notes, snippets et paramètres sur vos ordinateurs, par un dossier que vous partagez déjà (OneDrive, lecteur réseau). Tout y est chiffré avec une clé que seuls vos ordinateurs ont (*Paramètres › Synchronisation*).
+- - Équipes : partagez des notes, des snippets et des espaces de travail choisis, par un dossier chiffré commun.
 
 ### Corrigé
 

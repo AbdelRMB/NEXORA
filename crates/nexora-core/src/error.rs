@@ -136,6 +136,12 @@ error_codes! {
     DatabaseRefused = "DATABASE_REFUSED",
     // GitLab and Bitbucket.
     ForgeUnavailable = "FORGE_UNAVAILABLE",
+    /// The shared folder is not there, or cannot be written.
+    SyncFolder = "SYNC_FOLDER",
+    /// The files of the shared folder are written with another key.
+    SyncKey = "SYNC_KEY",
+    /// Too much to share in one file.
+    SyncTooLarge = "SYNC_TOO_LARGE",
     /// It does not exist, or this account does not see it.
     ForgeNotFound = "FORGE_NOT_FOUND",
     ForgeForbidden = "FORGE_FORBIDDEN",
