@@ -236,7 +236,7 @@ pub const DARK: Palette = Palette {
     git_renamed: Rgb(0xa371f7),
     git_untracked: Rgb(0x58a6ff),
     git_conflict: Rgb(0xf0883e),
-    git_ignored: Rgb(0x7d828c),
+    git_ignored: Rgb(0x60656f),
     ansi: [
         Rgb(0x1a1b1f),
         Rgb(0xf85149),
@@ -280,7 +280,7 @@ pub const LIGHT: Palette = Palette {
     git_renamed: Rgb(0x8250df),
     git_untracked: Rgb(0x0969da),
     git_conflict: Rgb(0xbc4c00),
-    git_ignored: Rgb(0x6c7380),
+    git_ignored: Rgb(0x868c97),
     ansi: [
         Rgb(0x24292f),
         Rgb(0xcf222e),
@@ -498,7 +498,7 @@ mod tests {
 
     /// WCAG AA: 4.5:1 for body text; 3:1 for faint text, status colours and
     /// icons (AA large text and interface components).
-    const PAIRS: [(&str, &str, f64); 17] = [
+    const PAIRS: [(&str, &str, f64); 19] = [
         ("text", "bg", 4.5),
         ("text", "bg-elevated", 4.5),
         ("text", "surface", 4.5),
@@ -516,6 +516,8 @@ mod tests {
         ("git-renamed", "bg", 3.0),
         ("git-untracked", "bg", 3.0),
         ("git-conflict", "bg", 3.0),
+        ("git-ignored", "bg", 3.0),
+        ("git-ignored", "bg-subtle", 3.0),
     ];
 
     #[test]

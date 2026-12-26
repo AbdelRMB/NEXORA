@@ -278,6 +278,10 @@ fn changes_are_told_by_folder() {
             .any(|f| f.contains("node_modules") || f.contains(".git")),
         "{told:?}"
     );
+    // The rules of git: any folder may be shown otherwise.
+    p.write(".gitignore", "*.log");
+    assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), None);
+    while rx.recv_timeout(Duration::from_millis(400)).is_ok() {}
     drop(watcher);
     p.write("src/late.rs", "x");
     assert!(rx.recv_timeout(Duration::from_millis(400)).is_err());

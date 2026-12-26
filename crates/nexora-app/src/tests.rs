@@ -1832,8 +1832,8 @@ fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
     settle(f.cx);
     assert!(testing::click(f.cx, Role::Link, "Editor"));
     settle(f.cx);
-    // What git ignores is hidden.
-    assert_eq!(rows(f.cx), ["src", ".gitignore", "setup.bat"]);
+    // What git ignores is shown too, in dark grey.
+    assert_eq!(rows(f.cx), ["src", ".gitignore", "debug.log", "setup.bat"]);
     for folder in ["src", "ui"] {
         assert!(testing::click(f.cx, Role::TreeItem, folder));
         settle(f.cx);

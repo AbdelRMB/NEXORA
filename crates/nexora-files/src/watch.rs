@@ -75,7 +75,10 @@ impl Watcher {
                 return;
             }
             for path in event.paths.iter().filter_map(|p| relative(&folder, p)) {
-                let _ = tx.send(Some(parent_of(&path).to_string()));
+                let parent = parent_of(&path);
+                // What git ignores may have changed in every folder below.
+                let rules = path.rsplit('/').next() == Some(".gitignore");
+                let _ = tx.send((!rules).then(|| parent.to_string()));
             }
         })
         .map_err(AppError::internal)?;

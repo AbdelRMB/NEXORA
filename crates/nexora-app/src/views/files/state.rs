@@ -255,7 +255,9 @@ pub(crate) fn find(names: &[String], query: &str) -> Vec<String> {
 pub(crate) struct FilesState {
     /// Shows the hidden files.
     pub(crate) hidden: bool,
-    /// Shows the files ignored by git.
+    /// Shows the files ignored by git, in dark grey. Not named `ignored` in
+    /// the file: older versions wrote it there, hidden, without being asked.
+    #[serde(rename = "showIgnored")]
     pub(crate) ignored: bool,
     /// Width of the tree.
     pub(crate) width: f32,
@@ -265,7 +267,7 @@ impl Default for FilesState {
     fn default() -> Self {
         Self {
             hidden: true,
-            ignored: false,
+            ignored: true,
             width: WIDTH.0,
         }
     }
@@ -370,6 +372,7 @@ mod tests {
             [
                 "favorites:",
                 "-favorites:src/ui/main.rs M",
+                "node_modules ~",
                 "src •",
                 "-src/ui •",
                 ".env",
@@ -378,11 +381,8 @@ mod tests {
             ]
         );
         state.hidden = false;
-        state.ignored = true;
-        assert_eq!(
-            rows(&state, &[]),
-            ["node_modules ~", "src •", "-src/ui •", "new.txt ?", "more: ~"]
-        );
+        state.ignored = false;
+        assert_eq!(rows(&state, &[]), ["src •", "-src/ui •", "new.txt ?", "more: ~"]);
         assert_eq!(Node::parse("favorites:a/b"), Node::Path("a/b".into()));
         assert_eq!(Node::parse("favorites:"), Node::Title);
         assert_eq!(Node::parse("more:src"), Node::Title);
@@ -410,11 +410,14 @@ mod tests {
         assert_eq!(FilesState::load(&file), FilesState::default());
         let state = FilesState {
             hidden: false,
-            ignored: true,
+            ignored: false,
             width: 300.0,
         };
         state.save(&file).unwrap();
         assert_eq!(FilesState::load(&file), state);
+        // Written by an older version: what git ignores is shown.
+        std::fs::write(&file, r#"{"hidden":false,"ignored":false,"width":300.0}"#).unwrap();
+        assert!(FilesState::load(&file).ignored);
         std::fs::write(&file, "{").unwrap();
         assert_eq!(FilesState::load(&file), FilesState::default());
     }

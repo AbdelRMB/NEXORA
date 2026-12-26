@@ -674,7 +674,7 @@ impl Render for TreeView {
                                             if selected {
                                                 d.bg(theme.accent_subtle()).text_color(theme.palette.text)
                                             } else if row.item.pale {
-                                                d.text_color(theme.palette.text_faint)
+                                                d.text_color(theme.palette.git_ignored)
                                                     .hover(|s| s.bg(theme.palette.surface_hover))
                                             } else {
                                                 d.text_color(theme.palette.text_muted).hover(|s| {
