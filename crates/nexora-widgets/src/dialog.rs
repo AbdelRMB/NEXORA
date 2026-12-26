@@ -288,8 +288,8 @@ pub struct ConfirmDialog {
     danger: bool,
     field: Option<Entity<TextField>>,
     typed: String,
-    option: Option<(Text, bool)>,
-    option_focus: FocusHandle,
+    options: [Option<(Text, bool)>; 2],
+    option_focus: [FocusHandle; 2],
     cancel_focus: FocusHandle,
     confirm_focus: FocusHandle,
     answered: bool,
@@ -324,6 +324,8 @@ pub struct Confirmation {
     /// A checkbox below the consequences and its initial state; read it
     /// with [`ConfirmDialog::option_checked`] once confirmed.
     pub option: Option<(Text, bool)>,
+    /// A second checkbox, read with [`ConfirmDialog::other_checked`].
+    pub other: Option<(Text, bool)>,
 }
 
 impl Confirmation {
@@ -338,6 +340,7 @@ impl Confirmation {
             confirmation_text: None,
             danger: true,
             option: None,
+            other: None,
         }
     }
 }
@@ -347,7 +350,8 @@ impl ConfirmDialog {
     pub fn new(spec: Confirmation, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let cancel_focus = cx.focus_handle();
         let confirm_focus = cx.focus_handle();
-        let option_focus = cx.focus_handle();
+        let option_focus = [cx.focus_handle(), cx.focus_handle()];
+        let options = [spec.option, spec.other];
         let mut subscriptions = Vec::new();
         let field = spec.confirmation_text.as_ref().map(|text| {
             let label: Text = msg!("ui-confirm-typeToConfirm", text = text.to_string()).into();
@@ -371,8 +375,10 @@ impl ConfirmDialog {
         if let Some(field) = &field {
             handles.push(field.focus_handle(cx));
         }
-        if spec.option.is_some() {
-            handles.push(option_focus.clone());
+        for (option, focus) in options.iter().zip(&option_focus) {
+            if option.is_some() {
+                handles.push(focus.clone());
+            }
         }
         handles.extend([cancel_focus.clone(), confirm_focus.clone()]);
         open(handles, window, cx);
@@ -386,7 +392,7 @@ impl ConfirmDialog {
             danger: spec.danger,
             field,
             typed: String::new(),
-            option: spec.option,
+            options,
             option_focus,
             cancel_focus,
             confirm_focus,
@@ -399,7 +405,18 @@ impl ConfirmDialog {
     /// one).
     #[must_use]
     pub fn option_checked(&self) -> bool {
-        self.option.as_ref().is_some_and(|(_, checked)| *checked)
+        self.checked(0)
+    }
+
+    /// The state of the checkbox of [`Confirmation::other`] (false without
+    /// one).
+    #[must_use]
+    pub fn other_checked(&self) -> bool {
+        self.checked(1)
+    }
+
+    fn checked(&self, n: usize) -> bool {
+        self.options[n].as_ref().is_some_and(|(_, checked)| *checked)
     }
 
     /// Whether the text to type is still missing.
@@ -459,21 +476,23 @@ impl Render for ConfirmDialog {
                 );
                 d.child(crate::field::Field::new(label, field))
             })
-            .when_some(self.option.clone(), |d, (label, checked)| {
+            .children(self.options.iter().enumerate().filter_map(|(n, option)| {
+                let (label, checked) = option.clone()?;
                 let this = cx.entity().downgrade();
-                d.child(
-                    crate::choice::Checkbox::new("confirm-option", label, checked)
-                        .track_focus(&self.option_focus)
+                let id = ["confirm-option", "confirm-other"][n];
+                Some(
+                    crate::choice::Checkbox::new(id, label, checked)
+                        .track_focus(&self.option_focus[n])
                         .on_change(move |value, _, cx| {
                             let _ = this.update(cx, |d, cx| {
-                                if let Some(option) = d.option.as_mut() {
+                                if let Some(option) = d.options[n].as_mut() {
                                     option.1 = value;
                                 }
                                 cx.notify();
                             });
                         }),
                 )
-            });
+            }));
         let footer = div()
             .flex()
             .gap(px(8.0))

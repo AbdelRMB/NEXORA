@@ -79,6 +79,8 @@ pub fn repositories_folder(settings: &Registry) -> PathBuf {
 #[derive(Clone)]
 pub struct Projects {
     repo: Arc<Repository>,
+    tasks: nexora_tasks::Repository,
+    notes: nexora_notes::Repository,
     discovery: Arc<Service>,
     mover: Arc<Discovery>,
     settings: Arc<Registry>,
@@ -107,7 +109,9 @@ impl Projects {
     #[must_use]
     pub fn new(db: Arc<Db>, discovery: Arc<Discovery>, settings: Arc<Registry>, bus: Bus) -> Self {
         Self {
-            repo: Arc::new(Repository::new(db, Arc::new(SystemClock))),
+            repo: Arc::new(Repository::new(db.clone(), Arc::new(SystemClock))),
+            tasks: nexora_tasks::Repository::new(db.clone(), Arc::new(SystemClock)),
+            notes: nexora_notes::Repository::new(db, Arc::new(SystemClock)),
             discovery: discovery.service().clone(),
             mover: discovery,
             dependencies: DependencyCheck::new(settings.clone(), crate::startup::registry_server()),
@@ -305,13 +309,17 @@ impl Projects {
 
     /// Takes projects out of NEXORA; the folders on the disk are never
     /// touched. With `forget`, their paths are recorded so that scans do
-    /// not import them again.
+    /// not import them again. With `content`, their tasks and notes go to
+    /// the trash; without it, they stay, without a project.
     ///
     /// # Errors
     ///
     /// `INVALID_ARGUMENT`, database errors.
-    pub fn remove(&self, ids: &[String], forget: bool) -> Result<(), AppError> {
+    pub fn remove(&self, ids: &[String], forget: bool, content: bool) -> Result<(), AppError> {
         check_ids(ids)?;
+        if content {
+            self.trash_content(ids)?;
+        }
         let result = ids.iter().try_for_each(|id| {
             if forget {
                 self.discovery.ignore_project(id)
@@ -319,9 +327,21 @@ impl Projects {
                 self.repo.remove(id)
             }
         });
-        tracing::info!(count = ids.len(), forget, "projects removed");
+        tracing::info!(count = ids.len(), forget, content, "projects removed");
         self.changed();
         result
+    }
+
+    /// Puts the tasks and the notes of the projects in the trash.
+    fn trash_content(&self, ids: &[String]) -> Result<(), AppError> {
+        let theirs = |project: &Option<String>| project.as_ref().is_some_and(|p| ids.contains(p));
+        let tasks = self.tasks.list()?.into_iter().filter(|t| theirs(&t.project_id));
+        self.tasks.delete(&tasks.map(|t| t.id).collect::<Vec<_>>())?;
+        self.bus.publish(crate::tasks::TASKS_CHANGED, ());
+        let notes = self.notes.list()?.into_iter().filter(|n| theirs(&n.project_id));
+        self.notes.delete(&notes.map(|n| n.id).collect::<Vec<_>>())?;
+        self.bus.publish(crate::notes::NOTES_CHANGED, ());
+        Ok(())
     }
 
     /// Excludes the folder of a project from the next scans.

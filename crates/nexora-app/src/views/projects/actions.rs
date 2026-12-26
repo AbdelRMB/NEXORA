@@ -125,13 +125,13 @@ pub(crate) fn set_tag<V: ActionHost>(
 }
 
 /// Opens a confirmation; `then` runs once confirmed, with the state of its
-/// checkbox.
+/// two checkboxes.
 pub(crate) fn confirm<V: ActionHost>(
     view: &mut V,
     spec: Confirmation,
     window: &mut Window,
     cx: &mut Context<V>,
-    then: impl FnOnce(&mut V, bool, &mut Context<V>) + 'static,
+    then: impl FnOnce(&mut V, [bool; 2], &mut Context<V>) + 'static,
 ) {
     let dialog = cx.new(|cx| ConfirmDialog::new(spec, window, cx));
     let mut then = Some(then);
@@ -140,7 +140,8 @@ pub(crate) fn confirm<V: ActionHost>(
         move |this: &mut V, dialog, outcome: &ConfirmOutcome, cx| {
             this.set_confirm(None);
             if *outcome == ConfirmOutcome::Confirmed {
-                let checked = dialog.read(cx).option_checked();
+                let dialog = dialog.read(cx);
+                let checked = [dialog.option_checked(), dialog.other_checked()];
                 if let Some(then) = then.take() {
                     then(this, checked, cx);
                 }
@@ -166,17 +167,18 @@ pub(crate) fn ask_remove<V: ActionHost>(
     };
     let mut spec = Confirmation::new(title, msg!("projects-remove-confirm"));
     spec.danger = false;
-    spec.description = Some(msg!("projects-remove-description").into());
+    spec.description = Some(msg!("projects-remove-description", count = count).into());
     spec.consequences = vec![
         msg!("projects-remove-files").into(),
         msg!("projects-remove-later").into(),
     ];
-    spec.option = Some((msg!("projects-remove-forget").into(), true));
+    spec.option = Some((msg!("projects-remove-forget", count = count).into(), true));
+    spec.other = Some((msg!("projects-remove-content", count = count).into(), false));
     let ids = ids_of(projects);
-    confirm(view, spec, window, cx, move |this, forget, cx| {
+    confirm(view, spec, window, cx, move |this, [forget, content], cx| {
         run(
             this,
-            move |a| a.remove(&ids, forget),
+            move |a| a.remove(&ids, forget, content),
             Some(msg!("projects-remove-done", count = count)),
             cx,
         );

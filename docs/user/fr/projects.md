@@ -15,7 +15,7 @@ La page *Projets* se cherche, se filtre, se trie et se regroupe, en liste ou en 
 Un clic droit sur un projet, ou le bouton *…*, permet de l’afficher dans l’Explorateur, de l’archiver, de le retirer de NEXORA, de le déplacer dans votre dossier de dépôts ou de l’ouvrir dans sa propre fenêtre.
 
 > [!WARNING]
-> *Supprimer de cet ordinateur…* envoie le dossier du projet à la Corbeille, après avoir demandé son nom. Le retirer de NEXORA ne touche pas au dossier ; cochez *Ne plus les détecter* pour qu’il ne revienne pas dans la liste.
+> *Supprimer de cet ordinateur…* envoie le dossier du projet à la Corbeille, après avoir demandé son nom. Le retirer de NEXORA ne touche pas au dossier ; cochez *Ne plus le détecter* pour qu’il ne revienne pas dans la liste. Ses tâches et ses notes restent, sans projet, sauf si vous cochez *Mettre aussi ses tâches et ses notes dans la corbeille*.
 
 ## La page d’un projet
 

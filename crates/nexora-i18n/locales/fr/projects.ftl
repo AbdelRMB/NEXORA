@@ -155,15 +155,28 @@ projects-remove-action =
         *[other] Retirer { $count } projets de NEXORA…
     }
 projects-remove-confirm = Retirer
-projects-remove-description = NEXORA les oublie, avec leurs tags et leur état.
+projects-remove-content =
+    { $count ->
+         [one] Mettre aussi ses tâches et ses notes dans la corbeille
+        *[other] Mettre aussi leurs tâches et leurs notes dans la corbeille
+    }
+projects-remove-description =
+    { $count ->
+         [one] NEXORA l'oublie, avec ses tags et son état.
+        *[other] NEXORA les oublie, avec leurs tags et leur état.
+    }
 projects-remove-done =
     { $count ->
          [one] Projet retiré de NEXORA
         *[other] { $count } projets retirés de NEXORA
     }
 projects-remove-files = Les fichiers sur le disque ne seront pas touchés.
-projects-remove-forget = Ne plus les détecter
-projects-remove-later = Sinon, la prochaine recherche les ajoute de nouveau. Les dossiers masqués se réaffichent dans Paramètres › Projets.
+projects-remove-forget =
+    { $count ->
+         [one] Ne plus le détecter
+        *[other] Ne plus les détecter
+    }
+projects-remove-later = Ce qui est encore détecté revient à la prochaine recherche. Les dossiers masqués se réaffichent dans Paramètres › Projets.
 projects-remove-titleMany = Retirer { $count } projets de NEXORA ?
 projects-remove-titleOne = Retirer { $name } de NEXORA ?
 projects-scanning = Recherche des projets GitHub… { $folders } dossiers lus

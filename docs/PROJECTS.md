@@ -27,7 +27,7 @@ La disposition, les filtres, le tri, le regroupement et les vues sauvegardées s
 
 ## Retrait
 
-« Remove from NEXORA… » (un ou plusieurs projets) retire les projets du catalogue avec leurs données dérivées (état Git, technologies, tags, modules, activité). **Les fichiers sur le disque ne sont jamais touchés** (vérifié par un test). L'option « Ne plus les détecter », cochée par défaut, enregistre leurs chemins dans les projets masqués : la recherche ne les ajoute plus (ils se réaffichent dans *Settings › Projects*). Les tâches et les notes n'existent pas encore : le choix de les détacher ou de les supprimer arrivera avec ces modules.
+« Remove from NEXORA… » (un ou plusieurs projets) retire les projets du catalogue avec leurs données dérivées (état Git, technologies, tags, modules, activité). **Les fichiers sur le disque ne sont jamais touchés** (vérifié par un test). L'option « Ne plus les détecter », cochée par défaut, enregistre leurs chemins dans les projets masqués : la recherche ne les ajoute plus (ils se réaffichent dans *Settings › Projects*). Leurs tâches et leurs notes restent, sans projet ; la case « Mettre aussi leurs tâches et leurs notes dans la corbeille », décochée par défaut, les envoie dans les corbeilles des tâches et des notes, d'où elles se restaurent.
 
 ## Statuts
 

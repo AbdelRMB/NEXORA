@@ -15,7 +15,7 @@ The *Projects* page can be searched, filtered, sorted and grouped, as a list or 
 Right-click a project, or press *…*, to show it in the Explorer, archive it, remove it from NEXORA, move it to your repositories folder or open it in its own window.
 
 > [!WARNING]
-> *Delete from this computer…* sends the folder of the project to the Recycle Bin, after you type its name. Removing it from NEXORA does not touch the folder; check *Do not detect them again* to keep it out of the list.
+> *Delete from this computer…* sends the folder of the project to the Recycle Bin, after you type its name. Removing it from NEXORA does not touch the folder; check *Do not detect it again* to keep it out of the list. Its tasks and notes stay, without a project, unless you check *Also put its tasks and notes in the trash*.
 
 ## The page of a project
 

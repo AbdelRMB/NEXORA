@@ -155,15 +155,28 @@ projects-remove-action =
         *[other] Remove { $count } projects from NEXORA…
     }
 projects-remove-confirm = Remove
-projects-remove-description = NEXORA forgets them, with their tags and their state.
+projects-remove-content =
+    { $count ->
+         [one] Also put its tasks and notes in the trash
+        *[other] Also put their tasks and notes in the trash
+    }
+projects-remove-description =
+    { $count ->
+         [one] NEXORA forgets it, with its tags and its state.
+        *[other] NEXORA forgets them, with their tags and their state.
+    }
 projects-remove-done =
     { $count ->
          [one] Project removed from NEXORA
         *[other] { $count } projects removed from NEXORA
     }
 projects-remove-files = The files on the disk are not touched.
-projects-remove-forget = Do not detect them again
-projects-remove-later = Otherwise, the next search adds them back. Hidden folders can be shown again in Settings › Projects.
+projects-remove-forget =
+    { $count ->
+         [one] Do not detect it again
+        *[other] Do not detect them again
+    }
+projects-remove-later = What is still detected comes back with the next search. Settings › Projects shows hidden folders again.
 projects-remove-titleMany = Remove { $count } projects from NEXORA?
 projects-remove-titleOne = Remove { $name } from NEXORA?
 projects-scanning = Looking for GitHub projects… { $folders } folders read

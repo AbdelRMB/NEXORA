@@ -304,6 +304,31 @@ fn a_confirmation_needs_the_typed_text_and_cancels_on_escape(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn the_two_checkboxes_of_a_confirmation_are_apart(cx: &mut TestAppContext) {
+    setup(cx, Lang::En);
+    let slot = Rc::new(RefCell::new(None::<Entity<ConfirmDialog>>));
+    let s = slot.clone();
+    let (_, cx) = window(cx, move |window, cx| {
+        s.borrow_mut()
+            .get_or_insert_with(|| {
+                let mut spec = Confirmation::new(Text::data("Remove?"), Text::data("Remove"));
+                spec.option = Some((Text::data("First"), true));
+                spec.other = Some((Text::data("Second"), false));
+                cx.new(|cx| ConfirmDialog::new(spec, window, cx))
+            })
+            .clone()
+            .into_any_element()
+    });
+    let dialog = slot.borrow().clone().unwrap();
+    let state = |cx: &VisualTestContext| dialog.read_with(cx, |d, _| (d.option_checked(), d.other_checked()));
+    assert_eq!(state(cx), (true, false));
+    assert!(testing::click(cx, Role::CheckBox, "Second"));
+    assert_eq!(state(cx), (true, true));
+    assert!(testing::click(cx, Role::CheckBox, "First"));
+    assert_eq!(state(cx), (false, true));
+}
+
+#[gpui::test]
 fn escape_clears_a_search_then_lets_the_key_through(cx: &mut TestAppContext) {
     setup(cx, Lang::En);
     let slot = Rc::new(RefCell::new(None::<Entity<SearchInput>>));

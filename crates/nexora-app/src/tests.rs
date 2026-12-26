@@ -3390,3 +3390,44 @@ fn a_page_left_keeps_nothing(cx: &mut TestAppContext) {
     let after = tour(4);
     assert!(after <= before + 3, "{before} entities, then {after}");
 }
+
+#[gpui::test]
+fn the_tasks_and_notes_of_a_removed_project_stay_unless_asked(cx: &mut TestAppContext) {
+    let f = open(cx);
+    let s = f.services.clone();
+    let folder = tempfile::tempdir().unwrap();
+    let add = |name: &str| {
+        let path = folder.path().join(name);
+        std::fs::create_dir(&path).unwrap();
+        let id = s.projects.add_folder(&path.to_string_lossy()).unwrap();
+        s.tasks
+            .create(&nexora_tasks::NewTask {
+                title: format!("task {name}"),
+                project_id: Some(id.clone()),
+                ..Default::default()
+            })
+            .unwrap();
+        s.notes
+            .create(&nexora_notes::NewNote {
+                title: format!("note {name}"),
+                body: String::new(),
+                project_id: Some(id.clone()),
+                folder_id: None,
+            })
+            .unwrap();
+        id
+    };
+    let (kept, thrown) = (add("a"), add("b"));
+    s.projects.remove(&[kept], true, false).unwrap();
+    s.projects.remove(&[thrown], true, true).unwrap();
+    let tasks = s.tasks.catalogue().unwrap().tasks;
+    let notes = s.notes.catalogue().unwrap().notes;
+    assert_eq!(tasks.len(), 1);
+    assert_eq!((tasks[0].title.as_str(), &tasks[0].project_id), ("task a", &None));
+    assert_eq!(notes.len(), 1);
+    assert_eq!((notes[0].title.as_str(), &notes[0].project_id), ("note a", &None));
+    assert_eq!(s.tasks.trash().unwrap()[0].title, "task b");
+    assert_eq!(s.notes.trash().unwrap()[0].title, "note b");
+    // The folders are still there.
+    assert!(folder.path().join("b").is_dir());
+}
