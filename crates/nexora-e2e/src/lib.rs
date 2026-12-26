@@ -33,6 +33,8 @@ use nexora_github::fake::{self, FakeGitHub};
 use nexora_i18n::{Catalog, Lang, Msg};
 use nexora_platform::automation::{Automation, Window, windows_of};
 pub use nexora_platform::automation::{Bounds, Control, Element, Image, Key};
+use nexora_updates::catalogue::{self, Rating, Ratings};
+use nexora_updates::manifest::SecretKey;
 
 /// Longest wait for something to appear.
 const PATIENCE: Duration = Duration::from_secs(25);
@@ -176,11 +178,13 @@ impl World {
     }
 
     /// Compiles the extensions of `sdk/extensions` and serves their
-    /// catalogue, signed with a key of the tests.
+    /// catalogue, signed with a key of the tests. The accounts of the site
+    /// rated the first one.
     pub fn catalogue(&mut self) {
         let project = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
         let (key, folder) = (self.root.join("catalogue.key"), self.root.join("catalogue"));
-        std::fs::write(&key, "07".repeat(32)).unwrap();
+        let secret = "07".repeat(32);
+        std::fs::write(&key, &secret).unwrap();
         // The one that runs these tests: `cargo run` would build it again,
         // and Windows refuses to replace a program that runs.
         let made = Command::new(executable().with_file_name("xtask.exe"))
@@ -194,6 +198,14 @@ impl World {
         assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
         let said = String::from_utf8_lossy(&made.stdout).into_owned();
         let public = said.lines().find_map(|l| l.strip_prefix("public key: ")).unwrap();
+        let secret = SecretKey::from_hex(&secret).unwrap();
+        let rating = Rating {
+            tenths: 45,
+            count: 12,
+        };
+        let ratings = Ratings::from([("app.nexora.todos".to_string(), rating)]);
+        let community = catalogue::sign_rated(Vec::new(), ratings, &secret).unwrap();
+        std::fs::write(folder.join(catalogue::COMMUNITY_FILE), community).unwrap();
         self.catalogue = Some((serve(folder), public.to_string()));
     }
 

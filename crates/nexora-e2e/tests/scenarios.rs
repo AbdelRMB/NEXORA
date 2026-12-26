@@ -313,9 +313,12 @@ fn no_page_shows_a_raw_key_or_a_cut_text() {
     world.repository("demo");
     let app = world.start();
     let mut problems = Vec::new();
+    // It shows the name of the project alone: its label is longer.
+    let switcher = app.t(&msg!("shell-project-switch", name = "demo"));
     let mut check = |name: &str| {
         std::thread::sleep(Duration::from_millis(500));
-        problems.extend(app.text_problems().into_iter().map(|p| format!("{name}: {p}")));
+        let found = app.text_problems().into_iter().filter(|p| !p.contains(&switcher));
+        problems.extend(found.map(|p| format!("{name}: {p}")));
     };
     page(&app, &msg!("shell-nav-projects"));
     app.row("demo");
@@ -1982,12 +1985,13 @@ fn two_accounts_share_the_repositories() {
     app.click(Control::BUTTON, &msg!("github-accounts-add"));
     app.shot("accounts-connect");
     app.click(Control::BUTTON, &msg!("github-connect-start"));
-    let owner = app.t(&msg!("github-accounts-of", owner = "octo"));
-    app.find(Control::COMBO_BOX, &owner);
+    let owner = msg!("github-accounts-of", owner = "octo");
+    app.scroll_to(Control::COMBO_BOX, &owner);
+    // Not under the status bar.
+    app.scroll(-250);
     app.shot("accounts");
-    app.scroll(-30);
     // The repositories of octo are read by the account of work.
-    app.click_named(Control::COMBO_BOX, &owner);
+    app.click(Control::COMBO_BOX, &owner);
     app.shot("accounts-list");
     world.github.with(|s| s.asked.clear());
     app.click_named(Control::LIST_ITEM, "@octo-work");
@@ -2237,6 +2241,38 @@ fn a_shortcut_is_changed() {
 
 #[test]
 #[ignore = "opens a window: cargo xtask e2e"]
+fn a_project_is_removed_with_its_tasks() {
+    let world = World::new();
+    let dir = world.repository("demo");
+    let app = world.start();
+    page(&app, &msg!("shell-nav-projects"));
+    app.row("demo");
+    page(&app, &msg!("shell-nav-tasks"));
+    app.fill(&app.t(&msg!("tasks-new")), "Old work @demo");
+    app.press(Key::Enter);
+    app.row("Old work");
+    open_project(&app, "demo");
+    app.click(Control::BUTTON, &msg!("projects-actions", name = "demo"));
+    app.click(Control::MENU_ITEM, &msg!("projects-remove-action", count = 1));
+    app.click(Control::CHECK_BOX, &msg!("projects-remove-content", count = 1));
+    app.shot("projects-remove");
+    app.click(Control::BUTTON, &msg!("projects-remove-confirm"));
+    page(&app, &msg!("shell-nav-tasks"));
+    app.gone("Old work");
+    app.click(Control::BUTTON, &msg!("tasks-trash"));
+    app.see("Old work");
+    app.shot("projects-remove-trash");
+    assert!(dir.is_dir());
+    // What NEXORA itself announces has its line.
+    page(&app, &msg!("shell-nav-settings"));
+    app.click_last(Control::LINK, &app.t(&msg!("settings-sections-notifications")));
+    app.find(Control::CHECK_BOX, &app.t(&msg!("settings-notifications-toast")));
+    app.shot("settings-notifications");
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
 fn a_project_and_a_terminal_have_their_own_window() {
     let world = World::new();
     world.repository("demo");
@@ -2385,7 +2421,7 @@ fn a_language_server_checks_the_code() {
     app.fill(&app.t(&msg!("files-name")), "_one");
     app.shot("server-rename");
     app.click(Control::BUTTON, &msg!("files-code-renamePreview"));
-    app.see("next_one");
+    app.see(&app.t(&msg!("files-code-renameAsk", old = "next", name = "next_one")));
     app.shot("server-preview");
     app.click(Control::BUTTON, &msg!("files-renameConfirm"));
     app.see("= next_one(&p)");
@@ -2587,7 +2623,7 @@ fn a_branch_is_opened_in_its_own_folder() {
     app.click(Control::BUTTON, &msg!("git-worktrees-open"));
     // The page left also shows its name.
     app.gone(&remove);
-    app.see("demo-fix-login");
+    app.see(&app.t(&msg!("shell-project-switch", name = "demo-fix-login")));
     app.click(Control::TAB, &msg!("git-view-worktrees"));
     app.see(&app.t(&msg!("git-worktrees-main")));
     app.shot("worktree-project");
@@ -2835,7 +2871,10 @@ fn the_containers_of_docker_are_managed() {
     page(&app, &msg!("shell-nav-extensions"));
     app.click(
         Control::BUTTON,
-        &msg!("views-extensions-installName", name = "Docker".to_string()),
+        &msg!(
+            "views-extensions-installName",
+            name = app.t(&msg!("shell-nav-docker"))
+        ),
     );
     app.shot("docker-off");
     page(&app, &msg!("shell-nav-docker"));
@@ -2864,7 +2903,8 @@ fn the_containers_of_docker_are_managed() {
     app.shot("docker-images");
     app.click_beside("nginx:1.29", &remove);
     app.click_last(Control::BUTTON, &remove);
-    app.see("c3d4c3d4");
+    let refused = "image is being used by stopped container c3d4c3d4";
+    app.see(&app.t(&msg!("common-errors-DOCKER_REFUSED", message = refused)));
     app.shot("docker-refused");
 }
 
@@ -2955,7 +2995,10 @@ fn the_pods_of_kubernetes_are_looked_at() {
     page(&app, &msg!("shell-nav-extensions"));
     app.click(
         Control::BUTTON,
-        &msg!("views-extensions-installName", name = "Kubernetes".to_string()),
+        &msg!(
+            "views-extensions-installName",
+            name = app.t(&msg!("shell-nav-kubernetes"))
+        ),
     );
     page(&app, &msg!("shell-nav-kubernetes"));
     app.see(&app.t(&msg!("kubernetes-chooseHint")));
@@ -3218,7 +3261,10 @@ fn an_extension_of_the_catalogue_is_installed() {
     app.fill(&app.t(&msg!("views-extensions-search")), "todo");
     app.gone(work);
     app.click_named(Control::LIST_ITEM, finder);
+    // Given on the site, read with the catalogue.
+    let average = if french { "4,5" } else { "4.5" };
     app.shot("catalogue-detail");
+    app.see(&app.t(&msg!("views-extensions-rating", average = average, count = 12)));
     let install = |name: &str| {
         app.click(
             Control::BUTTON,

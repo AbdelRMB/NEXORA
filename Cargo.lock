@@ -3819,6 +3819,7 @@ dependencies = [
  "nexora-platform",
  "nexora-secrets",
  "nexora-sync",
+ "nexora-updates",
  "png",
  "rusqlite",
  "serde_json",

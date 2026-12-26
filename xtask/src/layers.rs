@@ -188,6 +188,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "nexora-db",
             "nexora-secrets",
             "nexora-sync",
+            "nexora-updates",
         ],
     ),
     // Release tools: the update signing and the vault of the signing key.
