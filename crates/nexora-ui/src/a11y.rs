@@ -17,6 +17,13 @@ pub trait Accessible: StatefulInteractiveElement + Sized {
         let this = self.debug_selector(|| selector(role, &name));
         #[cfg(not(any(test, all(debug_assertions, feature = "test-support"))))]
         let this = self;
+        // The system reads a plain text from its value: a label without one
+        // is left out of the tree.
+        let this = if role == Role::Label {
+            this.aria_value(name.clone())
+        } else {
+            this
+        };
         this.role(role).aria_label(name)
     }
 }

@@ -929,7 +929,15 @@ impl TasksView {
                     .border_b_1()
                     .border_color(theme.palette.border)
                     .text_size(text_px(text::SM.size))
-                    .child(div().flex_1().min_w_0().truncate().child(task.title.clone()))
+                    .child(
+                        div()
+                            .id(SharedString::from(format!("title-{id}")))
+                            .accessible(gpui::Role::Label, task.title.clone())
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(task.title.clone()),
+                    )
                     .child(
                         div().flex_none().text_color(theme.palette.text_faint).child(
                             RelativeTime::new(
