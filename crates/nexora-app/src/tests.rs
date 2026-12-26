@@ -1172,11 +1172,26 @@ fn terminals(cx: &mut VisualTestContext) -> Entity<crate::views::terminal::Termi
     })
 }
 
+/// Waits for every shell to show its prompt and run nothing: closing one
+/// that still starts asks for a confirmation.
+#[cfg(windows)]
+fn wait_for_shells(f: &mut Fixture<'_>) {
+    for session in f.services.terminals.list() {
+        assert!(wait_for_screen(f.cx, &session, ">"), "no prompt");
+        let mut tries = 0;
+        while let Some(program) = session.activity() {
+            tries += 1;
+            assert!(tries < 1200, "the shell still runs {program}");
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }
+}
+
 #[cfg(windows)]
 #[gpui::test]
 fn terminals_split_zoom_close_and_change_tabs(cx: &mut TestAppContext) {
     use crate::views::terminal::Surface;
-    let f = open(cx);
+    let mut f = open(cx);
     testing::keys(f.cx, "ctrl-j");
     assert_eq!(f.services.terminals.list().len(), 1);
     assert!(testing::click(f.cx, Role::Button, "Split right"));
@@ -1196,6 +1211,7 @@ fn terminals_split_zoom_close_and_change_tabs(cx: &mut TestAppContext) {
     for (id, name) in [(&first, "First"), (&second, "Second"), (&third, "Third")] {
         f.services.terminals.get(id).unwrap().rename(name);
     }
+    wait_for_shells(&mut f);
     f.cx.update(|_, cx| ws.update(cx, |_, cx| cx.notify()));
     f.cx.run_until_parked();
     let listed = Tree::capture(f.cx).names(Role::ListItem);
