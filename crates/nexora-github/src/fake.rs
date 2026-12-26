@@ -56,6 +56,18 @@ pub enum DeviceAnswer {
     ApproveAs(&'static str),
 }
 
+/// Tokens with an end, as GitHub gives them to an application that asks for
+/// it: a renewal replaces both.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Expiring {
+    /// The only token of the account that works.
+    pub access: String,
+    /// The only one that renews it.
+    pub refresh: String,
+    /// Renewals made.
+    pub renewed: usize,
+}
+
 struct Scripted {
     prefix: String,
     failure: Failure,
@@ -69,6 +81,8 @@ pub struct State {
     pub elsewhere: HashMap<String, Value>,
     /// The account (`/user`).
     pub user: Value,
+    /// The tokens of the account have an end; `None`: [`TOKEN`] has none.
+    pub expiring: Option<Expiring>,
     /// Other accounts, by token.
     pub others: HashMap<String, Value>,
     /// The login of the account of each API request, and its path.
@@ -109,6 +123,7 @@ impl Default for State {
             elsewhere: HashMap::new(),
             user: json!({"id": 42, "login": "octo", "name": "Octo Cat", "avatar_url": "https://avatars.test/42"}),
             others: HashMap::new(),
+            expiring: None,
             asked: Vec::new(),
             scopes: "repo, read:org, user:email".into(),
             repos: Vec::new(),
@@ -247,7 +262,7 @@ fn answer(s: &mut State, req: &Request) -> Reply {
         .get("authorization")
         .and_then(|h| h.strip_prefix("Bearer "));
     let user = match token {
-        Some(TOKEN) => s.user.clone(),
+        Some(t) if t == s.expiring.as_ref().map_or(TOKEN, |e| &e.access) => s.user.clone(),
         Some(other) if s.others.contains_key(other) => s.others[other].clone(),
         _ => return error(401, "Bad credentials"),
     };
@@ -677,6 +692,13 @@ fn page(s: &State, req: &Request, path: &str, params: &[(String, String)], items
     reply
 }
 
+fn tokens(e: &Expiring) -> Value {
+    json!({
+        "access_token": e.access, "expires_in": 28800, "refresh_token": e.refresh,
+        "refresh_token_expires_in": 15_897_600, "token_type": "bearer", "scope": "repo,read:org,user:email"
+    })
+}
+
 fn oauth(s: &mut State, req: &Request, path: &str) -> Reply {
     let f = form(&req.body);
     if req.method != "POST" || f.get("client_id").is_none_or(String::is_empty) {
@@ -695,6 +717,18 @@ fn oauth(s: &mut State, req: &Request, path: &str) -> Reply {
             .to_string(),
         ),
         "/login/oauth/access_token" => {
+            if f.get("grant_type").map(String::as_str) == Some("refresh_token") {
+                let body = match &mut s.expiring {
+                    Some(e) if f.get("refresh_token") == Some(&e.refresh) => {
+                        e.renewed += 1;
+                        e.access = format!("access-{}", e.renewed);
+                        e.refresh = format!("refresh-{}", e.renewed);
+                        tokens(e)
+                    }
+                    _ => json!({"error": "bad_refresh_token"}),
+                };
+                return Reply::json(200, &body.to_string());
+            }
             if f.get("device_code").map(String::as_str) != Some(DEVICE_CODE) {
                 return Reply::json(200, r#"{"error":"incorrect_device_code"}"#);
             }
@@ -707,6 +741,7 @@ fn oauth(s: &mut State, req: &Request, path: &str) -> Reply {
                 DeviceAnswer::Pending => json!({"error": "authorization_pending"}),
                 DeviceAnswer::Expired => json!({"error": "expired_token"}),
                 DeviceAnswer::Denied => json!({"error": "access_denied"}),
+                DeviceAnswer::Approve if s.expiring.is_some() => tokens(s.expiring.as_ref().unwrap()),
                 answer @ (DeviceAnswer::Approve | DeviceAnswer::ApproveAs(_)) => {
                     let token = match answer {
                         DeviceAnswer::ApproveAs(token) => token,

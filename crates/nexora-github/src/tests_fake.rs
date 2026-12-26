@@ -195,6 +195,62 @@ fn the_device_flow_follows_the_scripted_answers() {
     assert!(!f.auth.connected());
 }
 
+#[test]
+fn a_connection_with_an_end_renews_itself() {
+    let gh = github(1);
+    let expiring = |access: &str, refresh: &str| fake::Expiring {
+        access: access.into(),
+        refresh: refresh.into(),
+        renewed: 0,
+    };
+    gh.with(|s| s.expiring = Some(expiring("access-0", "refresh-0")));
+    let f = fixture(gh.url(), gh.url());
+    let read = || {
+        f.client
+            .repository(Priority::User, "octo", "repo-1", true)
+            .map(|_| ())
+    };
+    let renewed = || gh.with(|s| s.expiring.as_ref().unwrap().renewed);
+    let device = f.auth.device_start(&[]).unwrap();
+    f.auth.device_wait(&device.id).unwrap();
+    read().unwrap();
+    assert_eq!(renewed(), 0);
+
+    // The next day: renewed before the request, once, and stored.
+    f.clock.advance(Duration::from_hours(11));
+    read().unwrap();
+    read().unwrap();
+    assert_eq!(renewed(), 1);
+    assert!(f.auth.connected());
+    let stored = f.store.get("github:42").unwrap();
+    assert!(stored.reveal().contains("access-1") && stored.reveal().contains("refresh-1"));
+
+    // A few minutes before the end, GitHub does not answer: the token still
+    // serves. Past the end, the request fails, the account stays connected.
+    f.clock.advance(Duration::from_mins(7 * 60 + 55));
+    gh.fail("/login/", Failure::Status(503), None);
+    read().unwrap();
+    f.clock.advance(Duration::from_mins(10));
+    assert_eq!(read().unwrap_err().code(), ErrorCode::GitHubUnavailable);
+    assert!(f.auth.connected());
+    gh.clear_failures();
+    read().unwrap();
+    assert_eq!(renewed(), 2);
+
+    // Ended sooner than announced: renewed too.
+    gh.with(|s| s.expiring.as_mut().unwrap().access = "gone".into());
+    let _ = read();
+    read().unwrap();
+    assert_eq!(renewed(), 3);
+    assert!(f.auth.connected());
+
+    // GitHub renews it no more: the user has to connect again.
+    gh.with(|s| s.expiring = Some(expiring("other", "other")));
+    f.clock.advance(Duration::from_hours(9));
+    assert_eq!(read().unwrap_err().code(), ErrorCode::GitHubAuthExpired);
+    assert!(!f.auth.connected());
+}
+
 fn pull_json(number: u64, state: &str, author: &str) -> serde_json::Value {
     serde_json::json!({
         "number": number,

@@ -9,7 +9,7 @@ use nexora_core::{AppError, Bus, ErrorCode, EventName, Id};
 use nexora_db::queries::github as q;
 use nexora_db::{Db, DbResultExt};
 use nexora_secrets::{Secret, Store};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::about::About;
 use crate::client::{Client, Held, Priority, Tokens};
@@ -55,6 +55,8 @@ pub const EXTRA_SCOPES: &[&str] = &[
 
 /// Bound of a token entered by the user.
 const MAX_TOKEN: usize = 512;
+/// A token is renewed this long before its end, in milliseconds.
+const RENEW_BEFORE: i64 = 10 * 60 * 1000;
 /// Bound of an OAuth answer.
 const MAX_FORM_ANSWER: u64 = 1 << 20;
 
@@ -164,17 +166,107 @@ impl AuthConfig {
     }
 }
 
+/// What the vault keeps of a connection: the token alone when it has no
+/// end, or a [`Pair`] in JSON.
+#[derive(Clone)]
+struct Kept {
+    access: Secret,
+    /// What renews the token, and its end (Unix milliseconds).
+    renewal: Option<(Secret, i64)>,
+}
+
+/// A token with an end, as the vault keeps it.
+#[derive(Serialize, Deserialize)]
+struct Pair {
+    access: String,
+    refresh: String,
+    until: i64,
+}
+
+impl Kept {
+    fn forever(access: Secret) -> Self {
+        Self {
+            access,
+            renewal: None,
+        }
+    }
+
+    fn read(stored: Secret) -> Self {
+        match serde_json::from_str::<Pair>(stored.reveal()) {
+            Ok(p) => Self {
+                access: Secret::new(p.access),
+                renewal: Some((Secret::new(p.refresh), p.until)),
+            },
+            Err(_) => Self::forever(stored),
+        }
+    }
+
+    fn write(&self) -> Result<Secret, AppError> {
+        let Some((refresh, until)) = &self.renewal else {
+            return Ok(self.access.clone());
+        };
+        serde_json::to_string(&Pair {
+            access: self.access.reveal().to_string(),
+            refresh: refresh.reveal().to_string(),
+            until: *until,
+        })
+        .map(Secret::new)
+        .map_err(AppError::internal)
+    }
+
+    /// Whether the token ends before `at` (Unix milliseconds).
+    fn ends_before(&self, at: i64) -> bool {
+        self.renewal.as_ref().is_some_and(|(_, until)| *until <= at)
+    }
+}
+
+/// An answer of `POST /login/oauth/access_token`.
+#[derive(Deserialize, Default)]
+struct TokenAnswer {
+    #[serde(default)]
+    access_token: String,
+    /// Seconds; absent for a token without an end.
+    #[serde(default)]
+    expires_in: Option<i64>,
+    #[serde(default)]
+    refresh_token: String,
+    #[serde(default)]
+    error: String,
+    #[serde(default)]
+    interval: u64,
+}
+
+impl TokenAnswer {
+    fn kept(self, now: i64) -> Kept {
+        let renewal = self
+            .expires_in
+            .filter(|_| !self.refresh_token.is_empty())
+            .map(|s| {
+                (
+                    Secret::new(self.refresh_token),
+                    now.saturating_add(s.saturating_mul(1000)),
+                )
+            });
+        Kept {
+            access: Secret::new(self.access_token),
+            renewal,
+        }
+    }
+}
+
 /// Connects and disconnects the account and gives its token to the client.
 pub struct Auth {
     cfg: AuthConfig,
     api: Client,
     agent: ureq::Agent,
     /// The tokens read from the vault, by account.
-    tokens: Mutex<HashMap<String, Secret>>,
+    tokens: Mutex<HashMap<String, Kept>>,
     /// Read again when the accounts change.
     choices: Mutex<Option<Arc<Choices>>>,
     devices: Mutex<HashMap<String, Session>>,
     checking: Mutex<()>,
+    /// A renewal ends the previous tokens: one at a time.
+    renewing: Mutex<()>,
 }
 
 impl std::fmt::Debug for Auth {
@@ -280,8 +372,9 @@ impl Tokens for Auth {
             main,
             token,
         };
-        if let Some(t) = lock(&self.tokens).get(&id) {
-            return Ok(held(t.clone()));
+        let known = lock(&self.tokens).get(&id).cloned();
+        if let Some(kept) = known {
+            return Ok(held(self.lasting(&id, kept)?));
         }
         let expired = self
             .accounts()?
@@ -297,8 +390,9 @@ impl Tokens for Auth {
                 e
             }
         })?;
-        lock(&self.tokens).insert(id.clone(), secret.clone());
-        Ok(held(secret))
+        let kept = Kept::read(secret);
+        lock(&self.tokens).insert(id.clone(), kept.clone());
+        Ok(held(self.lasting(&id, kept)?))
     }
 
     fn refused(&self, account: &str) -> bool {
@@ -314,8 +408,16 @@ impl Tokens for Auth {
             return true;
         }
         let token = lock(&self.tokens).get(account).cloned();
-        if token.is_some_and(|t| !self.api.is_dead(&t)) {
+        if token.as_ref().is_some_and(|t| !self.api.is_dead(&t.access)) {
             return false;
+        }
+        // Ended sooner than announced: what renews it may still work.
+        if let Some(kept) = token.filter(|t| t.renewal.is_some()) {
+            match self.renew(account, &kept) {
+                Ok(_) => return false,
+                Err(e) if e.code() != ErrorCode::GitHubAuthExpired => return false,
+                Err(_) => {}
+            }
         }
         tracing::warn!("the GitHub token is no longer accepted");
         self.mark(account, "expired");
@@ -324,6 +426,67 @@ impl Tokens for Auth {
 }
 
 impl Auth {
+    /// The token of an account, renewed when it is about to end.
+    fn lasting(&self, account: &str, kept: Kept) -> Result<Secret, AppError> {
+        let now = self.api.now();
+        if !kept.ends_before(now.saturating_add(RENEW_BEFORE)) {
+            return Ok(kept.access);
+        }
+        match self.renew(account, &kept) {
+            Ok(token) => Ok(token),
+            // Still good for a few minutes: tried again at the next request.
+            Err(_) if !kept.ends_before(now) => Ok(kept.access),
+            Err(e) => {
+                if e.code() == ErrorCode::GitHubAuthExpired {
+                    self.mark(account, "expired");
+                }
+                Err(e)
+            }
+        }
+    }
+
+    /// Replaces `old` by a new token. GitHub then refuses the old pair: the
+    /// new one is stored at once.
+    ///
+    /// `GITHUB_AUTH_EXPIRED`: GitHub no longer renews this connection.
+    fn renew(&self, account: &str, old: &Kept) -> Result<Secret, AppError> {
+        let _one = lock(&self.renewing);
+        // Renewed meanwhile by another request.
+        let kept = Kept::read(self.cfg.store.get(&secret_ref(account))?);
+        if kept.access != old.access {
+            let token = kept.access.clone();
+            lock(&self.tokens).insert(account.to_string(), kept);
+            return Ok(token);
+        }
+        let Some((refresh, _)) = &kept.renewal else {
+            return Err(AppError::new(ErrorCode::GitHubAuthExpired));
+        };
+        // A token of the Device Flow is renewed without a client secret.
+        let answer: TokenAnswer = self.form(
+            "/login/oauth/access_token",
+            &[
+                ("client_id", &self.cfg.client_id),
+                ("grant_type", "refresh_token"),
+                ("refresh_token", refresh.reveal()),
+            ],
+        )?;
+        match answer.error.as_str() {
+            "" if !answer.access_token.is_empty() => {}
+            "bad_refresh_token" | "invalid_grant" => {
+                tracing::warn!("GitHub no longer renews this connection");
+                return Err(AppError::new(ErrorCode::GitHubAuthExpired));
+            }
+            _ => return Err(AppError::new(ErrorCode::GitHubUnavailable).with_cause("token not renewed")),
+        }
+        let new = answer.kept(self.api.now());
+        lock(&self.tokens).insert(account.to_string(), new.clone());
+        if let Err(e) = self.cfg.store.set(&secret_ref(account), &new.write()?) {
+            tracing::warn!(error = %e, "the renewed GitHub token is not stored");
+        }
+        tracing::info!("GitHub token renewed");
+        Ok(new.access)
+    }
+
     /// Records whether the token of an account works, and tells it.
     fn mark(&self, account: &str, status: &str) {
         lock(&self.tokens).remove(account);
@@ -358,6 +521,7 @@ impl Auth {
             choices: Mutex::new(None),
             devices: Mutex::new(HashMap::new()),
             checking: Mutex::default(),
+            renewing: Mutex::default(),
         });
         let weak: Weak<dyn Tokens> = Arc::downgrade(&auth) as Weak<dyn Tokens>;
         api.set_tokens(weak);
@@ -540,13 +704,13 @@ impl Auth {
         if token.is_empty() || token.len() > MAX_TOKEN || token.contains(char::is_whitespace) {
             return Err(AppError::new(ErrorCode::GitHubTokenInvalid));
         }
-        self.complete(&Secret::new(token), "pat")
+        self.complete(&Kept::forever(Secret::new(token)), "pat")
     }
 
     /// Validates a token, stores it in the vault and records the account,
     /// beside the others; the first one is the main one.
-    fn complete(&self, token: &Secret, method: &str) -> Result<Account, AppError> {
-        let (user, scopes) = self.api.user_of(token).map_err(|e| match e.code() {
+    fn complete(&self, kept: &Kept, method: &str) -> Result<Account, AppError> {
+        let (user, scopes) = self.api.user_of(&kept.access).map_err(|e| match e.code() {
             ErrorCode::GitHubAuthExpired | ErrorCode::GitHubForbidden => {
                 AppError::new(ErrorCode::GitHubTokenInvalid)
             }
@@ -554,7 +718,7 @@ impl Auth {
         })?;
         let id = user.id.to_string();
         let first = self.accounts()?.is_empty();
-        self.cfg.store.set(&secret_ref(&id), token)?;
+        self.cfg.store.set(&secret_ref(&id), &kept.write()?)?;
         let now = self.api.now();
         let p = q::UpsertGitHubAccountParams {
             id: id.clone(),
@@ -574,7 +738,7 @@ impl Auth {
             }
             Ok(())
         })?;
-        lock(&self.tokens).insert(id.clone(), token.clone());
+        lock(&self.tokens).insert(id.clone(), kept.clone());
         self.changed();
         self.cfg.bus.publish(
             ACCOUNT_CHANGED,
@@ -611,14 +775,18 @@ impl Auth {
     /// Tries again the token of an account said expired: the user does not
     /// connect again for a refusal that did not last.
     fn revive(&self, account: &str) -> bool {
-        let Ok(token) = self.cfg.store.get(&secret_ref(account)) else {
+        let Ok(kept) = self.cfg.store.get(&secret_ref(account)).map(Kept::read) else {
             return false;
         };
-        if self.api.user_of(&token).is_err() {
+        let works = if kept.ends_before(self.api.now()) {
+            self.renew(account, &kept).is_ok()
+        } else {
+            self.api.user_of(&kept.access).is_ok()
+        };
+        if !works {
             return false;
         }
         tracing::info!("the GitHub token works again");
-        lock(&self.tokens).insert(account.to_string(), token);
         self.mark(account, "connected");
         true
     }
@@ -770,15 +938,6 @@ impl Auth {
     /// `NOT_FOUND`, `CANCELLED`, `GITHUB_DEVICE_EXPIRED`,
     /// `GITHUB_DEVICE_DENIED`, `GITHUB_*`.
     pub fn device_wait(&self, id: &str) -> Result<Account, AppError> {
-        #[derive(Deserialize, Default)]
-        struct Answer {
-            #[serde(default)]
-            access_token: String,
-            #[serde(default)]
-            error: String,
-            #[serde(default)]
-            interval: u64,
-        }
         let (code, mut interval, expires, cancel) = {
             let devices = lock(&self.devices);
             let s = devices
@@ -799,7 +958,7 @@ impl Auth {
             if self.api.now() > expires {
                 return Err(AppError::new(ErrorCode::GitHubDeviceExpired));
             }
-            let a: Answer = match self.form(
+            let a: TokenAnswer = match self.form(
                 "/login/oauth/access_token",
                 &[
                     ("client_id", &self.cfg.client_id),
@@ -816,7 +975,7 @@ impl Auth {
                 "" if a.access_token.is_empty() => {
                     return Err(AppError::new(ErrorCode::GitHubUnavailable).with_cause("no token"));
                 }
-                "" => return self.complete(&Secret::new(a.access_token), "device"),
+                "" => return self.complete(&a.kept(self.api.now()), "device"),
                 "authorization_pending" => {}
                 "slow_down" => {
                     interval = Duration::from_secs(a.interval).max(interval + Duration::from_secs(5));

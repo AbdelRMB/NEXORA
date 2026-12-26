@@ -20,6 +20,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Corrigé
 
+- GitHub : la connexion ne s’arrête plus au bout de 8 heures. NEXORA la renouvelle seul ; il faut se reconnecter une dernière fois.
 - Notifications : celles des extensions installées sont maintenant gardées dans le centre de notifications.
 - Git : un dépôt distant supprimé, renommé ou inaccessible à votre compte est annoncé comme tel, et non plus comme une panne de réseau.
 - Lecteurs d’écran : plusieurs textes simples (tableau de bord, corbeille des tâches, détail d’une extension…) n’étaient pas lus.
