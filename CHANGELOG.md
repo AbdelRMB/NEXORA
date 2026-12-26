@@ -6,6 +6,20 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Extensions : avec un compte sur le site, chacun peut donner de 1 à 5 étoiles à une extension. La moyenne s’affiche sur le site et dans la page *Extensions*.
+- Notifications : NEXORA prévient quand une mise à jour est prête, quand une sauvegarde automatique échoue et quand le disque de ses données est presque plein. Réglage dans *Paramètres › Notifications*.
+- Projets : au retrait d’un projet, une case envoie aussi ses tâches et ses notes dans la corbeille. Sinon, elles restent, sans projet.
+- Recherche des projets : les disques montés dans un dossier, sans lettre, sont reconnus.
+- Paquet MSI pour installer NEXORA sur les ordinateurs d’une entreprise.
+
+### Corrigé
+
+- Notifications : celles des extensions installées sont maintenant gardées dans le centre de notifications.
+- Git : un dépôt distant supprimé, renommé ou inaccessible à votre compte est annoncé comme tel, et non plus comme une panne de réseau.
+- Lecteurs d’écran : plusieurs textes simples (tableau de bord, corbeille des tâches, détail d’une extension…) n’étaient pas lus.
+
 ## [0.1.0-alpha.22] - 2026-12-25
 
 ### Ajouté
