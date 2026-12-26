@@ -30,6 +30,8 @@ allow = [
     "Unicode-3.0",
     # zlib licence (foldhash, slotmap: dependencies of GPUI), approved on 2026-12-16.
     "Zlib",
+    # Boost licence (xxhash-rust: dependency of notify), approved on 2026-12-26.
+    "BSL-1.0",
 ]
 confidence-threshold = 0.9
 # Fonts only, keeping their licence (SIL Open Font License 1.1).

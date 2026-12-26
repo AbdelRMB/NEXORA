@@ -12,7 +12,7 @@ Refs: <!-- issue, par exemple #12 -->
 - [ ] `Documentation.md` mis à jour si le comportement change
 - [ ] Aucun secret ni aucune donnée personnelle
 - [ ] Toute entrée venant de l'extérieur est validée (chemins par `pathguard`, programmes par `nexora-process`)
-- [ ] Toute nouvelle dépendance a une licence compatible (MIT, BSD, Apache-2.0, ISC, MPL-2.0, Unlicense, CC0, Unicode-3.0, zlib) ; `cargo deny check` passe
+- [ ] Toute nouvelle dépendance a une licence compatible (MIT, BSD, Apache-2.0, ISC, MPL-2.0, Unlicense, CC0, Unicode-3.0, zlib, BSL-1.0) ; `cargo deny check` passe
 
 ## Comment tester
 

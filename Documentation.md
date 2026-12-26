@@ -719,3 +719,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-26 | 0.1.0-alpha.23 | Connexion GitHub à durée limitée renouvelée automatiquement |
 | 2026-12-26 | 0.1.0-alpha.24 | Barre de progression pendant le déplacement d’un projet |
 | 2026-12-26 | 0.1.0-alpha.24 | README en anglais, traduit dans `README.fr.md` ; captures dans les deux langues ; l’installateur fait relire les icônes à Windows |
+| 2026-12-26 | 0.1.0-alpha.24 | Licence BSL-1.0 (Boost) acceptée, pour `notify` 9 (surveillance des fichiers) |

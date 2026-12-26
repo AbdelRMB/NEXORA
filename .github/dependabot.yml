@@ -11,9 +11,6 @@ updates:
     ignore:
       - dependency-name: accesskit
       - dependency-name: resvg
-      # Version 9 brings xxhash-rust (BSL-1.0), a licence not approved yet.
-      - dependency-name: notify
-        update-types: ["version-update:semver-major"]
     groups:
       cargo-minor:
         update-types: [minor, patch]
