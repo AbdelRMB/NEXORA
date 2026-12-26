@@ -9,6 +9,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 ### Corrigé
 
 - Mise à jour : la barre des tâches de Windows montre le nouveau logo dès la fin de l’installation, au lieu de garder l’ancien.
+- Projets : un gros dépôt déplacé sur un autre disque n’affiche plus Git « Indisponible ». Git relisait tous ses fichiers à chaque fois.
 
 ## [0.1.0-alpha.24] - 2026-12-26
 

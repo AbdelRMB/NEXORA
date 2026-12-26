@@ -322,7 +322,11 @@ fn move_to(target: &std::path::Path) {
     git(&old, &["init", "-q", "-b", "main"]);
     git(&old, &["config", "user.name", "Test"]);
     git(&old, &["config", "user.email", "test@example.com"]);
-    git(&old, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    std::fs::write(old.join("a.txt"), "a").unwrap();
+    git(&old, &["add", "."]);
+    git(&old, &["commit", "-q", "-m", "first"]);
+    // Older than its copy, by more than any clock counts.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
     git(&old, &["worktree", "add", "-q", "../tree", "-b", "other"]);
     let id = services
         .discovery
@@ -355,6 +359,9 @@ fn move_to(target: &std::path::Path) {
     assert_eq!(report.moved, 1);
     let new = folder.join("app");
     assert!(new.join(".git").join("HEAD").is_file());
+    // Its index still matches the files: `diff-files` compares their times
+    // and does not read them.
+    git(&new, &["diff-files", "--quiet"]);
     assert_eq!(
         services.projects.repository().get(&id).unwrap().path,
         new.display().to_string()

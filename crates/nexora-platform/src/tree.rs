@@ -88,6 +88,9 @@ pub fn copy(
                     return Err(AppError::new(ErrorCode::Internal)
                         .with_cause(format!("{written} bytes copied of {expected}")));
                 }
+                if let Ok(meta) = entry.metadata() {
+                    keep_creation(&meta, &dest);
+                }
                 copied += written;
                 done(copied);
             }
@@ -117,6 +120,27 @@ fn copy_file(
     let _ = (len, gate, done);
     std::fs::copy(path, dest).map_err(|e| path_error(e, path))
 }
+
+/// Gives the copy `dest` the creation time of its original. Git compares it
+/// with the one in its index: another one makes it read every file again at
+/// each status, for minutes in a large repository. Without it the copy is
+/// still good, so a failure is ignored.
+#[cfg(windows)]
+fn keep_creation(original: &std::fs::Metadata, dest: &Path) {
+    use std::os::windows::fs::{FileTimesExt, OpenOptionsExt};
+    /// Enough to change the times, even of a read-only file.
+    const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
+    let Ok(created) = original.created() else {
+        return;
+    };
+    let _ = std::fs::OpenOptions::new()
+        .access_mode(FILE_WRITE_ATTRIBUTES)
+        .open(dest)
+        .and_then(|file| file.set_times(std::fs::FileTimes::new().set_created(created)));
+}
+
+#[cfg(not(windows))]
+fn keep_creation(_: &std::fs::Metadata, _: &Path) {}
 
 /// What the copy of a large file tells, and what stopped it.
 #[cfg(windows)]
@@ -289,12 +313,19 @@ mod tests {
         std::fs::set_permissions(&object, rights).unwrap();
         junction::create(&from.join("a"), &from.join("inside")).unwrap();
         junction::create(&root.join("outside"), &from.join("away")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
         let done = std::cell::Cell::new(0);
         // "content" and "x": the links count for nothing.
         assert_eq!(size(&from, &|| Ok(())).unwrap(), 8);
         copy(&from, &to, &home, &|| Ok(()), &|n| done.set(n)).unwrap();
         assert_eq!(done.get(), 8);
         std::fs::rename(&to, &home).unwrap();
+        // What Git compares with its index.
+        for file in ["object", r"a\b\f.txt"] {
+            let [old, new] = [&from, &home].map(|d| std::fs::metadata(d.join(file)).unwrap());
+            assert_eq!(old.created().unwrap(), new.created().unwrap(), "{file}");
+            assert_eq!(old.modified().unwrap(), new.modified().unwrap(), "{file}");
+        }
         let text = std::fs::read_to_string(home.join("inside").join("b").join("f.txt")).unwrap();
         assert_eq!(text, "content");
         assert!(attributes(&home.join("inside")).unwrap().reparse_point);
