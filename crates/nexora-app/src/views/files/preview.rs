@@ -1448,7 +1448,9 @@ impl FilePreview {
                         .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
                 )
             })
-            .child(star.on_click(cx.listener(|_, _, _, cx| cx.emit(PreviewEvent::Favorite))))
+            .when(!self.files.is_apart(&self.project), |d| {
+                d.child(star.on_click(cx.listener(|_, _, _, cx| cx.emit(PreviewEvent::Favorite))))
+            })
             .when(modified, |d| {
                 d.child(
                     Button::new("file-save", msg!("files-save"))
@@ -1518,7 +1520,9 @@ impl FilePreview {
             let count = self.code.read(cx).line_count();
             facts.push(t(&msg!("files-lines", count = count), cx).to_string());
         }
-        let changes = self.letter.map(|_| {
+        // The Git tab is the one of a project.
+        let in_git = self.letter.filter(|_| !self.files.is_apart(&self.project));
+        let changes = in_git.map(|_| {
             Button::new("file-changes", msg!("files-showChanges"))
                 .size(ButtonSize::Xs)
                 .icon(IconName::FileDiff)
@@ -1672,7 +1676,7 @@ impl FilePreview {
     fn failed(&self, error: &AppError, cx: &Context<Self>) -> AnyElement {
         if error.code() == ErrorCode::PathNotFound {
             let state = EmptyState::new(IconName::File, msg!("files-gone"));
-            return center(if self.letter.is_some() {
+            return center(if self.letter.is_some() && !self.files.is_apart(&self.project) {
                 state.action(
                     Button::new("file-gone-changes", msg!("files-showChanges"))
                         .size(ButtonSize::Sm)

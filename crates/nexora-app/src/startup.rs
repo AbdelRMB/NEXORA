@@ -448,7 +448,9 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
     // Tests never touch Google: the fake server of the registry answers.
     let server = (cfg!(test) || e2e().is_some()).then(registry_server);
     let assistant = crate::assistant::Assistant::new(store.clone(), server);
+    let folders = crate::folders::Folders::load(&paths.data);
     let git = crate::git::GitService::new(crate::git::Deps {
+        folders: folders.clone(),
         db: db.clone(),
         bus: bus.clone(),
         settings: settings.clone(),
@@ -494,7 +496,13 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
         bus.clone(),
         paths.data.clone(),
     );
-    let files = crate::files::Files::new(db.clone(), projects.clone(), git.clone(), bus.clone());
+    let files = crate::files::Files::new(
+        db.clone(),
+        projects.clone(),
+        folders.clone(),
+        git.clone(),
+        bus.clone(),
+    );
     let plugins = crate::plugins::Plugins::new(crate::plugins::Deps {
         db: db.clone(),
         bus: bus.clone(),
@@ -542,6 +550,7 @@ pub fn start(paths: AppPaths) -> Result<Services, AppError> {
             Arc::new(nexora_process::Runner::new()),
             settings.clone(),
             projects.clone(),
+            folders,
             bus.clone(),
         ),
         snippets: crate::snippets::Snippets::new(db.clone(), projects.clone(), bus.clone()),

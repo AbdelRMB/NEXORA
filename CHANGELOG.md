@@ -6,6 +6,15 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+### Ajouté
+
+- Éditeur : une page *Éditeur* dans la barre latérale ouvre n’importe quel fichier ou dossier de l’ordinateur, même hors d’un projet. Un fichier d’un projet s’ouvre dans ce projet.
+- Windows : NEXORA est proposé dans « Ouvrir avec » pour les fichiers texte et le code, et au clic droit sur un dossier. Vos applications par défaut ne changent pas.
+
+### Modifié
+
+- Éditeur : les fichiers et dossiers ignorés par le `.gitignore` sont affichés dans l’arbre, en gris foncé, au lieu d’être masqués. Le menu d’affichage permet toujours de les masquer.
+
 ## [0.1.0-alpha.25] - 2026-12-26
 
 ### Corrigé

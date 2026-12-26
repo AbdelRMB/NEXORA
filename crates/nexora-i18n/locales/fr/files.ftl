@@ -274,3 +274,11 @@ files-code-written =
         [one] { $count } fichier modifié
        *[other] { $count } fichiers modifiés
     }
+files-page-openFile = Ouvrir un fichier
+files-page-openFolder = Ouvrir un dossier
+files-page-folders = Dossiers ouverts
+files-page-close = Fermer ce dossier
+files-page-unsaved = Enregistrez vos modifications avant de fermer ce dossier.
+files-page-noGit = Ce dossier n’est pas un projet : ajoutez-le à vos projets pour voir ses commits.
+files-page-empty = Aucun fichier ouvert
+files-page-emptyHint = Ouvrez un fichier ou un dossier de votre ordinateur. Il n’a pas besoin d’être un projet.

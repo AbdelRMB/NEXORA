@@ -160,6 +160,22 @@ impl FilesView {
         });
     }
 
+    /// Lets go of a folder closed in the editor: its tabs are not kept.
+    pub(crate) fn forget(folder: &str, data: &Path, cx: &mut gpui::App) {
+        if let Some(view) = cx.default_global::<super::Kept>().take(folder) {
+            view.update(cx, |this, _| {
+                this.persisting = None;
+                this.store = None;
+            });
+        }
+        if let Some(store) = Store::new(data, folder)
+            && let Err(e) = std::fs::remove_dir_all(&store.folder)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(error = %e, "the tabs of a folder closed are left");
+        }
+    }
+
     fn snapshot(&self, cx: &gpui::App) -> (Session, Vec<Unsaved>) {
         let mut unsaved = Vec::new();
         let tabs = self

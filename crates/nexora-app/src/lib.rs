@@ -14,6 +14,7 @@ pub mod discovery_status;
 pub mod environments;
 pub mod extensions;
 pub mod files;
+pub mod folders;
 pub mod forges;
 pub mod git;
 pub mod github;

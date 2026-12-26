@@ -4,6 +4,7 @@ mod blame;
 pub mod dashboard;
 mod databases;
 mod docker;
+pub mod editor_page;
 pub mod environments;
 pub mod explain;
 pub mod extension_page;
@@ -101,6 +102,11 @@ pub fn build(
         Route::Page(Page::Projects) => {
             let services = services.clone();
             cx.new(|cx| projects::ProjectsView::new(shell, services, window, cx))
+                .into()
+        }
+        Route::Page(Page::Editor) => {
+            let services = services.clone();
+            cx.new(|cx| editor_page::EditorPage::new(services, window, cx))
                 .into()
         }
         Route::Page(Page::GitHub) => {

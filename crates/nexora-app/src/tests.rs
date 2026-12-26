@@ -1794,6 +1794,79 @@ fn the_files_left_open_come_back_with_their_changes(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn any_file_or_folder_opens_in_the_editor_of_the_sidebar(cx: &mut TestAppContext) {
+    let f = open(cx);
+    f.cx.simulate_resize(gpui::size(gpui::px(1500.0), gpui::px(900.0)));
+    let settle = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+    };
+    let rows = |cx: &mut VisualTestContext| Tree::capture(cx).names(Role::TreeItem);
+    let tabs = |cx: &mut VisualTestContext| Tree::capture(cx).names(Role::Tab);
+    let (loose, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(loose.path().join("a.txt"), "one\n").unwrap();
+    std::fs::write(loose.path().join("b.txt"), "two\n").unwrap();
+    std::fs::write(project.path().join("main.rs"), "fn main() {}\n").unwrap();
+    let discovery = f.services.discovery.service();
+    let id = discovery
+        .add_project(&project.path().display().to_string())
+        .unwrap();
+    assert!(testing::click(f.cx, Role::Link, "Editor"));
+    settle(f.cx);
+    assert_eq!(f.shell.read_with(f.cx, |s, _| s.route()), Route::of(Page::Editor));
+    assert!(
+        Tree::capture(f.cx)
+            .names(Role::Heading)
+            .contains(&"No file open".to_string())
+    );
+    // Two files, as the Explorer gives them: the folder is not a project.
+    let files = vec![loose.path().join("a.txt"), loose.path().join("b.txt")];
+    f.shell
+        .update_in(f.cx, |s, window, cx| s.open_paths(files, window, cx));
+    settle(f.cx);
+    assert_eq!(rows(f.cx), ["a.txt", "b.txt"]);
+    let open = tabs(f.cx);
+    assert!(
+        ["a.txt", "b.txt"]
+            .iter()
+            .all(|n| open.contains(&(*n).to_string())),
+        "{open:?}"
+    );
+    // What only a project has is not offered.
+    let buttons = Tree::capture(f.cx).names(Role::Button);
+    assert!(!buttons.contains(&"Add to favorites".to_string()), "{buttons:?}");
+    // Typed and saved.
+    assert!(testing::click(
+        f.cx,
+        Role::MultilineTextInput,
+        "Content of the file"
+    ));
+    f.cx.simulate_keystrokes("ctrl-home");
+    f.cx.simulate_input("x");
+    settle(f.cx);
+    f.cx.simulate_keystrokes("ctrl-s");
+    settle(f.cx);
+    assert_eq!(
+        std::fs::read_to_string(loose.path().join("b.txt")).unwrap(),
+        "xtwo\n"
+    );
+    // A file of a project goes to the project.
+    let file = vec![project.path().join("main.rs")];
+    f.shell
+        .update_in(f.cx, |s, window, cx| s.open_paths(file, window, cx));
+    settle(f.cx);
+    let uuid = uuid::Uuid::parse_str(&id).unwrap();
+    assert_eq!(
+        f.shell.read_with(f.cx, |s, _| s.route()),
+        Route::Project(uuid, ProjectTab::Files)
+    );
+    assert_eq!(f.services.files.folders().list().len(), 1);
+    // Something gone is only said.
+    assert!(f.services.files.place(&loose.path().join("gone")).is_err());
+}
+
+#[gpui::test]
 #[allow(clippy::too_many_lines)]
 fn the_files_of_a_project_are_browsed_and_read(cx: &mut TestAppContext) {
     if nexora_process::Runner::new().look_path("git").is_err() {

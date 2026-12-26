@@ -90,12 +90,16 @@ pub(crate) fn act(
     });
 }
 
-/// Brings the main window to the front, on a page if one is asked.
-pub fn activate_main(route: Option<Route>, cx: &mut App) {
+/// Brings the main window to the front, on a page or on files if some are
+/// asked.
+pub fn activate_main(route: Option<Route>, files: Vec<std::path::PathBuf>, cx: &mut App) {
     if let Some(main) = handle_of(Scene::Main, cx) {
         act(main, cx, move |shell, window, cx| {
             if let Some(route) = route {
                 shell.navigate(route, window, cx);
+            }
+            if !files.is_empty() {
+                shell.open_paths(files, window, cx);
             }
         });
     }

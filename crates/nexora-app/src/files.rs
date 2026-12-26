@@ -13,6 +13,7 @@ use nexora_files::{
 };
 use nexora_git::Status;
 
+use crate::folders::Folders;
 use crate::git::GitService;
 use crate::projects::Projects;
 
@@ -56,10 +57,21 @@ pub struct Folder {
     pub truncated: bool,
 }
 
+/// Where a file or a folder of the computer is shown: an identifier, and
+/// the path of the file inside.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// A project.
+    Project(String, Option<String>),
+    /// A folder open in the editor.
+    Folder(String, Option<String>),
+}
+
 /// The files of the projects.
 #[derive(Clone, Debug)]
 pub struct Files {
     projects: Projects,
+    folders: Folders,
     git: GitService,
     favorites: Favorites,
     bus: Bus,
@@ -68,9 +80,10 @@ pub struct Files {
 impl Files {
     /// The files of the projects of `projects`.
     #[must_use]
-    pub fn new(db: Arc<Db>, projects: Projects, git: GitService, bus: Bus) -> Self {
+    pub fn new(db: Arc<Db>, projects: Projects, folders: Folders, git: GitService, bus: Bus) -> Self {
         Self {
             projects,
+            folders,
             git,
             favorites: Favorites::new(db, Arc::new(SystemClock)),
             bus,
@@ -79,7 +92,93 @@ impl Files {
 
     fn root(&self, project: &str) -> Result<Root, AppError> {
         nexora_core::Id::parse(project)?;
+        if let Some(path) = self.folders.path(project) {
+            return Root::new(&path);
+        }
         Root::new(&self.projects.repository().get(project)?.path)
+    }
+
+    /// The folders open in the editor without being projects.
+    #[must_use]
+    pub fn folders(&self) -> &Folders {
+        &self.folders
+    }
+
+    /// Whether `id` is a folder open in the editor, not a project.
+    #[must_use]
+    pub fn is_apart(&self, id: &str) -> bool {
+        self.folders.path(id).is_some()
+    }
+
+    /// Where a file or a folder of the computer is shown: in the project or
+    /// the open folder that holds it (the deepest one), else in its own
+    /// folder, opened.
+    ///
+    /// # Errors
+    ///
+    /// `PATH_NOT_FOUND`, `PATH_ACCESS_DENIED`, those of [`Folders::open`],
+    /// database errors.
+    pub fn place(&self, path: &std::path::Path) -> Result<Place, AppError> {
+        let path = std::path::absolute(path).map_err(|_| AppError::new(ErrorCode::PathInvalid))?;
+        let is_folder = std::fs::metadata(&path)
+            .map_err(|e| {
+                AppError::new(match e.kind() {
+                    std::io::ErrorKind::PermissionDenied => ErrorCode::PathAccessDenied,
+                    _ => ErrorCode::PathNotFound,
+                })
+            })?
+            .is_dir();
+        if is_folder {
+            if let Some(id) = self.project_at(&path)? {
+                return Ok(Place::Project(id, None));
+            }
+            return Ok(Place::Folder(self.folders.open(&path)?, None));
+        }
+        // The longer the path inside, the higher the folder that holds it.
+        let open = self
+            .folders
+            .list()
+            .into_iter()
+            .filter_map(|f| Some((inside(std::path::Path::new(&f.path), &path)?, f.path)))
+            .min_by_key(|(rel, _)| rel.len());
+        match (self.locate(&path), open) {
+            (Some((id, rel)), open) if open.as_ref().is_none_or(|(o, _)| rel.len() <= o.len()) => {
+                Ok(Place::Project(id, Some(rel)))
+            }
+            (_, Some((rel, folder))) => {
+                let id = self.folders.open(std::path::Path::new(&folder))?;
+                Ok(Place::Folder(id, Some(rel)))
+            }
+            _ => {
+                let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+                    return Err(AppError::new(ErrorCode::PathInvalid));
+                };
+                let name = name.to_string_lossy().into_owned();
+                Ok(Place::Folder(self.folders.open(folder)?, Some(name)))
+            }
+        }
+    }
+
+    /// The project whose folder is `path`.
+    fn project_at(&self, path: &std::path::Path) -> Result<Option<String>, AppError> {
+        let mut filter = nexora_projects::Filter {
+            all_statuses: true,
+            ..nexora_projects::Filter::default()
+        };
+        loop {
+            let page = self.projects.repository().list(filter.clone())?;
+            let found = page
+                .items
+                .iter()
+                .find(|p| crate::folders::same(std::path::Path::new(&p.path), path));
+            if let Some(project) = found {
+                return Ok(Some(project.id.clone()));
+            }
+            filter.offset += page.items.len();
+            if page.items.is_empty() || filter.offset >= page.total {
+                return Ok(None);
+            }
+        }
     }
 
     /// The content of the folder `path` of a project (empty: the project).

@@ -12,6 +12,7 @@ use nexora_process::Runner;
 use nexora_settings::Registry;
 use nexora_settings::definitions as keys;
 
+use crate::folders::Folders;
 use crate::projects::Projects;
 
 /// The state of a server or the problems of a file changed. Payload:
@@ -24,6 +25,7 @@ pub struct CodeHelp {
     servers: Servers,
     settings: Arc<Registry>,
     projects: Projects,
+    folders: Folders,
     roots: Arc<Mutex<HashMap<String, Option<PathBuf>>>>,
 }
 
@@ -94,12 +96,19 @@ fn words(text: &str) -> Vec<String> {
 impl CodeHelp {
     /// The servers of the projects of `projects`.
     #[must_use]
-    pub fn new(runner: Arc<Runner>, settings: Arc<Registry>, projects: Projects, bus: Bus) -> Self {
+    pub fn new(
+        runner: Arc<Runner>,
+        settings: Arc<Registry>,
+        projects: Projects,
+        folders: Folders,
+        bus: Bus,
+    ) -> Self {
         let servers = Servers::new(runner, move |change: Changed| bus.publish(CODE_CHANGED, change));
         let this = Self {
             servers,
             settings,
             projects,
+            folders,
             roots: Arc::default(),
         };
         this.read_settings();
@@ -119,7 +128,10 @@ impl CodeHelp {
         roots
             .entry(project.to_string())
             .or_insert_with(|| {
-                let path = self.projects.repository().get(project).ok()?.path;
+                let path = match self.folders.path(project) {
+                    Some(path) => path,
+                    None => self.projects.repository().get(project).ok()?.path,
+                };
                 (!path.starts_with(r"\\")).then(|| PathBuf::from(path))
             })
             .clone()

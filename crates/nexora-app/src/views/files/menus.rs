@@ -47,7 +47,7 @@ impl FilesView {
         entries.push(MenuEntry::Separator);
         if !folder {
             entries.push(item("system", msg!("files-openSystem"), IconName::ExternalLink).into());
-            if file_command(&path).is_some() {
+            if !self.apart && file_command(&path).is_some() {
                 let name = split_path(&path).1.to_string();
                 entries.push(item("run", msg!("files-runFile", name = name), IconName::Play).into());
             }
@@ -71,7 +71,7 @@ impl FilesView {
         entries.push(item("duplicate", msg!("files-duplicate"), IconName::CopyPlus).into());
         entries.push(MenuEntry::Separator);
         entries.extend(path_entries());
-        if !folder {
+        if !folder && !self.apart {
             entries.push(MenuEntry::Separator);
             let favorite = if self.favorites.contains(&path) {
                 msg!("files-unfavorite")
@@ -82,17 +82,20 @@ impl FilesView {
         }
         if self.marks.git && !folder {
             entries.push(MenuEntry::Separator);
-            entries.push(
-                item("changes", msg!("files-showChanges"), IconName::FileDiff)
-                    .disabled(letter.is_none())
-                    .into(),
-            );
-            // A new file has no history yet.
-            entries.push(
-                item("history", msg!("files-showHistory"), IconName::History)
-                    .disabled(letter == Some('?'))
-                    .into(),
-            );
+            // These two are in the Git tab of a project.
+            if !self.apart {
+                entries.push(
+                    item("changes", msg!("files-showChanges"), IconName::FileDiff)
+                        .disabled(letter.is_none())
+                        .into(),
+                );
+                // A new file has no history yet.
+                entries.push(
+                    item("history", msg!("files-showHistory"), IconName::History)
+                        .disabled(letter == Some('?'))
+                        .into(),
+                );
+            }
             entries.push(
                 item("blame", msg!("files-showBlame"), IconName::GitCommitHorizontal)
                     .disabled(matches!(letter, Some('?' | 'A' | 'D')))
@@ -220,7 +223,12 @@ impl FilesView {
     /// Opens a terminal of NEXORA in a folder of the project.
     fn open_terminal(&self, folder: String, window: &mut Window, cx: &mut Context<Self>) {
         let (files, project) = (self.files.clone(), self.project.clone());
-        let id = project.clone();
+        // A terminal of no project, outside of them.
+        let id = if self.apart {
+            String::new()
+        } else {
+            project.clone()
+        };
         let task = cx.background_spawn(async move { files.full_path(&project, &folder) });
         cx.spawn_in(window, async move |_, cx| {
             let result = task.await;

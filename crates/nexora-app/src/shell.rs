@@ -159,6 +159,10 @@ pub fn open(services: Arc<Services>, files: ShellFiles, cx: &mut App) {
         if let Some(route) = crate::links::take(&services.paths.data) {
             shell.update(cx, |s, cx| s.navigate(route, window, cx));
         }
+        let asked = crate::links::take_files(&services.paths.data);
+        if !asked.is_empty() {
+            shell.update(cx, |s, cx| s.open_paths(asked, window, cx));
+        }
         let state_file = files.window.clone();
         let weak = shell.downgrade();
         window.on_window_should_close(cx, move |window, cx| {
@@ -1214,20 +1218,78 @@ impl Shell {
     /// Opens the files of the project shown, the cursor in their search.
     /// The files of the project shown, when one of them is edited.
     fn shown_file(&self, cx: &App) -> Option<Entity<crate::views::files::FilesView>> {
-        if !matches!(self.history.current(), Route::Project(_, ProjectTab::Files)) {
-            return None;
-        }
-        let project = self
-            .view
-            .clone()
-            .downcast::<crate::views::projects::project::ProjectView>()
-            .ok()?;
-        let files = project.read(cx).files_view()?;
+        let files = match self.history.current() {
+            Route::Page(Page::Editor) => self.editor_page()?.read(cx).files_view()?,
+            Route::Project(_, ProjectTab::Files) => self
+                .view
+                .clone()
+                .downcast::<crate::views::projects::project::ProjectView>()
+                .ok()?
+                .read(cx)
+                .files_view()?,
+            _ => return None,
+        };
         files.read(cx).shown_text(cx)?;
         Some(files)
     }
 
+    /// The page *Editor*, when it is shown.
+    fn editor_page(&self) -> Option<Entity<crate::views::editor_page::EditorPage>> {
+        self.view.clone().downcast().ok()
+    }
+
+    /// Opens files and folders of the computer, one after the other: in the
+    /// project that holds them, else in the page *Editor*.
+    pub(crate) fn open_paths(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        let files = self.services.files.clone();
+        let task = cx.background_spawn(async move {
+            paths
+                .iter()
+                .map(|path| files.place(path))
+                .collect::<Vec<Result<crate::files::Place, nexora_core::AppError>>>()
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let places = task.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                for place in places {
+                    match place {
+                        Ok(place) => this.open_place(place, window, cx),
+                        Err(e) => {
+                            Toasts::error(Msg::error(&e), ToastOptions::default(), cx);
+                        }
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn open_place(&mut self, place: crate::files::Place, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::files::Place;
+        match place {
+            Place::Project(id, file) => {
+                let Ok(project) = uuid::Uuid::parse_str(&id) else {
+                    return;
+                };
+                match file {
+                    Some(file) => self.open_in_files(project, &file, None, window, cx),
+                    None => self.navigate(Route::Project(project, ProjectTab::Files), window, cx),
+                }
+            }
+            Place::Folder(id, file) => {
+                self.navigate(Route::Page(Page::Editor), window, cx);
+                if let Some(page) = self.editor_page() {
+                    page.update(cx, |p, cx| p.show(&id, file.as_deref(), window, cx));
+                }
+            }
+        }
+    }
+
     fn go_to_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(files) = self.editor_page().and_then(|p| p.read(cx).files_view()) {
+            files.update(cx, |f, cx| f.focus_search(window, cx));
+            return;
+        }
         let Route::Project(id, tab) = self.history.current() else {
             Toasts::info(msg!("files-noProject"), ToastOptions::default(), cx);
             return;
@@ -2036,6 +2098,17 @@ pub(crate) fn open_git_of(project: &str, window: &mut Window, cx: &mut App) {
         shell.update(cx, |s, cx| {
             s.navigate(Route::Project(project, ProjectTab::Git), window, cx);
         });
+    });
+}
+
+/// Opens files and folders of the computer, from anywhere: once the view
+/// asking is done.
+pub(crate) fn open_paths(paths: Vec<PathBuf>, window: &mut Window, cx: &mut App) {
+    let Some(shell) = shell_of(window, cx) else {
+        return;
+    };
+    window.defer(cx, move |window, cx| {
+        shell.update(cx, |s, cx| s.open_paths(paths, window, cx));
     });
 }
 

@@ -103,6 +103,9 @@ pub struct FilesView {
     files: Files,
     settings: Arc<nexora_settings::Registry>,
     project: String,
+    /// A folder open in the editor, not a project: no Git tab, no command
+    /// to run, no favourites.
+    apart: bool,
     state_file: PathBuf,
     state: FilesState,
     /// The folders read, by path (empty: the project).
@@ -335,6 +338,7 @@ impl FilesView {
         );
         let store = session::Store::new(&services.paths.data, &project);
         let mut view = Self {
+            apart: files.is_apart(&project),
             files,
             settings: services.settings.clone(),
             project,
@@ -706,6 +710,13 @@ impl FilesView {
             PreviewEvent::Found { name, uses, found } => self.found(name.clone(), *uses, found, window, cx),
             PreviewEvent::RenameName(name, at) => self.ask_name_of(name.clone(), *at, window, cx),
             PreviewEvent::Edits(changes) => self.apply_changes(changes.clone(), cx),
+            PreviewEvent::Commit(_) if self.apart => {
+                nexora_widgets::toast::Toasts::info(
+                    msg!("files-page-noGit"),
+                    nexora_widgets::toast::ToastOptions::default(),
+                    cx,
+                );
+            }
             PreviewEvent::Commit(hash) => {
                 let target = crate::deep::Target::Commit(hash.clone());
                 crate::shell::open_in_git(&self.project, target, window, cx);
@@ -763,13 +774,15 @@ impl FilesView {
                         this.ask_new(folder, true, window, cx);
                     })),
             )
-            .child(
-                IconButton::new("files-run", IconName::Play, msg!("files-runMenu"))
-                    .size(ButtonSize::Sm)
-                    .on_click(cx.listener(|this, e: &gpui::ClickEvent, window, cx| {
-                        this.open_runs(e.position(), window, cx);
-                    })),
-            )
+            .when(!self.apart, |d| {
+                d.child(
+                    IconButton::new("files-run", IconName::Play, msg!("files-runMenu"))
+                        .size(ButtonSize::Sm)
+                        .on_click(cx.listener(|this, e: &gpui::ClickEvent, window, cx| {
+                            this.open_runs(e.position(), window, cx);
+                        })),
+                )
+            })
             .child(
                 IconButton::new(
                     "files-options",

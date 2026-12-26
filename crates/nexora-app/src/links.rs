@@ -4,8 +4,12 @@
 //! A link only shows a page: it never runs, changes nor reads anything
 //! else. It comes from anywhere, so only the paths [`Route::parse`] knows
 //! are followed.
+//!
+//! It also passes on the files Windows opens with NEXORA (`--file`): they
+//! are only shown in the editor.
 
-use std::path::Path;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 use crate::nav::Route;
 
@@ -13,20 +17,27 @@ use crate::nav::Route;
 pub const SCHEME: &str = "nexora";
 /// The argument before a link on the command line.
 pub const OPEN: &str = "--open";
+/// The argument before a file or a folder to show in the editor.
+pub const FILE: &str = "--file";
 /// The only argument of the clean-up run by the uninstaller.
 pub const ERASE: &str = "--uninstall-cleanup";
 /// The page asked to the running application, in its data folder.
 const REQUEST: &str = "open.request";
+/// The files asked to the running application, one on each line: Windows
+/// starts NEXORA once for each file chosen.
+const FILES: &str = "open-files.request";
 /// Longer links are not read.
 const MAX_LINK: usize = 256;
 
 /// What the command line asks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Order {
     /// Only start.
     Start,
     /// Start on this page, or show it in the running application.
     Open(Route),
+    /// Show this file or this folder in the editor.
+    File(PathBuf),
     /// Delete the data of the user, then end.
     Erase,
 }
@@ -34,12 +45,15 @@ pub enum Order {
 impl Order {
     /// Reads the arguments, without the name of the program. After
     /// [`OPEN`], nothing is an option: a link that would hold a quote
-    /// cannot add one.
+    /// cannot add one. A full path alone is a file: Windows writes so the
+    /// command of a program the user picked by hand.
     #[must_use]
     pub fn of(args: &[String]) -> Self {
         match args {
             [only] if only == ERASE => Order::Erase,
             [first, link, ..] if first == OPEN => parse(link).map_or(Order::Start, Order::Open),
+            [first, path, ..] if first == FILE => Order::File(path.into()),
+            [only] if Path::new(only).is_absolute() => Order::File(only.into()),
             _ => Order::Start,
         }
     }
@@ -79,6 +93,38 @@ pub fn take(data: &Path) -> Option<Route> {
     let link = std::fs::read_to_string(&file).ok()?;
     let _ = std::fs::remove_file(file);
     parse(&link)
+}
+
+/// Leaves a file or a folder to show for the running application, after
+/// those left already.
+pub fn leave_file(data: &Path, file: &Path) {
+    // The running application has another current folder.
+    let written = std::path::absolute(file).and_then(|file| {
+        std::fs::create_dir_all(data)?;
+        let mut list = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(data.join(FILES))?;
+        // In one write: another start may add its own at the same time.
+        list.write_all(format!("{}\n", file.display()).as_bytes())
+    });
+    if let Err(e) = written {
+        tracing::warn!(error = %e, "file not passed on");
+    }
+}
+
+/// The files left by [`leave_file`], once.
+#[must_use]
+pub fn take_files(data: &Path) -> Vec<PathBuf> {
+    // Set aside first: what is added meanwhile goes in a new list.
+    let (file, taken) = (data.join(FILES), data.join("open-files.taken"));
+    if std::fs::rename(&file, &taken).is_err() {
+        return Vec::new();
+    }
+    let list = std::fs::read_to_string(&taken).unwrap_or_default();
+    let _ = std::fs::remove_file(taken);
+    let paths = list.lines().map(PathBuf::from);
+    paths.filter(|p| p.is_absolute()).collect()
 }
 
 #[cfg(test)]
@@ -142,6 +188,29 @@ mod tests {
             assert_eq!(Order::of(&injected), Order::Start, "{injected:?}");
         }
         assert_eq!(Order::of(&args(&[ERASE])), Order::Erase);
+    }
+
+    #[test]
+    fn a_file_is_shown_in_the_editor() {
+        let file = r"C:\My notes\a.txt";
+        for given in [args(&[FILE, file]), args(&[file])] {
+            assert_eq!(Order::of(&given), Order::File(file.into()));
+        }
+        // A link never opens a file.
+        assert_eq!(Order::of(&args(&[OPEN, file])), Order::Start);
+        assert_eq!(Order::of(&args(&[OPEN, "nexora://x", FILE, file])), Order::Start);
+        assert_eq!(Order::of(&args(&["a.txt"])), Order::Start);
+    }
+
+    #[test]
+    fn the_running_application_reads_every_file_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("data");
+        assert_eq!(take_files(&data), Vec::<PathBuf>::new());
+        let files = [dir.path().join("é a.txt"), dir.path().join("b")];
+        files.iter().for_each(|f| leave_file(&data, f));
+        assert_eq!(take_files(&data), files);
+        assert_eq!(take_files(&data), Vec::<PathBuf>::new());
     }
 
     #[test]

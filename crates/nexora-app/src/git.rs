@@ -26,6 +26,7 @@ use nexora_projects::repository::ActivityKind;
 use nexora_settings::{Registry, SettingsChanged, definitions as keys};
 
 use crate::assistant::Assistant;
+use crate::folders::Folders;
 
 /// A commit was recorded. Payload: [`CommitCreated`].
 pub const COMMIT_CREATED: EventName = EventName::new("git.commitCreated");
@@ -188,6 +189,7 @@ struct Inner {
     discovery: Arc<nexora_discovery::Service>,
     assistant: Assistant,
     discarded: PathBuf,
+    folders: Folders,
     sizes: Mutex<HashMap<String, (Size, Instant)>>,
     background: Mutex<Option<(CancelToken, Vec<JoinHandle<()>>)>>,
     last_fetch: Mutex<Option<Instant>>,
@@ -234,6 +236,8 @@ pub struct Deps {
     pub discovery: Arc<nexora_discovery::Service>,
     /// Folder of the copies kept before a discard.
     pub discarded: PathBuf,
+    /// The folders open in the editor without being projects.
+    pub folders: Folders,
 }
 
 impl GitService {
@@ -263,6 +267,7 @@ impl GitService {
                 discovery: deps.discovery,
                 assistant: deps.assistant,
                 discarded: deps.discarded,
+                folders: deps.folders,
                 sizes: Mutex::new(HashMap::new()),
                 background: Mutex::new(None),
                 last_fetch: Mutex::new(None),
@@ -276,10 +281,28 @@ impl GitService {
         &self.inner.git
     }
 
-    /// The folder of a project's repository.
+    /// The folder of a project's repository. A folder open in the editor
+    /// counts when it is itself the repository: what Git says of a part of
+    /// one is told from its top.
     fn dir(&self, project_id: &str) -> Result<String, AppError> {
         check_project(project_id)?;
+        if let Some(path) = self.inner.folders.path(project_id) {
+            return if std::path::Path::new(&path).join(".git").exists() {
+                Ok(path)
+            } else {
+                Err(AppError::new(ErrorCode::GitNotARepo))
+            };
+        }
         self.inner.statuses.dir(project_id)
+    }
+
+    /// Where git is asked about the files of a project: a folder open in the
+    /// editor may be a part of a repository.
+    fn files_dir(&self, project_id: &str) -> Result<String, AppError> {
+        match self.inner.folders.path(project_id) {
+            Some(path) => Ok(path),
+            None => self.dir(project_id),
+        }
     }
 
     /// Reads the status of a project's repository without announcing it nor
@@ -291,13 +314,13 @@ impl GitService {
 
     /// The files of a project's repository that git does not ignore.
     pub(crate) fn list_files(&self, project_id: &str, cancel: &CancelToken) -> Result<Vec<String>, AppError> {
-        self.git().list_files(&self.dir(project_id)?, cancel)
+        self.git().list_files(&self.files_dir(project_id)?, cancel)
     }
 
     /// Which of `paths` git ignores in a project's repository.
     pub(crate) fn ignored(&self, project_id: &str, paths: &[String]) -> Result<HashSet<String>, AppError> {
         self.git()
-            .ignored(&self.dir(project_id)?, paths, &CancelToken::new())
+            .ignored(&self.files_dir(project_id)?, paths, &CancelToken::new())
     }
 
     /// The full path of a file of a project's repository.
@@ -700,7 +723,15 @@ impl GitService {
                 error: code,
             },
         );
-        if let Err(e) = self.inner.statuses.read(project_id, &CancelToken::new()) {
+        if self.inner.folders.path(project_id).is_some() {
+            // Nothing is kept about it: only told.
+            self.inner.bus.publish(
+                nexora_git::STATUS_CHANGED,
+                nexora_git::StatusChanged {
+                    project_ids: vec![project_id.to_string()],
+                },
+            );
+        } else if let Err(e) = self.inner.statuses.read(project_id, &CancelToken::new()) {
             tracing::debug!(error = %e, "status not read after an operation");
         }
     }

@@ -15,7 +15,10 @@ use nexora_platform::paths::{AppPaths, ENV_DATA_DIR};
 fn main() {
     startup::mark_started();
     // A restart (to restore a backup) waits for the instance it replaces.
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
     startup::wait_for_previous_instance(&args);
     let order = Order::of(&args);
     if order == Order::Erase {
@@ -23,8 +26,12 @@ fn main() {
     }
     let paths = app_paths();
     // Left before the running instance wakes up; a first one reads it too.
-    if let (Order::Open(route), Some((_, paths))) = (order, &paths) {
-        links::leave(&paths.data, route);
+    if let Some((_, paths)) = &paths {
+        match order {
+            Order::Open(route) => links::leave(&paths.data, route),
+            Order::File(file) => links::leave_file(&paths.data, &file),
+            Order::Start | Order::Erase => {}
+        }
     }
     // A second start shows the running window and ends.
     let instance = match SingleInstance::acquire(&startup::app_id()) {
@@ -125,8 +132,8 @@ fn run(env: &Environment, paths: AppPaths, instance: Option<SingleInstance>) {
             .detach();
             cx.spawn(async move |cx| {
                 while activate_rx.next().await.is_some() {
-                    let route = links::take(&data);
-                    cx.update(|cx| shell::activate_main(route, cx));
+                    let (route, files) = (links::take(&data), links::take_files(&data));
+                    cx.update(|cx| shell::activate_main(route, files, cx));
                 }
             })
             .detach();

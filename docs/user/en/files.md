@@ -2,7 +2,13 @@
 
 ## The tree
 
-The *Files* tab shows the folders of the project, with the Git state of each file. Create, rename, move, copy or delete from the right-click menu. A deleted file goes to the Recycle Bin. `Ctrl+P` goes to a file by its name.
+The *Files* tab shows the folders of the project, with the Git state of each file. What Git ignores is in dark grey; the display menu can hide it. Create, rename, move, copy or delete from the right-click menu. A deleted file goes to the Recycle Bin. `Ctrl+P` goes to a file by its name.
+
+## Without a project
+
+The *Editor* page of the sidebar opens any file or folder of the computer. The name of the folder, at the top, lists the open folders and lets you close one; nothing is deleted from the disk. A file that belongs to a project opens in that project.
+
+In the Explorer, right-click a text or code file, then *Open with › NEXORA*. For a folder, *Open with NEXORA* (on Windows 11, under *Show more options*).
 
 ## The editor
 

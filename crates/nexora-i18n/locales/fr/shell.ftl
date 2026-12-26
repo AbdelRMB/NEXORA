@@ -21,6 +21,7 @@ shell-jobs-states-running = En cours
 shell-jobs-states-succeeded = Terminée
 shell-jobs-title = Tâches de fond
 shell-nav-dashboard = Tableau de bord
+shell-nav-editor = Éditeur
 shell-nav-environments = Environnements
 shell-nav-extensions = Extensions
 shell-nav-github = GitHub

@@ -185,7 +185,7 @@ impl FilesView {
     }
 
     /// How many files open have changes not saved.
-    pub(super) fn unsaved(&self, cx: &gpui::App) -> usize {
+    pub(crate) fn unsaved(&self, cx: &gpui::App) -> usize {
         self.tabs
             .iter()
             .filter(|t| t.preview.read(cx).is_modified(cx))

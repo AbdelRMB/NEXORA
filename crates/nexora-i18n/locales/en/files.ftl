@@ -274,3 +274,11 @@ files-code-written =
         [one] 1 file changed
        *[other] { $count } files changed
     }
+files-page-openFile = Open a file
+files-page-openFolder = Open a folder
+files-page-folders = Open folders
+files-page-close = Close this folder
+files-page-unsaved = Save your changes before closing this folder.
+files-page-noGit = This folder is not a project: add it to your projects to see its commits.
+files-page-empty = No file open
+files-page-emptyHint = Open a file or a folder of your computer. It does not have to be a project.

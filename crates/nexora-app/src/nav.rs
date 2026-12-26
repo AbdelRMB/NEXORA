@@ -10,6 +10,8 @@ pub enum Page {
     Dashboard,
     /// Projects found on the computer.
     Projects,
+    /// Any file or folder of the computer.
+    Editor,
     /// GitHub.
     GitHub,
     /// Terminals.
@@ -42,9 +44,10 @@ pub enum Page {
 
 impl Page {
     /// Every page, in the default order of the sidebar.
-    pub const ALL: [Page; 16] = [
+    pub const ALL: [Page; 17] = [
         Page::Dashboard,
         Page::Projects,
+        Page::Editor,
         Page::GitHub,
         Page::Terminals,
         Page::Tasks,
@@ -67,6 +70,7 @@ impl Page {
         match self {
             Page::Dashboard => "dashboard",
             Page::Projects => "projects",
+            Page::Editor => "editor",
             Page::GitHub => "github",
             Page::Terminals => "terminals",
             Page::Tasks => "tasks",
@@ -96,6 +100,7 @@ impl Page {
         match self {
             Page::Dashboard => IconName::LayoutDashboard,
             Page::Projects => IconName::FolderGit2,
+            Page::Editor => IconName::FileCode2,
             Page::GitHub => IconName::GitPullRequest,
             Page::Terminals => IconName::SquareTerminal,
             Page::Tasks => IconName::ListTodo,
@@ -119,6 +124,7 @@ impl Page {
         match self {
             Page::Dashboard => msg!("shell-nav-dashboard"),
             Page::Projects => msg!("shell-nav-projects"),
+            Page::Editor => msg!("shell-nav-editor"),
             Page::GitHub => msg!("shell-nav-github"),
             Page::Terminals => msg!("shell-nav-terminals"),
             Page::Tasks => msg!("shell-nav-tasks"),
