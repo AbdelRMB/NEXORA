@@ -145,7 +145,7 @@ package."*" = { opt-level = 2 }
 
 [profile.release]
 # Optimised for size: 22 MB instead of 31 MB, with the same first frame,
-# typing latency and scrolling (MIG-131, docs/PERFORMANCE.md).
+# typing latency and scrolling (MIG-131).
 opt-level = "s"
 lto = "fat"
 codegen-units = 1

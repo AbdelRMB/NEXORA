@@ -1,6 +1,5 @@
 //! `cargo xtask extensions`: the extensions of `sdk/extensions`, compiled
-//! and signed, and the catalogue the application reads
-//! (`docs/PLUGINS.md`).
+//! and signed, and the catalogue the application reads.
 
 use std::path::{Path, PathBuf};
 

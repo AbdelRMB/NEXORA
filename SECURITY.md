@@ -18,4 +18,4 @@ Le projet est en développement : seule la branche `main` reçoit des correctifs
 
 ## Mesures en place
 
-Les mesures de sécurité réellement implémentées sont décrites dans [docs/SECURITY.md](./docs/SECURITY.md).
+Les mesures de sécurité réellement implémentées sont décrites dans [Documentation.md](./Documentation.md).

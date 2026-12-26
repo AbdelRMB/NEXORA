@@ -3,7 +3,7 @@
 //! Implement [`Extension`], hand it to [`export!`], compile to
 //! `wasm32-unknown-unknown`. Every event starts from nothing: what has to
 //! last goes in [`Nexora::set`]. The whole interface is described in
-//! `docs/PLUGINS.md`.
+//! <https://nexora.abdelrahimriche.com/developers/>.
 
 use std::collections::BTreeMap;
 

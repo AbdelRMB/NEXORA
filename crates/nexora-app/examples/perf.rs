@@ -1,4 +1,4 @@
-//! Reference data and measures of the services (`docs/PERFORMANCE.md`).
+//! Reference data and measures of the services.
 //!
 //! ```text
 //! cargo run --release -p nexora-app --example perf -- <folder> [folders]

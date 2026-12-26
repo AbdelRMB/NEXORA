@@ -1,6 +1,6 @@
 //! `cargo xtask keygen` and `cargo xtask release`: the signing key of the
 //! updates and the files of a version to put on the update server
-//! (ADR-0013, `docs/UPDATES.md`).
+//! (ADR-0013).
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};

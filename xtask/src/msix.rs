@@ -109,7 +109,7 @@ pub fn run() -> Result<(), String> {
         &out,
     )?;
     if !real {
-        println!("test identity: the Store refuses this package (docs/STORE.md)");
+        println!("test identity: the Store refuses this package (set NEXORA_STORE_*)");
     }
     println!("{}", out.display());
     Ok(())
