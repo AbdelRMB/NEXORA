@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.25] - 2026-12-26
+
 ### Corrigé
 
 - Mise à jour : la barre des tâches de Windows montre le nouveau logo dès la fin de l’installation, au lieu de garder l’ancien.

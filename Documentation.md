@@ -1,6 +1,6 @@
 # Documentation — NEXORA
 
-> **Version documentée** : `0.1.0-alpha.24` (version Rust : découverte et catalogue des projets, Git, GitHub, terminaux, mises à jour automatiques, notifications, tâches, notes, snippets, fichiers, éditeur de code)
+> **Version documentée** : `0.1.0-alpha.25` (version Rust : découverte et catalogue des projets, Git, GitHub, terminaux, mises à jour automatiques, notifications, tâches, notes, snippets, fichiers, éditeur de code)
 > **Dernière mise à jour** : 2026-12-26
 
 Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à jour à chaque changement de comportement, d'architecture, de commande, de configuration, de schéma de base, d'événement, de code d'erreur ou de procédure.
@@ -720,3 +720,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-26 | 0.1.0-alpha.24 | Barre de progression pendant le déplacement d’un projet |
 | 2026-12-26 | 0.1.0-alpha.24 | README en anglais, traduit dans `README.fr.md` ; captures dans les deux langues ; l’installateur fait relire les icônes à Windows |
 | 2026-12-26 | 0.1.0-alpha.24 | Licence BSL-1.0 (Boost) acceptée, pour `notify` 9 (surveillance des fichiers) |
+| 2026-12-26 | 0.1.0-alpha.25 | Déplacement de projets : la date de création des fichiers est gardée, Git ne relit plus tout le dépôt |
