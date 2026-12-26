@@ -50,7 +50,7 @@ nexora-syntax = { path = "crates/nexora-syntax" }
 nexora-workspaces = { path = "crates/nexora-workspaces" }
 crossbeam-channel = "0.5"
 proptest = "1"
-accesskit = "0.24"
+accesskit = "0.25"
 fluent-bundle = "0.16"
 futures = "0.3"
 gpui = "0.3"
