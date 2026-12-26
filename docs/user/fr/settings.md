@@ -22,7 +22,7 @@ La page *Extensions* installe et désinstalle les parties de NEXORA, comme Docke
 
 ## Installer une extension
 
-Dans la page *Extensions*, choisissez une extension sous *Disponibles*, puis *Installer*. *Installer depuis un fichier…* ouvre un fichier `.dwx`. NEXORA montre son auteur et ce qu’elle demande avant de l’installer. Elle s’exécute à part et n’obtient que ce que vous avez accepté.
+Dans la page *Extensions*, choisissez une extension sous *Disponibles*, puis *Installer*. *Installer depuis un fichier…* ouvre un fichier `.dwx`. NEXORA montre son auteur et ce qu’elle demande avant de l’installer. Elle s’exécute à part et n’obtient que ce que vous avez accepté. La note vient des comptes du site de NEXORA, où vous pouvez donner la vôtre.
 
 - NEXORA ne vérifie pas qui est l’auteur d’un fichier : n’installez que des fichiers dont la provenance est sûre. La mention « sensible » signale une autorisation à regarder de près.
 - Ses pages et ses commandes sont dans son détail et dans la palette (`Ctrl+K`).

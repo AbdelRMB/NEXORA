@@ -287,6 +287,24 @@ export function createApp(options: Options): Server {
     return s
   }
 
+  // --- Ratings
+
+  interface Rating {
+    /** Average, in tenths: 10 to 50. */
+    tenths: number
+    count: number
+  }
+  /** By extension, without the accounts that are blocked. */
+  function ratings(): Record<string, Rating> {
+    const rows = all<Rating & { extension: string }>(
+      `SELECT extension, CAST(round(avg(stars) * 10) AS INTEGER) AS tenths, count(*) AS count
+       FROM ratings JOIN users ON users.id = ratings.user_id WHERE blocked = 0 GROUP BY extension ORDER BY extension`,
+    )
+    return Object.fromEntries(rows.map(({ extension, tenths, count }) => [extension, { tenths, count }]))
+  }
+  const isAuthor = (user: User, extension: string) =>
+    one("SELECT 1 FROM submissions WHERE user_id = ? AND extension = ? AND status IN ('approved', 'removed')", user.id, extension) !== undefined
+
   // --- The addresses
 
   type Handler = (ctx: Context, param: string) => unknown
@@ -474,13 +492,49 @@ export function createApp(options: Options): Server {
     /** Read by `publish.ts`, which checks, signs and publishes. */
     'GET /api/catalogue/accepted.json': () => ({
       extensions: accepted().map((s) => ({ file: `${s.extension}-${s.version}.dwx`, size: s.size, sha256: s.sha256, french: s.description_fr })),
+      ratings: ratings(),
     }),
     'GET /api/catalogue/:file': (ctx, name) => {
       const s = accepted().find((a) => `${a.extension}-${a.version}.dwx` === name)
       if (!s) throw new Refusal(404, 'notFound')
       download(ctx, s)
     },
-    'GET /api/extensions': () => ({ extensions: online }),
+    'GET /api/extensions': (ctx) => {
+      const { user } = ctx
+      const given = ratings()
+      const mine = new Map(
+        user ? all<{ extension: string; stars: number }>('SELECT extension, stars FROM ratings WHERE user_id = ?', user.id).map((r) => [r.extension, r.stars]) : [],
+      )
+      return {
+        extensions: online.map((e) => ({
+          ...e,
+          rating: given[e.id] ?? null,
+          mine: mine.get(e.id) ?? 0,
+          canRate: user !== undefined && !isAuthor(user, e.id),
+        })),
+      }
+    },
+    /** One rating by account and extension; 0 takes it back. */
+    'POST /api/extensions/:file/rating': async (ctx, extension) => {
+      const { stars } = await json(ctx)
+      const user = signedIn(ctx)
+      limits.take(`rate ${user.id}`, 50, DAY)
+      if (typeof stars !== 'number' || !Number.isInteger(stars) || stars < 0 || stars > 5) throw new Refusal(400, 'request')
+      if (stars === 0) run('DELETE FROM ratings WHERE extension = ? AND user_id = ?', extension, user.id)
+      else {
+        if (!online.some((e) => e.id === extension)) throw new Refusal(404, 'notFound')
+        if (isAuthor(user, extension)) throw new Refusal(403, 'own')
+        run(
+          `INSERT INTO ratings (extension, user_id, stars, at) VALUES (?, ?, ?, ?)
+           ON CONFLICT (extension, user_id) DO UPDATE SET stars = excluded.stars, at = excluded.at`,
+          extension,
+          user.id,
+          stars,
+          now(),
+        )
+      }
+      return { rating: ratings()[extension] ?? null }
+    },
   }
 
   const patterns = Object.entries(routes).map(([key, handler]) => {

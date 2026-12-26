@@ -22,7 +22,7 @@ The *Extensions* page installs and uninstalls the parts of NEXORA, like Docker. 
 
 ## Installing an extension
 
-In the *Extensions* page, select an extension under *Available*, then *Install*. *Install from a file…* opens a `.dwx` file. NEXORA shows its author and what it asks for before installing it. It runs apart and only gets what you accepted.
+In the *Extensions* page, select an extension under *Available*, then *Install*. *Install from a file…* opens a `.dwx` file. NEXORA shows its author and what it asks for before installing it. It runs apart and only gets what you accepted. The rating comes from the accounts of the NEXORA site, where you can give yours.
 
 - NEXORA does not check who the author of a file is: only install files that come from a place you trust. "Sensitive" marks a permission to look at closely.
 - Its pages and commands are in its details and in the palette (`Ctrl+K`).

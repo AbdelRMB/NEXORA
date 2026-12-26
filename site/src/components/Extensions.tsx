@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { get } from '../api'
 import type { Copy, Lang } from '../copy'
 import { accountCopies, permissionName } from '../copy-account'
+import { Rating, type Rated } from './Rating'
 import { buttonLook } from './ui'
 
 const manifest = `{
@@ -25,8 +26,7 @@ const manifest = `{
   }
 }`
 
-interface Listed {
-  id: string
+interface Listed extends Rated {
   name: Record<Lang, string>
   description: Record<Lang, string>
   author: string
@@ -47,8 +47,9 @@ export function Extensions({ t, lang }: { t: Copy['extensions']; lang: Lang }) {
         text: e.description[lang] || e.description.en,
         author: e.author,
         asks: e.permissions.map((p) => permissionName(accountCopies[lang], p)),
+        rated: e,
       }))
-    : t.items.map((i) => ({ ...i, author: 'NEXORA' }))
+    : t.items.map((i) => ({ ...i, author: 'NEXORA', rated: undefined }))
   return (
     <>
       <h3 className="mt-10 text-sm text-faint">{t.catalogue}</h3>
@@ -60,6 +61,7 @@ export function Extensions({ t, lang }: { t: Copy['extensions']; lang: Lang }) {
                 {item.name} <span className="text-sm font-normal text-faint">{item.author}</span>
               </p>
               <p className="mt-1 max-w-[56ch] leading-7 text-muted">{item.text}</p>
+              {item.rated && <Rating t={t.rating} lang={lang} name={item.name} rated={item.rated} />}
             </div>
             <div className="text-sm leading-6">
               <p className="text-faint">{item.asks.length > 0 ? t.asks : t.asksNothing}</p>
@@ -70,6 +72,13 @@ export function Extensions({ t, lang }: { t: Copy['extensions']; lang: Lang }) {
           </li>
         ))}
       </ul>
+      {listed.length > 0 && !listed.some((e) => e.canRate) && (
+        <p className="mt-4 text-sm text-muted">
+          <a href="/account/" className="underline underline-offset-4 hover:text-fg">
+            {t.rating.signIn}
+          </a>
+        </p>
+      )}
       <p className="mt-6 leading-7 text-muted">
         {t.modules} <span className="text-fg">{t.moduleNames.join(', ')}</span>
       </p>

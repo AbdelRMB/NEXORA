@@ -15,7 +15,7 @@ use nexora_ui::scale::px;
 use nexora_ui::state::observe_events;
 use nexora_ui::text_input::Changed;
 use nexora_ui::theme::Theme;
-use nexora_updates::catalogue::Listed;
+use nexora_updates::catalogue::{Listed, Rating};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::feedback::EmptyState;
 use nexora_widgets::input::SearchInput;
@@ -206,6 +206,16 @@ impl Item {
         let text = format!("{} {} {}", self.name, self.about, self.author).to_lowercase();
         words.split_whitespace().all(|w| text.contains(w))
     }
+}
+
+/// The rating of an extension, as it is written: "4.5 / 5 (12 ratings)".
+fn rating_label(rating: Rating, cx: &gpui::App) -> Msg {
+    let average = nexora_i18n::format::number_with(rating.average(), nexora_ui::i18n::language(cx), 1);
+    msg!(
+        "views-extensions-rating",
+        average = average,
+        count = i64::from(rating.count)
+    )
 }
 
 /// The page.

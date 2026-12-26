@@ -110,6 +110,14 @@ const fr = {
     moduleNames: ['Docker', 'Kubernetes', 'Bases de données', 'GitLab et Bitbucket'],
     asks: 'Demande',
     asksNothing: 'Ne demande aucune permission',
+    rating: {
+      average: (stars: string, n: number) => `${stars} / 5 (${n} avis)`,
+      yours: (name: string) => `Votre avis sur ${name}`,
+      stars: (n: number) => (n > 1 ? `${n} étoiles` : '1 étoile'),
+      give: 'Donner un avis',
+      given: 'Votre avis',
+      signIn: 'Se connecter pour donner un avis',
+    },
     items: [
       { name: 'Chercheur de TODO', text: 'Liste les commentaires TODO, FIXME et HACK laissés dans le code d\'un projet.', asks: ['Lire la liste des projets', 'Lire les fichiers des projets'] },
       { name: 'Travail en attente', text: 'Montre les projets avec des changements à commiter, ou des commits à envoyer ou à récupérer.', asks: ['Lire la liste des projets', 'Lire l\'état des dépôts'] },
@@ -273,6 +281,14 @@ const en: Copy = {
     moduleNames: ['Docker', 'Kubernetes', 'Databases', 'GitLab and Bitbucket'],
     asks: 'Asks for',
     asksNothing: 'Asks for no permission',
+    rating: {
+      average: (stars, n) => (n === 1 ? `${stars} / 5 (1 rating)` : `${stars} / 5 (${n} ratings)`),
+      yours: (name) => `Your rating of ${name}`,
+      stars: (n) => (n === 1 ? '1 star' : `${n} stars`),
+      give: 'Give a rating',
+      given: 'Your rating',
+      signIn: 'Sign in to give a rating',
+    },
     items: [
       { name: 'To-do finder', text: 'Lists the TODO, FIXME and HACK comments left in the code of a project.', asks: ['Read the list of projects', 'Read the files of the projects'] },
       { name: 'Unfinished work', text: 'Shows the projects with changes to commit, or commits to push or pull.', asks: ['Read the list of projects', 'Read the state of the repositories'] },

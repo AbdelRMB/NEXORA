@@ -19,6 +19,10 @@ interface Accepted {
   sha256: string
   french: string
 }
+interface Rating {
+  tenths: number
+  count: number
+}
 export interface Job {
   api: string
   out: string
@@ -36,7 +40,7 @@ export async function publish({ api, out, authors, key }: Job): Promise<string[]
     if (!answer.ok) throw new Error(`${path}: status ${answer.status}`)
     return answer
   }
-  const { extensions } = (await (await get('accepted.json')).json()) as { extensions: Accepted[] }
+  const { extensions, ratings = {} } = (await (await get('accepted.json')).json()) as { extensions: Accepted[]; ratings?: Record<string, Rating> }
   if (!Array.isArray(extensions) || extensions.length > 1000) throw new Error('not a list')
 
   const listed = []
@@ -62,8 +66,14 @@ export async function publish({ api, out, authors, key }: Job): Promise<string[]
     })
   }
   if (new Set(listed.map((e) => e.id)).size !== listed.length) throw new Error('the same identifier twice')
+  // Those of the extensions of NEXORA too: they are in another catalogue.
+  const rated = Object.entries(ratings).map(([id, { tenths, count }]) => {
+    const whole = Number.isInteger(tenths) && Number.isInteger(count)
+    if (!/^[a-z0-9.-]{1,100}$/.test(id) || !whole || tenths < 10 || tenths > 50 || count < 1) throw new Error('not a rating')
+    return [id, { tenths, count }]
+  })
   // As `nexora_updates::catalogue` reads it.
-  const payload = JSON.stringify({ kind: 'extensions', extensions: listed }, null, 2)
+  const payload = JSON.stringify({ kind: 'extensions', extensions: listed, ratings: Object.fromEntries(rated) }, null, 2)
   const signature = sign(null, Buffer.from(payload), secret).toString('hex')
   const catalogue = JSON.stringify({ payload, signature }, null, 2)
   if (Buffer.byteLength(catalogue) > 1024 * 1024) throw new Error('catalogue too large')

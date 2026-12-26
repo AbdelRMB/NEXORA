@@ -2,7 +2,7 @@
 //! signed like the manifest of an update, and the `.dwx` files next to it.
 //! `community.json`: those accepted on the site, signed by its own key.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use nexora_core::{AppError, ErrorCode};
 use serde::{Deserialize, Serialize};
@@ -36,6 +36,30 @@ enum Kind {
     Extensions,
 }
 
+/// What the accounts of the site think of an extension.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rating {
+    /// Average, in tenths of a star: 10 to 50.
+    pub tenths: u32,
+    /// How many accounts gave one.
+    pub count: u32,
+}
+
+impl Rating {
+    fn valid(self) -> bool {
+        (10..=50).contains(&self.tenths) && self.count > 0
+    }
+
+    /// The average, 1 to 5.
+    #[must_use]
+    pub fn average(self) -> f64 {
+        f64::from(self.tenths) / 10.0
+    }
+}
+
+/// The ratings, by identifier of extension.
+pub type Ratings = BTreeMap<String, Rating>;
+
 /// An extension that can be installed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listed {
@@ -56,6 +80,9 @@ pub struct Listed {
     pub permissions: Vec<String>,
     /// Its file, next to the catalogue.
     pub file: Installer,
+    /// What the accounts of the site think of it; set by [`merge`].
+    #[serde(skip)]
+    pub rating: Option<Rating>,
 }
 
 impl Listed {
@@ -100,6 +127,9 @@ impl Listed {
 struct Catalogue {
     kind: Kind,
     extensions: Vec<Listed>,
+    /// Only in that of the site, for the extensions of NEXORA too.
+    #[serde(default, skip_serializing_if = "Ratings::is_empty")]
+    ratings: Ratings,
 }
 
 fn validate(list: &[Listed]) -> Result<(), AppError> {
@@ -116,10 +146,20 @@ fn validate(list: &[Listed]) -> Result<(), AppError> {
 ///
 /// `UPDATE_INVALID` when an entry is not valid.
 pub fn sign(extensions: Vec<Listed>, key: &SecretKey) -> Result<String, AppError> {
+    sign_rated(extensions, Ratings::new(), key)
+}
+
+/// The signed catalogue of the site, with the ratings.
+///
+/// # Errors
+///
+/// Those of [`sign`].
+pub fn sign_rated(extensions: Vec<Listed>, ratings: Ratings, key: &SecretKey) -> Result<String, AppError> {
     validate(&extensions)?;
     let catalogue = Catalogue {
         kind: Kind::Extensions,
         extensions,
+        ratings,
     };
     seal(
         serde_json::to_string_pretty(&catalogue).map_err(|_| invalid("payload"))?,
@@ -134,21 +174,35 @@ pub fn sign(extensions: Vec<Listed>, key: &SecretKey) -> Result<String, AppError
 ///
 /// `UPDATE_INVALID`, as [`manifest::open`](crate::manifest::open).
 pub fn open(bytes: &[u8], key: &PublicKey) -> Result<Vec<Listed>, AppError> {
+    open_rated(bytes, key).map(|(extensions, _)| extensions)
+}
+
+/// The extensions of the catalogue of the site, with the ratings. A rating
+/// out of the rules is left out.
+///
+/// # Errors
+///
+/// Those of [`open`].
+pub fn open_rated(bytes: &[u8], key: &PublicKey) -> Result<(Vec<Listed>, Ratings), AppError> {
     let payload = unseal(bytes, MAX_CATALOGUE, key)?;
-    let catalogue: Catalogue = serde_json::from_str(&payload).map_err(|_| invalid("payload"))?;
+    let mut catalogue: Catalogue = serde_json::from_str(&payload).map_err(|_| invalid("payload"))?;
     validate(&catalogue.extensions)?;
-    Ok(catalogue.extensions)
+    catalogue.ratings.retain(|_, r| r.valid());
+    Ok((catalogue.extensions, catalogue.ratings))
 }
 
 /// The extensions of NEXORA, then those accepted on the site: the key of
-/// the site cannot speak for NEXORA.
+/// the site cannot speak for NEXORA. Each one gets its rating.
 #[must_use]
-pub fn merge(own: Vec<Listed>, community: Vec<Listed>) -> Vec<Listed> {
+pub fn merge(own: Vec<Listed>, community: Vec<Listed>, ratings: &Ratings) -> Vec<Listed> {
     let mut all = own;
     for entry in community {
         if !OWN.iter().any(|o| entry.id.starts_with(o)) && !all.iter().any(|e| e.id == entry.id) {
             all.push(entry);
         }
+    }
+    for entry in &mut all {
+        entry.rating = ratings.get(&entry.id).copied();
     }
     all
 }
@@ -179,6 +233,7 @@ mod tests {
                 size: 10,
                 sha256: "a".repeat(64),
             },
+            rating: None,
         }
     }
 
@@ -226,10 +281,29 @@ mod tests {
             listed("com.nexora.git"),
             listed("com.example.b"),
         ];
-        let all = merge(own, site);
+        let rating = Rating { tenths: 45, count: 2 };
+        let ratings = Ratings::from([("app.nexora.todos".into(), rating)]);
+        let all = merge(own, site, &ratings);
+        assert_eq!(all[0].rating, Some(rating));
+        assert_eq!(all[1].rating, None);
         let ids: Vec<&str> = all.iter().map(|e| e.id.as_str()).collect();
         assert_eq!(ids, ["app.nexora.todos", "com.example.a", "com.example.b"]);
         assert_eq!(all[1].version, "1.0.0");
+    }
+
+    #[test]
+    fn the_ratings_of_the_site_are_read_and_checked() {
+        let key = SecretKey::from_bytes(&[3; 32]);
+        let rating = |tenths, count| Rating { tenths, count };
+        let given = Ratings::from([
+            ("com.example.a".into(), rating(45, 2)),
+            ("com.example.b".into(), rating(51, 2)),
+            ("com.example.c".into(), rating(40, 0)),
+        ]);
+        let signed = sign_rated(Vec::new(), given, &key).unwrap();
+        let (_, ratings) = open_rated(signed.as_bytes(), &key.public_key()).unwrap();
+        assert_eq!(ratings.keys().collect::<Vec<_>>(), ["com.example.a"]);
+        assert!((ratings["com.example.a"].average() - 4.5).abs() < f64::EPSILON);
     }
 
     #[test]

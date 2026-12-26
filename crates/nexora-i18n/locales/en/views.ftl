@@ -449,6 +449,11 @@ views-extensions-off = Turned off
 views-extensions-included = Included with NEXORA
 views-extensions-fromCatalogue = NEXORA catalogue
 views-extensions-by = { $author } · version { $version }
+views-extensions-rating =
+    { $count ->
+         [one] { $average } / 5 (1 rating)
+        *[other] { $average } / 5 ({ $count } ratings)
+    }
 views-extensions-installName = Install { $name }
 views-extensions-updateName = Update { $name }
 views-extensions-open = Open

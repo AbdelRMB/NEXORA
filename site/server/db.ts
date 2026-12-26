@@ -102,11 +102,24 @@ CREATE TABLE events (
 ) STRICT;
 `
 
+const RATINGS = `
+CREATE TABLE ratings (
+  extension TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  stars INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+  at INTEGER NOT NULL,
+  PRIMARY KEY (extension, user_id)
+) STRICT;
+CREATE INDEX ratings_user ON ratings (user_id);
+`
+
 export function openDatabase(folder: string): DatabaseSync {
   mkdirSync(join(folder, 'files'), { recursive: true, mode: 0o700 })
   const db = new DatabaseSync(join(folder, 'site.db'))
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON')
   const { user_version } = db.prepare('PRAGMA user_version').get() as { user_version: number }
-  if (user_version === 0) db.exec(`BEGIN; ${SCHEMA} PRAGMA user_version = 1; COMMIT`)
+  for (const [n, change] of [SCHEMA, RATINGS].entries()) {
+    if (user_version <= n) db.exec(`BEGIN; ${change} PRAGMA user_version = ${n + 1}; COMMIT`)
+  }
   return db
 }

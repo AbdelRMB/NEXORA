@@ -104,6 +104,7 @@ fn pack(folder: &Path, code: &Path, key: &SecretKey, out: &Path) -> Result<Liste
             size: file.len() as u64,
             sha256: sha256_file(&target).map_err(|e| e.to_string())?,
         },
+        rating: None,
     })
 }
 

@@ -1,11 +1,12 @@
 //! The details of an extension, and what can be done with it.
 
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
 };
 use nexora_i18n::{Msg, Text, msg};
 use nexora_plugins::{Extension, JournalEntry, Origin, Permission, Point, State};
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::t;
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::theme::{Theme, text};
@@ -17,7 +18,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant};
 use super::list::tile;
 use super::{
     ExtensionsView, Item, added, complain, entries, event_label, page_of, permission_label, point_label,
-    title_of,
+    rating_label, title_of,
 };
 use crate::nav::{Route, SettingsSection};
 
@@ -91,6 +92,13 @@ impl ExtensionsView {
                                             .text_size(text_px(text::SM.size))
                                             .text_color(theme.palette.text_muted)
                                             .child(t(&by, cx))
+                                            .children(item.listed.as_ref().and_then(|l| l.rating).map(|r| {
+                                                let rating = t(&rating_label(r, cx), cx);
+                                                div()
+                                                    .id("extension-rating")
+                                                    .accessible(Role::Label, rating.clone())
+                                                    .child(rating)
+                                            }))
                                             .children(from.map(Badge::new))
                                             .children(
                                                 state.map(|(label, tone)| Badge::new(label).tone(tone)),

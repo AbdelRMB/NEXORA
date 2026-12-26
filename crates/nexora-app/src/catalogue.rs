@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use nexora_core::{AppError, ErrorCode};
 use nexora_plugins::API_VERSION;
-use nexora_updates::catalogue::{self, Listed};
+use nexora_updates::catalogue::{self, Listed, Ratings};
 use nexora_updates::manifest::PublicKey;
 use nexora_updates::server::Server;
 
@@ -42,19 +42,19 @@ fn about_extension(e: AppError) -> AppError {
 }
 
 impl Source {
-    /// The extensions accepted on the site. Without them, those of NEXORA
-    /// are still offered.
-    fn community(&self) -> Vec<Listed> {
+    /// The extensions accepted on the site, and the ratings. Without them,
+    /// those of NEXORA are still offered.
+    fn community(&self) -> (Vec<Listed>, Ratings) {
         let Some(key) = &self.community else {
-            return Vec::new();
+            return Default::default();
         };
         let read = || match self.server.community()? {
-            Some(bytes) => catalogue::open(&bytes, key),
-            None => Ok(Vec::new()),
+            Some(bytes) => catalogue::open_rated(&bytes, key),
+            None => Ok(Default::default()),
         };
         read().unwrap_or_else(|e| {
             tracing::warn!(error = %e, "the extensions of the site cannot be read");
-            Vec::new()
+            Default::default()
         })
     }
 }
@@ -103,7 +103,8 @@ impl Catalogue {
             Some(bytes) => catalogue::open(&bytes, &source.key).map_err(about_extension)?,
             None => Vec::new(),
         };
-        let mut list = catalogue::merge(own, source.community());
+        let (community, ratings) = source.community();
+        let mut list = catalogue::merge(own, community, &ratings);
         let api = API_VERSION.to_string();
         list.retain(|e| e.accepts(&api));
         let list = Arc::new(list);
@@ -122,5 +123,81 @@ impl Catalogue {
             .as_ref()
             .ok_or_else(|| AppError::new(ErrorCode::NotFound))?;
         source.server.extension(&extension.file).map_err(about_extension)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Write};
+
+    use nexora_updates::catalogue::Rating;
+    use nexora_updates::manifest::{Installer, Notes, SecretKey};
+
+    use super::*;
+
+    /// Serves `files` by name, on this computer.
+    fn serve(files: Vec<(&'static str, String)>) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                let head: Vec<String> = lines
+                    .map_while(Result::ok)
+                    .take_while(|l| !l.is_empty())
+                    .collect();
+                let found = files.iter().find(|(name, _)| head[0].contains(name));
+                let (status, body) = found.map_or((404, ""), |(_, body)| (200, body));
+                let length = body.len();
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status} x\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+                );
+            }
+        });
+        url
+    }
+
+    #[test]
+    fn the_ratings_of_the_site_reach_the_extensions_of_nexora() {
+        let text = |en: &str| Notes {
+            en: en.into(),
+            fr: String::new(),
+        };
+        let own = Listed {
+            id: "app.nexora.todos".into(),
+            name: text("To-do finder"),
+            version: "1.0.0".into(),
+            engine: "^1.0".into(),
+            author: "NEXORA".into(),
+            description: text("Finds."),
+            permissions: Vec::new(),
+            file: Installer {
+                file: "app.nexora.todos-1.0.0.dwx".into(),
+                size: 1,
+                sha256: "a".repeat(64),
+            },
+            rating: None,
+        };
+        let (key, site) = (SecretKey::from_bytes(&[1; 32]), SecretKey::from_bytes(&[2; 32]));
+        let rating = Rating {
+            tenths: 45,
+            count: 12,
+        };
+        let ratings = Ratings::from([(own.id.clone(), rating)]);
+        let read = |signer: &SecretKey| {
+            let url = serve(vec![
+                (catalogue::FILE, catalogue::sign(vec![own.clone()], &key).unwrap()),
+                (
+                    catalogue::COMMUNITY_FILE,
+                    catalogue::sign_rated(Vec::new(), ratings.clone(), signer).unwrap(),
+                ),
+            ]);
+            let source = Catalogue::new(Some(&url), Some(key.public_key()), Some(site.public_key()));
+            source.list(false).unwrap()[0].rating
+        };
+        assert_eq!(read(&site), Some(rating));
+        // Not signed by the site: the extension stays, without a rating.
+        assert_eq!(read(&key), None);
     }
 }

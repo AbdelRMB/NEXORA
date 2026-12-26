@@ -1,6 +1,6 @@
 // NEXORA extensions: puts online what was accepted on the site.
 //
-// Every few minutes, the list of the accepted extensions is compared with the last one published. When it changed,
+// Every few minutes, the list of the accepted extensions, with their ratings, is compared with the last one published. When it changed,
 // the host unit `nexora-extensions-publish.path` checks, signs and publishes. The key never comes here.
 pipeline {
     agent any

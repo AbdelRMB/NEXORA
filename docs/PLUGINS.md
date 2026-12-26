@@ -95,6 +95,10 @@ Avec un compte sur <https://nexora.abdelrahimriche.com/account/>, l'auteur envoi
 
 Les extensions acceptées sont dans un second catalogue, `community.json`, de même format, signé par une autre clé (`build/extensions-key.pub`) : le serveur le publie seul après chaque décision. L'application lit les deux. Cette clé ne peut pas parler pour NEXORA : une entrée dont l'identifiant commence par `app.nexora.` ou `com.nexora.`, ou qui est déjà dans le catalogue de NEXORA, est ignorée. Si ce catalogue est illisible, celui de NEXORA reste proposé. Une extension ne change jamais de clé d'auteur.
 
+### Les avis
+
+Un compte du site donne de 1 à 5 étoiles à une extension en ligne, une seule fois, et peut changer d'avis ou le retirer ; l'auteur ne note pas la sienne. Les moyennes sont dans `community.json`, sous `ratings` : `{ "<identifiant>": { "tenths": 45, "count": 12 } }` (moyenne en dixièmes d'étoile, nombre de comptes), pour les extensions de NEXORA aussi. La page *Extensions* les montre dans le détail. Une valeur hors des règles est ignorée ; une version précédente de NEXORA ignore ce champ. L'application n'envoie rien : les installations ne sont pas comptées.
+
 ### Exécution
 
 Le code s'exécute dans un interpréteur WebAssembly (`wasmi`), dans le processus de NEXORA mais sans accès au système : il ne voit que sa mémoire et quatre fonctions. Chaque événement part d'une instance neuve ; ce qui doit durer va dans `storage`.

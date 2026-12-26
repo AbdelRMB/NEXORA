@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, verify } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,7 +18,12 @@ const ORIGIN = 'https://site.example'
 const data = mkdtempSync(join(tmpdir(), 'nexora-site-'))
 let base = ''
 let clock = Date.now()
-const server = createApp({ data, origin: ORIGIN, now: () => clock })
+/** What the application can install. */
+const online = { payload: JSON.stringify({ extensions: [{ id: 'app.nexora.todos', version: '1.0.0' }, { id: 'com.rated.tool', version: '1.0.0' }] }) }
+const updates = createServer((_, res) => res.end(JSON.stringify(online)))
+await new Promise<void>((done) => updates.listen(0, '127.0.0.1', done))
+const catalogues = [`http://127.0.0.1:${(updates.address() as AddressInfo).port}/`]
+const server = createApp({ data, origin: ORIGIN, catalogues, now: () => clock })
 
 before(async () => {
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
@@ -25,6 +32,8 @@ before(async () => {
 after(async () => {
   server.closeAllConnections()
   await new Promise((done) => server.close(done))
+  updates.closeAllConnections()
+  updates.close()
   rmSync(data, { recursive: true, force: true })
 })
 
@@ -186,6 +195,61 @@ test('what was accepted is signed, and keeps its author', async () => {
   assert.ok(readdirSync(out).includes('com.publisher.tool-1.0.0.dwx'))
   writeFileSync(authors, JSON.stringify({ 'com.publisher.tool': 'another key' }))
   await assert.rejects(publish({ api: base, out, authors, key }), /another author/)
+})
+
+test('an extension is rated once by each account, never by its author', async () => {
+  const [author, one, two, admin] = [await register('rated'), await register('rater1'), await register('rater2'), await makeAdmin('umpire')]
+  const { id } = await author.submit(200, await pack(manifest('com.rated.tool', '1.0.0'), CODE, newKey()))
+  await admin.expect(200, 'POST', `/api/admin/submissions/${id}`, { decision: 'approve' })
+  const rate = '/api/extensions/com.rated.tool/rating'
+  assert.equal((await author.expect(403, 'POST', rate, { stars: 5 })).error, 'own')
+  await new Browser().expect(401, 'POST', rate, { stars: 5 })
+  for (const stars of [6, -1, 2.5, '5', null]) await one.expect(400, 'POST', rate, { stars })
+  await one.expect(404, 'POST', '/api/extensions/com.unknown.tool/rating', { stars: 5 })
+  await one.expect(200, 'POST', rate, { stars: 1 })
+  assert.deepEqual((await one.expect(200, 'POST', rate, { stars: 5 })).rating, { tenths: 50, count: 1 })
+  assert.deepEqual((await two.expect(200, 'POST', rate, { stars: 4 })).rating, { tenths: 45, count: 2 })
+  await two.expect(200, 'POST', '/api/extensions/app.nexora.todos/rating', { stars: 3 })
+
+  const seen = async (browser: Browser) => (await browser.expect(200, 'GET', '/api/extensions')).extensions[1]
+  assert.deepEqual([(await seen(two)).mine, (await seen(two)).canRate], [4, true])
+  assert.deepEqual([(await seen(author)).mine, (await seen(author)).canRate], [0, false])
+  assert.equal((await seen(new Browser())).canRate, false)
+
+  // The signed catalogue carries them.
+  const out = mkdtempSync(join(data, 'rated-'))
+  const key = generateKeyPairSync('ed25519').privateKey.export({ format: 'pem', type: 'pkcs8' }).toString()
+  await publish({ api: base, out, authors: join(out, 'authors.json'), key })
+  const { ratings } = JSON.parse(JSON.parse(readFileSync(join(out, 'community.json'), 'utf8')).payload)
+  assert.deepEqual(ratings, { 'app.nexora.todos': { tenths: 30, count: 1 }, 'com.rated.tool': { tenths: 45, count: 2 } })
+
+  // A blocked account counts no more, nor one that left.
+  const { users } = await admin.expect(200, 'GET', '/api/admin')
+  await admin.expect(200, 'POST', `/api/admin/users/${users.find((u: { name: string }) => u.name === 'rater2').id}`, { action: 'block' })
+  assert.deepEqual((await seen(one)).rating, { tenths: 50, count: 1 })
+  await one.expect(200, 'POST', '/api/delete-account', { password: 'a long password' })
+  assert.equal((await seen(author)).rating, null)
+})
+
+test('a rating is taken back', async () => {
+  const browser = await register('fickle')
+  const rate = '/api/extensions/app.nexora.todos/rating'
+  await browser.expect(200, 'POST', rate, { stars: 2 })
+  await browser.expect(200, 'POST', rate, { stars: 0 })
+  assert.equal((await browser.expect(200, 'GET', '/api/extensions')).extensions[0].mine, 0)
+})
+
+test('the database of the first version gets the ratings', () => {
+  const folder = mkdtempSync(join(data, 'old-'))
+  openDatabase(folder).close()
+  const old = new DatabaseSync(join(folder, 'site.db'))
+  old.exec('DROP TABLE ratings; PRAGMA user_version = 1')
+  old.prepare("INSERT INTO users (name, email, password, created_at) VALUES ('kept', 'kept@example.com', 'x', 1)").run()
+  old.close()
+  const db = openDatabase(folder)
+  assert.equal((db.prepare('SELECT count(*) AS n FROM ratings').get() as { n: number }).n, 0)
+  assert.ok(db.prepare("SELECT 1 FROM users WHERE name = 'kept'").get())
+  db.close()
 })
 
 test('another site changes nothing', async () => {
