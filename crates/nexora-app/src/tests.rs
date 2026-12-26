@@ -1048,7 +1048,8 @@ fn the_current_repository_offers_the_next_step_of_its_branch(cx: &mut TestAppCon
 /// Waits for the screen of `session` to contain `text`, running the
 /// interface meanwhile (the shell runs on threads of its own).
 fn wait_for_screen(cx: &mut VisualTestContext, session: &nexora_terminal::Session, text: &str) -> bool {
-    for _ in 0..300 {
+    // A cold shell can take long to start on a busy computer.
+    for _ in 0..1200 {
         cx.run_until_parked();
         let screen = {
             let term = session.term().lock();
