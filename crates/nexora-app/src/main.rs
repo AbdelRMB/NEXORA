@@ -54,7 +54,7 @@ fn app_paths() -> Option<(Environment, AppPaths)> {
         .filter(|_| DEV_BUILD);
     let paths = AppPaths::resolve(|key| {
         env.get(key).or_else(|| {
-            let beside = || startup::portable().map(|d| d.display().to_string());
+            let beside = || startup::own_dir().map(|d| d.display().to_string());
             (key == ENV_DATA_DIR)
                 .then(|| beside().or_else(|| dev_dir.clone()))
                 .flatten()

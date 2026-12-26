@@ -17,5 +17,6 @@ msi.workspace = true
 nexora-plugins.workspace = true
 nexora-secrets.workspace = true
 nexora-updates.workspace = true
+resvg.workspace = true
 serde_json.workspace = true
 uuid.workspace = true

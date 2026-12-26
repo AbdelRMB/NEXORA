@@ -30,13 +30,15 @@ pub const APP_ID: &str = if cfg!(debug_assertions) {
 };
 
 /// The identity of this copy for Windows: a run of the end-to-end tests has
-/// its own (the value of [`ENV_E2E`]), and so has a portable copy, that can
-/// be open at the same time as the installed one.
+/// its own (the value of [`ENV_E2E`]), and so have a portable copy and that
+/// of the Microsoft Store, that can be open at the same time as the
+/// installed one.
 #[must_use]
 pub fn app_id() -> String {
     match e2e() {
         Some(run) => format!("{APP_ID}.e2e.{run}"),
         None if portable().is_some() => format!("{APP_ID}.portable"),
+        None if store() => format!("{APP_ID}.store"),
         None => APP_ID.to_string(),
     }
 }
@@ -55,6 +57,24 @@ pub fn portable() -> Option<&'static Path> {
             .and_then(|exe| portable_in(exe.parent()?))
     });
     PORTABLE.as_deref()
+}
+
+/// Whether the Microsoft Store installed this copy, and updates it.
+#[must_use]
+pub fn store() -> bool {
+    nexora_platform::package::is_packaged()
+}
+
+/// The folder where this copy keeps everything, when it is not that of the
+/// installed one: beside a portable copy, or the one Windows gives to the
+/// copy of the Microsoft Store.
+#[must_use]
+pub fn own_dir() -> Option<PathBuf> {
+    if let Some(dir) = portable() {
+        return Some(dir.to_path_buf());
+    }
+    // Without it, the usual folders: Windows keeps them apart too.
+    store().then(nexora_platform::package::data_dir)?.ok()
 }
 
 fn portable_in(dir: &Path) -> Option<PathBuf> {
@@ -86,6 +106,8 @@ pub const ENV_E2E_CATALOGUE_KEY: &str = "NEXORA_E2E_CATALOGUE_KEY";
 pub const ENV_E2E_LANGUAGE: &str = "NEXORA_E2E_LANGUAGE";
 /// Set: the times of the last hour are shown as "now" (visual tests).
 pub const ENV_E2E_STILL: &str = "NEXORA_E2E_STILL";
+/// Set: the copy says it comes from the Microsoft Store in one.
+pub const ENV_E2E_STORE: &str = "NEXORA_E2E_STORE";
 /// The WSL distribution an end-to-end test sees.
 pub const ENV_E2E_WSL: &str = "NEXORA_E2E_WSL";
 /// An address of this computer where nothing answers.
@@ -119,6 +141,9 @@ pub fn takes_focus() -> bool {
 pub fn system_toasts(paths: &AppPaths) -> Option<nexora_platform::toast::Toasts> {
     if cfg!(test) || e2e().is_some() {
         return None;
+    }
+    if store() {
+        return Some(nexora_platform::toast::Toasts::packaged());
     }
     let icon = paths.cache.join("notification.png");
     let image = include_bytes!("../resources/appicon.png");
@@ -563,7 +588,7 @@ pub fn erase() -> i32 {
         Ok(Acquired::AlreadyRunning) => return 2,
         Err(_) => return 1,
     };
-    let known = |key: &str| match portable() {
+    let known = |key: &str| match own_dir() {
         Some(dir) if key == ENV_DATA_DIR => Some(dir.display().to_string()),
         _ if key == ENV_DATA_DIR && e2e().is_none() => None,
         _ => std::env::var(key).ok(),
@@ -580,6 +605,8 @@ fn vault() -> nexora_secrets::Store {
     } else if portable().is_some() {
         // Its accounts are not those of the installed application.
         nexora_secrets::Store::system_for(&format!("{}-portable", nexora_secrets::SERVICE_NAME))
+    } else if store() {
+        nexora_secrets::Store::system_for(&format!("{}-store", nexora_secrets::SERVICE_NAME))
     } else {
         nexora_secrets::Store::system()
     }
@@ -627,6 +654,7 @@ fn updates_service(
         } else {
             crate::updates::current_scope()
         },
+        store: store() || (e2e().is_some() && std::env::var_os(ENV_E2E_STORE).is_some()),
     })
 }
 
@@ -671,6 +699,15 @@ impl Services {
     /// reinstalls the application), changed with the setting.
     fn follow_autostart(&self) {
         let apply = |enabled: bool| {
+            if store() {
+                // Windows answers later.
+                std::thread::spawn(move || {
+                    if let Err(e) = nexora_platform::package::set_autostart(enabled) {
+                        tracing::warn!(error = %e, "cannot change the startup task");
+                    }
+                });
+                return;
+            }
             let exe = match std::env::current_exe() {
                 Ok(exe) => exe,
                 Err(e) => {

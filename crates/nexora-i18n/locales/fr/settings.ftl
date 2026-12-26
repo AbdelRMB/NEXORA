@@ -145,6 +145,7 @@ settings-updates-install = Installer et redémarrer
 settings-updates-notes = Nouveautés
 settings-updates-off-notConfigured = Cette version de NEXORA ne recherche pas de mises à jour.
 settings-updates-off-notInstalled = Les mises à jour ne concernent qu'une copie installée de NEXORA.
+settings-updates-off-store = Le Microsoft Store met NEXORA à jour.
 settings-updates-preferences = Préférences
 settings-updates-progress = Progression du téléchargement
 settings-updates-state-checking = Recherche de mises à jour…

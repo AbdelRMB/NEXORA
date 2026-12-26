@@ -5,11 +5,12 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, WeakEntity, Window,
-    div, prelude::FluentBuilder,
+    AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, Role,
+    Styled, WeakEntity, Window, div, prelude::FluentBuilder,
 };
 use nexora_i18n::{Lang, Msg, msg};
 use nexora_settings::definitions as keys;
+use nexora_ui::a11y::Accessible;
 use nexora_ui::i18n::{Format, t, translations};
 use nexora_ui::scale::{px, text_px};
 use nexora_ui::state::observe_events;
@@ -32,6 +33,7 @@ pub(crate) fn state_label(status: &UpdateStatus) -> Msg {
     match &status.state {
         UpdateState::Off(Off::NotConfigured) => msg!("settings-updates-off-notConfigured"),
         UpdateState::Off(Off::NotInstalled) => msg!("settings-updates-off-notInstalled"),
+        UpdateState::Off(Off::Store) => msg!("settings-updates-off-store"),
         UpdateState::Idle => msg!("settings-updates-state-idle"),
         UpdateState::Checking => msg!("settings-updates-state-checking"),
         UpdateState::UpToDate => msg!("settings-updates-state-upToDate"),
@@ -181,6 +183,7 @@ impl UpdateSettings {
     fn state(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.global::<Theme>().clone();
         let format = Format::of(cx);
+        let label = t(&state_label(&self.status), cx);
         let mut col = div().flex().flex_col().gap(px(12.0));
         col = col.child(
             div()
@@ -188,7 +191,14 @@ impl UpdateSettings {
                 .items_center()
                 .gap(px(8.0))
                 // A long sentence wraps inside the card.
-                .child(div().flex_1().min_w_0().child(t(&state_label(&self.status), cx)))
+                .child(
+                    div()
+                        .id("update-state")
+                        .accessible(Role::Label, label.clone())
+                        .flex_1()
+                        .min_w_0()
+                        .child(label),
+                )
                 .when(matches!(self.status.state, UpdateState::Failed(_)), |d| {
                     d.text_color(theme.palette.danger)
                 }),
@@ -246,8 +256,12 @@ impl UpdateSettings {
                     let _ = this.update(cx, |this, cx| this.ask_install(window, cx));
                 })
         });
-        col.child(div().flex().gap(px(8.0)).children(install).child(check))
-            .into_any_element()
+        // Nothing to press here: the Microsoft Store does it.
+        let store = self.status.state == UpdateState::Off(Off::Store);
+        col.when(!store, |d| {
+            d.child(div().flex().gap(px(8.0)).children(install).child(check))
+        })
+        .into_any_element()
     }
 }
 
@@ -322,7 +336,9 @@ impl Render for UpdateSettings {
         );
         div()
             .child(version)
-            .child(preferences)
+            .when(self.status.state != UpdateState::Off(Off::Store), |d| {
+                d.child(preferences)
+            })
             .when_some(self.confirm.clone(), ParentElement::child)
     }
 }

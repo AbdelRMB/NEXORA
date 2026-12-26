@@ -17,6 +17,8 @@ pub mod files;
 pub mod instance;
 pub mod keyboard;
 pub mod locale;
+#[cfg(windows)]
+pub mod package;
 pub mod paths;
 pub mod ports;
 pub mod power;

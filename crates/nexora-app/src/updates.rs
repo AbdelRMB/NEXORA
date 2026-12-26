@@ -44,6 +44,8 @@ pub enum Off {
     NotConfigured,
     /// Not an installed copy (development build, copied file).
     NotInstalled,
+    /// The Microsoft Store updates this copy.
+    Store,
 }
 
 /// Where the update stands.
@@ -118,6 +120,8 @@ pub struct Deps {
     pub key: Option<PublicKey>,
     /// How this copy is installed (`None`: not installed).
     pub scope: Option<Scope>,
+    /// Whether the Microsoft Store installed this copy.
+    pub store: bool,
 }
 
 struct Inner {
@@ -162,7 +166,9 @@ impl UpdateService {
     #[must_use]
     pub fn new(deps: Deps) -> Self {
         let server = deps.url.as_deref().and_then(|url| Server::new(url).ok());
-        let state = if server.is_none() || deps.key.is_none() {
+        let state = if deps.store {
+            UpdateState::Off(Off::Store)
+        } else if server.is_none() || deps.key.is_none() {
             UpdateState::Off(Off::NotConfigured)
         } else if deps.scope.is_none() {
             UpdateState::Off(Off::NotInstalled)

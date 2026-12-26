@@ -569,7 +569,7 @@ Variables de développement (fichier `.env`, jamais commité) :
 
 ```powershell
 cargo xtask build          # Binaire release : target/release/nexora.exe
-cargo xtask package        # Binaire + installateur NSIS (--msi : paquet MSI)
+cargo xtask package        # Binaire + installateur NSIS (--msi : paquet MSI, --msix : paquet du Microsoft Store)
 cargo xtask licenses       # Régénère THIRD_PARTY_NOTICES.md
 ```
 

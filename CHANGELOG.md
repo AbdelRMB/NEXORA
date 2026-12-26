@@ -12,6 +12,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Notifications : NEXORA prévient quand une mise à jour est prête, quand une sauvegarde automatique échoue et quand le disque de ses données est presque plein. Réglage dans *Paramètres › Notifications*.
 - Projets : au retrait d’un projet, une case envoie aussi ses tâches et ses notes dans la corbeille. Sinon, elles restent, sans projet.
 - Recherche des projets : les disques montés dans un dossier, sans lettre, sont reconnus.
+- Paquet pour le Microsoft Store, prêt mais pas encore publié. Cette copie est mise à jour par le Store et garde ses propres données.
 - Paquet MSI pour installer NEXORA sur les ordinateurs d’une entreprise.
 
 ### Corrigé

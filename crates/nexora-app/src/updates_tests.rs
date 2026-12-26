@@ -105,7 +105,30 @@ fn service(env: &Env, url: Option<&str>, scope: Option<Scope>) -> UpdateService 
         url: url.map(str::to_string),
         key: Some(key().public_key()),
         scope,
+        store: false,
     })
+}
+
+#[test]
+fn the_store_updates_its_own_copy() {
+    let env = env();
+    let s = &env.services;
+    let updates = UpdateService::new(Deps {
+        bus: s.bus.clone(),
+        settings: s.settings.clone(),
+        jobs: s.jobs.clone(),
+        backups: s.backups(),
+        dir: s.paths.cache.join("updates"),
+        url: Some("https://updates.example.com".into()),
+        key: Some(key().public_key()),
+        scope: None,
+        store: true,
+    });
+    assert_eq!(updates.status().state, UpdateState::Off(Off::Store));
+    assert_eq!(
+        updates.check().unwrap_err().code(),
+        ErrorCode::UnsupportedPlatform
+    );
 }
 
 #[test]

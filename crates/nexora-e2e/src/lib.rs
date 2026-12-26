@@ -62,6 +62,8 @@ pub struct World {
     pub github: FakeGitHub,
     /// The catalogue of extensions: its address and its key.
     catalogue: Option<(String, String)>,
+    /// Whether the application says it comes from the Microsoft Store.
+    pub store: bool,
 }
 
 impl std::fmt::Debug for World {
@@ -122,6 +124,7 @@ impl World {
             docker,
             forge: forge::FakeForge::start(),
             catalogue: None,
+            store: false,
             github: FakeGitHub::start(state),
         }
     }
@@ -358,6 +361,9 @@ impl World {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
+        if self.store {
+            command.env("NEXORA_E2E_STORE", "1");
+        }
         if let Some((url, key)) = &self.catalogue {
             command
                 .env("NEXORA_E2E_CATALOGUE", url)

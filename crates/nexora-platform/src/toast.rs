@@ -19,7 +19,8 @@ const MAX_LIVE: usize = 20;
 /// The notifications of an application.
 #[derive(Debug)]
 pub struct Toasts {
-    app_id: HSTRING,
+    /// `None`: Windows knows the package.
+    app_id: Option<HSTRING>,
     /// Windows only reports the clicks of the notifications kept here.
     live: Mutex<VecDeque<ToastNotification>>,
 }
@@ -88,9 +89,19 @@ impl Toasts {
         set_value(&key, "DisplayName", name)?;
         set_value(&key, "IconUri", &icon.to_string_lossy())?;
         Ok(Self {
-            app_id: HSTRING::from(app_id),
+            app_id: Some(HSTRING::from(app_id)),
             live: Mutex::default(),
         })
+    }
+
+    /// The notifications of a copy installed as a package: Windows takes
+    /// its name and its icon there.
+    #[must_use]
+    pub fn packaged() -> Self {
+        Self {
+            app_id: None,
+            live: Mutex::default(),
+        }
     }
 
     /// Shows a notification; `on_click` runs on a thread of Windows when it
@@ -116,9 +127,12 @@ impl Toasts {
                 Ok(())
             }))
             .map_err(failed)?;
-        ToastNotificationManager::CreateToastNotifierWithId(&self.app_id)
-            .and_then(|notifier| notifier.Show(&toast))
-            .map_err(failed)?;
+        match &self.app_id {
+            Some(id) => ToastNotificationManager::CreateToastNotifierWithId(id),
+            None => ToastNotificationManager::CreateToastNotifier(),
+        }
+        .and_then(|notifier| notifier.Show(&toast))
+        .map_err(failed)?;
         let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
         if live.len() == MAX_LIVE {
             live.pop_front();
@@ -135,7 +149,10 @@ impl Toasts {
     /// `INTERNAL` if Windows refuses.
     pub fn clear(&self) -> Result<(), AppError> {
         ToastNotificationManager::History()
-            .and_then(|h| h.ClearWithId(&self.app_id))
+            .and_then(|h| match &self.app_id {
+                Some(id) => h.ClearWithId(id),
+                None => h.Clear(),
+            })
             .map_err(failed)
     }
 }

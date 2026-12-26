@@ -3301,3 +3301,17 @@ fn an_extension_of_the_catalogue_is_installed() {
     app.shot("catalogue-pending");
     app.close();
 }
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn the_copy_of_the_store_leaves_the_updates_to_it() {
+    let mut world = World::new();
+    world.store = true;
+    let app = world.start();
+    page(&app, &msg!("shell-nav-settings"));
+    page(&app, &msg!("settings-sections-updates"));
+    app.see(&app.t(&msg!("settings-updates-off-store")));
+    app.gone(&app.t(&msg!("settings-updates-check")));
+    app.shot("updates-store");
+    app.close();
+}
