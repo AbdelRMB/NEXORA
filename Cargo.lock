@@ -3983,7 +3983,7 @@ name = "nexora-plugins"
 version = "0.1.0-alpha.24"
 dependencies = [
  "ed25519-dalek",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "hex",
  "nexora-core",
  "nexora-db",
@@ -8480,7 +8480,7 @@ name = "xtask"
 version = "0.1.0-alpha.24"
 dependencies = [
  "cab",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "msi",
  "nexora-plugins",
  "nexora-secrets",
