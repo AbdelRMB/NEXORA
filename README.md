@@ -139,7 +139,7 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 
 | Module | Fonctionnalité | Statut |
 |---|---|---|
-| Fondations | Application Rust native (GPUI), base SQLite, migrations, installateur NSIS, CI | ✅ |
+| Fondations | Application Rust native (GPUI), base SQLite, migrations, installateur NSIS, paquet MSI, CI | ✅ |
 | Mises à jour | Mises à jour automatiques signées depuis le serveur du projet (pas de GitHub) : téléchargement en arrière-plan, installation et redémarrage en un clic après une sauvegarde, canal stable ou bêta | ✅ |
 | Sauvegardes | Sauvegarde quotidienne de la base de NEXORA (7 gardées), sauvegarde manuelle, restauration en un clic, vérification de la base | ✅ |
 | Cœur de l'application | Erreurs à codes stables, événements vers l'interface, logs sans secrets, exécution sécurisée de programmes, coffre de secrets du système, tâches de fond (pause, annulation), paramètres enregistrés en base, sauvegarde de la base avant mise à jour | ✅ |
@@ -569,7 +569,7 @@ Variables de développement (fichier `.env`, jamais commité) :
 
 ```powershell
 cargo xtask build          # Binaire release : target/release/nexora.exe
-cargo xtask package        # Binaire + installateur NSIS
+cargo xtask package        # Binaire + installateur NSIS (--msi : paquet MSI)
 cargo xtask licenses       # Régénère THIRD_PARTY_NOTICES.md
 ```
 

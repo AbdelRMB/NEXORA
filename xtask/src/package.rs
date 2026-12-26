@@ -105,7 +105,7 @@ pub fn build() -> Result<(), String> {
 /// Signs `file` with the certificate whose thumbprint is in
 /// `NEXORA_SIGN_THUMBPRINT` (Windows certificate store, or a hardware key
 /// shown there), with a timestamp. Without it, nothing is signed.
-fn sign(file: &Path) -> Result<(), String> {
+pub fn sign(file: &Path) -> Result<(), String> {
     let Some(command) = sign_command()? else {
         return Ok(());
     };
@@ -236,7 +236,7 @@ pub fn version() -> Result<String, String> {
 }
 
 /// `1.2.3-beta.1` → `1.2.3`: NSIS version fields are numeric.
-fn numeric(version: &str) -> &str {
+pub fn numeric(version: &str) -> &str {
     version.split(['-', '+']).next().unwrap_or(version)
 }
 

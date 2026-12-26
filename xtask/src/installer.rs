@@ -2,13 +2,14 @@
 //! product beside an installed NEXORA (another name, folder, registry keys
 //! and link scheme), without administrator rights, and checks what each step
 //! leaves on the computer. The application is a development build that only
-//! sees a temporary folder and a vault in memory.
+//! sees a temporary folder and a vault in memory. The package of Windows
+//! Installer goes through the same steps, as a third product.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use crate::{package, tools};
+use crate::{msi, package, tools};
 
 const UNINSTALL: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXORANEXORA Test";
 const LINKS: &str = r"HKCU\Software\Classes\nexora-test";
@@ -21,14 +22,16 @@ struct Bench {
     data: PathBuf,
 }
 
-pub fn run() -> Result<(), String> {
+pub fn run(only_package: bool) -> Result<(), String> {
     if !cfg!(windows) {
         return Err("the installer only runs on Windows".into());
     }
     if registry(UNINSTALL, "DisplayVersion").is_some() {
         return Err("the test product is already installed: remove \"NEXORA Test\" first".into());
     }
-    tools::cargo(&["build", "--locked", "--package", "nexora-app"])?;
+    if !only_package {
+        tools::cargo(&["build", "--locked", "--package", "nexora-app"])?;
+    }
     let root = std::env::temp_dir().join("nexora-installer");
     remove(&root)?;
     std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
@@ -36,15 +39,95 @@ pub fn run() -> Result<(), String> {
         dir: root.join("dossier d'été"),
         data: root.join("data"),
     };
-    let result = bench.play(&root);
+    let result = if only_package { Ok(()) } else { bench.play(&root) };
     // Whatever failed, the test product does not stay.
     if bench.dir.join("uninstall.exe").is_file() {
         let _ = bench.uninstall(&["/S"]);
     }
+    let result = result.and_then(|()| play_package(&root));
+    for version in PACKAGE_VERSIONS {
+        if installed_package(version) {
+            let _ = msiexec(&["/x", &msi::test_code(version)]);
+        }
+    }
     remove(&root)?;
     result?;
-    println!("installer: install, update, links, removal with and without the data: ok");
+    if !only_package {
+        println!("installer: install, update, links, removal with and without the data: ok");
+    }
+    println!("package: install, update, refused downgrade, links, removal: ok");
     Ok(())
+}
+
+/// The last two have the same number for Windows Installer.
+const PACKAGE_VERSIONS: [&str; 3] = ["0.0.1", "0.0.2-beta.1", "0.0.2-beta.2"];
+
+/// The package, for this user only: installed, updated, removed.
+fn play_package(root: &Path) -> Result<(), String> {
+    // Any file does: Windows Installer does not start it.
+    let program = root.join("program.exe");
+    let dir = msi::test_folder()?;
+    let exe = dir.join("NEXORA MSI Test").join("nexora.exe");
+    let links = format!(r"HKCU\Software\Classes\{}", msi::test_scheme());
+    let menu = shortcut("Programs")?.with_file_name("NEXORA MSI Test.lnk");
+    check(!dir.exists(), "no folder of the test package yet")?;
+    let mut packages = Vec::new();
+    for version in PACKAGE_VERSIONS {
+        std::fs::write(&program, version).map_err(|e| e.to_string())?;
+        let out = root.join(format!("{version}.msi"));
+        msi::write_test(version, &program, &out)?;
+        packages.push(out.to_string_lossy().into_owned());
+    }
+    let holds = |version: &str| std::fs::read_to_string(&exe).is_ok_and(|text| text == version);
+    for (version, package) in PACKAGE_VERSIONS.iter().zip(&packages) {
+        check(msiexec(&["/i", package])? == 0, "the package installs")?;
+        check(holds(version), "the program of the version")?;
+        check(menu.is_file(), "the shortcut of the package")?;
+        let command = format!("\"{}\" --open \"%1\"", exe.display());
+        check(
+            registry(&format!(r"{links}\shell\open\command"), "") == Some(command),
+            "the command of the links of the package",
+        )?;
+        let others = PACKAGE_VERSIONS.iter().filter(|v| *v != version);
+        check(
+            installed_package(version) && others.into_iter().all(|v| !installed_package(v)),
+            "one version of the package at a time",
+        )?;
+    }
+    check(msiexec(&["/i", &packages[0]])? != 0, "an older version refused")?;
+    let [.., last] = PACKAGE_VERSIONS;
+    check(holds(last), "the newer version kept")?;
+    check(
+        msiexec(&["/x", &msi::test_code(last)])? == 0,
+        "the package leaves",
+    )?;
+    check(!dir.exists() && !menu.exists(), "nothing left on the disk")?;
+    check(
+        registry(&links, "URL Protocol").is_none() && !installed_package(last),
+        "nothing left in the registry",
+    )
+}
+
+/// Runs Windows Installer without any window; its exit code.
+fn msiexec(args: &[&str]) -> Result<i32, String> {
+    let status = Command::new("msiexec")
+        .args(args)
+        .args(["/qn", "/norestart"])
+        .status()
+        .map_err(|e| format!("msiexec: {e}"))?;
+    status.code().ok_or_else(|| "msiexec was stopped".into())
+}
+
+/// Windows Installer lists its products for the computer, even those of one
+/// user.
+fn installed_package(version: &str) -> bool {
+    ["HKCU", "HKLM"].iter().any(|hive| {
+        let key = format!(
+            r"{hive}\Software\Microsoft\Windows\CurrentVersion\Uninstall\{}",
+            msi::test_code(version)
+        );
+        registry(&key, "DisplayName").is_some()
+    })
 }
 
 impl Bench {
@@ -164,7 +247,7 @@ fn shortcut(folder: &str) -> Result<PathBuf, String> {
 
 /// A value of the registry; an empty name is the default value.
 fn registry(key: &str, name: &str) -> Option<String> {
-    let key = key.replace("HKCU", "HKCU:");
+    let key = key.replace("HKCU", "HKCU:").replace("HKLM", "HKLM:");
     let name = if name.is_empty() { "(default)" } else { name };
     let script = format!(
         "[Console]::OutputEncoding=[Text.Encoding]::UTF8;\

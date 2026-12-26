@@ -88,7 +88,8 @@ La clé privée du certificat ne va jamais dans le dépôt, ni dans `.env`. La r
 
 - **Portable** : `cargo xtask package --portable`. L'archive n'est pas envoyée par `publish`. Mettre à jour une copie portable consiste à remplacer `nexora.exe`.
 - **winget** : `release` écrit les manifestes dans `target/release/update/winget`. Les vérifier (`winget validate --manifest <dossier>`), les essayer, puis les proposer au dépôt `microsoft/winget-pkgs`. Rien ne les envoie.
-- **MSI** : pas de paquet. L'outil habituel (WiX) n'a pas une licence acceptée par le projet. En entreprise, l'installateur s'utilise en silencieux : `/S`, avec `/D=<dossier>` en dernier.
+- **MSI** : `cargo xtask package --msi`, pour un déploiement en entreprise (`msiexec /i nexora-<version>-x64.msi /qn`). Écrit sans WiX, dont la licence n'est pas acceptée par le projet. Il installe pour tous les comptes et refuse de s'installer si la version de l'installateur `.exe` est présente. NEXORA ne se met pas à jour seul : déployer le paquet suivant le remplace. L'installation pour la machine entière n'a pas été essayée (elle demande des droits d'administrateur) ; `installer-test --msi` vérifie un paquet d'essai installé pour le compte. L'archive n'est pas envoyée par `publish`.
+- Sans MSI, l'installateur `.exe` s'utilise aussi en silencieux : `/S`, avec `/D=<dossier>` en dernier.
 
 ## Publier une version
 

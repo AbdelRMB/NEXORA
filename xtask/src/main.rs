@@ -11,6 +11,7 @@ mod i18n;
 mod installer;
 mod layers;
 mod licenses;
+mod msi;
 mod package;
 mod release;
 mod sbom;
@@ -28,7 +29,9 @@ Tasks:
   run            Build and run the release application
   package        NSIS installer of the release build (--user: per-user, no administrator rights)
                  (--portable: a zip that keeps its data beside the program, instead)
+                 (--msi: a package of Windows Installer, for managed computers, instead)
   installer-test Install, update and remove a test product beside NEXORA, without administrator rights
+                 (--msi: only the package of Windows Installer, faster)
   sbom           Inventory of the linked crates (CycloneDX), target/release/nexora-<version>.cdx.json
   keygen         Signing key of the updates (--backup <file outside the repository>)
   release        Installers and signed update manifest in target/release/update (--channel, --notes-en, --notes-fr)
@@ -64,8 +67,9 @@ fn main() -> ExitCode {
         "build" => package::build(),
         "run" => tools::cargo(&["run", "--release", "--locked", "--package", "nexora-app"]),
         "package" if rest.iter().any(|a| a == "--portable") => package::portable(),
+        "package" if rest.iter().any(|a| a == "--msi") => msi::run(),
         "package" => package::run(rest.iter().any(|a| a == "--user")),
-        "installer-test" => installer::run(),
+        "installer-test" => installer::run(rest.iter().any(|a| a == "--msi")),
         "sbom" => sbom::write().map(|file| println!("{}", file.display())),
         "keygen" => release::keygen(rest),
         "release" => release::release(rest),
