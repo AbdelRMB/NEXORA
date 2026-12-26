@@ -121,7 +121,7 @@ impl Git {
         let mut list = parse_worktrees(&self.run(&c, cancel)?.stdout_text());
         let here = pathguard::clean(dir)?;
         for tree in &mut list {
-            tree.current = same(&tree.path, &here);
+            tree.current = same_folder(&tree.path, &here);
             tree.missing = !tree.path.is_dir();
         }
         Ok(list)
@@ -175,7 +175,7 @@ impl Git {
         let tree = self
             .worktrees(dir, cancel)?
             .into_iter()
-            .find(|t| same(&t.path, path))
+            .find(|t| same_folder(&t.path, path))
             .ok_or_else(refused)?;
         if tree.main || tree.current || tree.locked {
             return Err(refused());
@@ -295,6 +295,13 @@ fn same(a: &Path, b: &Path) -> bool {
     a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
 }
 
+/// [`same`], also when one path holds a short name (`RUNNER~1`) and Git
+/// gives the long one.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    use nexora_platform::files::identify;
+    same(a, b) || matches!((identify(a), identify(b)), (Ok(a), Ok(b)) if a == b)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -379,7 +386,9 @@ mod tests {
         let made = add("fix", "fix", false).unwrap();
         std::fs::remove_dir_all(&made).unwrap();
         assert!(git.worktrees(&repo.dir, &never()).unwrap()[1].missing);
-        remove(&made).unwrap();
+        // The path Git knows: the temporary folder may have a short name.
+        let gone = git.worktrees(&repo.dir, &never()).unwrap().remove(1).path;
+        remove(&gone).unwrap();
         assert_eq!(git.worktrees(&repo.dir, &never()).unwrap().len(), 1);
     }
 
