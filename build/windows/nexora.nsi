@@ -200,6 +200,14 @@ Section "$(Links)" SecLinks
     WriteRegStr ${ROOT} "${UNINST_KEY}" "Links" "1"
 SectionEnd
 
+; Windows keeps the icons it has drawn: an update with another icon would
+; still show the old one in the taskbar. SHCNE_UPDATEITEM with SHCNF_PATHW
+; for the executable, then SHCNE_ASSOCCHANGED with SHCNF_FLUSH.
+Section "-Icons"
+    System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x0005, w "$INSTDIR\${EXE}", p 0)'
+    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'
+SectionEnd
+
 ; After an update, start NEXORA again, through the shell so that it never
 ; runs with the rights of an elevated installer.
 Section "-Restart"
