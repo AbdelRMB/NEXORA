@@ -6,6 +6,14 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # Same versions as GPUI, updated with it: accesskit types are shared with
+    # it, and another resvg would be a second copy in the executable.
+    ignore:
+      - dependency-name: accesskit
+      - dependency-name: resvg
+      # Version 9 brings xxhash-rust (BSL-1.0), a licence not approved yet.
+      - dependency-name: notify
+        update-types: ["version-update:semver-major"]
     groups:
       cargo-minor:
         update-types: [minor, patch]
