@@ -76,7 +76,6 @@ NEXORA est une application Windows native écrite en Rust, avec une interface de
 │   ├── nexora-ui/  nexora-widgets/      # Fondations de l'interface · composants (galerie : examples/gallery)
 │   └── nexora-discovery/  nexora-projects/  nexora-git/  nexora-github/  nexora-terminal/  nexora-updates/  nexora-ai/  nexora-registry/   # Domaines
 ├── docs/                       # Documentation technique et ADR
-├── prototypes/r01/             # Prototype de la phase R01 (GPUI) et son mode de mesure
 ├── xtask/                      # Tâches de développement (cargo xtask)
 ├── Cargo.toml  Cargo.lock      # Espace de travail : membres, lints communs, profils de build
 ├── rust-toolchain.toml         # Rust 1.100.0 (rustfmt, clippy)

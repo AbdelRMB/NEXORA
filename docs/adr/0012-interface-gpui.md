@@ -39,7 +39,7 @@ L'interface de NEXORA est écrite avec **GPUI**, et **tous les composants sont �
 
 ## Résultats du prototype R01
 
-Le prototype GPUI (`prototypes/r01`) tient la première image (211 ms), le défilement de 10 000 lignes à 240 Hz (4 images perdues sur 5 s), la latence de frappe (7,6 ms en médiane), le débit du terminal (2,09 Mo/s, au plafond de ConPTY) et l'accessibilité (champ, liste, bouton et terminal exposés à UI Automation). Mémoire au repos avec 3 terminaux : 71 Mo d'ensemble de travail, 97 Mo de mémoire privée, contre 202 Mo pour le prototype Skia. Détail : [PERFORMANCE.md](../PERFORMANCE.md#prototype-rust-r01).
+Le prototype GPUI (retiré du dépôt depuis) tient la première image (211 ms), le défilement de 10 000 lignes à 240 Hz (4 images perdues sur 5 s), la latence de frappe (7,6 ms en médiane), le débit du terminal (2,09 Mo/s, au plafond de ConPTY) et l'accessibilité (champ, liste, bouton et terminal exposés à UI Automation). Mémoire au repos avec 3 terminaux : 71 Mo d'ensemble de travail, 97 Mo de mémoire privée, contre 202 Mo pour le prototype Skia. Détail : [PERFORMANCE.md](../PERFORMANCE.md#prototype-rust-r01).
 
 Leçon d'architecture : chaque zone qui se met à jour souvent (terminal, listes) est une vue GPUI à part, affichée en cache ; une seule vue pour toute la fenêtre faisait tomber le défilement à 30 images/s.
 

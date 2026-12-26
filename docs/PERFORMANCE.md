@@ -4,7 +4,7 @@
 
 ## Prototype (R01)
 
-Prototype jetable `prototypes/r01` (Rust + GPUI, [ADR-0012](./adr/0012-interface-gpui.md)) : fenêtre, champ de recherche, liste de 10 000 projets (projets réels de `nexora.db` en lecture seule, complétés par des projets fictifs), carte de texte (accents, emojis, écritures non latines), bouton, 3 terminaux PowerShell. Mode `--measure` : 30 s de repos, 5 s de défilement d'une ligne par image, 40 frappes, `cmd /c type` d'un fichier de 10 Mo ; rapport JSON. Machine : RTX 3060 Ti, écran 240 Hz, build release.
+Prototype jetable, retiré du dépôt depuis (Rust + GPUI, [ADR-0012](./adr/0012-interface-gpui.md)) : fenêtre, champ de recherche, liste de 10 000 projets (projets réels de `nexora.db` en lecture seule, complétés par des projets fictifs), carte de texte (accents, emojis, écritures non latines), bouton, 3 terminaux PowerShell. Mode `--measure` : 30 s de repos, 5 s de défilement d'une ligne par image, 40 frappes, `cmd /c type` d'un fichier de 10 Mo ; rapport JSON. Machine : RTX 3060 Ti, écran 240 Hz, build release.
 
 | Critère | Seuil | Prototype GPUI |
 |---|---|---|

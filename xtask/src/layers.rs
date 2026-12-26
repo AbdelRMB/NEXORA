@@ -193,8 +193,6 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
     ),
     // Release tools: the update signing and the vault of the signing key.
     ("xtask", &["nexora-plugins", "nexora-secrets", "nexora-updates"]),
-    // Throwaway prototypes (prototypes/): no NEXORA dependency, removed after their phase.
-    ("proto-r01", &[]),
 ];
 
 /// Internal dependencies of each workspace crate, read from `cargo metadata`.
@@ -284,8 +282,6 @@ fn source_problems(root: &Path, crates: &[String]) -> Vec<String> {
     for name in crates {
         let dir = if name == "xtask" {
             root.join("xtask")
-        } else if let Some(proto) = name.strip_prefix("proto-") {
-            root.join("prototypes").join(proto)
         } else {
             root.join("crates").join(name)
         };
