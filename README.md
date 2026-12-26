@@ -18,7 +18,6 @@
 | **Licence** | [PolyForm Strict 1.0.0](./LICENSE) : usage non commercial, modification par Pull Request uniquement (voir [Licence](#25-licence)) |
 | **Guide utilisateur** | [En français](./docs/user/fr/README.md) · [in English](./docs/user/en/README.md) |
 | **Documentation** | [Documentation.md](./Documentation.md) |
-| **Roadmap** | [ROADMAP.md](./ROADMAP.md) |
 
 ---
 
@@ -208,8 +207,6 @@ Légende : ✅ Implémentée · 🧪 Expérimentale · 🚧 En cours · 📋 Pr�
 | Données | Synchronisation de plusieurs ordinateurs et partage en équipe par un dossier chiffré | ✅ | V2+ | Future |
 | Outils | Bases de données : SQLite, PostgreSQL, MySQL et MariaDB | ✅ | V2+ | Future |
 | Plateformes | Support officiel Linux et macOS | 🔭 | V1.x | Future |
-
-Le détail complet (identifiants de tâches, priorités P0 à P3, complexité, critères d'acceptation) est dans [ROADMAP.md](./ROADMAP.md).
 
 ## 6. Description des fonctionnalités
 
@@ -603,7 +600,7 @@ Le Client ID GitHub public et la version sont injectés à la compilation (varia
 
 Tables principales : `projects`, `discovery_volumes`, `discovery_roots`, `discovery_exclusions`, `discovery_runs`, `discovery_checkpoints`, `ignored_paths`, `project_technologies`, `workspaces`, `workspace_projects`, `git_repositories`, `git_remotes`, `terminal_profiles`, `terminal_sessions`, `saved_commands`, `tasks`, `task_events`, `notes`, `note_folders`, `note_revisions`, `note_links`, `entity_links`, `snippets`, `snippet_categories`, `tags` (avec des tables de liaison par entité), `notifications`, `settings`, `github_accounts`, `github_repository_cache`, `github_api_cache`, `recent_activity`, `plugin_configurations`, `environment_tools`, `project_env_profiles`, `project_env_vars`, `file_favorites`, `search_history`, `usage_sessions`, et l'index FTS5 `search_index`.
 
-Le schéma détaillé (colonnes, contraintes, index, cascades) figure en **annexe B** de [ROADMAP.md](./ROADMAP.md#annexe-b--schéma-sqlite-de-référence) ; voir aussi `docs/DATABASE.md`.
+Le schéma détaillé est dans [docs/DATABASE.md](./docs/DATABASE.md).
 
 ## 17. Configuration GitHub
 
@@ -688,8 +685,6 @@ cargo xtask e2e           # Parcours dans l'application réelle (ouvre des fenê
 
 ## 21. Roadmap
 
-La roadmap complète (24 phases, identifiants de tâches, priorités, estimations, critères d'acceptation) est disponible dans **[ROADMAP.md](./ROADMAP.md)**. La réécriture en Rust (phases R00 à R13) est terminée.
-
 | Jalon | Contenu principal |
 |---|---|
 | **Prototype** | Shell d'application, base SQLite, scan de tout l'ordinateur (version de base), liste des projets, terminal PowerShell, statut Git en lecture |
@@ -705,11 +700,10 @@ La roadmap complète (24 phases, identifiants de tâches, priorités, estimation
 
 Processus prévu :
 
-1. Choisir une tâche dans [ROADMAP.md](./ROADMAP.md) par son identifiant (par exemple `GIT-012`) et vérifier ses dépendances.
-2. Créer une branche `feat/GIT-012-stage-files` depuis `main`.
-3. Implémenter avec des tests, en respectant la *Définition de terminé* de la phase.
-4. Ouvrir une Pull Request qui référence l'identifiant de tâche ; la CI doit être verte.
-5. Cocher la tâche dans `ROADMAP.md` **dans la même PR**.
+1. Ouvrir une issue qui décrit le changement, et attendre l'accord avant de commencer.
+2. Créer une branche `feat/…` ou `fix/…` depuis `main`.
+3. Implémenter avec des tests, et mettre à jour la documentation concernée.
+4. Ouvrir une Pull Request qui référence l'issue ; la CI doit être verte.
 
 La [licence](./LICENSE) n'autorise pas la modification : la Pull Request est **le seul moyen** de modifier le logiciel, grâce à l'autorisation supplémentaire décrite dans [CONTRIBUTING.md](./CONTRIBUTING.md). En soumettant une contribution, vous accordez au titulaire le droit de l'intégrer et de la distribuer.
 

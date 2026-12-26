@@ -34,7 +34,7 @@ Le titulaire est libre d'accepter, de modifier ou de refuser toute contribution.
 
 1. Ouvrez d'abord une issue pour discuter de la modification envisagée.
 2. Créez une branche nommée `feat/…`, `fix/…`, `docs/…`, `refactor/…`, `chore/…` ou `security/…`.
-3. Rattachez la branche et la Pull Request à un identifiant de la roadmap quand il existe (pied de commit `Refs: GIT-012`).
+3. Rattachez la Pull Request à cette issue (pied de commit `Refs: #12`).
 4. Respectez la convention [Conventional Commits](https://www.conventionalcommits.org/fr/v1.0.0/) : `<type>(<portée>): <description>`, en français, à l'impératif.
 5. Lancez `cargo xtask lint` et `cargo xtask test` (voir [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)).
 6. Vérifiez qu'aucun secret ni aucune donnée personnelle n'est inclus dans vos commits.

@@ -2,7 +2,7 @@
 
 <!-- Ce que change cette Pull Request, et pourquoi. -->
 
-Refs: <!-- identifiant de tâche, par exemple GIT-012 -->
+Refs: <!-- issue, par exemple #12 -->
 
 ## Vérifications
 
