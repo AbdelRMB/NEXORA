@@ -170,3 +170,77 @@ fn a_broken_git_folder_is_not_a_repository() {
     let (found, _) = walk(root, &Options::default());
     assert_eq!(found.len(), 0);
 }
+
+/// A drive letter given to a folder, taken back when dropped.
+#[cfg(windows)]
+struct Drive(String);
+
+#[cfg(windows)]
+impl Drive {
+    fn subst(args: &[&str]) -> bool {
+        let root = std::env::var("SystemRoot").unwrap();
+        std::process::Command::new(Path::new(&root).join(r"System32\subst.exe"))
+            .args(args)
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    fn plug(folder: &Path) -> Self {
+        let folder = folder.display().to_string();
+        let letter = (b'G'..=b'Z')
+            .rev()
+            .map(|c| format!("{}:", char::from(c)))
+            .find(|d| std::fs::metadata(format!("{d}\\")).is_err() && Self::subst(&[d, &folder]))
+            .expect("a free drive letter");
+        Self(letter)
+    }
+
+    fn unplug(&self) {
+        assert!(Self::subst(&[&self.0, "/D"]));
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Drive {
+    fn drop(&mut self) {
+        Self::subst(&[&self.0, "/D"]);
+    }
+}
+
+/// The drive goes away in the middle of a scan: the walk ends at once and
+/// says so, instead of failing on each folder left.
+#[cfg(windows)]
+#[test]
+fn a_drive_unplugged_during_a_scan_ends_it() {
+    use std::sync::atomic::Ordering;
+    const FOLDERS: usize = 400;
+
+    let dir = tempfile::tempdir().unwrap();
+    for i in 0..FOLDERS {
+        std::fs::create_dir_all(dir.path().join(format!("d{i}/sub"))).unwrap();
+    }
+    let drive = Drive::plug(dir.path());
+    let root = Root {
+        path: format!("{}\\", drive.0),
+        volume_id: "v".into(),
+        concurrency: 1,
+        ..Root::default()
+    };
+    let options = Options::default();
+    let matcher = Matcher::new(&[]);
+    let stats = Counters::default();
+    let checks = std::sync::atomic::AtomicUsize::new(0);
+    let gate = || {
+        // The second check comes after the first folders.
+        if checks.fetch_add(1, Ordering::Relaxed) == 1 {
+            drive.unplug();
+        }
+        Ok(())
+    };
+    let walker = Walker::new(&options, &matcher, &root, &stats, &|_| {}, &gate);
+    walker.walk().unwrap();
+    assert!(walker.lost.load(Ordering::Relaxed));
+    let totals = stats.snapshot();
+    assert!(totals.visited > 0, "{totals:?}");
+    assert!(totals.errors <= 2, "stops at the first folder lost: {totals:?}");
+}

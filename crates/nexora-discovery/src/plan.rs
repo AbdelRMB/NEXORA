@@ -36,7 +36,8 @@ pub struct Root {
     /// Empty for a folder outside every known volume.
     pub volume_id: String,
     /// Path keys of folders scanned as their own root in the same run (the
-    /// user profile on the system volume).
+    /// user profile on the system volume), and of the volumes mounted in a
+    /// folder of this one.
     pub skip: Vec<String>,
     /// Workers.
     pub concurrency: usize,
@@ -152,7 +153,18 @@ fn full_computer_roots(input: &PlanInput<'_>) -> Vec<Root> {
         }
         others.push(root);
     }
-    profile_root.into_iter().chain(others).chain(system).collect()
+    let mut roots: Vec<Root> = profile_root.into_iter().chain(others).chain(system).collect();
+    // A volume mounted in a folder is never walked as a part of another.
+    for v in input.volumes {
+        let key = pathguard::key(&v.volume.root);
+        for root in &mut roots {
+            let own = pathguard::key(Path::new(&root.path));
+            if own != key && pathguard::within(Path::new(&own), Path::new(&key)) {
+                root.skip.push(key.clone());
+            }
+        }
+    }
+    roots
 }
 
 fn selected_roots(input: &PlanInput<'_>) -> Vec<Root> {
@@ -277,6 +289,32 @@ mod tests {
         assert_eq!(plan.roots[2].skip, [pathguard::key(Path::new(&profile))]);
         assert_eq!(plan.roots[1].concurrency, 1);
         assert!(plan.roots[0].concurrency >= 2);
+    }
+
+    #[test]
+    fn a_volume_mounted_in_a_folder_is_walked_once() {
+        let (sys, data) = if cfg!(windows) {
+            ("C:\\", "C:\\mnt\\data\\")
+        } else {
+            ("/", "/mnt/data")
+        };
+        let volumes = [volume("c", sys, Some(true)), volume("d", data, None)];
+        let options = Options::default();
+        let matcher = Matcher::new(&[]);
+        let plan = build_plan(&PlanInput {
+            options: &options,
+            volumes: &volumes,
+            selected: &[],
+            profile: "",
+            matcher: &matcher,
+        })
+        .unwrap();
+        assert_eq!(plan.roots.len(), 2);
+        let of = |id: &str| plan.roots.iter().find(|r| r.volume_id == id).unwrap();
+        assert_eq!(of("c").skip, [pathguard::key(Path::new(data))]);
+        assert_eq!(of("d").skip, Vec::<String>::new());
+        let inside = pathguard::key(&Path::new(data).join("app"));
+        assert_eq!(volume_id_for(&volumes, &inside), "d");
     }
 
     #[test]

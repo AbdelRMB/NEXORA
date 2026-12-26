@@ -126,7 +126,8 @@ Session d'une heure, 640 tours : threads et handles stables (76 et 733), mais m�
 | Disque plein | `DISK_FULL` ; un fichier enregistré garde son ancien contenu (écriture à côté puis renommage) ; non reproduit sur un vrai disque plein |
 | Téléchargement d'une mise à jour interrompu | Reprise (test) |
 | Git absent ou retiré | `GIT_NOT_INSTALLED` (test) |
-| Dossier disparu pendant un scan | Compté et ignoré ; non essayé avec un disque débranché |
+| Dossier disparu pendant un scan | Compté et ignoré |
+| Disque retiré pendant un scan | Parcours de ce disque arrêté, état `unavailable`, projets gardés (test avec un vrai lecteur `subst` retiré en cours de parcours) |
 
 ```powershell
 cargo run --profile release-fast -p nexora-app --example perf -- <dossier vide> [dossiers]
