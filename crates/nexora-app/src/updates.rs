@@ -19,6 +19,16 @@ use nexora_updates::server::{self, Server};
 /// The state of the updates changed; payload `()`.
 pub const STATE_CHANGED: EventName = EventName::new("updates.stateChanged");
 
+/// A newer version is ready to install (payload: [`UpdateReady`]).
+pub const UPDATE_READY: EventName = EventName::new("updates.ready");
+
+/// Payload of [`UPDATE_READY`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UpdateReady {
+    /// The version.
+    pub version: String,
+}
+
 /// The version of this build.
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
@@ -265,8 +275,12 @@ impl UpdateService {
         let Some(scope) = self.status().scope else {
             return Err(AppError::new(ErrorCode::UnsupportedPlatform));
         };
-        let ready = matches!(self.status().state, UpdateState::Ready { .. });
-        if !ready {
+        // Checked again every day: a version is announced once.
+        let known = match self.status().state {
+            UpdateState::Ready { release, .. } => Some(release.version.clone()),
+            _ => None,
+        };
+        if known.is_none() {
             self.set(|s| s.state = UpdateState::Checking);
         }
         let channel = Channel::from_setting(&self.inner.settings.string(definitions::UPDATES_CHANNEL));
@@ -312,12 +326,16 @@ impl UpdateService {
         )?;
         install::clean(&self.inner.dir, Some(&path));
         tracing::info!(version = %release.version, "update ready");
+        let version = release.version.clone();
         self.set(|s| {
             s.state = UpdateState::Ready {
                 release,
                 installer: path,
             };
         });
+        if known.as_ref() != Some(&version) {
+            self.inner.bus.publish(UPDATE_READY, UpdateReady { version });
+        }
         Ok(())
     }
 

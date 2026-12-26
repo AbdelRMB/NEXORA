@@ -13,7 +13,6 @@ use nexora_ui::state::observe_events;
 use nexora_ui::theme::Theme;
 use nexora_widgets::IconName;
 use nexora_widgets::icon::{Icon, IconSize};
-use nexora_widgets::toast::{ToastAction, ToastOptions, Toasts};
 use nexora_widgets::tooltip::tooltip;
 
 use crate::nav::{Route, SettingsSection};
@@ -66,29 +65,12 @@ fn open_settings(shell: &WeakEntity<Shell>, window: &mut Window, cx: &mut gpui::
 }
 
 impl UpdateStatusItem {
-    /// The entry, read again on every update event. A toast announces a
-    /// version once it is ready.
+    /// The entry, read again on every update event.
     pub fn new(updates: UpdateService, shell: WeakEntity<Shell>, cx: &mut Context<Self>) -> Self {
         observe_events(cx, &[STATE_CHANGED], |this: &mut Self, _, cx| {
             let state = this.updates.status().state;
             if state == this.state {
                 return;
-            }
-            let was_ready = matches!(this.state, UpdateState::Ready { .. });
-            if let (UpdateState::Ready { release, .. }, false) = (&state, was_ready) {
-                let shell = this.shell.clone();
-                Toasts::info(
-                    msg!("shell-update-readyToast", version = release.version.clone()),
-                    ToastOptions {
-                        description: Some(msg!("shell-update-readyDescription").into()),
-                        action: Some(ToastAction {
-                            label: msg!("shell-update-see").into(),
-                            run: std::rc::Rc::new(move |window, cx| open_settings(&shell, window, cx)),
-                        }),
-                        persistent: Some(true),
-                    },
-                    cx,
-                );
             }
             this.state = state;
             cx.notify();

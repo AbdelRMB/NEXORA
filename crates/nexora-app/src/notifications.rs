@@ -16,6 +16,8 @@
 //! - Tasks: due today or tomorrow, or late, each once (persistent, except
 //!   for tomorrow); several at once are told together.
 //! - Extensions: what those the user added have to say.
+//! - NEXORA itself: a newer version is ready, the daily backup failed, the
+//!   disk of its data is nearly full (persistent).
 //! - Discovery: new projects found, many folders refused, search failed.
 
 use std::collections::{BTreeMap, HashMap};
@@ -67,6 +69,9 @@ pub const RULE_EVENTS: &[EventName] = &[
     nexora_discovery::events::FAILED,
     crate::tasks::TASKS_DUE,
     crate::plugins::PLUGIN_NOTIFIED,
+    crate::updates::UPDATE_READY,
+    crate::startup::BACKUP_FAILED,
+    crate::storage::DISK_LOW,
 ];
 
 /// What a notification is about.
@@ -82,18 +87,21 @@ pub enum Category {
     Discovery,
     /// The tasks.
     Tasks,
+    /// NEXORA itself: its updates, its backups, its disk.
+    System,
     /// The extensions the user added.
     Extensions,
 }
 
 impl Category {
     /// Every category, in the order of the settings.
-    pub const ALL: [Category; 6] = [
+    pub const ALL: [Category; 7] = [
         Category::Git,
         Category::GitHub,
         Category::Terminal,
         Category::Tasks,
         Category::Discovery,
+        Category::System,
         Category::Extensions,
     ];
 
@@ -105,6 +113,7 @@ impl Category {
             Category::GitHub => definitions::NOTIFY_GITHUB,
             Category::Terminal => definitions::NOTIFY_TERMINAL,
             Category::Tasks => definitions::NOTIFY_TASKS,
+            Category::System => definitions::NOTIFY_SYSTEM,
             Category::Extensions => definitions::NOTIFY_EXTENSIONS,
             Category::Discovery => definitions::NOTIFY_DISCOVERY,
         }
@@ -118,6 +127,7 @@ impl Category {
             Category::GitHub => msg!("notifications-categories-github"),
             Category::Terminal => msg!("notifications-categories-terminal"),
             Category::Tasks => msg!("notifications-categories-tasks"),
+            Category::System => msg!("notifications-categories-system"),
             Category::Extensions => msg!("notifications-categories-extensions"),
             Category::Discovery => msg!("notifications-categories-discovery"),
         }
@@ -136,6 +146,7 @@ impl Category {
             Category::Terminal => "terminal",
             Category::Discovery => "discovery",
             Category::Tasks => "tasks",
+            Category::System => "system",
             Category::Extensions => "extensions",
         }
     }
@@ -191,6 +202,10 @@ pub enum Target {
     MyPulls,
     /// The tasks, and one of them.
     Tasks(Option<String>),
+    /// Settings › Updates.
+    Updates,
+    /// Settings › Storage.
+    Storage,
 }
 
 impl Target {
@@ -204,6 +219,8 @@ impl Target {
             Target::Pull(id, number) => format!("pull:{id}:{number}"),
             Target::MyPulls => "pulls".into(),
             Target::Tasks(None) => "tasks".into(),
+            Target::Updates => "settings:updates".into(),
+            Target::Storage => "settings:storage".into(),
             Target::Tasks(Some(id)) => format!("task:{id}"),
         }
     }
@@ -213,6 +230,8 @@ impl Target {
         match text {
             "projects" => return Some(Target::Projects),
             "settings:github" => return Some(Target::GitHubSettings),
+            "settings:updates" => return Some(Target::Updates),
+            "settings:storage" => return Some(Target::Storage),
             "tasks" => return Some(Target::Tasks(None)),
             "pulls" => return Some(Target::MyPulls),
             _ => {}
@@ -241,6 +260,8 @@ impl Target {
             Target::MyPulls => msg!("notifications-actions-pulls"),
             Target::Tasks(None) => msg!("notifications-actions-tasks"),
             Target::Tasks(Some(_)) => msg!("notifications-actions-task"),
+            Target::Updates => msg!("notifications-actions-updates"),
+            Target::Storage => msg!("notifications-actions-storage"),
         }
     }
 }
@@ -455,6 +476,28 @@ pub fn draft_of(event: &Event, now: i64, lookup: &dyn Lookup) -> Option<Draft> {
             persistent: false,
             source: name,
         })
+    } else if name == crate::updates::UPDATE_READY {
+        let ready: &crate::updates::UpdateReady = event.payload()?;
+        Some(Draft {
+            description: Some(msg!("notifications-system-updateDescription")),
+            target: Some(Target::Updates),
+            ..system(
+                name,
+                Severity::Info,
+                msg!("notifications-system-update", version = ready.version.clone()),
+            )
+        })
+    } else if name == crate::startup::BACKUP_FAILED {
+        let failed: &crate::startup::BackupFailed = event.payload()?;
+        Some(Draft {
+            description: Some(error_message(failed.code)),
+            ..system(name, Severity::Error, msg!("notifications-system-backupFailed"))
+        })
+    } else if name == crate::storage::DISK_LOW {
+        Some(Draft {
+            description: Some(msg!("notifications-system-diskLowDescription")),
+            ..system(name, Severity::Warning, msg!("notifications-system-diskLow"))
+        })
     } else if name == nexora_discovery::events::COMPLETED {
         discovery_done(event.payload()?)
     } else if name == nexora_discovery::events::FAILED {
@@ -472,6 +515,21 @@ pub fn draft_of(event: &Event, now: i64, lookup: &dyn Lookup) -> Option<Draft> {
         })
     } else {
         None
+    }
+}
+
+/// What NEXORA says about itself; it opens Settings › Storage.
+fn system(source: EventName, severity: Severity, message: Msg) -> Draft {
+    Draft {
+        key: source.as_str().to_string(),
+        category: Category::System,
+        severity,
+        message,
+        many: None,
+        description: None,
+        target: Some(Target::Storage),
+        persistent: true,
+        source,
     }
 }
 

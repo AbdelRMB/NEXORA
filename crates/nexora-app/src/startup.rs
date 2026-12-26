@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use nexora_core::events::EventName;
@@ -227,6 +228,16 @@ pub struct DatabaseDamaged {
     pub code: ErrorCode,
 }
 
+/// The daily backup failed (payload: [`BackupFailed`]).
+pub const BACKUP_FAILED: EventName = EventName::new("app.backupFailed");
+
+/// Payload of [`BACKUP_FAILED`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BackupFailed {
+    /// Why.
+    pub code: ErrorCode,
+}
+
 /// Background jobs run at once.
 const JOB_SLOTS: usize = 2;
 /// How often the tasks and notes deleted long ago are removed for good.
@@ -249,6 +260,11 @@ const INTEGRITY_FIRST: Duration = Duration::from_mins(2);
 /// the first time.
 const MAINTENANCE: Duration = Duration::from_hours(24);
 const MAINTENANCE_FIRST: Duration = Duration::from_mins(10);
+
+/// How often the space left on the disk is looked at, and the wait before
+/// the first time.
+const SPACE_CHECK: Duration = Duration::from_mins(10);
+const SPACE_FIRST: Duration = Duration::from_mins(1);
 
 /// The services shared by the interface.
 #[derive(Clone, Debug)]
@@ -693,20 +709,7 @@ impl Services {
             self.terminals.clone(),
             self.settings.clone(),
         );
-        let this = self.clone();
-        let settings = self.settings.clone();
-        self.scheduler.add(
-            Task::new(
-                "db.backup",
-                || BACKUP_CHECK,
-                move |_| {
-                    this.daily_backup();
-                    Ok(())
-                },
-            )
-            .first_delay(BACKUP_FIRST)
-            .ready(move || settings.bool(definitions::BACKUP_DAILY)),
-        );
+        self.watch_storage();
         let (db, bus) = (self.db.clone(), self.bus.clone());
         self.scheduler.add(
             Task::new(
@@ -748,15 +751,6 @@ impl Services {
             || TRASH_CHECK,
             move |_| notes.purge().map(|_| ()),
         ));
-        let storage = self.storage.clone();
-        self.scheduler.add(
-            Task::new(
-                "db.maintenance",
-                || MAINTENANCE,
-                move |_| storage.maintain(nexora_core::clock::unix_millis(SystemTime::now())),
-            )
-            .first_delay(MAINTENANCE_FIRST),
-        );
         self.start_discovery();
         self.git.start_background(&self.scheduler);
         self.github.start_background(&self.scheduler);
@@ -780,6 +774,53 @@ impl Services {
             .first_delay(Duration::from_secs(90)),
         );
         self.scheduler.start(SCHEDULER_TICK);
+    }
+
+    /// The daily backup, the cleaning of the database and the space left on
+    /// its disk.
+    fn watch_storage(&self) {
+        let this = self.clone();
+        let settings = self.settings.clone();
+        let failed = AtomicBool::new(false);
+        self.scheduler.add(
+            Task::new(
+                "db.backup",
+                || BACKUP_CHECK,
+                move |_| {
+                    let made = this.daily_backup();
+                    // Tried again every hour, announced once.
+                    let failed = failed.swap(made.is_err(), Ordering::Relaxed);
+                    if let (Err(e), false) = (&made, failed) {
+                        this.bus.publish(BACKUP_FAILED, BackupFailed { code: e.code() });
+                    }
+                    made
+                },
+            )
+            .first_delay(BACKUP_FIRST)
+            .ready(move || settings.bool(definitions::BACKUP_DAILY)),
+        );
+        let storage = self.storage.clone();
+        self.scheduler.add(
+            Task::new(
+                "db.maintenance",
+                || MAINTENANCE,
+                move |_| storage.maintain(nexora_core::clock::unix_millis(SystemTime::now())),
+            )
+            .first_delay(MAINTENANCE_FIRST),
+        );
+        let storage = self.storage.clone();
+        let bus = self.bus.clone();
+        self.scheduler.add(
+            Task::new(
+                "storage.space",
+                || SPACE_CHECK,
+                move |_| {
+                    storage.check_space(&bus);
+                    Ok(())
+                },
+            )
+            .first_delay(SPACE_FIRST),
+        );
     }
 
     /// Closes the scans interrupted by the previous session, starts a scan
@@ -813,16 +854,19 @@ impl Services {
 
     /// Makes the daily backup when it is due and enabled, keeping the
     /// number of daily backups the settings ask for.
-    pub fn daily_backup(&self) {
+    ///
+    /// # Errors
+    ///
+    /// Those of the backup (`DB_*`, `DISK_FULL`).
+    pub fn daily_backup(&self) -> Result<(), AppError> {
         if !self.settings.bool(definitions::BACKUP_DAILY) {
-            return;
+            return Ok(());
         }
         let keep = usize::try_from(self.settings.int(definitions::BACKUP_KEEP)).unwrap_or(1);
-        match self.backups().daily_if_due(keep) {
-            Ok(true) => tracing::info!("daily backup made"),
-            Ok(false) => {}
-            Err(e) => tracing::warn!(error = %e, "daily backup failed"),
+        if self.backups().daily_if_due(keep)? {
+            tracing::info!("daily backup made");
         }
+        Ok(())
     }
 }
 

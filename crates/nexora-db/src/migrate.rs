@@ -58,6 +58,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     migration!("00031_plugin_packages.sql"),
     migration!("00032_forges.sql"),
     migration!("00033_sync.sql"),
+    migration!("00034_extension_notifications.sql"),
 ];
 
 /// A parsed migration.

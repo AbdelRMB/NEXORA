@@ -596,6 +596,12 @@ impl Shell {
                 self.show_subject(&opened, window, cx);
             }
             Target::Tasks(id) => self.show_tasks(id, window, cx),
+            Target::Updates => {
+                self.navigate(Route::Settings(crate::nav::SettingsSection::Updates), window, cx);
+            }
+            Target::Storage => {
+                self.navigate(Route::Settings(crate::nav::SettingsSection::Storage), window, cx);
+            }
             Target::GitHubSettings => {
                 self.navigate(Route::Settings(crate::nav::SettingsSection::GitHub), window, cx);
             }

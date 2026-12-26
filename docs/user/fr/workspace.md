@@ -24,7 +24,7 @@ Il est fait de widgets : projets récents, Git, tâches, notes, GitHub, statisti
 
 ## Notifications
 
-La cloche en haut garde les notifications des 30 derniers jours. *Paramètres › Notifications* choisit, pour chaque type, si elle s’affiche dans la fenêtre, dans Windows ou pas du tout, et quand ne pas vous déranger.
+La cloche en haut garde les notifications des 30 derniers jours. *Paramètres › Notifications* choisit, pour chaque type, si elle s’affiche dans la fenêtre, dans Windows ou pas du tout, et quand ne pas vous déranger. NEXORA prévient aussi quand une mise à jour est prête, quand une sauvegarde a échoué et quand le disque est presque plein.
 
 ## Statistiques
 

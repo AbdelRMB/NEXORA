@@ -571,3 +571,4 @@ settings-privacy-statsConfirm = Turn off and erase
 settings-privacy-statsForget = What was measured is erased and cannot be recovered.
 settings-keys-privacy-checkDependencies = Check the dependencies online
 settings-keyDescriptions-privacy-checkDependencies = When you ask for it, the names and versions of the dependencies of a project are sent to deps.dev (Google).
+settings-keys-notifications-system = Notifications: NEXORA

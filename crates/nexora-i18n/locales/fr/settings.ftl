@@ -571,3 +571,4 @@ settings-privacy-statsConfirm = Désactiver et effacer
 settings-privacy-statsForget = Ce qui a été mesuré est effacé et ne pourra pas être récupéré.
 settings-keys-privacy-checkDependencies = Vérifier les dépendances en ligne
 settings-keyDescriptions-privacy-checkDependencies = Quand vous le demandez, les noms et versions des dépendances d’un projet sont envoyés à deps.dev (Google).
+settings-keys-notifications-system = Notifications : NEXORA

@@ -24,7 +24,7 @@ It is made of widgets: recent projects, Git, tasks, notes, GitHub, statistics…
 
 ## Notifications
 
-The bell at the top keeps the notifications of the last 30 days. *Settings › Notifications* chooses, for each kind, whether it shows in the window, in Windows, or not at all, and when not to disturb you.
+The bell at the top keeps the notifications of the last 30 days. *Settings › Notifications* chooses, for each kind, whether it shows in the window, in Windows, or not at all, and when not to disturb you. NEXORA also tells you when an update is ready, when a backup failed and when the disk is almost full.
 
 ## Statistics
 

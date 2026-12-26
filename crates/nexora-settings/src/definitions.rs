@@ -179,6 +179,8 @@ pub const NOTIFY_TASKS: &str = "notifications.tasks";
 pub const NOTIFY_DISCOVERY: &str = "notifications.discovery";
 /// See [`NOTIFY_GIT`].
 pub const NOTIFY_EXTENSIONS: &str = "notifications.extensions";
+/// See [`NOTIFY_GIT`].
+pub const NOTIFY_SYSTEM: &str = "notifications.system";
 /// Notifications of Windows even while the window of NEXORA is used.
 pub const NOTIFY_SYSTEM_ALWAYS: &str = "notifications.systemAlways";
 /// Do not disturb: notifications only go to the notification centre.
@@ -395,6 +397,7 @@ pub fn all() -> Vec<Definition> {
         channels(NOTIFY_TERMINAL),
         channels(NOTIFY_TASKS),
         channels(NOTIFY_DISCOVERY),
+        channels(NOTIFY_SYSTEM),
         channels(NOTIFY_EXTENSIONS),
         boolean(NOTIFY_SYSTEM_ALWAYS, false, "notifications"),
         boolean(DO_NOT_DISTURB, false, "notifications"),

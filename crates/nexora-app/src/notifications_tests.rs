@@ -469,3 +469,62 @@ fn an_exported_text_is_never_a_formula() {
         "\u{feff}\"'=1+1\",\"a \"\"b\"\", c\"\r\n\"line\nnext\"\r\n"
     );
 }
+
+#[test]
+fn what_nexora_says_about_itself_is_kept() {
+    use crate::startup::{BACKUP_FAILED, BackupFailed};
+    use crate::updates::{UPDATE_READY, UpdateReady};
+    let fake = Fake::default();
+    let ready = UpdateReady {
+        version: "9.0.0".into(),
+    };
+    let drafts = [
+        draft_of(&event(UPDATE_READY, ready), 0, &fake).unwrap(),
+        draft_of(
+            &event(
+                BACKUP_FAILED,
+                BackupFailed {
+                    code: ErrorCode::DiskFull,
+                },
+            ),
+            0,
+            &fake,
+        )
+        .unwrap(),
+        draft_of(&event(crate::storage::DISK_LOW, ()), 0, &fake).unwrap(),
+    ];
+    let targets = drafts.each_ref().map(|d| d.target.clone().unwrap());
+    assert_eq!(targets, [Target::Updates, Target::Storage, Target::Storage]);
+    let dir = tempfile::tempdir().unwrap();
+    let db = Arc::new(Db::open(&dir.path().join("t.db")).unwrap());
+    nexora_db::migrate::migrate(&db, &dir.path().join("b"), std::time::SystemTime::now()).unwrap();
+    for draft in drafts {
+        assert!(draft.persistent);
+        assert_eq!(draft.category, Category::System);
+        for n in Batcher::default().push(draft, 1) {
+            store(&db, &n).unwrap();
+        }
+    }
+    let kept = Center::new(db, Bus::new(Arc::new(SystemClock)))
+        .list(Some(Category::System), false, 10)
+        .unwrap();
+    assert_eq!(kept.len(), 3);
+    assert!(kept.iter().all(|n| n.target.is_some() && n.description.is_some()));
+}
+
+/// The table refuses a category it does not know.
+#[test]
+fn the_database_takes_every_category() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(&dir.path().join("t.db")).unwrap();
+    nexora_db::migrate::migrate(&db, &dir.path().join("b"), std::time::SystemTime::now()).unwrap();
+    for category in Category::ALL {
+        let draft = Draft {
+            category,
+            ..draft_of(&git("pull", Some(ErrorCode::GitConflict)), 0, &Fake::default()).unwrap()
+        };
+        for n in Batcher::default().push(draft, 1) {
+            store(&db, &n).unwrap();
+        }
+    }
+}

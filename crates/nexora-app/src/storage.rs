@@ -6,12 +6,21 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use nexora_core::{AppError, ErrorCode};
+use nexora_core::{AppError, Bus, ErrorCode, EventName};
 use nexora_db::{Db, DbResultExt, queries as q};
 use nexora_platform::paths::AppPaths;
 use nexora_secrets::Store;
 use nexora_settings::Registry;
+
+/// The disk of the data is nearly full; payload `()`.
+pub const DISK_LOW: EventName = EventName::new("storage.diskLow");
+
+/// Less space left than this on the disk of the data is announced, in bytes.
+const LOW_SPACE: u64 = 1024 * 1024 * 1024;
+/// It is announced again only once this much was free in between.
+const ENOUGH_SPACE: u64 = 2 * LOW_SPACE;
 
 /// Largest cache of the answers of GitHub; the oldest go first.
 const GITHUB_CACHE_MAX: i64 = 64 * 1024 * 1024;
@@ -45,6 +54,8 @@ pub struct Storage {
     settings: Arc<Registry>,
     vault: Arc<Store>,
     projects: Arc<nexora_projects::Repository>,
+    /// The lack of space was announced.
+    low: Arc<AtomicBool>,
 }
 
 impl Storage {
@@ -63,6 +74,7 @@ impl Storage {
             settings,
             vault,
             projects,
+            low: Arc::default(),
         }
     }
 
@@ -118,6 +130,25 @@ impl Storage {
             .with_writer(|conn| conn.execute_batch("PRAGMA optimize;").db())?;
         tracing::debug!(activity, runs, cache, "database maintained");
         Ok(())
+    }
+
+    /// Publishes [`DISK_LOW`] when little space is left on the disk of the
+    /// data, once until there is enough again.
+    pub fn check_space(&self, bus: &Bus) {
+        if let Some(free) = nexora_platform::system::free_space(&self.paths.data)
+            && self.is_low(free)
+        {
+            tracing::warn!(free, "little space left on the disk of the data");
+            bus.publish(DISK_LOW, ());
+        }
+    }
+
+    /// Whether to announce that `free` bytes are left.
+    fn is_low(&self, free: u64) -> bool {
+        if free >= ENOUGH_SPACE {
+            self.low.store(false, Ordering::Relaxed);
+        }
+        free < LOW_SPACE && !self.low.swap(true, Ordering::Relaxed)
     }
 
     /// Forgets every answer of GitHub; they are asked again when needed.
@@ -382,6 +413,21 @@ mod tests {
         std::fs::write(Path::new(&dir).join("mine.txt"), "x").unwrap();
         erase(&paths, &vault).unwrap();
         assert_eq!(children(Path::new(&dir)).count(), 1);
+    }
+
+    #[test]
+    fn little_space_left_is_told_once_until_there_is_enough() {
+        let dir = tempfile::tempdir().unwrap();
+        let services = crate::startup::start(paths(dir.path())).unwrap();
+        let storage = &services.storage;
+        assert!(!storage.is_low(LOW_SPACE));
+        assert!(storage.is_low(LOW_SPACE - 1));
+        assert!(!storage.is_low(LOW_SPACE - 1), "told already");
+        assert!(!storage.is_low(LOW_SPACE + 1));
+        assert!(!storage.is_low(10), "still not enough in between");
+        assert!(!storage.is_low(ENOUGH_SPACE));
+        assert!(storage.is_low(10));
+        assert!(nexora_platform::system::free_space(dir.path()).is_some_and(|free| free > 0));
     }
 
     #[test]
