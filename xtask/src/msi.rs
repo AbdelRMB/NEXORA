@@ -43,6 +43,50 @@ const TEST: Product = Product {
     user: true,
 };
 
+/// NEXORA among the applications of "Open with", as the NSIS installer
+/// writes it: key, name and value.
+fn opens(product: &Product) -> Vec<(String, String, String)> {
+    let id = files_id(product.scheme);
+    let command = "\"[#App]\" --file \"%1\"";
+    let capabilities = format!(r"Software\{}\Capabilities", product.name);
+    let class = format!(r"Software\Classes\{id}");
+    let folder = format!(r"Software\Classes\Directory\shell\{}", product.scheme);
+    let row = |key: String, name: &str, value: &str| (key, name.to_string(), value.to_string());
+    let mut rows = vec![
+        row(class.clone(), "", "Text file"),
+        row(format!(r"{class}\DefaultIcon"), "", "[#App],0"),
+        row(format!(r"{class}\shell\open\command"), "", command),
+        row(capabilities.clone(), "ApplicationName", product.name),
+        row(
+            capabilities.clone(),
+            "ApplicationDescription",
+            "Code and text editor",
+        ),
+        row(
+            r"Software\RegisteredApplications".into(),
+            product.name,
+            &capabilities,
+        ),
+        row(folder.clone(), "", &format!("Open with {}", product.name)),
+        row(folder.clone(), "Icon", "[#App],0"),
+        row(format!(r"{folder}\command"), "", command),
+    ];
+    for ext in crate::opens::TYPES {
+        rows.push(row(format!(r"Software\Classes\.{ext}\OpenWithProgids"), &id, ""));
+        rows.push(row(
+            format!(r"{capabilities}\FileAssociations"),
+            &format!(".{ext}"),
+            &id,
+        ));
+    }
+    rows
+}
+
+/// The class of the files opened with the product of the links `scheme`.
+pub fn files_id(scheme: &str) -> String {
+    format!("{scheme}.file")
+}
+
 const EXE: &str = "nexora.exe";
 /// The uninstall key of the NSIS installer (`build/windows/nexora.nsi`).
 const NSIS_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXORANEXORA";
@@ -360,6 +404,12 @@ fn build(
             "Main".into(),
         ]
     };
+    let mut opens = opens(product);
+    let mut values = Vec::new();
+    for (index, (key, name, text)) in opens.drain(..).enumerate() {
+        let name = if name.is_empty() { Value::Null } else { name.into() };
+        values.push(value(&format!("Open{index}"), key, name, text));
+    }
     table(
         "Registry",
         vec![
@@ -370,7 +420,7 @@ fn build(
             text("Value").nullable().localizable().formatted_string(0),
             text("Component_").id_string(72),
         ],
-        vec![
+        [
             value(
                 "Scheme",
                 links.clone(),
@@ -391,7 +441,10 @@ fn build(
                 Value::Null,
                 "\"[#App]\" --open \"%1\"".into(),
             ),
-        ],
+        ]
+        .into_iter()
+        .chain(values)
+        .collect(),
     )?;
     table(
         "Shortcut",

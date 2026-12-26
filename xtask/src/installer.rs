@@ -88,6 +88,7 @@ fn play_package(root: &Path) -> Result<(), String> {
             registry(&format!(r"{links}\shell\open\command"), "") == Some(command),
             "the command of the links of the package",
         )?;
+        expect_opens(msi::test_scheme(), &exe)?;
         let others = PACKAGE_VERSIONS.iter().filter(|v| *v != version);
         check(
             installed_package(version) && others.into_iter().all(|v| !installed_package(v)),
@@ -105,7 +106,8 @@ fn play_package(root: &Path) -> Result<(), String> {
     check(
         registry(&links, "URL Protocol").is_none() && !installed_package(last),
         "nothing left in the registry",
-    )
+    )?;
+    expect_no_opens(msi::test_scheme())
 }
 
 /// Runs Windows Installer without any window; its exit code.
@@ -214,7 +216,8 @@ impl Bench {
         check(
             registry(&format!(r"{LINKS}\shell\open\command"), "") == Some(command),
             "the command of the links",
-        )
+        )?;
+        expect_opens("nexora-test", &exe)
     }
 
     fn expect_removed(&self) -> Result<(), String> {
@@ -223,8 +226,36 @@ impl Bench {
         check(
             registry(LINKS, "URL Protocol").is_none() && registry(UNINSTALL, "Links").is_none(),
             "no registry key left",
-        )
+        )?;
+        expect_no_opens("nexora-test")
     }
+}
+
+/// NEXORA is offered for the files and the folders.
+fn expect_opens(scheme: &str, exe: &Path) -> Result<(), String> {
+    let id = msi::files_id(scheme);
+    let command = Some(format!("\"{}\" --file \"%1\"", exe.display()));
+    let classes = r"HKCU\Software\Classes";
+    check(
+        registry(&format!(r"{classes}\{id}\shell\open\command"), "") == command
+            && registry(&format!(r"{classes}\Directory\shell\{scheme}\command"), "") == command,
+        "the command of the files and the folders",
+    )?;
+    check(
+        registry(&format!(r"{classes}\.txt\OpenWithProgids"), &id).is_some(),
+        "the choice in Open with",
+    )
+}
+
+fn expect_no_opens(scheme: &str) -> Result<(), String> {
+    let id = msi::files_id(scheme);
+    let classes = r"HKCU\Software\Classes";
+    check(
+        registry(&format!(r"{classes}\{id}\shell\open\command"), "").is_none()
+            && registry(&format!(r"{classes}\Directory\shell\{scheme}\command"), "").is_none()
+            && registry(&format!(r"{classes}\.txt\OpenWithProgids"), &id).is_none(),
+        "nothing left in Open with",
+    )
 }
 
 fn check(ok: bool, what: &str) -> Result<(), String> {

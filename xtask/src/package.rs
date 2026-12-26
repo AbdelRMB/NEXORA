@@ -183,6 +183,8 @@ pub fn installer(version: &str, user: bool) -> Result<PathBuf, String> {
 
 /// Builds the installer `out` of `binary`, with more NSIS `defines`.
 pub fn make(version: &str, binary: &Path, out: &Path, defines: &[&str]) -> Result<(), String> {
+    let types = tools::root().join("target").join("open-types.nsh");
+    std::fs::write(&types, crate::opens::nsis()).map_err(|e| format!("{}: {e}", types.display()))?;
     let mut cmd = Command::new(makensis()?);
     cmd.arg("/V2")
         .arg("/WX")
@@ -191,6 +193,7 @@ pub fn make(version: &str, binary: &Path, out: &Path, defines: &[&str]) -> Resul
         .arg(format!("/DVERSION={version}"))
         .arg(format!("/DBINARY={}", binary.display()))
         .arg(format!("/DOUTFILE={}", out.display()))
+        .arg(format!("/DTYPES={}", types.display()))
         .args(defines.iter().map(|d| format!("/D{d}")));
     if let Some(command) = sign_command()? {
         let quoted: Vec<String> = command.iter().map(|a| format!("\"{a}\"")).collect();

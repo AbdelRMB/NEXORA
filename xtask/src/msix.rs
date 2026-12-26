@@ -282,6 +282,10 @@ fn manifest(identity: &Identity, version: &str) -> String {
     let languages = DESCRIPTIONS
         .map(|(language, _)| format!("    <Resource Language=\"{language}\"/>\n"))
         .concat();
+    let types = crate::opens::TYPES
+        .iter()
+        .map(|ext| format!("              <uap:FileType>.{ext}</uap:FileType>\n"))
+        .collect::<String>();
     let (name, publisher, publisher_name) = (
         escape(&identity.name),
         escape(&identity.publisher),
@@ -316,6 +320,12 @@ fn manifest(identity: &Identity, version: &str) -> String {
       <Extensions>
         <uap3:Extension Category="windows.protocol">
           <uap3:Protocol Name="nexora" Parameters="--open &quot;%1&quot;"/>
+        </uap3:Extension>
+        <uap3:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="text" Parameters="--file &quot;%1&quot;">
+            <uap:SupportedFileTypes>
+{types}            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
         </uap3:Extension>
         <desktop:Extension Category="windows.startupTask" Executable="nexora.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="NexoraStartup" Enabled="false" DisplayName="NEXORA"/>

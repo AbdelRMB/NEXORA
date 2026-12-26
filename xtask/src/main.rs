@@ -13,6 +13,7 @@ mod layers;
 mod licenses;
 mod msi;
 mod msix;
+mod opens;
 mod package;
 mod release;
 mod sbom;

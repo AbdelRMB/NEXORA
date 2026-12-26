@@ -48,6 +48,23 @@ SetCompressor /SOLID lzma
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\NEXORA${PRODUCT}"
 ; The links that open a page of NEXORA, for this user or this computer.
 !define LINKS_KEY "Software\Classes\${SCHEME}"
+; NEXORA in "Open with", in the default applications and on the folders.
+!define FILES_ID "${SCHEME}.file"
+!define FILES_KEY "Software\Classes\${FILES_ID}"
+!define FOLDER_KEY "Software\Classes\Directory\shell\${SCHEME}"
+!define PRODUCT_KEY "Software\${PRODUCT}"
+!define CAPABILITIES "${PRODUCT_KEY}\Capabilities"
+; AddTypes and RemoveTypes, written by xtask (`opens.rs`).
+!include "${TYPES}"
+
+!macro RemoveOpen
+    !insertmacro RemoveTypes
+    DeleteRegKey ${ROOT} "${FILES_KEY}"
+    DeleteRegKey ${ROOT} "${FOLDER_KEY}"
+    DeleteRegKey ${ROOT} "${CAPABILITIES}"
+    DeleteRegKey /ifempty ${ROOT} "${PRODUCT_KEY}"
+    DeleteRegValue ${ROOT} "Software\RegisteredApplications" "${PRODUCT}"
+!macroend
 !ifdef SIGN
     !uninstfinalize '${SIGN} "%1"' = 0
 !endif
@@ -113,6 +130,16 @@ LangString Links ${LANG_ENGLISH} "Links to ${PRODUCT}"
 LangString Links ${LANG_FRENCH} "Liens vers ${PRODUCT}"
 LangString LinksAbout ${LANG_ENGLISH} "Opens the ${SCHEME}:// links, which show a project or a page of ${PRODUCT}."
 LangString LinksAbout ${LANG_FRENCH} "Ouvre les liens ${SCHEME}://, qui montrent un projet ou une page de ${PRODUCT}."
+LangString Open ${LANG_ENGLISH} "Open files with ${PRODUCT}"
+LangString Open ${LANG_FRENCH} "Ouvrir les fichiers avec ${PRODUCT}"
+LangString OpenAbout ${LANG_ENGLISH} "Offers ${PRODUCT} for text files, code and folders in the Explorer. Your default applications do not change."
+LangString OpenAbout ${LANG_FRENCH} "Propose ${PRODUCT} pour les fichiers texte, le code et les dossiers dans l'Explorateur. Vos applications par défaut ne changent pas."
+LangString OpenFolder ${LANG_ENGLISH} "Open with ${PRODUCT}"
+LangString OpenFolder ${LANG_FRENCH} "Ouvrir avec ${PRODUCT}"
+LangString TextFile ${LANG_ENGLISH} "Text file"
+LangString TextFile ${LANG_FRENCH} "Fichier texte"
+LangString Editor ${LANG_ENGLISH} "Code and text editor"
+LangString Editor ${LANG_FRENCH} "Éditeur de code et de texte"
 LangString Required ${LANG_ENGLISH} "The application and its shortcut in the Start menu."
 LangString Required ${LANG_FRENCH} "L'application et son raccourci dans le menu Démarrer."
 LangString DataTitle ${LANG_ENGLISH} "Your data"
@@ -185,6 +212,9 @@ Section "${PRODUCT}" SecApp
     ; Replaced by the section of the links when it is selected.
     WriteRegStr ${ROOT} "${UNINST_KEY}" "Links" "0"
     DeleteRegKey ${ROOT} "${LINKS_KEY}"
+    ; The same for "Open with".
+    WriteRegStr ${ROOT} "${UNINST_KEY}" "Open" "0"
+    !insertmacro RemoveOpen
 SectionEnd
 
 Section "$(Desktop)" SecDesktop
@@ -198,6 +228,21 @@ Section "$(Links)" SecLinks
     WriteRegStr ${ROOT} "${LINKS_KEY}\DefaultIcon" "" "$INSTDIR\${EXE},0"
     WriteRegStr ${ROOT} "${LINKS_KEY}\shell\open\command" "" '"$INSTDIR\${EXE}" --open "%1"'
     WriteRegStr ${ROOT} "${UNINST_KEY}" "Links" "1"
+SectionEnd
+
+Section "$(Open)" SecOpen
+    ; One more choice: the default applications of the user are not touched.
+    WriteRegStr ${ROOT} "${FILES_KEY}" "" "$(TextFile)"
+    WriteRegStr ${ROOT} "${FILES_KEY}\DefaultIcon" "" "$INSTDIR\${EXE},0"
+    WriteRegStr ${ROOT} "${FILES_KEY}\shell\open\command" "" '"$INSTDIR\${EXE}" --file "%1"'
+    WriteRegStr ${ROOT} "${CAPABILITIES}" "ApplicationName" "${PRODUCT}"
+    WriteRegStr ${ROOT} "${CAPABILITIES}" "ApplicationDescription" "$(Editor)"
+    WriteRegStr ${ROOT} "Software\RegisteredApplications" "${PRODUCT}" "${CAPABILITIES}"
+    WriteRegStr ${ROOT} "${FOLDER_KEY}" "" "$(OpenFolder)"
+    WriteRegStr ${ROOT} "${FOLDER_KEY}" "Icon" "$INSTDIR\${EXE},0"
+    WriteRegStr ${ROOT} "${FOLDER_KEY}\command" "" '"$INSTDIR\${EXE}" --file "%1"'
+    !insertmacro AddTypes
+    WriteRegStr ${ROOT} "${UNINST_KEY}" "Open" "1"
 SectionEnd
 
 ; Windows keeps the icons it has drawn: an update with another icon would
@@ -247,12 +292,17 @@ Function .onInit
     ${If} $0 == "0"
         !insertmacro UnselectSection ${SecLinks}
     ${EndIf}
+    ReadRegStr $0 ${ROOT} "${UNINST_KEY}" "Open"
+    ${If} $0 == "0"
+        !insertmacro UnselectSection ${SecOpen}
+    ${EndIf}
 FunctionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
     !insertmacro MUI_DESCRIPTION_TEXT ${SecApp} "$(Required)"
     !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "$(DesktopAbout)"
     !insertmacro MUI_DESCRIPTION_TEXT ${SecLinks} "$(LinksAbout)"
+    !insertmacro MUI_DESCRIPTION_TEXT ${SecOpen} "$(OpenAbout)"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 ; "1": the data of the user go too.
@@ -336,6 +386,7 @@ Section "Uninstall"
     Delete "$DESKTOP\${PRODUCT}.lnk"
     DeleteRegKey ${ROOT} "${UNINST_KEY}"
     DeleteRegKey ${ROOT} "${LINKS_KEY}"
+    !insertmacro RemoveOpen
     ; Start with Windows (Settings > General), written by the application.
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCT}"
     ; The name and icon of the notifications of Windows, idem.
