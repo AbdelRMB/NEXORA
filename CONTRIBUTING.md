@@ -36,7 +36,7 @@ Le titulaire est libre d'accepter, de modifier ou de refuser toute contribution.
 2. Créez une branche nommée `feat/…`, `fix/…`, `docs/…`, `refactor/…`, `chore/…` ou `security/…`.
 3. Rattachez la Pull Request à cette issue (pied de commit `Refs: #12`).
 4. Respectez la convention [Conventional Commits](https://www.conventionalcommits.org/fr/v1.0.0/) : `<type>(<portée>): <description>`, en français, à l'impératif.
-5. Lancez `cargo xtask lint` et `cargo xtask test` (voir le [README](./README.md#compiler)).
+5. Lancez `cargo xtask lint` et `cargo xtask test` (voir le [README](./README.fr.md#compiler)).
 6. Vérifiez qu'aucun secret ni aucune donnée personnelle n'est inclus dans vos commits.
 7. Mettez à jour [Documentation.md](./Documentation.md) si votre modification change un comportement.
 8. Ouvrez la Pull Request en décrivant le changement et la façon de le tester.

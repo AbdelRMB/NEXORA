@@ -1,143 +1,145 @@
 <div align="center">
 
-<img src="./crates/nexora-app/resources/appicon.svg" width="136" alt="Logo de NEXORA : un N en ruban plié, traversé par quatre lignes de couleur">
+<img src="./crates/nexora-app/resources/appicon.svg" width="136" alt="NEXORA logo: an N made of a folded ribbon, crossed by four coloured lines">
 
 # NEXORA
 
-**Tous vos projets de développement dans une seule application Windows.**
+**All your development projects in a single Windows app.**
 
-Git, GitHub, terminaux, éditeur, tâches et notes, réunis autour de chaque projet.
+Git, GitHub, terminals, editor, tasks and notes, gathered around each project.
 
-[![Windows 10 et 11](https://img.shields.io/badge/Windows-10_et_11-7472f0?style=flat-square&labelColor=0e0f11)](#installer)
-[![Écrit en Rust](https://img.shields.io/badge/Rust-interface_native-7472f0?style=flat-square&labelColor=0e0f11)](#sous-le-capot)
-[![Licence PolyForm Strict 1.0.0](https://img.shields.io/badge/licence-PolyForm_Strict-7472f0?style=flat-square&labelColor=0e0f11)](#licence)
+[![Windows 10 and 11](https://img.shields.io/badge/Windows-10_and_11-7472f0?style=flat-square&labelColor=0e0f11)](#install)
+[![Written in Rust](https://img.shields.io/badge/Rust-native_interface-7472f0?style=flat-square&labelColor=0e0f11)](#under-the-hood)
+[![PolyForm Strict 1.0.0 licence](https://img.shields.io/badge/licence-PolyForm_Strict-7472f0?style=flat-square&labelColor=0e0f11)](#licence)
 
-**[Télécharger](https://nexora.abdelrahimriche.com)** · [Guide](./docs/user/fr/README.md) · [English guide](./docs/user/en/README.md) · [Nouveautés](./CHANGELOG.md) · [Signaler un bug](https://github.com/AbdelRMB/NEXORA/issues/new/choose)
+**English** · [Français](./README.fr.md)
+
+**[Download](https://nexora.abdelrahimriche.com)** · [User guide](./docs/user/en/README.md) · [What's new (French)](./CHANGELOG.md) · [Report a bug](https://github.com/AbdelRMB/NEXORA/issues/new/choose)
 
 <br>
 
-<img src="./docs/screenshots/git-fr.png" alt="La page Git d'un projet : les fichiers modifiés, le diff et le commit">
+<img src="./docs/screenshots/git-en.png" alt="The Git page of a project: changed files, diff and commit">
 
 </div>
 
-## Pourquoi NEXORA
+## Why NEXORA
 
-Un projet, c'est un dépôt Git, une page GitHub, deux ou trois terminaux, un éditeur, une liste de tâches et des notes. D'habitude, chacun vit dans sa fenêtre et aucun ne connaît les autres.
+A project is a Git repository, a GitHub page, two or three terminals, an editor, a to-do list and some notes. Usually each one lives in its own window, and none of them knows about the others.
 
-NEXORA les réunit. Il retrouve les dépôts déjà présents sur vos disques, puis donne à chaque projet son espace : vous l'ouvrez, tout est là. Vous passez à un autre, les terminaux du premier continuent de tourner.
+NEXORA brings them together. It finds the repositories already on your drives, then gives each project its own space: open it, and everything is there. Switch to another one, and the terminals of the first keep running.
 
-Il répond à trois questions :
+It answers three questions:
 
-- **Où en sont mes projets ?** Les modifications oubliées, les commits jamais poussés, les branches en retard.
-- **Qu'est-ce que je dois faire ?** Les tâches du jour, les pull requests à relire.
-- **Où est-ce que je m'étais arrêté ?** Les projets, les terminaux et la disposition reviennent comme avant.
+- **Where do my projects stand?** Forgotten changes, commits never pushed, branches that are behind.
+- **What do I have to do?** Today's tasks, the pull requests to review.
+- **Where did I stop?** Projects, terminals and layout come back as you left them.
 
-NEXORA ne remplace pas votre IDE. Son éditeur suffit pour une retouche ; pour le reste, il ouvre le vôtre au bon endroit.
+NEXORA does not replace your IDE. Its editor is enough for a quick change; for everything else, it opens yours in the right place.
 
-## Ce qu'il sait faire
+## What it can do
 
-### Retrouver tous vos projets
+### Find all your projects
 
-NEXORA parcourt vos disques en lecture seule et dresse la liste de vos dépôts : langage, branche, état Git, lien GitHub. Vous pouvez limiter la recherche à certains dossiers.
+NEXORA scans your drives, read-only, and lists your repositories: language, branch, Git status, GitHub link. You can limit the search to some folders.
 
-![La liste des projets](./docs/screenshots/projects-fr.png)
+![The list of projects](./docs/screenshots/projects-en.png)
 
-### Travailler avec Git et GitHub
+### Work with Git and GitHub
 
-- **Git** : diff coloré, commit, push et pull, branches, stashes, historique en graphe, résolution des conflits. Merge, rebase et reset montrent ce qu'ils vont changer avant d'agir.
-- **GitHub** : pull requests et relecture, issues, Actions avec leurs journaux, releases, administration d'un dépôt.
+- **Git**: coloured diff, commit, push and pull, branches, stashes, history as a graph, conflict resolution. Merge, rebase and reset show what they will change before they do it.
+- **GitHub**: pull requests and reviews, issues, Actions with their logs, releases, repository administration.
 
-### Garder ses terminaux à portée de main
+### Keep your terminals at hand
 
-PowerShell, invite de commandes, Git Bash et WSL, en onglets ou côte à côte, ouverts dans le bon dossier. Les commandes enregistrées se lancent en un clic, après votre accord.
+PowerShell, Command Prompt, Git Bash and WSL, in tabs or side by side, opened in the right folder. Saved commands run in one click, once you agree.
 
-![Un terminal dans un projet](./docs/screenshots/terminals-fr.png)
+![A terminal in a project](./docs/screenshots/terminals-en.png)
 
-### Modifier un fichier sans changer de fenêtre
+### Edit a file without changing windows
 
-Coloration, curseurs multiples, deux volets et marge Git. Avec un serveur de langage installé, vous avez aussi la complétion, les erreurs et le renommage.
+Syntax highlighting, multiple cursors, two panes and a Git gutter. With a language server installed, you also get completion, errors and renaming.
 
-![L'éditeur](./docs/screenshots/files-fr.png)
+![The editor](./docs/screenshots/files-en.png)
 
-### Suivre son travail
+### Keep track of your work
 
-Les tâches s'affichent en liste, en Kanban ou en calendrier. Les notes s'écrivent en Markdown. Les unes et les autres se relient à un projet ou à un commit.
+See your tasks as a list, a Kanban board or a calendar. Write your notes in Markdown. Link either to a project or a commit.
 
-![Les tâches](./docs/screenshots/tasks-fr.png)
+![The tasks](./docs/screenshots/tasks-en.png)
 
-### Et aussi
+### And also
 
 | | |
 |---|---|
-| **Palette `Ctrl+K`** | Projets, fichiers, commandes, tâches, notes et commits, depuis le clavier |
-| **Espaces de travail** | Un ensemble de projets et de terminaux par contexte : travail, perso, client |
-| **Snippets** | Vos morceaux de code, avec variables |
-| **Environnements** | Les versions de Node, Python, Rust, Go ou Java installées, et celles que le projet attend |
-| **Modules au choix** | Docker, Kubernetes, bases de données, GitLab et Bitbucket |
-| **Requêtes HTTP** | Un client API par projet, avec import OpenAPI |
-| **Extensions** | Un catalogue signé, ou [la vôtre](https://nexora.abdelrahimriche.com/developers/) |
-| **Synchronisation** | Entre vos ordinateurs ou en équipe, par un dossier chiffré |
-| **Apparence** | Thème sombre ou clair, couleur d'accent, français et anglais |
+| **`Ctrl+K` palette** | Projects, files, commands, tasks, notes and commits, from the keyboard |
+| **Workspaces** | A set of projects and terminals for each context: work, personal, client |
+| **Snippets** | Your pieces of code, with variables |
+| **Environments** | The versions of Node, Python, Rust, Go or Java you have, and those the project expects |
+| **Optional modules** | Docker, Kubernetes, databases, GitLab and Bitbucket |
+| **HTTP requests** | An API client for each project, with OpenAPI import |
+| **Extensions** | A signed catalogue, or [your own](https://nexora.abdelrahimriche.com/developers/) |
+| **Synchronization** | Between your computers or within a team, through an encrypted folder |
+| **Appearance** | Dark or light theme, accent colour, English and French |
 
-## Vos données restent chez vous
+## Your data stays with you
 
-- **Aucune télémétrie**, et aucun compte à créer. La connexion à GitHub est facultative.
-- **Tout est local** : une base SQLite sur votre ordinateur, sauvegardée chaque jour.
-- **Vos connexions sont dans le coffre de Windows**, jamais dans la base ni dans les journaux.
-- **Rien ne s'exécute dans votre dos** : une commande enregistrée ou une extension demande d'abord votre accord.
-- **Les mises à jour sont signées** : une mise à jour modifiée est refusée.
+- **No telemetry**, and no account to create. Connecting to GitHub is optional.
+- **Everything is local**: an SQLite database on your computer, backed up every day.
+- **Your credentials are in the Windows vault**, never in the database or the logs.
+- **Nothing runs behind your back**: a saved command or an extension asks for your agreement first.
+- **Updates are signed**: a tampered update is refused.
 
-Le détail est dans la page [Confidentialité](./docs/user/fr/privacy.md) du guide.
+The details are on the [Privacy](./docs/user/en/privacy.md) page of the guide.
 
-## Installer
+## Install
 
-1. Téléchargez NEXORA sur **[nexora.abdelrahimriche.com](https://nexora.abdelrahimriche.com)**.
-2. Installez [Git pour Windows](https://git-scm.com/download/win) si vous ne l'avez pas.
-3. Ouvrez NEXORA : la recherche de vos projets commence toute seule.
+1. Download NEXORA from **[nexora.abdelrahimriche.com](https://nexora.abdelrahimriche.com)**.
+2. Install [Git for Windows](https://git-scm.com/download/win) if you do not have it.
+3. Open NEXORA: it starts looking for your projects by itself.
 
-Il faut Windows 10 (version 1809 ou plus récente) ou Windows 11, en 64 bits.
+You need Windows 10 (version 1809 or later) or Windows 11, 64-bit.
 
 > [!NOTE]
-> NEXORA est une **pré-version**, essayée surtout sous Windows 11. L'installateur n'est pas encore signé : Windows peut afficher un avertissement. Une version pour le Microsoft Store est en préparation ; Linux et macOS viendront plus tard.
+> NEXORA is a **pre-release**, tested mostly on Windows 11. The installer is not signed yet, so Windows may show a warning. A Microsoft Store version is in preparation; Linux and macOS will come later.
 
-## Sous le capot
+## Under the hood
 
-NEXORA est écrit en **Rust**. Son interface est dessinée par la carte graphique avec [GPUI](https://www.gpui.rs), sans navigateur embarqué.
+NEXORA is written in **Rust**. Its interface is drawn by the graphics card with [GPUI](https://www.gpui.rs), with no embedded browser.
 
-| Partie | Technologie |
+| Part | Technology |
 |---|---|
 | Interface | GPUI |
-| Données | SQLite |
-| Git | Le Git installé sur votre ordinateur |
-| Terminaux | ConPTY et `alacritty_terminal` |
-| Coloration du code | `tree-sitter` |
-| Extensions | WebAssembly, isolées, avec permissions |
-| Traductions | Fluent |
+| Data | SQLite |
+| Git | The Git installed on your computer |
+| Terminals | ConPTY and `alacritty_terminal` |
+| Syntax highlighting | `tree-sitter` |
+| Extensions | WebAssembly, isolated, with permissions |
+| Translations | Fluent |
 
-Chaque domaine a son crate dans [`crates/`](./crates). L'architecture et toutes les commandes sont décrites dans [Documentation.md](./Documentation.md).
+Each domain has its own crate in [`crates/`](./crates). The architecture and every command are described in [Documentation.md](./Documentation.md) (in French).
 
-### Compiler
+### Build
 
-Il faut [Rust](https://rustup.rs), les Build Tools de Visual Studio (C++ et SDK Windows) et Git 2.40 ou plus récent.
+You need [Rust](https://rustup.rs), the Visual Studio Build Tools (C++ and Windows SDK) and Git 2.40 or later.
 
 ```powershell
 git clone https://github.com/AbdelRMB/NEXORA.git
 cd NEXORA
-cargo xtask doctor    # vérifie les outils
-cargo xtask dev       # lance la version de développement
-cargo xtask build     # crée target/release/nexora.exe
+cargo xtask doctor    # checks the tools
+cargo xtask dev       # starts the development version
+cargo xtask build     # creates target/release/nexora.exe
 ```
 
-Avant de proposer une modification : `cargo xtask lint` et `cargo xtask test`.
+Before you propose a change: `cargo xtask lint` and `cargo xtask test`.
 
-## Participer
+## Take part
 
-- **Un bug ou une idée ?** [Ouvrez une issue](https://github.com/AbdelRMB/NEXORA/issues/new/choose).
-- **Une modification ?** Lisez d'abord [CONTRIBUTING.md](./CONTRIBUTING.md).
-- **Une faille de sécurité ?** [Signalez-la en privé](./SECURITY.md).
+- **A bug or an idea?** [Open an issue](https://github.com/AbdelRMB/NEXORA/issues/new/choose).
+- **A change?** Read [CONTRIBUTING.md](./CONTRIBUTING.md) first (in French).
+- **A security flaw?** [Report it privately](./SECURITY.md).
 
 ## Licence
 
-NEXORA est gratuit pour un usage **non commercial**, sous licence [PolyForm Strict 1.0.0](./LICENSE). Vous pouvez lire le code et proposer des pull requests, mais pas redistribuer le logiciel ni en publier une version modifiée. Ce n'est donc pas une licence open source au sens de l'OSI.
+NEXORA is free for **non-commercial** use, under the [PolyForm Strict 1.0.0](./LICENSE) licence. You can read the code and propose pull requests, but you cannot redistribute the software or publish a modified version. It is therefore not an open source licence as defined by the OSI.
 
-Les composants tiers et leurs licences sont dans [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
+Third-party components and their licences are listed in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

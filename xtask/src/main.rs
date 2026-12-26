@@ -177,25 +177,31 @@ fn visual(args: &[String]) -> Result<(), String> {
         .map_err(|e| format!("{e}\nthe screens that changed are in {folder} (current, changes)"))
 }
 
-/// Takes the screenshots of the README again.
+/// Takes the screenshots of the README again, in both languages.
 fn screenshots() -> Result<(), String> {
     tools::cargo(&["build", "--locked", "--package", "nexora-app"])?;
     let folder = tools::root().join("docs/screenshots");
     std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let folder = folder.to_string_lossy();
-    tools::cargo_with(
-        &[
-            "test",
-            "--locked",
-            "--package",
-            "nexora-e2e",
-            "--test",
-            "screenshots",
-            "--",
-            "--ignored",
-        ],
-        &[("NEXORA_E2E_LANG", "fr"), ("NEXORA_E2E_SHOTS", folder.as_ref())],
-    )
+    for language in ["en", "fr"] {
+        tools::cargo_with(
+            &[
+                "test",
+                "--locked",
+                "--package",
+                "nexora-e2e",
+                "--test",
+                "screenshots",
+                "--",
+                "--ignored",
+            ],
+            &[
+                ("NEXORA_E2E_LANG", language),
+                ("NEXORA_E2E_SHOTS", folder.as_ref()),
+            ],
+        )?;
+    }
+    Ok(())
 }
 
 /// Every check that must pass before a commit.

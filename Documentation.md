@@ -5,7 +5,7 @@
 
 Ce fichier décrit **ce qui existe réellement** dans le projet. Il est mis à jour à chaque changement de comportement, d'architecture, de commande, de configuration, de schéma de base, d'événement, de code d'erreur ou de procédure.
 
-- Présentation : [README.md](./README.md)
+- Présentation : [en anglais](./README.md), [en français](./README.fr.md)
 - Guide utilisateur : [en français](./docs/user/fr/README.md), [en anglais](./docs/user/en/README.md)
 - Signaler une vulnérabilité : [SECURITY.md](./SECURITY.md)
 - Licence : [LICENSE](./LICENSE) ; licences tierces : [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)
@@ -76,7 +76,7 @@ NEXORA est une application Windows native écrite en Rust, avec une interface de
 ├── .env.example                # Variables de développement
 ├── CHANGELOG.md · CONTRIBUTING.md · SECURITY.md · THIRD_PARTY_NOTICES.md
 ├── Documentation.md            # Ce fichier
-└── LICENSE · README.md
+└── LICENSE · README.md · README.fr.md
 ```
 
 ## 3. Architecture
@@ -457,7 +457,7 @@ Résumé des mesures en place.
 | `cargo xtask test` | Tests de l'espace de travail : cœur, `pathguard`, base (migrations, requêtes, compatibilité avec une ancienne base), processus et pseudo-terminaux, découverte, projets, Git (dépôts réels), GitHub (faux GitHub `fake` : compte, dépôts et organisations, `ETag` et `304` gratuits, pagination `Link`, quota et en-têtes `X-RateLimit-*`, pannes configurables par chemin — statut, jeton refusé, limite secondaire, organisation restreinte, validation —, Device Flow scripté), terminal, paramètres, traductions ; interface sans fenêtre (`TestAppContext` : navigation, raccourcis, Tab, rôles et noms d'accessibilité, vues) |
 | `cargo test --release --workspace fuzz_` | Fuzzing par tests de propriétés (`proptest`) : chaque cible part d'un corpus versionné (`crates/<crate>/fuzz/corpus/<cible>/`, un exemple par fichier ; statuts enregistrés de `testdata/status` pour Git), le mute octet par octet (`nexora_core::fuzz`, fonctionnalité `fuzz`) et le mélange à des octets quelconques. Cibles : statut, patch, historique, branches, stashes et remotes de Git, configuration Git, `HEAD` et fichier `.git`, URL de remotes, chemins (`pathguard`), `.env`, `package.json`, manifeste de mise à jour signé, `layout.json` et `dashboard.json`, sortie du terminal, Markdown, adresses GitHub, lignes de commande des profils. Quelques centaines de cas par cible dans `cargo xtask test`, 200 000 chaque nuit en CI (`fuzz.yml`) ; un cas qui échoue est gardé par `proptest` dans `proptest-regressions/` et se versionne |
 | `cargo xtask coverage` | Couverture des lignes par crate avec `cargo llvm-cov` (`rustup component add llvm-tools-preview`, `cargo install --locked cargo-llvm-cov`) ; seuils de 80 % pour `core`, `discovery`, `git`, `github`, `process`, `secrets` et `db`, 60 % ailleurs ; `--strict` fait échouer. `--screens` compte aussi les parcours de bout en bout (l'application est instrumentée, des fenêtres s'ouvrent) : sans lui, `nexora-app` et `nexora-e2e` sont affichés mais ne font pas échouer. La CI lance `--strict`, sans fenêtres ; résumé en artefact `coverage-summary` |
-| `cargo xtask screenshots` | Refait les captures du README (`docs/screenshots`), en français, sur des projets inventés, dans `C:\Users\Public\nexora-demo` (effacé ensuite) : aucun nom de compte n'y apparaît |
+| `cargo xtask screenshots` | Refait les captures du README (`docs/screenshots`), en français et en anglais, sur des projets inventés, dans `C:\Users\Public\nexora-demo` (effacé ensuite) : aucun nom de compte n'y apparaît |
 | `cargo xtask lint` | `rustfmt --check`, `clippy` (avertissements bloquants), couches, traductions, licences à jour, `cargo deny check` |
 | `cargo run --release -p nexora-widgets --example list_bench` | Défilement d'une liste de 10 000 lignes |
 
@@ -718,3 +718,4 @@ Ce n'est pas une licence open source au sens de l'OSI.
 | 2026-12-26 | 0.1.0-alpha.22 | Dépôt public : README réécrit ; nouveau logo (application, installateurs, site) ; décisions d’architecture et documents techniques internes retirés du dépôt |
 | 2026-12-26 | 0.1.0-alpha.23 | Connexion GitHub à durée limitée renouvelée automatiquement |
 | 2026-12-26 | 0.1.0-alpha.24 | Barre de progression pendant le déplacement d’un projet |
+| 2026-12-26 | 0.1.0-alpha.24 | README en anglais, traduit dans `README.fr.md` ; captures dans les deux langues ; l’installateur fait relire les icônes à Windows |
