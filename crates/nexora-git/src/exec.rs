@@ -518,6 +518,16 @@ const STDERR_RULES: &[(ErrorCode, &[&str])] = &[
         ErrorCode::GitNonFastForward,
         &["non-fast-forward", "fetch first", "updates were rejected"],
     ),
+    // Before the network: over SSH, git adds "could not read from remote
+    // repository".
+    (
+        ErrorCode::GitRemoteNotFound,
+        &[
+            "repository not found",
+            "project you were looking for could not be found",
+            "does not appear to be a git repository",
+        ],
+    ),
     (
         ErrorCode::GitNetwork,
         &[

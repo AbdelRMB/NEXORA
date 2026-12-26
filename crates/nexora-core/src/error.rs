@@ -108,6 +108,9 @@ error_codes! {
     GitAuthRequired = "GIT_AUTH_REQUIRED",
     GitNonFastForward = "GIT_NON_FAST_FORWARD",
     GitNetwork = "GIT_NETWORK",
+    /// The remote repository was deleted, renamed, or is hidden from this
+    /// account.
+    GitRemoteNotFound = "GIT_REMOTE_NOT_FOUND",
     /// Parameter `ref`.
     GitRefInvalid = "GIT_REF_INVALID",
     /// Parameter `output` (credentials of URLs removed).

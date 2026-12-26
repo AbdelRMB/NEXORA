@@ -38,6 +38,7 @@ common-errors-GIT_FAILED = Git n'a pas pu terminer l'opération.
 common-errors-GIT_IDENTITY_MISSING = Git ne sait pas qui vous êtes : indiquez votre nom et votre adresse e-mail.
 common-errors-GIT_LOCKED = Une autre application utilise ce dépôt. Réessayez quand elle aura terminé.
 common-errors-GIT_NETWORK = Git n'a pas pu joindre le remote. Vérifiez votre connexion.
+common-errors-GIT_REMOTE_NOT_FOUND = Le dépôt distant est introuvable. Il a peut-être été supprimé ou renommé, ou votre compte n'y a pas accès.
 common-errors-GIT_NON_FAST_FORWARD = Le remote contient des commits que vous n'avez pas en local. Récupérez-les d'abord avec un pull.
 common-errors-GIT_NOTHING_TO_COMMIT = Il n'y a rien à committer.
 common-errors-GIT_NOT_A_REPO = Ce dossier n'est pas un dépôt Git.

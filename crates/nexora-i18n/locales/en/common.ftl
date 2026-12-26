@@ -38,6 +38,7 @@ common-errors-GIT_FAILED = Git could not complete the operation.
 common-errors-GIT_IDENTITY_MISSING = Git does not know who you are: set your name and e-mail address.
 common-errors-GIT_LOCKED = Another application is using this repository. Try again once it has finished.
 common-errors-GIT_NETWORK = Git could not reach the remote. Check your connection.
+common-errors-GIT_REMOTE_NOT_FOUND = The remote repository was not found. It may have been deleted or renamed, or your account cannot see it.
 common-errors-GIT_NON_FAST_FORWARD = The remote has commits that you do not have locally. Pull them first.
 common-errors-GIT_NOTHING_TO_COMMIT = There is nothing to commit.
 common-errors-GIT_NOT_A_REPO = This folder is not a Git repository.

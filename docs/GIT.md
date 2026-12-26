@@ -13,7 +13,7 @@ Toutes les commandes passent par `nexora-git` (module `exec`), puis par `nexora-
 - lectures sans verrou (`--no-optional-locks`) ; écritures sérialisées par dépôt ; un `index.lock` laissé par un autre programme donne `GIT_LOCKED` avant même de lancer Git ;
 - identifiants des URL masqués (`https://***@hôte`) dans les messages, la progression et les logs.
 
-Les échecs sont convertis en codes : `GIT_DIRTY`, `GIT_NOTHING_TO_COMMIT`, `GIT_IDENTITY_MISSING`, `GIT_NO_UPSTREAM`, `GIT_DIVERGED`, `GIT_NON_FAST_FORWARD`, `GIT_AUTH_REQUIRED`, `GIT_NETWORK`, `GIT_CONFLICT`, `GIT_BRANCH_NOT_MERGED`, `GIT_BRANCH_EXISTS`… Les autres échecs donnent `GIT_FAILED`, avec la sortie de Git et des hooks (paramètre `output`).
+Les échecs sont convertis en codes : `GIT_DIRTY`, `GIT_NOTHING_TO_COMMIT`, `GIT_IDENTITY_MISSING`, `GIT_NO_UPSTREAM`, `GIT_DIVERGED`, `GIT_NON_FAST_FORWARD`, `GIT_AUTH_REQUIRED`, `GIT_NETWORK`, `GIT_REMOTE_NOT_FOUND` (dépôt distant supprimé, renommé ou caché à ce compte), `GIT_CONFLICT`, `GIT_BRANCH_NOT_MERGED`, `GIT_BRANCH_EXISTS`… Les autres échecs donnent `GIT_FAILED`, avec la sortie de Git et des hooks (paramètre `output`).
 
 ## Statuts en arrière-plan
 

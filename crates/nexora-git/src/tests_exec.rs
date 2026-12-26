@@ -207,6 +207,14 @@ fn git_messages_become_stable_codes() {
             ErrorCode::GitNetwork,
         ),
         (
+            "remote: Repository not found.\nfatal: repository 'https://github.com/x/y.git/' not found",
+            ErrorCode::GitRemoteNotFound,
+        ),
+        (
+            "ERROR: Repository not found.\nfatal: Could not read from remote repository.",
+            ErrorCode::GitRemoteNotFound,
+        ),
+        (
             "error: Your local changes to the following files would be overwritten by checkout:",
             ErrorCode::GitDirty,
         ),
