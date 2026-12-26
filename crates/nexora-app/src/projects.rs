@@ -13,7 +13,7 @@ use nexora_projects::{Filter, Metadata, Project, Repository, Status, Tag, TagInf
 use nexora_settings::{Registry, definitions as keys};
 
 use crate::dependency_check::DependencyCheck;
-use crate::discovery::{Discovery, MoveReport};
+use crate::discovery::{Discovery, MoveProgress, MoveReport};
 
 /// A project was opened.
 pub const PROJECT_OPENED: EventName = EventName::new("projects.opened");
@@ -410,14 +410,17 @@ impl Projects {
         repositories_folder(&self.settings)
     }
 
-    /// Moves the folders of projects into the folder of the repositories.
+    /// Moves the folders of projects into the folder of the repositories;
+    /// `progress` follows the move.
     ///
     /// # Errors
     ///
     /// `INVALID_ARGUMENT`; what happened to each project is in the report.
-    pub fn move_to_folder(&self, ids: &[String]) -> Result<MoveReport, AppError> {
+    pub fn move_to_folder(&self, ids: &[String], progress: &MoveProgress) -> Result<MoveReport, AppError> {
         check_ids(ids)?;
-        let report = self.mover.move_projects(ids, &self.repositories_folder());
+        let report = self
+            .mover
+            .move_projects(ids, &self.repositories_folder(), progress);
         self.changed();
         Ok(report)
     }

@@ -32,6 +32,37 @@ pub struct MoveReport {
     pub error: Option<AppError>,
 }
 
+/// Where a move is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MoveStep {
+    /// The folder being moved.
+    pub name: String,
+    /// Its place among the folders to move, from 1.
+    pub index: usize,
+    /// Folders to move.
+    pub count: usize,
+    /// Bytes copied.
+    pub done: u64,
+    /// Bytes to copy; 0 before they are counted, and on the same drive.
+    pub total: u64,
+}
+
+/// The step of a running move, read by the window while it runs.
+#[derive(Clone, Debug, Default)]
+pub struct MoveProgress(Arc<Mutex<MoveStep>>);
+
+impl MoveProgress {
+    /// Where the move is.
+    #[must_use]
+    pub fn step(&self) -> MoveStep {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn update(&self, change: impl FnOnce(&mut MoveStep)) {
+        change(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner));
+    }
+}
+
 /// Inactivity needed by a scheduled scan.
 const RESCAN_IDLE: Duration = Duration::from_mins(5);
 /// A busy computer: the user acted recently and the processors are loaded.
@@ -322,11 +353,24 @@ impl Discovery {
 
     /// Moves the folders of projects into `parent` in a background job, one
     /// after the other: one that cannot move does not stop the others.
+    /// `progress` follows the move.
     #[must_use]
-    pub fn move_projects(self: &Arc<Self>, ids: &[String], parent: &Path) -> MoveReport {
+    pub fn move_projects(
+        self: &Arc<Self>,
+        ids: &[String],
+        parent: &Path,
+        progress: &MoveProgress,
+    ) -> MoveReport {
         let mut report = MoveReport::default();
-        for id in ids {
-            match self.move_one(id, parent) {
+        for (i, id) in ids.iter().enumerate() {
+            progress.update(|step| {
+                *step = MoveStep {
+                    index: i + 1,
+                    count: ids.len(),
+                    ..MoveStep::default()
+                };
+            });
+            match self.move_one(id, parent, progress) {
                 Ok(moved) => {
                     report.moved += 1;
                     if moved.original_left {
@@ -345,13 +389,20 @@ impl Discovery {
         report
     }
 
-    fn move_one(self: &Arc<Self>, id: &str, parent: &Path) -> Result<Moved, AppError> {
+    fn move_one(
+        self: &Arc<Self>,
+        id: &str,
+        parent: &Path,
+        progress: &MoveProgress,
+    ) -> Result<Moved, AppError> {
         let folder = self.service.project_folder(id)?;
         let name = folder
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
+        progress.update(|step| step.name.clone_from(&name));
+        let progress = progress.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         let (this, id, parent) = (self.clone(), id.to_string(), parent.to_path_buf());
         self.jobs
@@ -362,7 +413,9 @@ impl Discovery {
                 let result = this
                     .service
                     .move_project(&id, &parent, &|| job.checkpoint(), &|done, total| {
-                        job.progress(done, total, "", "");
+                        progress.update(|step| (step.done, step.total) = (done, total));
+                        let units = |bytes| i64::try_from(bytes).unwrap_or(i64::MAX);
+                        job.progress(units(done), units(total), "", "");
                     });
                 moving().retain(|m| *m != folder);
                 this.sync_watch();

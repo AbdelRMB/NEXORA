@@ -12,7 +12,7 @@
 
 La page *Projets* se cherche, se filtre, se trie et se regroupe, en liste ou en cartes. Un jeu de filtres s’enregistre comme une vue. Une étoile épingle un projet dans la barre latérale. Les tags ont un nom et une couleur ; *Paramètres › Projets* permet de les fusionner.
 
-Un clic droit sur un projet, ou le bouton *…*, permet de l’afficher dans l’Explorateur, de l’archiver, de le retirer de NEXORA, de le déplacer dans votre dossier de dépôts ou de l’ouvrir dans sa propre fenêtre.
+Un clic droit sur un projet, ou le bouton *…*, permet de l’afficher dans l’Explorateur, de l’archiver, de le retirer de NEXORA, de le déplacer dans votre dossier de dépôts ou de l’ouvrir dans sa propre fenêtre. Pendant un déplacement vers un autre disque, une barre en bas à droite montre l’avancement.
 
 > [!WARNING]
 > *Supprimer de cet ordinateur…* envoie le dossier du projet à la Corbeille, après avoir demandé son nom. Le retirer de NEXORA ne touche pas au dossier ; cochez *Ne plus le détecter* pour qu’il ne revienne pas dans la liste. Ses tâches et ses notes restent, sans projet, sauf si vous cochez *Mettre aussi ses tâches et ses notes dans la corbeille*.

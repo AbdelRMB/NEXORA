@@ -12,7 +12,7 @@ At each start, NEXORA searches your fixed drives for Git repositories that have 
 
 The *Projects* page can be searched, filtered, sorted and grouped, as a list or as cards. Save a set of filters as a view. Star a project to pin it in the sidebar. Tags have a name and a colour, and can be merged in *Settings › Projects*.
 
-Right-click a project, or press *…*, to show it in the Explorer, archive it, remove it from NEXORA, move it to your repositories folder or open it in its own window.
+Right-click a project, or press *…*, to show it in the Explorer, archive it, remove it from NEXORA, move it to your repositories folder or open it in its own window. During a move to another drive, a bar at the bottom right shows the progress.
 
 > [!WARNING]
 > *Delete from this computer…* sends the folder of the project to the Recycle Bin, after you type its name. Removing it from NEXORA does not touch the folder; check *Do not detect it again* to keep it out of the list. Its tasks and notes stay, without a project, unless you check *Also put its tasks and notes in the trash*.

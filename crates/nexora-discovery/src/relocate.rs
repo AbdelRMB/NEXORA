@@ -114,7 +114,8 @@ impl Service {
     /// Moves the folder of a project into `parent`, created if needed, and
     /// records the new folder of the project and of those inside it. A
     /// project already in `parent` stays where it is. `gate` stops a copy
-    /// (cancellation), `report` gets the files copied and their total.
+    /// (cancellation), `report` gets the bytes copied and their total
+    /// (nothing on the same drive: the folder is only renamed).
     ///
     /// # Errors
     ///
@@ -126,7 +127,7 @@ impl Service {
         id: &str,
         parent: &Path,
         gate: &dyn Fn() -> Result<(), AppError>,
-        report: &dyn Fn(i64, i64),
+        report: &dyn Fn(u64, u64),
     ) -> Result<Moved, AppError> {
         let old = self.project_folder(id)?;
         let parent = pathguard::clean(&parent.to_string_lossy())?;
@@ -194,9 +195,10 @@ impl Service {
         old: &Path,
         new: &Path,
         gate: &dyn Fn() -> Result<(), AppError>,
-        report: &dyn Fn(i64, i64),
+        report: &dyn Fn(u64, u64),
     ) -> Result<(), AppError> {
-        let total = tree::count(old, gate)?;
+        let total = tree::size(old, gate)?;
+        report(0, total);
         let stamp = self.now();
         let name = new.file_name().unwrap_or_default().to_string_lossy();
         let temp = new.with_file_name(format!(".{name}.{stamp}.nexora-move"));

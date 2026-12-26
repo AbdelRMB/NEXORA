@@ -20,12 +20,17 @@ pub fn rebase(path: &Path, old: &Path, new: &Path) -> PathBuf {
     out
 }
 
-/// How many files `copy` will copy from `dir` (links count, folders do not).
+/// A file from this size on reports its progress while it is copied.
+#[cfg(windows)]
+const LARGE: u64 = 8 * 1024 * 1024;
+
+/// How many bytes `copy` will copy from `dir` (links and folders count for
+/// nothing).
 ///
 /// # Errors
 ///
 /// `PATH_NOT_FOUND`, `PATH_ACCESS_DENIED`, the errors of `gate`.
-pub fn count(dir: &Path, gate: &dyn Fn() -> Result<(), AppError>) -> Result<i64, AppError> {
+pub fn size(dir: &Path, gate: &dyn Fn() -> Result<(), AppError>) -> Result<u64, AppError> {
     let mut total = 0;
     let mut pending = vec![dir.to_path_buf()];
     while let Some(dir) = pending.pop() {
@@ -35,8 +40,8 @@ pub fn count(dir: &Path, gate: &dyn Fn() -> Result<(), AppError>) -> Result<i64,
             let kind = entry.file_type().map_err(|e| path_error(e, &entry.path()))?;
             if kind.is_dir() {
                 pending.push(entry.path());
-            } else {
-                total += 1;
+            } else if kind.is_file() {
+                total += entry.metadata().map_err(|e| path_error(e, &entry.path()))?.len();
             }
         }
     }
@@ -45,9 +50,9 @@ pub fn count(dir: &Path, gate: &dyn Fn() -> Result<(), AppError>) -> Result<i64,
 
 /// Copies the folder `from` to `to`, which must not exist. A link into
 /// `from` points into `home` afterwards, the folder `to` will become.
-/// `gate` runs before each file (cancellation); `done` gets the number of
-/// files copied. What was copied stays after an error: the caller removes
-/// it.
+/// `gate` runs before each file and during the large ones (cancellation);
+/// `done` gets the number of bytes copied. What was copied stays after an
+/// error: the caller removes it.
 ///
 /// # Errors
 ///
@@ -58,9 +63,9 @@ pub fn copy(
     to: &Path,
     home: &Path,
     gate: &dyn Fn() -> Result<(), AppError>,
-    done: &dyn Fn(i64),
+    done: &dyn Fn(u64),
 ) -> Result<(), AppError> {
-    let mut copied = 0;
+    let mut copied = 0_u64;
     let mut pending = vec![(from.to_path_buf(), to.to_path_buf())];
     while let Some((source, target)) = pending.pop() {
         std::fs::create_dir(&target).map_err(|e| path_error(e, &target))?;
@@ -77,18 +82,114 @@ pub fn copy(
             if kind.is_symlink() {
                 copy_link(&path, &dest, from, home).map_err(|e| path_error(e, &path))?;
             } else {
-                let written = std::fs::copy(&path, &dest).map_err(|e| path_error(e, &path))?;
                 let expected = entry.metadata().map_err(|e| path_error(e, &path))?.len();
+                let written = copy_file(&path, &dest, expected, gate, &|part| done(copied + part))?;
                 if written != expected {
                     return Err(AppError::new(ErrorCode::Internal)
                         .with_cause(format!("{written} bytes copied of {expected}")));
                 }
+                copied += written;
+                done(copied);
             }
-            copied += 1;
-            done(copied);
         }
     }
     Ok(())
+}
+
+/// Copies the file `path` of `len` bytes to `dest`; returns the bytes
+/// copied.
+fn copy_file(
+    path: &Path,
+    dest: &Path,
+    len: u64,
+    gate: &dyn Fn() -> Result<(), AppError>,
+    done: &dyn Fn(u64),
+) -> Result<u64, AppError> {
+    #[cfg(windows)]
+    if len >= LARGE {
+        copy_large(path, dest, gate, done)?;
+        return dest
+            .symlink_metadata()
+            .map(|m| m.len())
+            .map_err(|e| path_error(e, dest));
+    }
+    #[cfg(not(windows))]
+    let _ = (len, gate, done);
+    std::fs::copy(path, dest).map_err(|e| path_error(e, path))
+}
+
+/// What the copy of a large file tells, and what stopped it.
+#[cfg(windows)]
+struct Watch<'a> {
+    gate: &'a dyn Fn() -> Result<(), AppError>,
+    done: &'a dyn Fn(u64),
+    stopped: std::cell::RefCell<Option<AppError>>,
+}
+
+/// As `std::fs::copy`, with the progress of the file; Windows removes a
+/// copy that `gate` stops.
+#[cfg(windows)]
+fn copy_large(
+    path: &Path,
+    dest: &Path,
+    gate: &dyn Fn() -> Result<(), AppError>,
+    done: &dyn Fn(u64),
+) -> Result<(), AppError> {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{
+        COPYFILE_FLAGS, COPYPROGRESSROUTINE_PROGRESS, CopyFileExW, LPPROGRESS_ROUTINE_CALLBACK_REASON,
+        PROGRESS_CANCEL, PROGRESS_CONTINUE,
+    };
+    use windows::core::HSTRING;
+
+    unsafe extern "system" fn step(
+        _: i64,
+        copied: i64,
+        _: i64,
+        _: i64,
+        _: u32,
+        _: LPPROGRESS_ROUTINE_CALLBACK_REASON,
+        _: HANDLE,
+        _: HANDLE,
+        data: *const core::ffi::c_void,
+    ) -> COPYPROGRESSROUTINE_PROGRESS {
+        // SAFETY: `data` is the `Watch` given to `CopyFileExW` below, which
+        // outlives that call; Windows calls back on the same thread.
+        let watch = unsafe { &*data.cast::<Watch<'_>>() };
+        if let Err(e) = (watch.gate)() {
+            *watch.stopped.borrow_mut() = Some(e);
+            return PROGRESS_CANCEL;
+        }
+        (watch.done)(u64::try_from(copied).unwrap_or(0));
+        PROGRESS_CONTINUE
+    }
+
+    let watch = Watch {
+        gate,
+        done,
+        stopped: std::cell::RefCell::default(),
+    };
+    let (from, to) = (
+        HSTRING::from(pathguard::long_path(path).as_os_str()),
+        HSTRING::from(pathguard::long_path(dest).as_os_str()),
+    );
+    // SAFETY: both names are valid NUL-terminated wide strings, and `watch`
+    // lives until the call returns.
+    let result = unsafe {
+        CopyFileExW(
+            &from,
+            &to,
+            Some(step),
+            Some((&raw const watch).cast()),
+            None,
+            COPYFILE_FLAGS(0),
+        )
+    };
+    if let Some(e) = watch.stopped.into_inner() {
+        return Err(e);
+    }
+    // The Windows code is the low half of the HRESULT.
+    result.map_err(|e| path_error(io::Error::from_raw_os_error(e.code().0 & 0xFFFF), path))
 }
 
 /// Makes the link `path` again at `dest`.
@@ -189,9 +290,10 @@ mod tests {
         junction::create(&from.join("a"), &from.join("inside")).unwrap();
         junction::create(&root.join("outside"), &from.join("away")).unwrap();
         let done = std::cell::Cell::new(0);
-        assert_eq!(count(&from, &|| Ok(())).unwrap(), 4);
+        // "content" and "x": the links count for nothing.
+        assert_eq!(size(&from, &|| Ok(())).unwrap(), 8);
         copy(&from, &to, &home, &|| Ok(()), &|n| done.set(n)).unwrap();
-        assert_eq!(done.get(), 4);
+        assert_eq!(done.get(), 8);
         std::fs::rename(&to, &home).unwrap();
         let text = std::fs::read_to_string(home.join("inside").join("b").join("f.txt")).unwrap();
         assert_eq!(text, "content");
@@ -207,6 +309,40 @@ mod tests {
                 .permissions()
                 .readonly()
         );
+    }
+
+    #[test]
+    fn a_large_file_tells_its_progress_and_stops() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = pathguard::clean(&dir.path().to_string_lossy()).unwrap();
+        // Past the 260 characters of the old Windows functions.
+        let from = root.join("from");
+        let deep = from.join("d".repeat(120)).join("e".repeat(120));
+        std::fs::create_dir_all(&deep).unwrap();
+        let bytes: Vec<u8> = (0..LARGE * 2).map(|i| (i % 251) as u8).collect();
+        std::fs::write(deep.join("pack"), &bytes).unwrap();
+        let steps = std::cell::RefCell::new(Vec::new());
+        let to = root.join("to");
+        copy(&from, &to, &to, &|| Ok(()), &|n| steps.borrow_mut().push(n)).unwrap();
+        let steps = steps.into_inner();
+        assert!(steps.is_sorted());
+        assert!(steps.iter().any(|n| *n > 0 && *n < LARGE * 2), "{steps:?}");
+        assert_eq!(steps.last(), Some(&(LARGE * 2)));
+        let copied = to.join("d".repeat(120)).join("e".repeat(120)).join("pack");
+        assert!(std::fs::read(copied).unwrap() == bytes);
+
+        let begun = std::cell::Cell::new(false);
+        let gate = || {
+            if begun.get() {
+                return Err(AppError::new(ErrorCode::Cancelled));
+            }
+            Ok(())
+        };
+        let other = root.join("other");
+        let error = copy(&from, &other, &other, &gate, &|n| begun.set(n > 0)).unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Cancelled);
+        let left = other.join("d".repeat(120)).join("e".repeat(120)).join("pack");
+        assert!(!left.exists());
     }
 
     #[test]

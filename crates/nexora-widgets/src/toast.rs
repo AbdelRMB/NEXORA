@@ -1,6 +1,7 @@
 //! Notifications in the corner of the window. Success and information
 //! disappear after 5 seconds; errors and running progress stay until
-//! dismissed. At most 4 are shown: the oldest are dropped.
+//! dismissed. At most 4 are shown: the oldest are dropped, those of a
+//! running operation last.
 //!
 //! Push them from anywhere with [`Toasts::success`] and the others; the
 //! [`Toaster`] view, placed once in the window, draws them.
@@ -128,8 +129,10 @@ impl Toasts {
             progress: None,
             persistent,
         });
-        let excess = store.items.len().saturating_sub(MAX_TOASTS);
-        store.items.drain(..excess);
+        while store.items.len() > MAX_TOASTS {
+            let oldest = store.items.iter().position(|t| t.tone != ToastTone::Progress);
+            store.items.remove(oldest.unwrap_or(0));
+        }
         if !persistent {
             Self::expire(id, cx);
         }
@@ -183,6 +186,19 @@ impl Toasts {
             if let Some(title) = title {
                 toast.title = title;
             }
+        }
+        cx.refresh_windows();
+    }
+
+    /// Replaces the details below the title.
+    pub fn describe(id: ToastId, description: Option<Text>, cx: &mut App) {
+        if let Some(toast) = cx
+            .default_global::<Toasts>()
+            .items
+            .iter_mut()
+            .find(|t| t.id == id)
+        {
+            toast.description = description;
         }
         cx.refresh_windows();
     }
@@ -338,6 +354,18 @@ mod tests {
     use gpui::TestAppContext;
 
     use super::*;
+
+    #[gpui::test]
+    fn a_running_operation_is_dropped_last(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let running = Toasts::progress(Text::data("moving"), ToastOptions::default(), cx);
+            for i in 0..MAX_TOASTS + 2 {
+                Toasts::info(Text::data(format!("info {i}")), ToastOptions::default(), cx);
+            }
+            assert_eq!(Toasts::items(cx).len(), MAX_TOASTS);
+            assert_eq!(Toasts::items(cx)[0].id, running);
+        });
+    }
 
     #[gpui::test]
     fn toasts_expire_persist_and_are_capped(cx: &mut TestAppContext) {

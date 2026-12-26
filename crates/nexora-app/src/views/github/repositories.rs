@@ -35,7 +35,7 @@ use super::connect::{ConnectClosed, ConnectDialog};
 use crate::git::GitService;
 use crate::github::{GitHubService, Level, REPOSITORIES_CHANGED, Repo, Repositories, SyncState};
 use crate::projects::{CATALOGUE_CHANGED, Projects};
-use crate::views::projects::actions::{announce_move, move_confirmation};
+use crate::views::projects::actions::{move_confirmation, run_move};
 use crate::views::projects::catalog::short_path;
 use crate::views::projects::menus::{move_entry, outside};
 
@@ -653,13 +653,7 @@ impl RepositoriesTable {
             move |this: &mut Self, _, outcome: &ConfirmOutcome, cx| {
                 this.confirm = None;
                 if *outcome == ConfirmOutcome::Confirmed {
-                    let (projects, ids) = (this.projects.clone(), ids.clone());
-                    let task = cx.background_spawn(async move { projects.move_to_folder(&ids) });
-                    cx.spawn(async move |_, cx| {
-                        let result = task.await;
-                        cx.update(|cx| announce_move(result, cx));
-                    })
-                    .detach();
+                    run_move(this.projects.clone(), ids.to_vec(), cx);
                 }
                 cx.notify();
             },

@@ -9,6 +9,7 @@ shell-github-disconnected = GitHub: not connected
 shell-github-error = GitHub: connection problem
 shell-jobs-cancel = Cancel
 shell-jobs-kinds-discovery-scan = Project discovery
+shell-jobs-kinds-projects-move = Moving a project
 shell-jobs-pause = Pause
 shell-jobs-progress = Progress of { $kind }
 shell-jobs-resume = Resume

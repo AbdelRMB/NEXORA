@@ -24,7 +24,8 @@ use nexora_widgets::toast::{ToastOptions, Toasts};
 /// The name of a job kind; unknown kinds show as they are.
 fn kind_label(kind: &str) -> Text {
     match kind {
-        "discovery.scan" => msg!("shell-jobs-kinds-discovery-scan").into(),
+        crate::discovery::JOB_KIND => msg!("shell-jobs-kinds-discovery-scan").into(),
+        crate::discovery::MOVE_KIND => msg!("shell-jobs-kinds-projects-move").into(),
         other => Text::data(other.to_string()),
     }
 }

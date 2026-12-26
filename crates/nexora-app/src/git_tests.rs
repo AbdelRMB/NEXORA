@@ -346,9 +346,10 @@ fn move_to(target: &std::path::Path) {
     services.discovery.sync_watch();
     assert!(services.discovery.watched() > 0, "the repository is watched");
 
+    let progress = crate::discovery::MoveProgress::default();
     let report = services
         .projects
-        .move_to_folder(std::slice::from_ref(&id))
+        .move_to_folder(std::slice::from_ref(&id), &progress)
         .unwrap();
     assert!(report.error.is_none(), "{:?}", report.error);
     assert_eq!(report.moved, 1);
@@ -364,6 +365,9 @@ fn move_to(target: &std::path::Path) {
     git(&new, &["fsck", "--strict"]);
     services.discovery.sync_watch();
     assert!(services.discovery.watched() > 0, "watched again in its new place");
+    let step = progress.step();
+    assert_eq!((step.name.as_str(), step.index, step.count), ("app", 1, 1));
+    assert_eq!(step.done, step.total);
     if report.left == 0 {
         assert!(!old.exists());
     }

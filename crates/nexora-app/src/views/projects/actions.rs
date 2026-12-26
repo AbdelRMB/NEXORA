@@ -4,17 +4,18 @@
 
 use std::path::Path;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{App, AppContext, Context, Entity, Subscription, Window};
 use nexora_core::AppError;
-use nexora_i18n::{Msg, Text, msg};
+use nexora_i18n::{Lang, Msg, Text, format, msg};
 use nexora_projects::Project;
-use nexora_ui::i18n::t;
+use nexora_ui::i18n::{language, t};
 use nexora_widgets::dialog::{ConfirmDialog, ConfirmOutcome, Confirmation};
 use nexora_widgets::toast::{ToastOptions, Toasts};
 
 use super::name_dialog::{NameDialog, NameSpec, Named};
-use crate::discovery::MoveReport;
+use crate::discovery::{MoveProgress, MoveReport, MoveStep};
 use crate::projects::{Projects, UserStatus};
 
 /// A view that runs project actions.
@@ -236,8 +237,72 @@ pub(crate) fn move_confirmation(projects: &[(String, String)], folder: &Path) ->
     spec
 }
 
+/// How often the progress of a move is drawn.
+const MOVE_REFRESH: Duration = Duration::from_millis(100);
+
+/// The title, the details and the filled fraction shown for `step`.
+fn describe_move(step: &MoveStep, lang: Lang) -> (Msg, Msg, Option<f64>) {
+    let title = if step.count > 1 {
+        msg!(
+            "projects-move-runningMany",
+            name = step.name.clone(),
+            index = step.index,
+            count = step.count
+        )
+    } else {
+        msg!("projects-move-running", name = step.name.clone())
+    };
+    if step.total == 0 {
+        return (title, msg!("projects-move-preparing"), None);
+    }
+    if step.done >= step.total {
+        return (title, msg!("projects-move-finishing"), Some(1.0));
+    }
+    let details = msg!(
+        "projects-move-copied",
+        done = format::bytes(step.done, lang),
+        total = format::bytes(step.total, lang),
+        percent = step.done.saturating_mul(100) / step.total
+    );
+    #[allow(clippy::cast_precision_loss, reason = "a fraction to draw")]
+    let fraction = step.done as f64 / step.total as f64;
+    (title, details, Some(fraction))
+}
+
+/// Moves projects to the folder of the repositories, with a progress bar in
+/// the corner of the window, then says what was done.
+pub(crate) fn run_move(projects: Projects, ids: Vec<String>, cx: &mut App) {
+    let progress = MoveProgress::default();
+    let shown = progress.clone();
+    let task = cx.background_spawn(async move { projects.move_to_folder(&ids, &progress) });
+    let toast = Toasts::progress(msg!("projects-move-preparing"), ToastOptions::default(), cx);
+    let drawing = cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor().timer(MOVE_REFRESH).await;
+            let step = shown.step();
+            if step.name.is_empty() {
+                continue;
+            }
+            cx.update(|cx| {
+                let (title, details, fraction) = describe_move(&step, language(cx));
+                Toasts::progress_update(toast, fraction, Some(title.into()), cx);
+                Toasts::describe(toast, Some(details.into()), cx);
+            });
+        }
+    });
+    cx.spawn(async move |cx| {
+        let result = task.await;
+        drop(drawing);
+        cx.update(|cx| {
+            Toasts::dismiss(toast, cx);
+            announce_move(result, cx);
+        });
+    })
+    .detach();
+}
+
 /// Says what a move did.
-pub(crate) fn announce_move(result: Result<MoveReport, AppError>, cx: &mut App) {
+fn announce_move(result: Result<MoveReport, AppError>, cx: &mut App) {
     let report = match result {
         Ok(report) => report,
         Err(e) => {
@@ -278,13 +343,7 @@ fn ask_move<V: ActionHost>(view: &mut V, projects: &[Rc<Project>], window: &mut 
     let ids: Vec<String> = moving.iter().map(|p| p.id.clone()).collect();
     let spec = move_confirmation(&named, &folder);
     confirm(view, spec, window, cx, move |this, _, cx| {
-        let actions = this.projects().clone();
-        let task = cx.background_spawn(async move { actions.move_to_folder(&ids) });
-        cx.spawn(async move |_, cx| {
-            let result = task.await;
-            cx.update(|cx| announce_move(result, cx));
-        })
-        .detach();
+        run_move(this.projects().clone(), ids, cx);
     });
 }
 
@@ -430,4 +489,29 @@ pub(crate) fn ask_new_tag<V: ActionHost>(
     ask_name(view, spec, window, cx, move |this, name, cx| {
         run(this, move |a| a.create_tag(&name, &ids).map(|_| ()), None, cx);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_move_tells_where_it_is() {
+        let mut step = MoveStep {
+            name: "app".into(),
+            index: 1,
+            count: 1,
+            ..MoveStep::default()
+        };
+        let (title, details, fraction) = describe_move(&step, Lang::En);
+        assert_eq!(title.key(), "projects-move-running");
+        assert_eq!((details.key(), fraction), ("projects-move-preparing", None));
+        (step.count, step.done, step.total) = (3, 1024, 4096);
+        let (title, details, fraction) = describe_move(&step, Lang::En);
+        assert_eq!(title.key(), "projects-move-runningMany");
+        assert_eq!((details.key(), fraction), ("projects-move-copied", Some(0.25)));
+        step.done = 4096;
+        let (_, details, fraction) = describe_move(&step, Lang::En);
+        assert_eq!((details.key(), fraction), ("projects-move-finishing", Some(1.0)));
+    }
 }

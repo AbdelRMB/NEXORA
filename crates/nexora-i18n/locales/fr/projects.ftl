@@ -133,6 +133,11 @@ projects-notOnGitHub = Hors GitHub
 projects-move-action = Déplacer dans le dossier des dépôts…
 projects-move-close = Fermez d'abord les terminaux et les programmes qui l'utilisent : Windows refuse de déplacer un dossier en cours d'utilisation.
 projects-move-confirm = Déplacer
+projects-move-copied = { $done } sur { $total } · { $percent } %
+projects-move-finishing = Copie terminée, fin du déplacement…
+projects-move-preparing = Préparation du déplacement…
+projects-move-running = Déplacement de { $name }
+projects-move-runningMany = Déplacement de { $name } ({ $index } sur { $count })
 projects-move-done = { $count ->
     [one] Projet déplacé
    *[other] { $count } projets déplacés

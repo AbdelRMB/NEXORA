@@ -133,6 +133,11 @@ projects-notOnGitHub = Not on GitHub
 projects-move-action = Move to the repositories folder…
 projects-move-close = Close the terminals and programs that use it first: Windows refuses to move a folder in use.
 projects-move-confirm = Move
+projects-move-copied = { $done } of { $total } · { $percent }%
+projects-move-finishing = Copy complete, finishing the move…
+projects-move-preparing = Preparing the move…
+projects-move-running = Moving { $name }
+projects-move-runningMany = Moving { $name } ({ $index } of { $count })
 projects-move-done = { $count ->
     [one] Project moved
    *[other] { $count } projects moved
