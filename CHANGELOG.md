@@ -6,6 +6,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.27] - 2026-12-28
+
+### Corrigé
+
+- Mise à jour : le téléchargement de la version 0.1.0-alpha.26 pouvait échouer selon la connexion. Cette version reprend le même contenu.
+
 ## [0.1.0-alpha.26] - 2026-12-28
 
 ### Ajouté
