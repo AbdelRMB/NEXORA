@@ -220,21 +220,35 @@ impl FilesView {
         cx.spawn_in(window, async move |this, cx| {
             let (session, unsaved) = task.await;
             let _ = this.update_in(cx, |this, window, cx| {
+                // A file asked for meanwhile stays in front, where it is.
+                let asked = this.active_preview().map(|p| p.read(cx).path().to_string());
                 for tab in &session.tabs {
+                    if this.tab_of(&tab.path, cx).is_some() {
+                        continue;
+                    }
                     let at = Some((tab.line.max(1), tab.column.max(1)));
                     // Pinned until all are open: the next one would replace it.
                     this.open(&tab.path, true, at, window, cx);
                 }
                 for tab in &session.tabs {
                     if let Some(index) = this.tab_of(&tab.path, cx) {
+                        let asked = asked.as_ref() == Some(&tab.path);
                         this.tabs[index].second = tab.second;
-                        this.tabs[index].pinned = tab.pinned;
+                        this.tabs[index].pinned = tab.pinned || asked;
                     }
                 }
-                let active = session.active.min(this.tabs.len().saturating_sub(1));
+                let active = session
+                    .tabs
+                    .get(session.active)
+                    .and_then(|tab| this.tab_of(&tab.path, cx))
+                    .unwrap_or_default();
                 if let Some(down) = session.down {
                     this.active = active;
-                    this.restore_split(down, session.beside, cx);
+                    let beside = session
+                        .beside
+                        .and_then(|i| session.tabs.get(i))
+                        .and_then(|tab| this.tab_of(&tab.path, cx));
+                    this.restore_split(down, beside, cx);
                 }
                 for change in unsaved {
                     let index = if let Some(index) = this.tab_of(&change.path, cx) {
@@ -248,6 +262,7 @@ impl FilesView {
                         .preview
                         .update(cx, |p, _| p.restore_later(change.text));
                 }
+                let active = asked.and_then(|path| this.tab_of(&path, cx)).unwrap_or(active);
                 if !this.tabs.is_empty() {
                     this.activate(active, cx);
                 }

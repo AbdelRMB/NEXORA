@@ -208,7 +208,9 @@ mod tests {
         let data = dir.path().join("data");
         assert_eq!(take_files(&data), Vec::<PathBuf>::new());
         let files = [dir.path().join("é a.txt"), dir.path().join("b")];
-        files.iter().for_each(|f| leave_file(&data, f));
+        for f in &files {
+            leave_file(&data, f);
+        }
         assert_eq!(take_files(&data), files);
         assert_eq!(take_files(&data), Vec::<PathBuf>::new());
     }
