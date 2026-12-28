@@ -461,6 +461,14 @@ impl GitView {
             return;
         }
         self.loading = true;
+        // The state of the last visit is shown while git reads the new one.
+        let remembered = format!("git/{}", self.id);
+        if matches!(self.details, Loaded::Loading)
+            && let Some(details) = crate::views::instant::recall::<Details>(&remembered, cx)
+        {
+            self.details_loaded(&details, cx);
+            self.details = Loaded::Ready(details);
+        }
         let epoch = self.index.epoch;
         let (service, id) = (self.service.clone(), self.id.clone());
         let task = cx.background_spawn(async move { (service.details(&id), service.refs(&id).ok()) });
@@ -476,6 +484,7 @@ impl GitView {
                 match result {
                     Ok(details) => {
                         let details = Rc::new(details);
+                        crate::views::instant::remember(remembered, details.clone(), cx);
                         this.details_loaded(&details, cx);
                         this.refs_loaded(refs, cx);
                         this.details = Loaded::Ready(details);

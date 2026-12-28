@@ -212,10 +212,13 @@ impl ExploreView {
         self.home = Loading::Busy;
         self.list_reading += 1;
         let (reading, github) = (self.list_reading, self.github.clone());
-        let task = cx.background_spawn(async move { github.explore_home(force) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !force,
+            cx,
+            move |github| github.explore_home(force),
+            move |this, result, cx| {
                 this.home = match result {
                     // Asked by the account before, or a search came.
                     _ if this.list_reading != reading => Loading::Idle,
@@ -223,9 +226,8 @@ impl ExploreView {
                     Err(e) => Loading::Failed(e),
                 };
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 
@@ -239,10 +241,13 @@ impl ExploreView {
         self.answer = Loading::Busy;
         let (reading, github) = (self.list_reading, self.github.clone());
         let (kind, words) = (self.kind, self.words.clone());
-        let task = cx.background_spawn(async move { github.explore(kind, &words) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            true,
+            cx,
+            move |github| github.explore(kind, &words),
+            move |this, result, cx| {
                 if this.list_reading == reading {
                     this.answer = match result {
                         Ok(answer) => Loading::Ready(answer),
@@ -250,9 +255,8 @@ impl ExploreView {
                     };
                     cx.notify();
                 }
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 
@@ -286,10 +290,13 @@ impl ExploreView {
         };
         self.detail = Loading::Busy;
         let (reading, github) = (self.detail_reading, self.github.clone());
-        let task = cx.background_spawn(async move { read(&github, place) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            true,
+            cx,
+            move |github| read(github, place.clone()),
+            move |this, result, cx| {
                 if this.detail_reading != reading {
                     return;
                 }
@@ -298,9 +305,8 @@ impl ExploreView {
                     Err(e) => Loading::Failed(e),
                 };
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

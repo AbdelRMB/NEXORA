@@ -247,17 +247,12 @@ impl CurrentRepository {
             let repos = all_repositories(&github, &projects)?;
             Ok::<_, AppError>((repos, last_shown(&data)))
         });
-        cx.spawn_in(window, async move |this, cx| {
-            let Ok((repos, last)) = task.await else {
-                return;
-            };
-            let _ = this.update_in(cx, |this, window, cx| {
+        crate::views::instant::settle_in(self, task, true, window, cx, |this, read, window, cx| {
+            if let Ok((repos, last)) = read {
                 this.repos = repos;
                 this.show_first(last.as_ref(), window, cx);
-                cx.notify();
-            });
-        })
-        .detach();
+            }
+        });
     }
 
     /// Shows the last repository seen, else the one with the latest commit,

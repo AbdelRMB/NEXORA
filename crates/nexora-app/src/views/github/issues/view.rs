@@ -355,10 +355,13 @@ impl IssueView {
         self.reading += 1;
         let reading = self.reading;
         let (github, project) = (self.github.clone(), self.project.clone());
-        let task = cx.background_spawn(async move { github.issue(&project, number, force) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !force && !quiet,
+            cx,
+            move |github| github.issue(&project, number, force),
+            move |this, result, cx| {
                 if this.reading != reading {
                     return;
                 }
@@ -375,9 +378,8 @@ impl IssueView {
                     Err(e) => Loading::Failed(e),
                 };
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

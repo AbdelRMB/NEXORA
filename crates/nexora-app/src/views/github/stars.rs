@@ -119,10 +119,13 @@ impl StarsView {
         }
         self.reading += 1;
         let (reading, github) = (self.reading, self.github.clone());
-        let task = cx.background_spawn(async move { github.stars() });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !matches!(self.stars, Loading::Ready(_)),
+            cx,
+            GitHubService::stars,
+            move |this, result, cx| {
                 if this.reading != reading {
                     return;
                 }
@@ -134,9 +137,8 @@ impl StarsView {
                     Err(e) => Loading::Failed(e),
                 };
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

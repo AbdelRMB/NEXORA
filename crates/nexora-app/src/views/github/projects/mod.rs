@@ -294,10 +294,14 @@ impl ProjectsView {
         self.boards = Loading::Busy;
         self.reading += 1;
         let (reading, github) = (self.reading, self.state.github.clone());
-        let task = cx.background_spawn(async move { github.boards() });
-        cx.spawn_in(window, async move |this, cx| {
-            let result = task.await;
-            let _ = this.update_in(cx, |this, window, cx| {
+        crate::views::instant::github_in(
+            self,
+            &github,
+            true,
+            window,
+            cx,
+            GitHubService::boards,
+            move |this, result, window, cx| {
                 if this.reading != reading {
                     return;
                 }
@@ -310,12 +314,17 @@ impl ProjectsView {
                                 SelectOption::new(b.id.clone(), Text::data(name))
                             })
                             .collect();
-                        let first = boards.list.first().map(|b| b.id.clone());
+                        // The board shown stays while it exists.
+                        let shown = this.state.query.clone();
+                        let first = shown
+                            .clone()
+                            .filter(|id| boards.list.iter().any(|b| b.id == *id))
+                            .or_else(|| boards.list.first().map(|b| b.id.clone()));
                         this.chosen.update(cx, |s, cx| {
                             s.set_options(options, cx);
                             s.set_value(first.clone().map(Into::into), cx);
                         });
-                        if let Some(first) = first {
+                        if let Some(first) = first.filter(|id| shown.as_ref() != Some(id)) {
                             this.choose(first, window, cx);
                         }
                         Loading::Ready(boards)
@@ -323,9 +332,8 @@ impl ProjectsView {
                     Err(e) => Loading::Failed(e),
                 };
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

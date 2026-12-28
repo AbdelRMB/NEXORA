@@ -106,7 +106,7 @@ impl GitHubService {
     ///
     /// `GITHUB_*`, database errors.
     pub fn explore_home(&self, force: bool) -> Result<ExploreHome, AppError> {
-        let client = &self.inner.client;
+        let client = &self.client;
         let organizations = seen(client.memberships())?;
         let here = self.projects_by_repository()?;
         let mut away = client.user_repositories(force)?;
@@ -125,7 +125,7 @@ impl GitHubService {
         kind: SearchKind,
         words: &str,
     ) -> Result<(Hits, HashMap<String, String>), AppError> {
-        let hits = self.inner.client.search(kind, words)?;
+        let hits = self.client.search(kind, words)?;
         Ok((hits, self.projects_by_repository()?))
     }
 
@@ -136,7 +136,7 @@ impl GitHubService {
     /// `INVALID_ARGUMENT`, `GITHUB_*`, database errors.
     pub fn remote_repository(&self, full_name: &str) -> Result<RemoteRepository, AppError> {
         let (owner, name) = split(full_name)?;
-        let client = &self.inner.client;
+        let client = &self.client;
         Ok(RemoteRepository {
             repository: client.any_repository(owner, name)?,
             readme: client.readme(owner, name, "")?,
@@ -154,10 +154,7 @@ impl GitHubService {
     /// `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn remote_file(&self, file: &CodeHit) -> Result<(Option<String>, bool), AppError> {
         let (owner, name) = split(&file.repository)?;
-        let (bytes, partial) = self
-            .inner
-            .client
-            .file_content(owner, name, &file.sha, MAX_SHOWN)?;
+        let (bytes, partial) = self.client.file_content(owner, name, &file.sha, MAX_SHOWN)?;
         if partial {
             // The last character may be cut.
             let text = String::from_utf8_lossy(&bytes).into_owned();
@@ -174,7 +171,7 @@ impl GitHubService {
     /// `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn remote_subject(&self, full_name: &str, number: u64) -> Result<RemoteSubject, AppError> {
         let (owner, name) = split(full_name)?;
-        let client = &self.inner.client;
+        let client = &self.client;
         Ok(RemoteSubject {
             issue: client.issue(Priority::User, owner, name, number, false)?,
             comments: client.issue_comments(Priority::User, owner, name, number, false)?,
@@ -187,7 +184,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn person_page(&self, login: &str) -> Result<PersonPage, AppError> {
-        let client = &self.inner.client;
+        let client = &self.client;
         let person = client.person(login)?;
         let repositories = client.repositories_of(login, person.organization)?;
         let mine = if person.organization {
@@ -233,7 +230,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn change_org(&self, org: &str, change: &OrgChange) -> Result<(), AppError> {
-        let client = &self.inner.client;
+        let client = &self.client;
         match change {
             OrgChange::Join => client.join_organization(org),
             OrgChange::Invite(login, admin) => client.invite_to_org(org, login, *admin),
@@ -249,6 +246,6 @@ impl GitHubService {
     /// `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn fork_remote(&self, full_name: &str) -> Result<String, AppError> {
         let (owner, name) = split(full_name)?;
-        self.inner.client.fork(owner, name, "").map(|r| r.full_name)
+        self.client.fork(owner, name, "").map(|r| r.full_name)
     }
 }

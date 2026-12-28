@@ -63,10 +63,13 @@ impl Artifacts {
             self.confirm = None;
         }
         let (github, project) = (self.github.clone(), self.project.clone());
-        let task = cx.background_spawn(async move { github.artifacts(&project, run, force) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !force,
+            cx,
+            move |github| github.artifacts(&project, run, force),
+            move |this, result, cx| {
                 if this.run != run {
                     return;
                 }
@@ -78,9 +81,8 @@ impl Artifacts {
                     Err(e) => this.error = Some(e),
                 }
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

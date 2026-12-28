@@ -14,7 +14,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn react(&self, subject: &str, reaction: Reaction, on: bool) -> Result<(), AppError> {
-        self.inner.client.react(subject, reaction, on)
+        self.client.react(subject, reaction, on)
     }
 
     /// The people and the open issues and pull requests of a repository,
@@ -24,7 +24,7 @@ impl GitHubService {
         let Ok(item) = self.project(project_id) else {
             return Mentions::default();
         };
-        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let (owner, name, c) = (&item.owner, &item.name, &self.client);
         let (people, issues, pulls) = std::thread::scope(|s| {
             // Only people with push access may list them.
             let people = s.spawn(|| c.collaborators(owner, name).unwrap_or_default());

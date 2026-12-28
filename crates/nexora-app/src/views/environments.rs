@@ -95,22 +95,19 @@ impl EnvironmentsPage {
             let tools = if again { service.refresh() } else { service.tools() };
             (tools, service.managers())
         });
-        cx.spawn(async move |this, cx| {
-            let (result, managers) = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.busy = false;
-                this.managers = managers;
-                match result {
-                    Ok(tools) => {
-                        this.tools = Some(tools);
-                        this.error = None;
-                    }
-                    Err(e) => this.error = Some(e),
+        let first = self.tools.is_none();
+        crate::views::instant::settle(self, task, first, cx, move |this, (result, managers), cx| {
+            this.busy = false;
+            this.managers = managers;
+            match result {
+                Ok(tools) => {
+                    this.tools = Some(tools);
+                    this.error = None;
                 }
-                cx.notify();
-            });
-        })
-        .detach();
+                Err(e) => this.error = Some(e),
+            }
+            cx.notify();
+        });
         cx.notify();
     }
 

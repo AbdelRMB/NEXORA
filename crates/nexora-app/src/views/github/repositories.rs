@@ -571,15 +571,12 @@ impl RepositoriesTable {
             let online = github.status().is_ok_and(|s| s.online);
             (github.repositories(), online)
         });
-        cx.spawn(async move |this, cx| {
-            let (data, online) = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.data = Some(data);
-                this.online = online;
-                this.refresh_rows(cx);
-            });
-        })
-        .detach();
+        let first = self.data.is_none();
+        crate::views::instant::settle(self, task, first, cx, move |this, (data, online), cx| {
+            this.data = Some(data);
+            this.online = online;
+            this.refresh_rows(cx);
+        });
     }
 
     fn refresh_rows(&mut self, cx: &mut Context<Self>) {

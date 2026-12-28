@@ -96,10 +96,13 @@ impl WikiList {
         }
         self.reading += 1;
         let (reading, github, project) = (self.reading, self.github.clone(), self.project.clone());
-        let task = cx.background_spawn(async move { github.wiki(&project) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !matches!(self.found, Loading::Ready(_)),
+            cx,
+            move |github| github.wiki(&project),
+            move |this, result, cx| {
                 if this.reading != reading {
                     return;
                 }
@@ -113,9 +116,8 @@ impl WikiList {
                     Err(e) => Loading::Failed(e),
                 };
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

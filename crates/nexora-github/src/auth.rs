@@ -359,14 +359,16 @@ fn choice_place(place: &str) -> Result<String, AppError> {
 }
 
 impl Tokens for Auth {
+    fn account(&self, place: &About) -> Result<(String, bool), AppError> {
+        let choices = self.choices()?;
+        let id = choices
+            .account(place)
+            .ok_or_else(|| AppError::new(ErrorCode::GitHubNotConnected))?;
+        Ok((id.to_string(), choices.accounts[0].0 == id))
+    }
+
     fn token(&self, place: &About) -> Result<Held, AppError> {
-        let (id, main) = {
-            let choices = self.choices()?;
-            let id = choices
-                .account(place)
-                .ok_or_else(|| AppError::new(ErrorCode::GitHubNotConnected))?;
-            (id.to_string(), choices.accounts[0].0 == id)
-        };
+        let (id, main) = Tokens::account(self, place)?;
         let held = |token| Held {
             account: id.clone(),
             main,

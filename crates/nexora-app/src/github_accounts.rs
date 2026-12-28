@@ -37,7 +37,7 @@ impl GitHubService {
     /// The client of the account used for `item`, for what names no
     /// repository.
     pub(super) fn client_of(&self, item: &Repo) -> Client {
-        self.inner.client.at(about(item))
+        self.client.at(about(item))
     }
 
     /// The login of the account used for a project, if any.

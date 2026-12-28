@@ -48,7 +48,7 @@ impl GitHubService {
     ///
     /// `GITHUB_*`, database errors.
     pub fn my_pulls(&self, force: bool) -> Result<Vec<MyPull>, AppError> {
-        let client = &self.inner.client;
+        let client = &self.client;
         let answers = std::thread::scope(|scope| {
             Concern::ALL
                 .map(|c| scope.spawn(move || client.my_pulls(Priority::Page, c, force).map(|l| (c, l))))
@@ -77,7 +77,6 @@ impl GitHubService {
     pub fn cached_subjects(&self) -> Result<Vec<Found>, AppError> {
         let projects = self.projects_by_repository()?;
         Ok(self
-            .inner
             .client
             .cached_subjects()?
             .into_iter()

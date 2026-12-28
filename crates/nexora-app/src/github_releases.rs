@@ -25,7 +25,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn releases(&self, project_id: &str, force: bool) -> Result<Vec<Release>, AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.releases(&item.owner, &item.name, force)
+        self.client.releases(&item.owner, &item.name, force)
     }
 
     /// Makes a release, or changes the release `id`.
@@ -40,7 +40,7 @@ impl GitHubService {
         draft: &ReleaseDraft,
     ) -> Result<Release, AppError> {
         let item = self.project(project_id)?;
-        let c = &self.inner.client;
+        let c = &self.client;
         match id {
             Some(id) => c.edit_release(&item.owner, &item.name, id, draft),
             None => c.create_release(&item.owner, &item.name, draft),
@@ -54,7 +54,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn delete_release(&self, project_id: &str, id: u64) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.delete_release(&item.owner, &item.name, id)
+        self.client.delete_release(&item.owner, &item.name, id)
     }
 
     /// The notes GitHub would write for `tag`.
@@ -64,9 +64,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn release_notes(&self, project_id: &str, tag: &str, target: &str) -> Result<String, AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
-            .generate_notes(&item.owner, &item.name, tag, target)
+        self.client.generate_notes(&item.owner, &item.name, tag, target)
     }
 
     /// Attaches the file at `path` to a release.
@@ -90,8 +88,7 @@ impl GitHubService {
             .file_name()
             .and_then(|n| n.to_str())
             .ok_or_else(|| AppError::new(ErrorCode::InvalidArgument).param("field", "name"))?;
-        self.inner
-            .client
+        self.client
             .upload_asset(&item.owner, &item.name, release, name, bytes)
     }
 
@@ -102,6 +99,6 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn delete_asset(&self, project_id: &str, asset: u64) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.delete_asset(&item.owner, &item.name, asset)
+        self.client.delete_asset(&item.owner, &item.name, asset)
     }
 }

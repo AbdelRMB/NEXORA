@@ -59,11 +59,23 @@ impl Default for Spinner {
 impl RenderOnce for Spinner {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let icon = Icon::new(IconName::LoaderCircle).size(self.size).spin();
-        match self.label {
+        let icon = match self.label {
             Some(label) => icon.label(label),
             None => icon,
-        }
+        };
+        late("spinner-late", div().flex_none().child(icon))
     }
+}
+
+/// What says that something is coming waits this long before it shows: most
+/// of the time the content is there first, and nothing blinks.
+const PATIENCE: Duration = Duration::from_millis(400);
+
+/// `element`, invisible until [`PATIENCE`] is over. Its place is kept.
+fn late(id: impl Into<ElementId>, element: gpui::Div) -> impl IntoElement {
+    element.with_animation(id, Animation::new(PATIENCE), |d, delta| {
+        d.opacity(if delta < 1.0 { 0.0 } else { 1.0 })
+    })
 }
 
 /// A placeholder that pulses while content loads (hidden from screen readers).
@@ -95,6 +107,13 @@ impl Skeleton {
 
 impl RenderOnce for Skeleton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "late".into());
+        late(id, div().w_full().child(self.block(cx)))
+    }
+}
+
+impl Skeleton {
+    fn block(self, cx: &App) -> gpui::AnyElement {
         let theme = theme(cx);
         let block = div()
             .h(px(self.height))

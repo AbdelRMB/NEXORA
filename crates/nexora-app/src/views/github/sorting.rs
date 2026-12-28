@@ -123,18 +123,20 @@ impl SortingDialog {
 
     fn load(&mut self, force: bool, cx: &mut Context<Self>) {
         let (github, project) = (self.github.clone(), self.project.clone());
-        let task = cx.background_spawn(async move { github.sorting(&project, force) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !force && !matches!(self.lists, Loading::Ready(_)),
+            cx,
+            move |github| github.sorting(&project, force),
+            move |this, result, cx| {
                 this.lists = match result {
                     Ok(lists) => Loading::Ready(lists),
                     Err(e) => Loading::Failed(e),
                 };
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
     }
 
     /// Shows a page; the forms start from what they change.

@@ -64,7 +64,7 @@ impl GitHubService {
     pub fn watch_pulls(&self) -> Result<(), AppError> {
         let mut news = Vec::new();
         for account in self.accounts()?.into_iter().filter(|a| a.status == "connected") {
-            let now = self.inner.client.at(About::Account(account.id)).watched_pulls()?;
+            let now = self.client.at(About::Account(account.id)).watched_pulls()?;
             news.extend(lock(&self.inner.watched).take(&account.login, now));
         }
         if news.is_empty() {
@@ -91,7 +91,7 @@ impl GitHubService {
         scheduler.add(
             Task::new("github.pulls", || EVERY, move |_| this.watch_pulls())
                 .first_delay(Duration::from_mins(2))
-                .ready(move || due.inner.client.online() && due.connected()),
+                .ready(move || due.client.online() && due.connected()),
         );
     }
 }

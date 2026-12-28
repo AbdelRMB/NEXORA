@@ -258,31 +258,28 @@ impl NotesView {
             }
             Ok::<_, AppError>((catalogue, notes.trash()?, found, filtered))
         });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.loading = false;
-                match result {
-                    Ok((catalogue, trash, found, filtered)) => {
-                        this.filtered = filtered;
-                        this.catalogue = catalogue;
-                        this.trash = trash;
-                        this.found = found;
-                        this.loaded = Loaded::Ready;
-                    }
-                    Err(e) => {
-                        tracing::warn!(error = %e, "cannot read the notes");
-                        this.loaded = Loaded::Failed(e);
-                    }
+        let first = matches!(self.loaded, Loaded::Loading);
+        crate::views::instant::settle(self, task, first, cx, move |this, result, cx| {
+            this.loading = false;
+            match result {
+                Ok((catalogue, trash, found, filtered)) => {
+                    this.filtered = filtered;
+                    this.catalogue = catalogue;
+                    this.trash = trash;
+                    this.found = found;
+                    this.loaded = Loaded::Ready;
                 }
-                this.refresh(cx);
-                this.open_wanted(cx);
-                if std::mem::take(&mut this.reload) {
-                    this.load(cx);
+                Err(e) => {
+                    tracing::warn!(error = %e, "cannot read the notes");
+                    this.loaded = Loaded::Failed(e);
                 }
-            });
-        })
-        .detach();
+            }
+            this.refresh(cx);
+            this.open_wanted(cx);
+            if std::mem::take(&mut this.reload) {
+                this.load(cx);
+            }
+        });
     }
 
     /// Finds the notes of the text searched, in their title and their text.

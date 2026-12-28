@@ -133,10 +133,13 @@ impl RunView {
         self.reading += 1;
         let reading = self.reading;
         let (github, project) = (self.github.clone(), self.project.clone());
-        let task = cx.background_spawn(async move { github.run(&project, id, force) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !force && !matches!(self.jobs, Loading::Ready(_)),
+            cx,
+            move |github| github.run(&project, id, force),
+            move |this, result, cx| {
                 if this.reading != reading {
                     return;
                 }
@@ -156,9 +159,8 @@ impl RunView {
                     Err(e) => this.jobs = Loading::Failed(e),
                 }
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

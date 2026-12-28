@@ -38,6 +38,7 @@ use crate::github::MyPull;
 use crate::nav::Page;
 use crate::shell::Shell;
 use crate::startup::Services;
+use crate::views::instant;
 use crate::views::prompt::{Prompt, PromptAnswer, PromptDialog};
 
 /// Version of the application.
@@ -150,10 +151,14 @@ pub struct Dashboard {
     editing: bool,
     data: Option<Arc<Snapshot>>,
     error: Option<AppError>,
-    loading: Option<Task<()>>,
+    /// Raised by each read: an older one that ends later is ignored.
+    reading: u64,
     pending: Option<Task<()>>,
     pulls: Pulls,
-    asking: Option<Task<()>>,
+    /// Raised by each request: an older answer is ignored.
+    asked: u64,
+    /// The user asked again.
+    asking: bool,
     /// The gallery of widgets is open (edit mode).
     gallery: bool,
     grips: HashMap<Kind, FocusHandle>,
@@ -243,10 +248,11 @@ impl Dashboard {
             editing: false,
             data: None,
             error: None,
-            loading: None,
+            reading: 0,
             pending: None,
             pulls: Pulls::Waiting,
-            asking: None,
+            asked: 0,
+            asking: false,
             gallery: false,
             grips: HashMap::new(),
             preset_menu,
@@ -266,19 +272,28 @@ impl Dashboard {
             return;
         }
         let github = self.services.github.clone();
-        let work = cx.background_spawn(async move { github.my_pulls(force) });
-        // A task replaced is dropped: only the last answer is shown.
-        self.asking = Some(cx.spawn(async move |this, cx| {
-            let result = work.await;
-            let _ = this.update(cx, |this, cx| {
+        let first = !force && matches!(self.pulls, Pulls::Waiting);
+        self.asked += 1;
+        self.asking = force;
+        let asked = self.asked;
+        instant::github(
+            self,
+            &github,
+            first,
+            cx,
+            move |github| github.my_pulls(force),
+            move |this, result, _| {
+                // Only the last answer is shown.
+                if this.asked != asked {
+                    return;
+                }
                 this.pulls = match result {
                     Ok(list) => Pulls::Ready(list),
                     Err(e) => Pulls::Failed(e),
                 };
-                this.asking = None;
-                cx.notify();
-            });
-        }));
+                this.asking = false;
+            },
+        );
         cx.notify();
     }
 
@@ -288,20 +303,21 @@ impl Dashboard {
         let services = self.services.clone();
         let mine = self.layout.get(Kind::GitActivity).is_some_and(|p| p.mine);
         let work = cx.background_spawn(async move { snapshot(&services, mine) });
-        self.loading = Some(cx.spawn(async move |this, cx| {
-            let result = work.await;
-            let _ = this.update(cx, |this, cx| {
-                match result {
-                    Ok(snapshot) => {
-                        this.data = Some(Arc::new(snapshot));
-                        this.error = None;
-                    }
-                    Err(e) => this.error = Some(e),
+        self.reading += 1;
+        let (first, reading) = (self.data.is_none(), self.reading);
+        instant::settle(self, work, first, cx, move |this, result, _| {
+            // Only the last answer is shown.
+            if this.reading != reading {
+                return;
+            }
+            match result {
+                Ok(snapshot) => {
+                    this.data = Some(Arc::new(snapshot));
+                    this.error = None;
                 }
-                this.loading = None;
-                cx.notify();
-            });
-        }));
+                Err(e) => this.error = Some(e),
+            }
+        });
         cx.notify();
     }
 

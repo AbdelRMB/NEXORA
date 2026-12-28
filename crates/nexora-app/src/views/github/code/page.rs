@@ -327,6 +327,30 @@ impl CodePage {
         self.opened.as_ref()?.file.as_ref()
     }
 
+    /// Like [`CodePage::read`], what was read the last time being shown
+    /// first when `first`.
+    fn read_twice<T: Send + 'static>(
+        &mut self,
+        first: bool,
+        read: impl Fn(&GitHubService, &str) -> Result<T, AppError> + Send + Sync + 'static,
+        done: impl Fn(&mut Self, Result<T, AppError>, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        let (reading, github, project) = (self.reading, self.github.clone(), self.project.clone());
+        crate::views::instant::github(
+            self,
+            &github,
+            first,
+            cx,
+            move |github| read(github, &project),
+            move |this, result, cx| {
+                if this.reading == reading {
+                    done(this, result, cx);
+                }
+            },
+        );
+    }
+
     /// Runs `read` in the background, then `done` unless something else was
     /// chosen meanwhile.
     fn read<T: Send + 'static>(
@@ -353,7 +377,8 @@ impl CodePage {
         self.home = Loading::Busy;
         self.load_attention(cx);
         let sha = self.at().sha;
-        self.read(
+        self.read_twice(
+            !force,
             move |github, project| github.code_home(project, &sha, force),
             |this, result, cx| {
                 this.home = match result {
@@ -371,7 +396,8 @@ impl CodePage {
     /// Reads the star and the notifications: without them, their buttons
     /// are not shown.
     fn load_attention(&mut self, cx: &mut Context<Self>) {
-        self.read(
+        self.read_twice(
+            self.attention.is_none(),
             GitHubService::attention,
             |this, result, _| this.attention = result.ok(),
             cx,
@@ -521,7 +547,8 @@ impl CodePage {
         };
         self.blame = Loading::Busy;
         let (sha, source) = (self.at().sha, self.source.clone());
-        self.read(
+        self.read_twice(
+            true,
             move |github, project| {
                 let ranges = github.code_blame(project, &sha, &path)?;
                 Ok(Blame::new(&source, ranges.into_iter().map(Into::into).collect()))
@@ -539,7 +566,8 @@ impl CodePage {
     fn load_history(&mut self, cx: &mut Context<Self>) {
         self.history = Loading::Busy;
         let (sha, path) = (self.at().sha, self.entry().map(|e| e.path.clone()));
-        self.read(
+        self.read_twice(
+            true,
             move |github, project| github.code_history(project, &sha, path.as_deref()),
             |this, result, _| {
                 this.history = match result {

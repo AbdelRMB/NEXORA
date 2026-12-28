@@ -13,6 +13,7 @@ pub mod files;
 mod forges;
 pub mod git;
 pub mod github;
+pub(crate) mod instant;
 mod kubernetes;
 pub mod module;
 pub mod notes;

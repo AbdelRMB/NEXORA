@@ -62,7 +62,7 @@ impl DiscoveryStatus {
 impl Render for DiscoveryStatus {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.global::<Theme>().clone();
-        let running = self.discovery.is_running();
+        let running = self.discovery.is_awaited();
         let found = running.then(|| self.discovery.progress().map_or(0, |p| p.totals.github));
         let shell = self.shell.clone();
         div()

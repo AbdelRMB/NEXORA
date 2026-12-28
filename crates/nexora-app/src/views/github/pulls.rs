@@ -167,7 +167,9 @@ impl PullList {
 
     /// Reads the list again (from GitHub when `force`).
     pub fn load(&mut self, force: bool, cx: &mut Context<Self>) {
-        self.pulls = Loading::Busy;
+        if !(force && matches!(self.pulls, Loading::Ready(_))) {
+            self.pulls = Loading::Busy;
+        }
         self.fetch(force, false, cx);
     }
 
@@ -176,13 +178,16 @@ impl PullList {
         self.reading += 1;
         let reading = self.reading;
         let (github, project, state) = (self.github.clone(), self.project.clone(), self.state);
-        let task = cx.background_spawn(async move {
-            let login = github.login_of(&project).ok().flatten();
-            github.pull_requests(&project, state, force).map(|l| (l, login))
-        });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !force && !quiet,
+            cx,
+            move |github| {
+                let login = github.login_of(&project).ok().flatten();
+                github.pull_requests(&project, state, force).map(|l| (l, login))
+            },
+            move |this, result, cx| {
                 if this.reading != reading {
                     return;
                 }
@@ -195,9 +200,8 @@ impl PullList {
                     Err(e) => this.pulls = Loading::Failed(e),
                 }
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

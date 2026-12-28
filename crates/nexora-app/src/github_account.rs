@@ -68,7 +68,7 @@ impl GitHubService {
         let scopes = self.inner.auth.account()?.map_or_default(|a| a.scopes);
         // A token that says nothing of its permissions is tried.
         let has = |any: &[&str]| scopes.is_empty() || scopes.iter().any(|s| any.contains(&s.as_str()));
-        let client = &self.inner.client;
+        let client = &self.client;
         Ok(AccountPage {
             profile: client.profile()?,
             // Its absence prevents nothing.
@@ -89,7 +89,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT` (parameter `field`), `GITHUB_*`.
     pub fn change_account(&self, change: &AccountChange) -> Result<(), AppError> {
-        let client = &self.inner.client;
+        let client = &self.client;
         match change {
             AccountChange::Profile(draft) => client.save_profile(draft),
             AccountChange::Status(status) => client.set_status(status),

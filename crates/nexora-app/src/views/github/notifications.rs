@@ -218,10 +218,13 @@ impl Inbox {
         }
         self.reading += 1;
         let (reading, all, github) = (self.reading, self.all, self.github.clone());
-        let task = cx.background_spawn(async move { github.inbox(all, force) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !force && !matches!(self.threads, Loading::Ready(_)),
+            cx,
+            move |github| github.inbox(all, force),
+            move |this, result, cx| {
                 if this.reading != reading {
                     return;
                 }
@@ -231,9 +234,8 @@ impl Inbox {
                 };
                 this.offer(cx);
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

@@ -68,7 +68,7 @@ pub(super) trait Section: Render + Sized + 'static {
     /// What it changes.
     type Change: Send + 'static;
     /// Which part of the data is read; nothing when it is read whole.
-    type Query: Clone + Default + PartialEq + Send + 'static;
+    type Query: Clone + Default + PartialEq + Send + Sync + 'static;
 
     fn state(&self) -> &State<Self::Data, Self::Query>;
     fn state_mut(&mut self) -> &mut State<Self::Data, Self::Query>;
@@ -84,16 +84,21 @@ pub(super) trait Section: Render + Sized + 'static {
     /// Reads the data; what is shown stays until then.
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let state = self.state_mut();
-        if state.ready().is_none() {
+        let first = state.ready().is_none();
+        if first {
             state.data = Loading::Busy;
         }
         let (github, project) = (state.github.clone(), state.project.clone());
         let query = state.query.clone();
         let asked = query.clone();
-        let task = cx.background_spawn(async move { Self::read(&github, &project, &query) });
-        cx.spawn_in(window, async move |this, cx| {
-            let result = task.await;
-            let _ = this.update_in(cx, |this, window, cx| {
+        crate::views::instant::github_in(
+            self,
+            &github,
+            first,
+            window,
+            cx,
+            move |github| Self::read(github, &project, &query),
+            move |this, result, window, cx| {
                 // Something else was asked since.
                 if this.state().query != asked {
                     return;
@@ -106,9 +111,8 @@ pub(super) trait Section: Render + Sized + 'static {
                     Err(e) => this.state_mut().data = Loading::Failed(e),
                 }
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

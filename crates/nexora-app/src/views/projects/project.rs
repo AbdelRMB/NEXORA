@@ -339,23 +339,20 @@ impl ProjectView {
                 .collect::<Vec<_>>();
             Ok::<_, AppError>((project, activity, tags, launchers))
         });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.loading = false;
-                match result {
-                    Ok((project, activity, tags, launchers)) => {
-                        this.loaded = Loaded::Ready(Rc::new(project));
-                        this.activity = activity;
-                        this.tags = tags;
-                        this.launchers = launchers;
-                    }
-                    Err(e) => this.loaded = Loaded::Failed(e),
+        let first = matches!(self.loaded, Loaded::Loading);
+        crate::views::instant::settle(self, task, first, cx, move |this, result, cx| {
+            this.loading = false;
+            match result {
+                Ok((project, activity, tags, launchers)) => {
+                    this.loaded = Loaded::Ready(Rc::new(project));
+                    this.activity = activity;
+                    this.tags = tags;
+                    this.launchers = launchers;
                 }
-                cx.notify();
-            });
-        })
-        .detach();
+                Err(e) => this.loaded = Loaded::Failed(e),
+            }
+            cx.notify();
+        });
     }
 
     fn go(&self, tab: ProjectTab, window: &mut Window, cx: &mut App) {

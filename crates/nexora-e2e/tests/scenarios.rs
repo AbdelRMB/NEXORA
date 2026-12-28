@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use nexora_e2e::computer::{Computer, Role};
 use nexora_e2e::{App, Control, Key, World};
-use nexora_github::fake::DeviceAnswer;
+use nexora_github::fake::{DeviceAnswer, Failure};
 use nexora_i18n::{Msg, msg};
 use serde_json::json;
 
@@ -3313,5 +3313,83 @@ fn the_copy_of_the_store_leaves_the_updates_to_it() {
     app.see(&app.t(&msg!("settings-updates-off-store")));
     app.gone(&app.t(&msg!("settings-updates-check")));
     app.shot("updates-store");
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn what_was_read_shows_at_once_when_the_page_comes_back() {
+    let world = World::new();
+    world.repository("demo");
+    let repo = |path: &str| format!("/repos/octo/demo{path}");
+    let commit = "a".repeat(40);
+    let issue = json!({"number": 7, "id": 70, "node_id": "I_7", "title": "Fix the zoom", "state": "open",
+        "body": "It is lost on the second screen.", "user": {"login": "zoe"}, "labels": [],
+        "html_url": "https://github.com/octo/demo/issues/7",
+        "created_at": "2026-12-01T10:00:00Z", "updated_at": "2026-12-01T10:00:00Z"});
+    world.github.with(|s| {
+        s.routes.extend([
+            (repo("/issues"), json!([issue])),
+            (
+                repo("/branches"),
+                json!([{"name": "main", "commit": {"sha": commit}}]),
+            ),
+            (repo("/tags"), json!([])),
+            (
+                repo(&format!("/git/trees/{commit}")),
+                json!({"tree": [{"path": "remote.rs", "mode": "100644", "type": "blob",
+                    "sha": "b".repeat(40), "size": 12}]}),
+            ),
+        ]);
+    });
+    let app = world.start();
+    connected(&app);
+    let issues = || {
+        app.click(Control::TAB, &msg!("github-page-current"));
+        app.click(Control::TAB, &msg!("git-desktop-issues"));
+    };
+    issues();
+    app.see("Fix the zoom");
+    app.click(Control::TAB, &msg!("git-desktop-code"));
+    app.find(Control::TREE_ITEM, "remote.rs");
+
+    // GitHub does not answer any more: nothing of what was read is lost,
+    // and nothing is awaited.
+    world.github.fail("/", Failure::Status(503), None);
+    page(&app, &msg!("shell-nav-projects"));
+    app.shot("instant-projects");
+    page(&app, &msg!("shell-nav-github"));
+    let soon = Duration::from_secs(2);
+    issues();
+    app.see_within("Fix the zoom", soon);
+    app.shot("instant-issues");
+    app.click(Control::TAB, &msg!("git-desktop-code"));
+    app.see_within("remote.rs", soon);
+    app.shot("instant-code");
+    app.close();
+}
+
+#[test]
+#[ignore = "opens a window: cargo xtask e2e"]
+fn a_folder_outside_the_projects_is_edited() {
+    let world = World::new();
+    let dir = world.shared().join("loose");
+    World::write(&dir, ".gitignore", "secret.txt\nbuilt/\n");
+    World::write(&dir, "main.rs", "fn main() {}\n");
+    World::write(&dir, "secret.txt", "ignored\n");
+    World::write(&dir, "built/out.txt", "ignored\n");
+    world.git(&dir, &["init", "-q", "-b", "main"]);
+    let file = dir.join("main.rs").display().to_string();
+    let app = world.start_with(&["--file", &file]);
+    // What Git ignores is listed too, in dark grey.
+    for name in ["main.rs", "secret.txt", "built"] {
+        app.find(Control::TREE_ITEM, name);
+    }
+    app.shot("editor-page");
+    // The same for a program that asks while the window is open.
+    let other = dir.join("secret.txt").display().to_string();
+    world.start_again(&app, &["--file", &other]);
+    app.find(Control::TAB, "secret.txt");
+    app.shot("editor-page-ignored");
     app.close();
 }

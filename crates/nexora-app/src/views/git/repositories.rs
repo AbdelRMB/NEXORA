@@ -345,21 +345,18 @@ impl RepositoriesView {
         self.loading = true;
         let projects = self.projects.clone();
         let task = cx.background_spawn(async move { projects.catalogue().map(repositories) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.loading = false;
-                this.all = match result {
-                    Ok(all) => Loaded::Ready(all),
-                    Err(e) => Loaded::Failed(e),
-                };
-                this.refresh_rows(cx);
-                if std::mem::take(&mut this.again) {
-                    this.load(cx);
-                }
-            });
-        })
-        .detach();
+        let first = matches!(self.all, Loaded::Loading);
+        crate::views::instant::settle(self, task, first, cx, move |this, result, cx| {
+            this.loading = false;
+            this.all = match result {
+                Ok(all) => Loaded::Ready(all),
+                Err(e) => Loaded::Failed(e),
+            };
+            this.refresh_rows(cx);
+            if std::mem::take(&mut this.again) {
+                this.load(cx);
+            }
+        });
     }
 
     /// Shows the rows matching the filters, and asks for the status of the

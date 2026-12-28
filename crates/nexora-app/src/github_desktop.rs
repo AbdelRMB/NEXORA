@@ -210,7 +210,7 @@ impl GitHubService {
         valid_name(&req.new.name)?;
         check_description(&req.new.description)?;
         self.ready()?;
-        let client = &self.inner.client;
+        let client = &self.client;
         let repo = if req.template.is_empty() {
             client.create_repository(&req.new)?
         } else {
@@ -240,7 +240,7 @@ impl GitHubService {
         };
         let start = std::time::Instant::now();
         while start.elapsed() < TEMPLATE_WAIT {
-            if matches!(self.inner.client.branch_refs(owner, name, true), Ok(b) if !b.is_empty()) {
+            if matches!(self.client.branch_refs(owner, name, true), Ok(b) if !b.is_empty()) {
                 return;
             }
             std::thread::sleep(std::time::Duration::from_secs(1));
@@ -256,7 +256,7 @@ impl GitHubService {
             return Ok(files);
         }
         self.ready()?;
-        let client = &self.inner.client;
+        let client = &self.client;
         if !req.gitignore.is_empty() {
             files.push((".gitignore", client.gitignore_template(&req.gitignore)?));
         }
@@ -290,7 +290,7 @@ impl GitHubService {
         if git.remotes(project_id)?.iter().any(|r| r.name == "origin") {
             return Err(AppError::new(ErrorCode::Conflict).param("remote", "origin"));
         }
-        let repo = self.inner.client.create_repository(&NewRepository {
+        let repo = self.client.create_repository(&NewRepository {
             org: req.org.clone(),
             name: req.name.clone(),
             description: req.description.clone(),
@@ -321,7 +321,7 @@ impl GitHubService {
     pub fn fork(&self, project_id: &str, org: &str) -> Result<(), AppError> {
         self.ready()?;
         let item = self.project(project_id)?;
-        let fork = self.inner.client.fork(&item.owner, &item.name, org)?;
+        let fork = self.client.fork(&item.owner, &item.name, org)?;
         let git = &self.inner.git;
         if item.remote == "origin" {
             git.rename_remote(project_id, "origin", "upstream")?;
@@ -348,8 +348,7 @@ impl GitHubService {
         if !item.fork || item.default_branch.is_empty() {
             return Err(AppError::new(ErrorCode::Conflict));
         }
-        self.inner
-            .client
+        self.client
             .merge_upstream(&item.owner, &item.name, &item.default_branch)?;
         self.refresh_one(Priority::User, &item, true)?;
         self.announce(project_id);

@@ -2,6 +2,7 @@
 //! asked of a cluster before the user chose it, nor again by itself: a
 //! helper of `kubectl` may open a sign-in page each time.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
@@ -27,6 +28,7 @@ use nexora_widgets::{Button, ButtonSize, ButtonVariant, IconButton, IconName};
 
 use crate::nav::Page;
 use crate::startup::Services;
+use crate::views::instant;
 
 /// Most pods drawn: the search finds the others.
 const MAX_SHOWN: usize = 300;
@@ -101,7 +103,8 @@ impl KubernetesView {
         let subscriptions = [
             cx.subscribe(&chooser, |this: &mut Self, _, chosen: &SelectChanged, cx| {
                 this.chosen = Some(chosen.0.to_string());
-                this.pods = None;
+                this.pods = instant::recall::<Pods>(&format!("pods/{}", chosen.0), cx)
+                    .map(|pods| Ok((*pods).clone()));
                 this.logs = None;
                 this.read_pods(cx);
             }),
@@ -128,26 +131,23 @@ impl KubernetesView {
         let kubectl = self.kubectl.clone();
         let task = cx.background_spawn(async move { kubectl.contexts() });
         self.contexts = None;
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                if let Ok(found) = &result {
-                    let options = found.names.iter().map(|name| {
-                        let label = if found.current.as_ref() == Some(name) {
-                            msg!("kubernetes-current", name = name.clone()).into()
-                        } else {
-                            Text::data(name.clone())
-                        };
-                        SelectOption::new(name.clone(), label)
-                    });
-                    let options = options.collect();
-                    this.chooser.update(cx, |s, cx| s.set_options(options, cx));
-                }
-                this.contexts = Some(result);
-                cx.notify();
-            });
-        })
-        .detach();
+        let first = true;
+        instant::settle(self, task, first, cx, move |this, result, cx| {
+            if let Ok(found) = &result {
+                let options = found.names.iter().map(|name| {
+                    let label = if found.current.as_ref() == Some(name) {
+                        msg!("kubernetes-current", name = name.clone()).into()
+                    } else {
+                        Text::data(name.clone())
+                    };
+                    SelectOption::new(name.clone(), label)
+                });
+                let options = options.collect();
+                this.chooser.update(cx, |s, cx| s.set_options(options, cx));
+            }
+            this.contexts = Some(result);
+            cx.notify();
+        });
         cx.notify();
     }
 
@@ -158,6 +158,7 @@ impl KubernetesView {
         self.asked += 1;
         self.reading = true;
         let (asked, kubectl) = (self.asked, self.kubectl.clone());
+        let remembered = format!("pods/{context}");
         let task = cx.background_spawn(async move { kubectl.pods(&context) });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -166,6 +167,9 @@ impl KubernetesView {
                     return;
                 }
                 this.reading = false;
+                if let Ok(pods) = &result {
+                    instant::remember(remembered, Rc::new(pods.clone()), cx);
+                }
                 this.pods = Some(result);
                 cx.notify();
             });

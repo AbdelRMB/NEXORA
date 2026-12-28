@@ -13,6 +13,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Modifié
 
+- GitHub : les pages s’affichent tout de suite avec ce qui a été lu la dernière fois, même après un redémarrage, puis se mettent à jour sans rien cacher. Les pages des derniers dépôts utilisés sont lues à l’avance.
+- Projets, tableau de bord, tâches, notes, snippets et Git : le contenu est là dès l’ouverture de la page, sans indicateur de chargement.
+- Projets : la recherche automatique, au démarrage et de temps en temps, ne s’affiche plus. Seules la toute première recherche et celle demandée avec *Rafraîchir* se montrent.
+- GitHub : une panne passagère du réseau laisse affiché ce qui l’était déjà.
 - Éditeur : les fichiers et dossiers ignorés par le `.gitignore` sont affichés dans l’arbre, en gris foncé, au lieu d’être masqués. Le menu d’affichage permet toujours de les masquer.
 
 ## [0.1.0-alpha.25] - 2026-12-26

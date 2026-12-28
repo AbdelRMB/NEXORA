@@ -249,35 +249,32 @@ impl SnippetsView {
         self.loading = true;
         let snippets = self.snippets.clone();
         let task = cx.background_spawn(async move { snippets.catalogue() });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.loading = false;
-                let first = !matches!(this.loaded, Loaded::Ready);
-                match result {
-                    Ok(catalogue) => {
-                        this.catalogue = Rc::new(catalogue);
-                        this.loaded = Loaded::Ready;
-                    }
-                    Err(e) => {
-                        tracing::warn!(error = %e, "cannot read the snippets");
-                        this.loaded = Loaded::Failed(e);
-                    }
+        let first = matches!(self.loaded, Loaded::Loading);
+        crate::views::instant::settle(self, task, first, cx, move |this, result, cx| {
+            this.loading = false;
+            let first = !matches!(this.loaded, Loaded::Ready);
+            match result {
+                Ok(catalogue) => {
+                    this.catalogue = Rc::new(catalogue);
+                    this.loaded = Loaded::Ready;
                 }
-                this.refresh(cx);
-                if let Some(form) = this.form.as_ref().map(|(f, _)| f.clone()) {
-                    let catalogue = this.catalogue.clone();
-                    form.update(cx, |f, cx| f.sync(&catalogue, cx));
+                Err(e) => {
+                    tracing::warn!(error = %e, "cannot read the snippets");
+                    this.loaded = Loaded::Failed(e);
                 }
-                if first || this.wish.is_some() {
-                    this.start(cx);
-                }
-                if std::mem::take(&mut this.reload) {
-                    this.load(cx);
-                }
-            });
-        })
-        .detach();
+            }
+            this.refresh(cx);
+            if let Some(form) = this.form.as_ref().map(|(f, _)| f.clone()) {
+                let catalogue = this.catalogue.clone();
+                form.update(cx, |f, cx| f.sync(&catalogue, cx));
+            }
+            if first || this.wish.is_some() {
+                this.start(cx);
+            }
+            if std::mem::take(&mut this.reload) {
+                this.load(cx);
+            }
+        });
     }
 
     /// Runs `work` with the window, once this update is over.

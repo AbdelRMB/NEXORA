@@ -314,11 +314,11 @@ impl ProjectsView {
         view
     }
 
-    /// Folders read by the running scan; `None` when no scan runs.
+    /// Folders read by the scan the user waits for; `None` without one.
     fn scan_progress(&self) -> Option<i64> {
         let discovery = &self.services.discovery;
         discovery
-            .is_running()
+            .is_awaited()
             .then(|| discovery.progress().map_or(0, |p| p.totals.visited))
     }
 
@@ -343,34 +343,31 @@ impl ProjectsView {
             });
             Ok::<_, AppError>((projects, actions.tags()?, ci, members, moves))
         });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.loading = false;
-                match result {
-                    Ok((projects, tags, ci, members, moves)) => {
-                        this.moves = moves;
-                        if members.is_none() {
-                            this.show_all = false;
-                        }
-                        this.members = members;
-                        this.ci = ci;
-                        this.catalogue = projects.into_iter().map(Rc::new).collect();
-                        this.tags = tags;
-                        this.loaded = Loaded::Ready;
+        let first = matches!(self.loaded, Loaded::Loading);
+        crate::views::instant::settle(self, task, first, cx, move |this, result, cx| {
+            this.loading = false;
+            match result {
+                Ok((projects, tags, ci, members, moves)) => {
+                    this.moves = moves;
+                    if members.is_none() {
+                        this.show_all = false;
                     }
-                    Err(e) => {
-                        tracing::warn!(error = %e, "cannot read the projects");
-                        this.loaded = Loaded::Failed(e);
-                    }
+                    this.members = members;
+                    this.ci = ci;
+                    this.catalogue = projects.into_iter().map(Rc::new).collect();
+                    this.tags = tags;
+                    this.loaded = Loaded::Ready;
                 }
-                this.refresh_rows(cx);
-                if std::mem::take(&mut this.reload) {
-                    this.load(cx);
+                Err(e) => {
+                    tracing::warn!(error = %e, "cannot read the projects");
+                    this.loaded = Loaded::Failed(e);
                 }
-            });
-        })
-        .detach();
+            }
+            this.refresh_rows(cx);
+            if std::mem::take(&mut this.reload) {
+                this.load(cx);
+            }
+        });
     }
 
     /// Saves the list state and applies it.
@@ -959,7 +956,7 @@ impl ProjectsView {
                 IconName::Inbox,
                 Msg::dynamic(nexora_i18n::msg_prefix!("projects-emptyView-"), view.as_str()),
             )
-        } else if self.scan.is_some() {
+        } else if self.services.discovery.is_running() {
             EmptyState::new(IconName::LoaderCircle, msg!("projects-emptyScanning"))
         } else {
             EmptyState::new(IconName::FolderGit2, msg!("projects-empty"))

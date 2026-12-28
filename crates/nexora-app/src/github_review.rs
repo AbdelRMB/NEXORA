@@ -41,7 +41,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn review_state(&self, project_id: &str, number: u64) -> Result<ReviewState, AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.review_state(&item.owner, &item.name, number)
+        self.client.review_state(&item.owner, &item.name, number)
     }
 
     /// The review being written for a pull request, kept locally.
@@ -94,7 +94,7 @@ impl GitHubService {
     ) -> Result<(), AppError> {
         let item = self.project(project_id)?;
         let review = self.pending_review(project_id, number);
-        self.inner.client.submit_review(
+        self.client.submit_review(
             &item.owner,
             &item.name,
             number,
@@ -119,8 +119,7 @@ impl GitHubService {
         body: &str,
     ) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
+        self.client
             .reply_review_comment(&item.owner, &item.name, number, comment_id, body)
     }
 
@@ -130,7 +129,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn resolve_thread(&self, thread_id: &str, resolved: bool) -> Result<(), AppError> {
-        self.inner.client.set_thread_resolved(thread_id, resolved)
+        self.client.set_thread_resolved(thread_id, resolved)
     }
 
     /// Marks a file of a pull request viewed, or not.
@@ -139,6 +138,6 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn set_file_viewed(&self, pull_node_id: &str, path: &str, viewed: bool) -> Result<(), AppError> {
-        self.inner.client.set_file_viewed(pull_node_id, path, viewed)
+        self.client.set_file_viewed(pull_node_id, path, viewed)
     }
 }

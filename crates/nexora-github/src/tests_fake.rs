@@ -2255,3 +2255,51 @@ fn each_owner_is_read_with_its_account() {
     f.auth.remove(&work.id).unwrap();
     assert!(!f.auth.connected());
 }
+
+#[test]
+fn what_was_read_is_given_again_without_asking() {
+    use serde_json::json;
+
+    let gh = github(2);
+    gh.with(|s| {
+        s.graphql.push((
+            "hasDiscussionsEnabled".into(),
+            json!({"data": {"repository": {"id": "R1", "hasDiscussionsEnabled": true}}}),
+        ));
+    });
+    let f = fixture(gh.url(), gh.url());
+    f.auth.login_with_token(fake::TOKEN).unwrap();
+
+    // Never read: it says so, and nothing is sent.
+    let sent = gh.paths().len();
+    let (kept, seen) = f.client.kept();
+    assert!(kept.user_repositories(true).is_err());
+    assert!(!seen.is_whole());
+    assert_eq!(gh.paths().len(), sent);
+
+    f.client.user_repositories(true).unwrap();
+    let asked = f.client.discussions("octo", "repo-1", None).unwrap();
+    let (sent, writes) = (gh.paths().len(), gh.with(|s| s.writes.len()));
+
+    // GitHub changed and cannot be reached: the last answer is still there.
+    gh.with(|s| s.repos.clear());
+    gh.fail("/", Failure::Status(503), None);
+    let (kept, seen) = f.client.kept();
+    assert_eq!(kept.user_repositories(true).unwrap().len(), 2);
+    assert!(seen.is_whole() && seen.is_fresh());
+    // An answer to GraphQL is always asked again after.
+    assert_eq!(kept.discussions("octo", "repo-1", None).unwrap(), asked);
+    assert!(seen.is_whole() && !seen.is_fresh());
+    // Another category is another answer, and nothing can be written.
+    assert!(kept.discussions("octo", "repo-1", Some("C1")).is_err());
+    assert!(kept.create_discussion("R1", "C1", "New", "Text").is_err());
+    assert_eq!(gh.paths().len(), sent);
+    assert_eq!(gh.with(|s| s.writes.len()), writes);
+
+    // Forgotten with the rest of the repository, and with the account.
+    f.db.write(|tx| q::clear_github_cache_of(tx, "octo/repo-1").db())
+        .unwrap();
+    assert!(f.client.kept().0.discussions("octo", "repo-1", None).is_err());
+    f.auth.logout().unwrap();
+    assert!(f.client.kept().0.user_repositories(true).is_err());
+}

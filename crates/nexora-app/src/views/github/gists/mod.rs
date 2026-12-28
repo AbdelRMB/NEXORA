@@ -137,10 +137,13 @@ impl GistsView {
         }
         self.reading += 1;
         let (reading, github, starred) = (self.reading, self.github.clone(), self.starred);
-        let task = cx.background_spawn(async move { github.gists(starred, force) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !force && !matches!(self.list, Loading::Ready(_)),
+            cx,
+            move |github| github.gists(starred, force),
+            move |this, result, cx| {
                 if this.reading == reading {
                     this.list = match result {
                         Ok(list) => Loading::Ready(list),
@@ -148,9 +151,8 @@ impl GistsView {
                     };
                     cx.notify();
                 }
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 
@@ -170,10 +172,13 @@ impl GistsView {
         self.detail = Loading::Busy;
         self.detail_reading += 1;
         let (reading, github) = (self.detail_reading, self.github.clone());
-        let task = cx.background_spawn(async move { github.gist(&id) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            true,
+            cx,
+            move |github| github.gist(&id),
+            move |this, result, cx| {
                 if this.detail_reading != reading {
                     return;
                 }
@@ -182,9 +187,8 @@ impl GistsView {
                     Err(e) => this.detail = Loading::Failed(e),
                 }
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

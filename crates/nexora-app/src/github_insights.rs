@@ -72,7 +72,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn repo_security(&self, project_id: &str) -> Result<RepoSecurity, AppError> {
         let item = self.project(project_id)?;
-        let client = &self.inner.client;
+        let client = &self.client;
         let alerts = AlertKind::ALL
             .into_iter()
             .map(|kind| Ok((kind, seen(client.alerts(&item.owner, &item.name, kind))?)))
@@ -90,8 +90,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn close_alert(&self, project_id: &str, alert: &CloseAlert) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
+        self.client
             .close_alert(&item.owner, &item.name, alert.0, alert.1, &alert.2)
     }
 
@@ -103,7 +102,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn repo_stats(&self, project_id: &str) -> Result<RepoStats, AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, client) = (&item.owner, &item.name, &self.inner.client);
+        let (owner, name, client) = (&item.owner, &item.name, &self.client);
         let mut weeks = None;
         for i in 0..COUNTS {
             if i > 0 {
@@ -168,7 +167,7 @@ impl GitHubService {
     }
 
     fn is_organization(&self, owner: &str, name: &str) -> Result<bool, AppError> {
-        let repo = self.inner.client.repository(Priority::User, owner, name, false)?;
+        let repo = self.client.repository(Priority::User, owner, name, false)?;
         Ok(repo.owner.kind == "Organization")
     }
 }

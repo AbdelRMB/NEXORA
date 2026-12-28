@@ -114,7 +114,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn repo_actions(&self, project_id: &str, place: &Place) -> Result<RepoActions, AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let (owner, name, c) = (&item.owner, &item.name, &self.client);
         let repo = c.repository(Priority::User, owner, name, false)?;
         let organization = repo.owner.kind == "Organization";
         if !repo.permissions.push {
@@ -148,7 +148,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT` (parameter `field`), `GITHUB_*`.
     pub fn change_actions(&self, project_id: &str, change: &ActionsChange) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let (owner, name, c) = (&item.owner, &item.name, &self.client);
         match change {
             ActionsChange::Secret(place, secret, value) => {
                 c.set_action_secret(owner, name, place, secret, value)
@@ -209,7 +209,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn artifacts(&self, project_id: &str, run: u64, force: bool) -> Result<Vec<Artifact>, AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.artifacts(&item.owner, &item.name, run, force)
+        self.client.artifacts(&item.owner, &item.name, run, force)
     }
 
     /// Writes an artifact to `target`, as a ZIP archive.
@@ -220,7 +220,7 @@ impl GitHubService {
     /// `PERMISSION_DENIED`, `GITHUB_*`.
     pub fn download_artifact(&self, project_id: &str, id: u64, target: &Path) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        let bytes = self.inner.client.artifact(&item.owner, &item.name, id)?;
+        let bytes = self.client.artifact(&item.owner, &item.name, id)?;
         std::fs::write(target, bytes).map_err(|e| nexora_platform::files::path_error(e, target))
     }
 
@@ -231,7 +231,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_FORBIDDEN`, `GITHUB_*`.
     pub fn delete_artifact(&self, project_id: &str, id: u64) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.delete_artifact(&item.owner, &item.name, id)
+        self.client.delete_artifact(&item.owner, &item.name, id)
     }
 }
 

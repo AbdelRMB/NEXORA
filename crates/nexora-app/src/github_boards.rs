@@ -46,7 +46,7 @@ impl GitHubService {
         if !can_write && !has("read:project") {
             return Ok(Boards::default());
         }
-        let client = &self.inner.client;
+        let client = &self.client;
         let mut list = client.boards()?;
         for organization in client.organizations()?.iter().take(MAX_ORGANIZATIONS) {
             // One that refuses this application does not hide the others.
@@ -71,7 +71,7 @@ impl GitHubService {
     ///
     /// `GITHUB_NOT_FOUND`, `GITHUB_*`.
     pub fn board(&self, id: &str) -> Result<Board, AppError> {
-        self.inner.client.board(id)
+        self.client.board(id)
     }
 
     /// Changes a board.
@@ -80,7 +80,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT` (parameter `field`), `GITHUB_*`.
     pub fn change_board(&self, change: &BoardChange) -> Result<(), AppError> {
-        let client = &self.inner.client;
+        let client = &self.client;
         match change {
             BoardChange::Value(board, card, field, value) => {
                 client.set_card_value(board, card, field, value.as_ref())

@@ -103,13 +103,16 @@ impl DiscussionList {
         self.reading += 1;
         let (reading, github) = (self.reading, self.github.clone());
         let (project, category) = (self.project.clone(), self.category.clone());
-        let task = cx.background_spawn(async move {
-            let category = (!category.is_empty()).then_some(category);
-            github.discussions(&project, category.as_deref())
-        });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !matches!(self.found, Loading::Ready(_)),
+            cx,
+            move |github| {
+                let category = (!category.is_empty()).then_some(category.as_str());
+                github.discussions(&project, category)
+            },
+            move |this, result, cx| {
                 if this.reading != reading {
                     return;
                 }
@@ -121,9 +124,8 @@ impl DiscussionList {
                     Err(e) => Loading::Failed(e),
                 };
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

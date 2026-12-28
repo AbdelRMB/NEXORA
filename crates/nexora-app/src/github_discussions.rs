@@ -22,7 +22,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn discussions(&self, project_id: &str, category: Option<&str>) -> Result<Discussions, AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.discussions(&item.owner, &item.name, category)
+        self.client.discussions(&item.owner, &item.name, category)
     }
 
     /// A discussion with its comments.
@@ -32,7 +32,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn discussion(&self, project_id: &str, number: u64) -> Result<DiscussionThread, AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.discussion(&item.owner, &item.name, number)
+        self.client.discussion(&item.owner, &item.name, number)
     }
 
     /// Starts a discussion; returns its number.
@@ -47,9 +47,7 @@ impl GitHubService {
         title: &str,
         body: &str,
     ) -> Result<u64, AppError> {
-        self.inner
-            .client
-            .create_discussion(repository, category, title, body)
+        self.client.create_discussion(repository, category, title, body)
     }
 
     /// Writes in a discussion.
@@ -58,7 +56,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT` (parameter `field`), `GITHUB_*`.
     pub fn change_discussion(&self, change: &DiscussionChange) -> Result<(), AppError> {
-        let client = &self.inner.client;
+        let client = &self.client;
         match change {
             DiscussionChange::Comment(discussion, to, body) => {
                 client.comment_discussion(discussion, to.as_deref(), body)

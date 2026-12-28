@@ -58,6 +58,15 @@ impl GitHubService {
         let url = nexora_core::github_host::current().page(&format!("{owner}/{name}/wiki"));
         let _one = USED.lock().unwrap_or_else(PoisonError::into_inner);
         let git = self.inner.git.git();
+        if self.client.is_kept() {
+            // The copy of the last time.
+            let dir = self.wiki_folder(project_id)?;
+            return Ok(Wiki {
+                url,
+                pages: Some(git.wiki_pages(std::path::Path::new(&dir))),
+                stale: None,
+            });
+        }
         match git.open_wiki(&from, &root, (&owner, &name), &CancelToken::new()) {
             Ok((dir, stale)) => Ok(Wiki {
                 url,
@@ -82,8 +91,15 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `PATH_*`.
     pub fn wiki_page(&self, project_id: &str, path: &str) -> Result<WikiText, AppError> {
         let dir = self.wiki_folder(project_id)?;
+        let git = self.inner.git.git();
+        // The copy may be on its way to date, which takes the time of the
+        // network: the page is read without waiting, and once more after it
+        // when it is not there.
+        if let Ok(text) = git.wiki_text(&dir, path) {
+            return Ok(text);
+        }
         let _one = USED.lock().unwrap_or_else(PoisonError::into_inner);
-        self.inner.git.git().wiki_text(&dir, path)
+        git.wiki_text(&dir, path)
     }
 
     /// Writes a page on GitHub.

@@ -159,7 +159,7 @@ impl GitHubService {
     /// `NOT_FOUND` (not a GitHub repository), `GITHUB_*`.
     pub fn repo_admin(&self, project_id: &str) -> Result<RepoAdmin, AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let (owner, name, c) = (&item.owner, &item.name, &self.client);
         let (repo, branches) = std::thread::scope(|s| {
             let branches = s.spawn(|| c.branch_refs(owner, name, true).unwrap_or_default());
             (c.repository(Priority::User, owner, name, true), joined(branches))
@@ -203,9 +203,7 @@ impl GitHubService {
         now: &RepoSettings,
     ) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
-            .edit_repository(&item.owner, &item.name, was, now)?;
+        self.client.edit_repository(&item.owner, &item.name, was, now)?;
         let mut result = Ok(());
         if !now.name.eq_ignore_ascii_case(&item.name) {
             let same = key(&item.owner, &item.name);
@@ -239,8 +237,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn archive_repo(&self, project_id: &str, archived: bool) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
+        self.client
             .archive_repository(&item.owner, &item.name, archived)?;
         self.read_again(project_id);
         Ok(())
@@ -253,9 +250,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn transfer_repo(&self, project_id: &str, to: &str) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
-            .transfer_repository(&item.owner, &item.name, to)?;
+        self.client.transfer_repository(&item.owner, &item.name, to)?;
         self.read_again(project_id);
         Ok(())
     }
@@ -272,7 +267,7 @@ impl GitHubService {
         if !full_name.eq_ignore_ascii_case(&format!("{}/{}", item.owner, item.name)) {
             return Err(AppError::new(ErrorCode::Conflict));
         }
-        self.inner.client.delete_repository(&item.owner, &item.name)?;
+        self.client.delete_repository(&item.owner, &item.name)?;
         self.read_again(project_id);
         Ok(())
     }
@@ -285,7 +280,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn attention(&self, project_id: &str) -> Result<Attention, AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.attention(&item.owner, &item.name)
+        self.client.attention(&item.owner, &item.name)
     }
 
     /// Stars a repository (GraphQL identifier), or takes the star back.
@@ -294,7 +289,7 @@ impl GitHubService {
     ///
     /// `GITHUB_*`.
     pub fn star(&self, id: &str, on: bool) -> Result<(), AppError> {
-        self.inner.client.star(id, on)
+        self.client.star(id, on)
     }
 
     /// Chooses what the account is told of a repository.
@@ -303,7 +298,7 @@ impl GitHubService {
     ///
     /// `GITHUB_*`.
     pub fn watch(&self, id: &str, watch: Watch) -> Result<(), AppError> {
-        self.inner.client.watch(id, watch)
+        self.client.watch(id, watch)
     }
 
     /// The repositories the account starred, and its lists.
@@ -312,7 +307,7 @@ impl GitHubService {
     ///
     /// `GITHUB_*`.
     pub fn stars(&self) -> Result<Stars, AppError> {
-        self.inner.client.stars()
+        self.client.stars()
     }
 
     /// Puts a repository in these lists of stars only.
@@ -321,7 +316,7 @@ impl GitHubService {
     ///
     /// `GITHUB_*`.
     pub fn set_star_lists(&self, id: &str, lists: &[String]) -> Result<(), AppError> {
-        self.inner.client.set_star_lists(id, lists)
+        self.client.set_star_lists(id, lists)
     }
 
     /// Who has access to the repository of a project. Only an administrator
@@ -332,7 +327,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn repo_people(&self, project_id: &str) -> Result<RepoPeople, AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let (owner, name, c) = (&item.owner, &item.name, &self.client);
         let repo = c.repository(Priority::User, owner, name, false)?;
         let admin = repo.permissions.admin;
         let organization = repo.owner.kind == "Organization";
@@ -379,7 +374,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn change_people(&self, project_id: &str, change: &PeopleChange) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let (owner, name, c) = (&item.owner, &item.name, &self.client);
         match change {
             PeopleChange::Invite(login, role) => c.set_member(owner, name, login, *role),
             PeopleChange::Member(login, Some(role)) => c.set_member(owner, name, login, Some(*role)),
@@ -397,7 +392,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn repo_protection(&self, project_id: &str) -> Result<RepoProtection, AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let (owner, name, c) = (&item.owner, &item.name, &self.client);
         let admin = c
             .repository(Priority::User, owner, name, false)?
             .permissions
@@ -425,7 +420,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT` (parameter `field`), `GITHUB_*`.
     pub fn change_protection(&self, project_id: &str, change: &ProtectionChange) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let (owner, name, c) = (&item.owner, &item.name, &self.client);
         match change {
             ProtectionChange::Save(ruleset, draft) => c.save_ruleset(owner, name, ruleset.as_deref(), draft),
             ProtectionChange::Delete(id) => c.delete_ruleset(owner, name, *id),
@@ -441,7 +436,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn repo_integrations(&self, project_id: &str) -> Result<RepoIntegrations, AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let (owner, name, c) = (&item.owner, &item.name, &self.client);
         let repo = c.repository(Priority::User, owner, name, false)?;
         if !repo.permissions.admin {
             return Ok(RepoIntegrations::default());
@@ -470,7 +465,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT` (parameter `field`), `GITHUB_*`.
     pub fn change_integrations(&self, project_id: &str, change: &IntegrationChange) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let (owner, name, c) = (&item.owner, &item.name, &self.client);
         match change {
             IntegrationChange::SaveHook(id, draft) => c.save_webhook(owner, name, *id, draft),
             IntegrationChange::PingHook(id) => c.ping_webhook(owner, name, *id),

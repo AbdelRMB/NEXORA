@@ -153,10 +153,13 @@ impl DiscussionView {
         let Some(number) = self.number else { return };
         self.reading += 1;
         let (reading, github, project) = (self.reading, self.github.clone(), self.project.clone());
-        let task = cx.background_spawn(async move { github.discussion(&project, number) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !matches!(self.shown, Loading::Ready(_)),
+            cx,
+            move |github| github.discussion(&project, number),
+            move |this, result, cx| {
                 if this.reading != reading {
                     return;
                 }
@@ -173,9 +176,8 @@ impl DiscussionView {
                     Err(e) => Loading::Failed(e),
                 };
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

@@ -137,8 +137,7 @@ impl GitHubService {
         let details = self.inner.git.details(project_id)?;
         let (head, push) = head_of(&details.status, &item.remote)?;
         let base = if item.default_branch.is_empty() {
-            self.inner
-                .client
+            self.client
                 .repository(Priority::User, &item.owner, &item.name, false)?
                 .default_branch
                 .unwrap_or_default()
@@ -196,7 +195,7 @@ impl GitHubService {
             )?,
             PushFirst::Commits(_) => self.inner.git.push(project_id, PushOptions::default())?,
         }
-        self.inner.client.create_pull(&item.owner, &item.name, new)
+        self.client.create_pull(&item.owner, &item.name, new)
     }
 
     /// The branches of `remote` a pull request can go into, `first` first.
@@ -236,8 +235,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn edit_pull(&self, project_id: &str, number: u64, edit: &PullEdit) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
+        self.client
             .edit_pull(&item.owner, &item.name, number, edit)
             .map(drop)
     }
@@ -248,7 +246,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn set_pull_draft(&self, node_id: &str, draft: bool) -> Result<(), AppError> {
-        self.inner.client.set_pull_draft(node_id, draft)
+        self.client.set_pull_draft(node_id, draft)
     }
 
     /// What the reviewers, assignees, labels and milestone of a pull
@@ -259,7 +257,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn pull_choices(&self, project_id: &str) -> Result<PullChoices, AppError> {
         let item = self.project(project_id)?;
-        let client = &self.inner.client;
+        let client = &self.client;
         // Only people with push access may list collaborators: without it
         // the lists keep the people already chosen.
         let mut people: Vec<String> = client
@@ -287,8 +285,7 @@ impl GitHubService {
         now: &PullMeta,
     ) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
+        self.client
             .set_pull_meta(&item.owner, &item.name, number, was, now)
     }
 
@@ -299,9 +296,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn comment_pull(&self, project_id: &str, number: u64, body: &str) -> Result<Comment, AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
-            .comment_pull(&item.owner, &item.name, number, body)
+        self.client.comment_pull(&item.owner, &item.name, number, body)
     }
 
     /// Closes (`open` false) or reopens a pull request of a project.
@@ -311,8 +306,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn set_pull_open(&self, project_id: &str, number: u64, open: bool) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
+        self.client
             .set_pull_open(&item.owner, &item.name, number, open)
             .map(drop)
     }
@@ -332,7 +326,7 @@ impl GitHubService {
         delete_branch: bool,
     ) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        let client = &self.inner.client;
+        let client = &self.client;
         client.merge_pull_as(&item.owner, &item.name, pull.number, request)?;
         let same_repo = pull.head.repo.as_ref().is_some_and(|r| {
             r.full_name
@@ -357,7 +351,7 @@ impl GitHubService {
         node_id: &str,
         merge: Option<(MergeMethod, &str, &str)>,
     ) -> Result<(), AppError> {
-        self.inner.client.set_auto_merge(node_id, merge)
+        self.client.set_auto_merge(node_id, merge)
     }
 
     /// Adds a pull request to the merge queue of its base branch.
@@ -366,7 +360,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT`, `GITHUB_VALIDATION`, `GITHUB_*`.
     pub fn enqueue_pull(&self, node_id: &str) -> Result<(), AppError> {
-        self.inner.client.enqueue_pull(node_id)
+        self.client.enqueue_pull(node_id)
     }
 
     /// The same with a rebase, from the commit `sha`.
@@ -375,7 +369,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT`, `GITHUB_VALIDATION` (conflicts), `GITHUB_*`.
     pub fn rebase_pull_branch(&self, node_id: &str, sha: &str) -> Result<(), AppError> {
-        self.inner.client.rebase_branch(node_id, sha)
+        self.client.rebase_branch(node_id, sha)
     }
 
     /// Brings the branch of a pull request up to date with its base.
@@ -385,9 +379,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn update_pull_branch(&self, project_id: &str, number: u64, sha: &str) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
-            .update_branch(&item.owner, &item.name, number, sha)
+        self.client.update_branch(&item.owner, &item.name, number, sha)
     }
 
     /// Runs a check of a pull request again.
@@ -397,7 +389,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn rerun_check(&self, project_id: &str, rerun: nexora_github::Rerun) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.rerun_check(&item.owner, &item.name, rerun)
+        self.client.rerun_check(&item.owner, &item.name, rerun)
     }
 
     /// Merges a pull request of a project if its branch is still at `sha`.
@@ -413,8 +405,7 @@ impl GitHubService {
         sha: &str,
     ) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
+        self.client
             .merge_pull(&item.owner, &item.name, number, method, sha)
     }
 }

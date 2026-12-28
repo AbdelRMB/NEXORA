@@ -174,7 +174,7 @@ pub(super) fn actions(
                 IconButton::new("github-reload", IconName::RefreshCw, msg!("github-pulls-refresh"))
                     .size(ButtonSize::Xs)
                     .variant(ButtonVariant::Ghost)
-                    .loading(view.asking.is_some())
+                    .loading(view.asking)
                     .on_click(move |_, _, cx| {
                         let _ = this.update(cx, |this, cx| this.load_pulls(true, cx));
                     }),
@@ -231,7 +231,7 @@ pub(super) fn actions(
             .into_any_element(),
         Kind::Discovery => {
             let discovery = view.services.discovery.clone();
-            let running = discovery.is_running();
+            let running = discovery.is_awaited();
             row.child(
                 Button::new("discovery-rescan", msg!("views-dashboard-discovery-rescan"))
                     .size(ButtonSize::Xs)
@@ -1067,7 +1067,7 @@ fn shortcuts(view: &Dashboard, snapshot: &Snapshot, cx: &mut Context<Dashboard>)
 fn discovery(view: &Dashboard, snapshot: &Snapshot, cx: &mut Context<Dashboard>) -> AnyElement {
     let theme = cx.global::<Theme>().clone();
     let service = &view.services.discovery;
-    let status = if service.is_running() {
+    let status = if service.is_awaited() {
         let found = service.progress().map_or(0, |p| p.totals.github);
         div()
             .flex()

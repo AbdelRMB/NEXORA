@@ -156,16 +156,20 @@ const fn graphql_method(method: MergeMethod) -> &'static str {
 
 impl Client {
     /// Runs a GraphQL request; GitHub answers 200 even when it refuses, its
-    /// errors are in the body.
+    /// errors are in the body. A query only reads: its answer is kept, and it
+    /// does not wait for the writes.
     ///
     /// # Errors
     ///
     /// `GITHUB_VALIDATION` (refused), `GITHUB_*`.
     pub fn graphql(&self, query: &str, variables: &Value) -> Result<Value, AppError> {
-        let body = json!({ "query": query, "variables": variables });
-        let reply: Value = self
-            .write_at(self.place_of(variables), "POST", "/graphql", Some(&body))?
-            .unwrap_or(Value::Null);
+        let reply: Value = if query.trim_start().starts_with("mutation") {
+            let body = json!({ "query": query, "variables": variables });
+            self.write_at(self.place_of(variables), "POST", "/graphql", Some(&body))?
+                .unwrap_or(Value::Null)
+        } else {
+            self.graphql_kept(query, variables)?
+        };
         if let Some(error) = reply["errors"].as_array().and_then(|e| e.first()) {
             return Err(AppError::new(ErrorCode::GitHubValidation)
                 .param("message", error["message"].as_str().unwrap_or_default()));

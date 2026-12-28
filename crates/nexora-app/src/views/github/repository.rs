@@ -105,15 +105,12 @@ impl RepositoryInfo {
     fn load(&mut self, cx: &mut Context<Self>) {
         let (github, id) = (self.github.clone(), self.project_id.clone());
         let task = cx.background_spawn(async move { (github.project(&id), github.connected()) });
-        cx.spawn(async move |this, cx| {
-            let (repo, connected) = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.repo = Some(repo);
-                this.connected = connected;
-                cx.notify();
-            });
-        })
-        .detach();
+        let first = self.repo.is_none();
+        crate::views::instant::settle(self, task, first, cx, move |this, (repo, connected), cx| {
+            this.repo = Some(repo);
+            this.connected = connected;
+            cx.notify();
+        });
     }
 
     fn run(&mut self, action: Action, cx: &mut Context<Self>) {

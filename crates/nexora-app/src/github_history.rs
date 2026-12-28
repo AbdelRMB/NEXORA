@@ -332,7 +332,6 @@ impl GitHubService {
         };
         for page in 1..=pages {
             let read = self
-                .inner
                 .client
                 .branch_commits(&item.owner, &item.name, branch, page, force)?;
             out.commits.extend(read.commits);
@@ -351,7 +350,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn remote_commit(&self, project_id: &str, sha: &str) -> Result<CommitFiles, AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.commit_with_files(&item.owner, &item.name, sha)
+        self.client.commit_with_files(&item.owner, &item.name, sha)
     }
 
     /// A commit of this computer, with its files.
@@ -370,9 +369,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn compare_refs(&self, project_id: &str, base: &str, head: &str) -> Result<Range, AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
-            .compare_refs(&item.owner, &item.name, base, head)
+        self.client.compare_refs(&item.owner, &item.name, base, head)
     }
 }
 

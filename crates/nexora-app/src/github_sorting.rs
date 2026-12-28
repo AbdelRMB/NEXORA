@@ -66,7 +66,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn sorting(&self, project_id: &str, force: bool) -> Result<Sorting, AppError> {
         let item = self.project(project_id)?;
-        let client = &self.inner.client;
+        let client = &self.client;
         let mut milestones = client.all_milestones(&item.owner, &item.name, force)?;
         milestones.sort_by_key(|m| (m.state == "closed", m.due_day().unwrap_or(i64::MAX), m.number));
         Ok(Sorting {
@@ -83,7 +83,7 @@ impl GitHubService {
     /// taken), `GITHUB_*`.
     pub fn change_sorting(&self, project_id: &str, change: &SortingChange) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        let (c, owner, name) = (&self.inner.client, &item.owner, &item.name);
+        let (c, owner, name) = (&self.client, &item.owner, &item.name);
         match change {
             SortingChange::Label(None, label) => c.create_label(owner, name, label),
             SortingChange::Label(Some(current), label) => c.edit_label(owner, name, current, label),
@@ -117,10 +117,7 @@ impl GitHubService {
         let Some(number) = issue_of_branch(head) else {
             return body;
         };
-        let known = self
-            .inner
-            .client
-            .issue(Priority::User, owner, name, number, false);
+        let known = self.client.issue(Priority::User, owner, name, number, false);
         if body.contains(&format!("#{number}")) || !known.is_ok_and(|i| i.state == "open") {
             return body;
         }

@@ -60,6 +60,8 @@ pub struct CommitList {
     selected: Option<String>,
     /// Raised by each read: an older one that ends later is ignored.
     reading: u64,
+    /// The same, for the branches.
+    refs_reading: u64,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -140,6 +142,7 @@ impl CommitList {
                 if event.name == ACCOUNT_CHANGED {
                     // Nothing of the previous account stays on screen.
                     this.reading += 1;
+                    this.refs_reading += 1;
                     this.refs = Loading::Idle;
                     this.timeline = Loading::Idle;
                     cx.notify();
@@ -162,6 +165,7 @@ impl CommitList {
             authors,
             selected: None,
             reading: 0,
+            refs_reading: 0,
             _subscriptions: subscriptions,
         }
     }
@@ -172,14 +176,17 @@ impl CommitList {
         if !matches!(self.refs, Loading::Ready(_)) {
             self.refs = Loading::Busy;
         }
-        self.reading += 1;
-        let reading = self.reading;
+        self.refs_reading += 1;
+        let reading = self.refs_reading;
         let (github, project) = (self.github.clone(), self.project.clone());
-        let task = cx.background_spawn(async move { github.timeline_refs(&project, force) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                if this.reading != reading {
+        crate::views::instant::github(
+            self,
+            &github,
+            !force && !matches!(self.refs, Loading::Ready(_)),
+            cx,
+            move |github| github.timeline_refs(&project, force),
+            move |this, result, cx| {
+                if this.refs_reading != reading {
                     return;
                 }
                 match result {
@@ -198,9 +205,8 @@ impl CommitList {
                     Err(e) => this.refs = Loading::Failed(e),
                 }
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 
@@ -209,10 +215,13 @@ impl CommitList {
         let reading = self.reading;
         let (github, project) = (self.github.clone(), self.project.clone());
         let (branch, pages) = (self.branch.clone(), self.pages);
-        let task = cx.background_spawn(async move { github.timeline(&project, &branch, pages, force) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !force && !matches!(self.timeline, Loading::Ready(_)),
+            cx,
+            move |github| github.timeline(&project, &branch, pages, force),
+            move |this, result, cx| {
                 if this.reading != reading {
                     return;
                 }
@@ -233,9 +242,8 @@ impl CommitList {
                     Err(e) => Loading::Failed(e),
                 };
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 
@@ -712,10 +720,13 @@ impl CommitView {
         let reading = self.reading;
         let (github, project, wanted) = (self.github.clone(), self.project.clone(), commit.clone());
         self.content = Content::Commit(Box::new(commit), Loading::Busy);
-        let task = cx.background_spawn(async move { read_commit(&github, &project, &wanted) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            true,
+            cx,
+            move |github| read_commit(github, &project, &wanted),
+            move |this, result, cx| {
                 if this.reading == reading
                     && let Content::Commit(_, shown) = &mut this.content
                 {
@@ -730,9 +741,8 @@ impl CommitView {
                     };
                     cx.notify();
                 }
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 
@@ -775,15 +785,18 @@ impl CommitView {
         }
         compare.result = Loading::Busy;
         let (github, project) = (self.github.clone(), self.project.clone());
-        let task = cx.background_spawn(async move {
-            github.compare_refs(&project, &base, &head).map(|range| {
-                let files = ReadFiles::of(&range.files);
-                (range, files)
-            })
-        });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            true,
+            cx,
+            move |github| {
+                github.compare_refs(&project, &base, &head).map(|range| {
+                    let files = ReadFiles::of(&range.files);
+                    (range, files)
+                })
+            },
+            move |this, result, cx| {
                 if this.reading == reading
                     && let Content::Compare(compare) = &mut this.content
                 {
@@ -793,9 +806,8 @@ impl CommitView {
                     };
                     cx.notify();
                 }
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

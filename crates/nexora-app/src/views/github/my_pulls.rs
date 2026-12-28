@@ -3,8 +3,8 @@
 //! is on this computer, on GitHub otherwise.
 
 use gpui::{
-    AnyElement, AppContext, Context, EventEmitter, InteractiveElement, IntoElement, ParentElement, Render,
-    Role, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
+    AnyElement, Context, EventEmitter, InteractiveElement, IntoElement, ParentElement, Render, Role,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 use nexora_core::ErrorCode;
 use nexora_github::{ACCOUNT_CHANGED, Concern, Subjects};
@@ -101,10 +101,13 @@ impl MyPulls {
         }
         self.reading += 1;
         let (reading, github) = (self.reading, self.github.clone());
-        let task = cx.background_spawn(async move { github.my_pulls(force) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !force && !matches!(self.pulls, Loading::Ready(_)),
+            cx,
+            move |github| github.my_pulls(force),
+            move |this, result, cx| {
                 if this.reading == reading {
                     this.pulls = match result {
                         Ok(list) => Loading::Ready(list),
@@ -112,9 +115,8 @@ impl MyPulls {
                     };
                     cx.notify();
                 }
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

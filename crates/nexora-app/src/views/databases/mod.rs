@@ -190,31 +190,28 @@ impl DatabasesView {
     fn load(&mut self, open: Option<String>, cx: &mut Context<Self>) {
         let service = self.service.clone();
         let task = cx.background_spawn(async move { service.list() });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                let list: &[Connection] = result.as_deref().unwrap_or_default();
-                let options = list.iter().map(|c| {
-                    let label = format!("{} · {}", c.draft.name, c.draft.kind.name());
-                    SelectOption::new(c.id.clone(), Text::data(label))
-                });
-                let options = options.collect();
-                let next = open
-                    .filter(|id| list.iter().any(|c| c.id == *id))
-                    .or_else(|| list.first().map(|c| c.id.clone()));
-                this.chooser.update(cx, |s, cx| {
-                    s.set_options(options, cx);
-                    s.set_value(next.clone().map(Into::into), cx);
-                });
-                this.connections = Some(result);
-                match next {
-                    Some(id) => this.open(id, cx),
-                    None => this.opened = None,
-                }
-                cx.notify();
+        let first = true;
+        crate::views::instant::settle(self, task, first, cx, move |this, result, cx| {
+            let list: &[Connection] = result.as_deref().unwrap_or_default();
+            let options = list.iter().map(|c| {
+                let label = format!("{} · {}", c.draft.name, c.draft.kind.name());
+                SelectOption::new(c.id.clone(), Text::data(label))
             });
-        })
-        .detach();
+            let options = options.collect();
+            let next = open
+                .filter(|id| list.iter().any(|c| c.id == *id))
+                .or_else(|| list.first().map(|c| c.id.clone()));
+            this.chooser.update(cx, |s, cx| {
+                s.set_options(options, cx);
+                s.set_value(next.clone().map(Into::into), cx);
+            });
+            this.connections = Some(result);
+            match next {
+                Some(id) => this.open(id, cx),
+                None => this.opened = None,
+            }
+            cx.notify();
+        });
     }
 
     fn current(&self) -> Option<&Connection> {

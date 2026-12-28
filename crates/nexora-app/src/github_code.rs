@@ -95,7 +95,7 @@ impl GitHubService {
     /// `NOT_FOUND` (not a GitHub repository), `GITHUB_*`.
     pub fn code_refs(&self, project_id: &str, force: bool) -> Result<RepoRefs, AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let (owner, name, c) = (&item.owner, &item.name, &self.client);
         std::thread::scope(|s| {
             let branches = s.spawn(|| c.branch_refs(owner, name, force));
             let tags = s.spawn(|| c.tag_refs(owner, name, force).unwrap_or_default());
@@ -122,7 +122,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn code_home(&self, project_id: &str, sha: &str, force: bool) -> Result<RepoHome, AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let (owner, name, c) = (&item.owner, &item.name, &self.client);
         std::thread::scope(|s| {
             let readme = s.spawn(|| c.readme(owner, name, sha).unwrap_or_default());
             let languages = s.spawn(|| c.languages(owner, name, force).unwrap_or_default());
@@ -145,7 +145,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn code_tree(&self, project_id: &str, sha: &str) -> Result<FileTree, AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.file_tree(&item.owner, &item.name, sha)
+        self.client.file_tree(&item.owner, &item.name, sha)
     }
 
     /// What the file `path` holds, by the hash of its content.
@@ -162,7 +162,6 @@ impl GitHubService {
         };
         // One more byte tells whether there is more.
         let (bytes, _) = self
-            .inner
             .client
             .file_content(&item.owner, &item.name, blob, limit + 1)?;
         let whole = bytes.len() as u64 <= limit;
@@ -182,7 +181,6 @@ impl GitHubService {
     pub fn download_code(&self, project_id: &str, blob: &str, target: &Path) -> Result<(), AppError> {
         let item = self.project(project_id)?;
         let (bytes, cut) = self
-            .inner
             .client
             .file_content(&item.owner, &item.name, blob, MAX_FILE)?;
         if cut {
@@ -203,7 +201,7 @@ impl GitHubService {
         path: Option<&str>,
     ) -> Result<Vec<PullCommit>, AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.commits(&item.owner, &item.name, sha, path)
+        self.client.commits(&item.owner, &item.name, sha, path)
     }
 
     /// Who last changed each line of a file.
@@ -213,7 +211,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn code_blame(&self, project_id: &str, sha: &str, path: &str) -> Result<Vec<BlameRange>, AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.blame(&item.owner, &item.name, sha, path)
+        self.client.blame(&item.owner, &item.name, sha, path)
     }
 
     /// Writes `commit` on GitHub, if nothing is at `new_path` yet; `pull`:
@@ -233,7 +231,7 @@ impl GitHubService {
     ) -> Result<CodeCommit, AppError> {
         commit.validate()?;
         let item = self.project(project_id)?;
-        let (owner, name, c) = (&item.owner, &item.name, &self.inner.client);
+        let (owner, name, c) = (&item.owner, &item.name, &self.client);
         let tree = c.file_tree(owner, name, &commit.parent)?;
         let freed = commit.changes.iter().find_map(|change| match change {
             FileChange::Move { from, .. } => Some(from.as_str()),

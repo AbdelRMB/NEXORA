@@ -112,6 +112,8 @@ pub struct Discovery {
     bus: Bus,
     /// The job of the last scan submitted.
     job: Mutex<Option<Id>>,
+    /// The scan is one the user waits for: asked for, or the very first.
+    awaited: AtomicBool,
     /// Set while the computer is busy: each folder waits a little.
     slow: Arc<AtomicBool>,
     /// The scan paused because of the battery.
@@ -140,6 +142,7 @@ impl Discovery {
             settings,
             bus,
             job: Mutex::new(None),
+            awaited: AtomicBool::new(false),
             slow: Arc::new(AtomicBool::new(false)),
             auto_paused: Mutex::new(None),
             cpu: Mutex::new(CpuSampler::default()),
@@ -174,13 +177,22 @@ impl Discovery {
     }
 
     /// Runs a scan of every folder in the background with the current
-    /// settings and returns the id of its job.
+    /// settings and returns the id of its job. A scan that runs behind the
+    /// scenes is shown from now on instead.
     ///
     /// # Errors
     ///
     /// `DISCOVERY_ALREADY_RUNNING`.
     pub fn start(&self) -> Result<Id, AppError> {
-        self.submit(self.options(), "computer".to_string())
+        if !self.awaited.load(Ordering::Relaxed)
+            && let Some(job) = self.active_job()
+        {
+            self.awaited.store(true, Ordering::Relaxed);
+            return Ok(job.id);
+        }
+        let id = self.submit(self.options(), "computer".to_string())?;
+        self.awaited.store(true, Ordering::Relaxed);
+        Ok(id)
     }
 
     /// The same without the folders known to hold nothing new: the scans
@@ -192,7 +204,10 @@ impl Discovery {
     pub fn start_quick(&self) -> Result<Id, AppError> {
         let mut options = self.options();
         options.reuse_leaves = true;
-        self.submit(options, "computer".to_string())
+        let first = self.service.runs(1).is_ok_and(|runs| runs.is_empty());
+        let id = self.submit(options, "computer".to_string())?;
+        self.awaited.store(first, Ordering::Relaxed);
+        Ok(id)
     }
 
     /// Searches one drive or folder now (after copying projects to it, for
@@ -211,7 +226,9 @@ impl Discovery {
         let mut options = self.options();
         options.mode = Mode::Targeted;
         options.targets = vec![target.clone()];
-        self.submit(options, target)
+        let id = self.submit(options, target)?;
+        self.awaited.store(true, Ordering::Relaxed);
+        Ok(id)
     }
 
     fn submit(&self, options: Options, target: String) -> Result<Id, AppError> {
@@ -260,6 +277,13 @@ impl Discovery {
     #[must_use]
     pub fn is_running(&self) -> bool {
         self.service.is_running() || self.active_job().is_some()
+    }
+
+    /// Whether a scan the user waits for runs: the others are not shown,
+    /// the projects known are already there.
+    #[must_use]
+    pub fn is_awaited(&self) -> bool {
+        self.awaited.load(Ordering::Relaxed) && self.is_running()
     }
 
     fn control(&self, action: impl FnOnce(&Id) -> Result<(), AppError>) -> Result<(), AppError> {
@@ -644,10 +668,23 @@ mod tests {
         while discovery.is_running() && start.elapsed() < Duration::from_secs(60) {
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert!(!discovery.is_running());
+        assert!(!discovery.is_running() && !discovery.is_awaited());
         let runs = discovery.service().runs(5).unwrap();
         assert_eq!(runs.len(), 1);
         assert_eq!(runs[0].status, "completed");
         assert_eq!(runs[0].github_found, 1);
+
+        // A scan nobody asked for is not shown, until somebody asks.
+        let quiet = discovery.start_quick().unwrap();
+        assert!(!discovery.is_awaited());
+        if let Ok(asked) = discovery.start()
+            && asked == quiet
+        {
+            assert!(discovery.awaited.load(Ordering::Relaxed));
+        }
+        let _ = discovery.cancel();
+        while discovery.is_running() && start.elapsed() < Duration::from_secs(60) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 }

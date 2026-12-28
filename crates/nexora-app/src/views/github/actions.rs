@@ -251,10 +251,13 @@ impl RunList {
         self.reading += 1;
         let reading = self.reading;
         let (github, project) = (self.github.clone(), self.project.clone());
-        let task = cx.background_spawn(async move { github.runs(&project, force) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !force && !matches!(self.runs, Loading::Ready(_)),
+            cx,
+            move |github| github.runs(&project, force),
+            move |this, result, cx| {
                 if this.reading != reading {
                     return;
                 }
@@ -271,9 +274,8 @@ impl RunList {
                     Err(e) => this.runs = Loading::Failed(e),
                 }
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

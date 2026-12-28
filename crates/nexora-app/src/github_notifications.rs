@@ -70,7 +70,7 @@ impl GitHubService {
     ///
     /// `GITHUB_*`, database errors.
     pub fn inbox(&self, all: bool, force: bool) -> Result<Vec<InboxThread>, AppError> {
-        let list = self.inner.client.notifications(all, force)?;
+        let list = self.client.notifications(all, force)?;
         let list = without_done(list, &self.done_threads());
         let projects = self.projects_by_repository()?;
         Ok(list
@@ -107,7 +107,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT`, `GITHUB_*`, database errors.
     pub fn act_on_thread(&self, thread: &Notification, action: ThreadAction) -> Result<(), AppError> {
-        let client = &self.inner.client;
+        let client = &self.client;
         match action {
             ThreadAction::Read => client.read_thread(&thread.id),
             ThreadAction::Unsubscribe => client.unsubscribe_thread(&thread.id),
@@ -137,7 +137,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn read_inbox(&self, repository: Option<&str>, until: i64) -> Result<(), AppError> {
-        self.inner.client.read_all_threads(repository, until)
+        self.client.read_all_threads(repository, until)
     }
 }
 

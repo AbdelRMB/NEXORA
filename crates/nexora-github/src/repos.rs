@@ -375,6 +375,10 @@ impl Client {
 
     /// Keeps what GitHub says of the repository known as `owner/name`.
     pub(crate) fn keep_repository(&self, owner: &str, name: &str, repo: &Repository) -> Result<(), AppError> {
+        if self.is_kept() {
+            // Already known, maybe better since.
+            return Ok(());
+        }
         let renamed = if repo.full_name.eq_ignore_ascii_case(&format!("{owner}/{name}")) {
             String::new()
         } else {

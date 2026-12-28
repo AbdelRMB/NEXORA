@@ -338,34 +338,31 @@ impl TasksView {
             }
             Ok::<_, AppError>((catalogue, trash, filtered))
         });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.loading = false;
-                match result {
-                    Ok((catalogue, trash, filtered)) => {
-                        this.filtered = filtered;
-                        this.projects = Rc::new(catalogue.projects.clone());
-                        this.catalogue = catalogue;
-                        if this.trash.is_some() && trash.is_some() {
-                            this.trash = trash;
-                        }
-                        this.loaded = Loaded::Ready;
+        let first = matches!(self.loaded, Loaded::Loading);
+        crate::views::instant::settle(self, task, first, cx, move |this, result, cx| {
+            this.loading = false;
+            match result {
+                Ok((catalogue, trash, filtered)) => {
+                    this.filtered = filtered;
+                    this.projects = Rc::new(catalogue.projects.clone());
+                    this.catalogue = catalogue;
+                    if this.trash.is_some() && trash.is_some() {
+                        this.trash = trash;
                     }
-                    Err(e) => {
-                        tracing::warn!(error = %e, "cannot read the tasks");
-                        this.loaded = Loaded::Failed(e);
-                    }
+                    this.loaded = Loaded::Ready;
                 }
-                this.refresh_rows(cx);
-                this.refresh_detail(cx);
-                this.open_wanted(cx);
-                if std::mem::take(&mut this.reload) {
-                    this.load(cx);
+                Err(e) => {
+                    tracing::warn!(error = %e, "cannot read the tasks");
+                    this.loaded = Loaded::Failed(e);
                 }
-            });
-        })
-        .detach();
+            }
+            this.refresh_rows(cx);
+            this.refresh_detail(cx);
+            this.open_wanted(cx);
+            if std::mem::take(&mut this.reload) {
+                this.load(cx);
+            }
+        });
     }
 
     /// Opens the panel of a task, now or once the tasks are read.

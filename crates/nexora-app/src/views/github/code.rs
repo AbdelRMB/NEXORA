@@ -191,6 +191,8 @@ pub struct CodeTree {
     wanted: Option<String>,
     /// Raised by each read: an older one that ends later is ignored.
     reading: u64,
+    /// The same, for the branches and tags.
+    refs_reading: u64,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -235,6 +237,7 @@ impl CodeTree {
         observe_events(cx, &[ACCOUNT_CHANGED], |this: &mut Self, _, cx| {
             // Nothing of the previous account stays on screen.
             this.reading += 1;
+            this.refs_reading += 1;
             this.refs = Loading::Idle;
             this.files = Loading::Idle;
             this.at = At::default();
@@ -252,6 +255,7 @@ impl CodeTree {
             view,
             wanted: None,
             reading: 0,
+            refs_reading: 0,
             _subscriptions: subscriptions,
         }
     }
@@ -262,14 +266,17 @@ impl CodeTree {
         if !matches!(self.refs, Loading::Ready(_)) {
             self.refs = Loading::Busy;
         }
-        self.reading += 1;
-        let reading = self.reading;
+        self.refs_reading += 1;
+        let reading = self.refs_reading;
         let (github, project) = (self.github.clone(), self.project.clone());
-        let task = cx.background_spawn(async move { github.code_refs(&project, force) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                if this.reading != reading {
+        crate::views::instant::github(
+            self,
+            &github,
+            !force && !matches!(self.refs, Loading::Ready(_)),
+            cx,
+            move |github| github.code_refs(&project, force),
+            move |this, result, cx| {
+                if this.refs_reading != reading {
                     return;
                 }
                 match result {
@@ -287,16 +294,19 @@ impl CodeTree {
                                 sha: r.sha.clone(),
                             });
                         this.refs = Loading::Ready(Rc::new(refs));
-                        if let Some(at) = at {
+                        // Nothing moved: the file open stays open.
+                        let same = !force
+                            && at.as_ref() == Some(&this.at)
+                            && !matches!(this.files, Loading::Idle | Loading::Failed(_));
+                        if let Some(at) = at.filter(|_| !same) {
                             this.browse(at, cx);
                         }
                     }
                     Err(e) => this.refs = Loading::Failed(e),
                 }
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 
@@ -366,22 +376,25 @@ impl CodeTree {
         self.reading += 1;
         let reading = self.reading;
         let (github, project, sha) = (self.github.clone(), self.project.clone(), self.at.sha.clone());
-        let task = cx.background_spawn(async move {
-            github.code_tree(&project, &sha).map(|tree| {
-                let rows = rows(&tree);
-                let by_path = tree
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, e)| e.kind != EntryKind::Folder)
-                    .map(|(i, e)| (e.path.clone(), i))
-                    .collect();
-                Files { tree, rows, by_path }
-            })
-        });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            true,
+            cx,
+            move |github| {
+                github.code_tree(&project, &sha).map(|tree| {
+                    let rows = rows(&tree);
+                    let by_path = tree
+                        .entries
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, e)| e.kind != EntryKind::Folder)
+                        .map(|(i, e)| (e.path.clone(), i))
+                        .collect();
+                    Files { tree, rows, by_path }
+                })
+            },
+            move |this, result, cx| {
                 if this.reading != reading {
                     return;
                 }
@@ -395,9 +408,8 @@ impl CodeTree {
                         .update(cx, |v, cx| v.set_selected(Some(path.clone().into()), cx));
                     this.select_path(&path, cx);
                 }
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

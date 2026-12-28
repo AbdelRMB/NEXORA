@@ -1,12 +1,15 @@
 //! The REST client: `ETag` cache, slots, rate limits, offline mode.
 
 use std::collections::{BTreeMap, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError, Weak};
 use std::time::{Duration, SystemTime};
 
 use nexora_core::clock::unix_millis;
 use nexora_core::{AppError, Bus, Clock, ErrorCode, EventName};
 use nexora_db::queries::github as q;
+use nexora_db::queries::models::GithubApiCache;
 use nexora_db::{Db, DbResultExt};
 use nexora_secrets::Secret;
 use regex::Regex;
@@ -141,8 +144,44 @@ pub struct Held {
     pub token: Secret,
 }
 
+/// What a reading of the answers kept came across (see [`Client::kept`]).
+#[derive(Debug, Default)]
+pub struct Kept {
+    expired: AtomicBool,
+    missing: AtomicBool,
+}
+
+impl Kept {
+    /// Every answer was there and still fresh: asking GitHub would give the
+    /// same.
+    #[must_use]
+    pub fn is_fresh(&self) -> bool {
+        self.is_whole() && !self.expired.load(Ordering::Relaxed)
+    }
+
+    /// Every answer was there, even an old one.
+    #[must_use]
+    pub fn is_whole(&self) -> bool {
+        !self.missing.load(Ordering::Relaxed)
+    }
+
+    /// Something was not kept. Not a code of GitHub: nothing is to be
+    /// concluded from it.
+    fn missed(&self) -> AppError {
+        self.missing.store(true, Ordering::Relaxed);
+        AppError::new(ErrorCode::NotFound).param("field", "kept")
+    }
+}
+
 /// Gives the tokens of the connected accounts.
 pub trait Tokens: Send + Sync {
+    /// The account chosen for `place`, and whether it is the main one;
+    /// nothing is asked to GitHub.
+    ///
+    /// # Errors
+    ///
+    /// `GITHUB_NOT_CONNECTED`, database errors.
+    fn account(&self, place: &About) -> Result<(String, bool), AppError>;
     /// The account chosen for `place`, and its token.
     ///
     /// # Errors
@@ -236,6 +275,8 @@ pub struct Client {
     inner: Arc<Inner>,
     /// What every request is about; the main place lets each one say it.
     place: About,
+    /// Only the answers kept are read; nothing is sent.
+    kept: Option<Arc<Kept>>,
 }
 
 impl std::fmt::Debug for Client {
@@ -291,7 +332,27 @@ impl Client {
                 nodes: Mutex::default(),
             }),
             place: About::Main,
+            kept: None,
         }
+    }
+
+    /// This client, reading only the answers kept, however old: nothing is
+    /// sent and nothing is written. The second value says what it came
+    /// across.
+    #[must_use]
+    pub fn kept(&self) -> (Self, Arc<Kept>) {
+        let seen = Arc::new(Kept::default());
+        let client = Self {
+            kept: Some(seen.clone()),
+            ..self.clone()
+        };
+        (client, seen)
+    }
+
+    /// Whether only the answers kept are read.
+    #[must_use]
+    pub const fn is_kept(&self) -> bool {
+        self.kept.is_some()
     }
 
     /// Sets where the tokens come from (once).
@@ -313,17 +374,47 @@ impl Client {
         Self {
             inner: self.inner.clone(),
             place,
+            kept: self.kept.clone(),
         }
     }
 
-    /// The token to send a request about `place`.
-    fn held(&self, place: About) -> Result<Held, AppError> {
-        let place = if self.place == About::Main {
+    /// What a request about `place` is sent for.
+    fn placed(&self, place: About) -> About {
+        if self.place == About::Main {
             place
         } else {
             self.place.clone()
-        };
-        self.tokens()?.token(&place)
+        }
+    }
+
+    /// The token to send a request about `place`; none when only the
+    /// answers kept are read.
+    fn held(&self, place: About) -> Result<Held, AppError> {
+        if let Some(seen) = &self.kept {
+            return Err(seen.missed());
+        }
+        self.tokens()?.token(&self.placed(place))
+    }
+
+    /// The answer kept under what `key` makes of the account of `place`.
+    fn read_kept(
+        &self,
+        seen: &Kept,
+        place: About,
+        key: impl FnOnce(&str) -> String,
+    ) -> Result<GithubApiCache, AppError> {
+        let (account, main) = self.tokens()?.account(&self.placed(place))?;
+        let key = key(&account);
+        let found = self
+            .inner
+            .db
+            .read(|c| q::get_github_cache(c, &key).db())
+            .map_err(|_| seen.missed())?;
+        if self.now() >= found.expires_at {
+            seen.expired.store(true, Ordering::Relaxed);
+        }
+        lock(&self.inner.nodes).read(&account, main, &found.body);
+        Ok(found)
     }
 
     /// The accounts changed: which one read what is forgotten.
@@ -387,6 +478,18 @@ impl Client {
         ttl: Duration,
         force: bool,
     ) -> Result<(Arc<Vec<u8>>, Meta), AppError> {
+        if let Some(seen) = &self.kept {
+            let found = self.read_kept(seen, About::of_path(path), |account| {
+                format!("{account} GET {path}")
+            })?;
+            let meta = Meta {
+                from_cache: true,
+                fetched_at: found.fetched_at,
+                link: found.link,
+                ..Meta::default()
+            };
+            return Ok((Arc::new(found.body), meta));
+        }
         let held = self.held(About::of_path(path))?;
         let key = format!("{} GET {path}", held.account);
         let flight = {
@@ -605,6 +708,57 @@ impl Client {
             .map_err(|e| AppError::new(ErrorCode::GitHubUnavailable).with_cause(e))
     }
 
+    /// Runs a GraphQL query that only reads, side by side with the others,
+    /// and keeps its answer for [`Client::kept`]. GitHub is always asked:
+    /// its answers to GraphQL cannot be checked for a change.
+    pub(crate) fn graphql_kept(
+        &self,
+        query: &str,
+        variables: &serde_json::Value,
+    ) -> Result<serde_json::Value, AppError> {
+        let place = self.place_of(variables);
+        let decode = |body: &[u8]| {
+            serde_json::from_slice(body)
+                .map_err(|e| AppError::new(ErrorCode::GitHubUnavailable).with_cause(e))
+        };
+        // The repository is named as in a path: its answers are forgotten
+        // with the others.
+        let key = |account: &str| {
+            let about = match self.placed(place.clone()) {
+                About::Owner(name) => format!("/repos/{name}/"),
+                About::Main | About::Account(_) => "/graphql".to_string(),
+            };
+            let mut hasher = DefaultHasher::new();
+            query.hash(&mut hasher);
+            format!("{account} QUERY {about} {:016x} {variables}", hasher.finish())
+        };
+        if let Some(seen) = &self.kept {
+            return decode(&self.read_kept(seen, place.clone(), key)?.body);
+        }
+        let held = self.held(place.clone())?;
+        let body = serde_json::to_vec(&serde_json::json!({ "query": query, "variables": variables }))
+            .map_err(AppError::internal)?;
+        let reply = self.send(Priority::View, "POST", "/graphql", Some(&body), &[], &held, true)?;
+        lock(&self.inner.nodes).read(&held.account, held.main, &reply.body);
+        let answer: serde_json::Value = decode(&reply.body)?;
+        if answer["errors"].as_array().is_none_or(Vec::is_empty) {
+            let now = self.now();
+            let put = q::PutGitHubCacheParams {
+                key: key(&held.account),
+                etag: String::new(),
+                last_modified: String::new(),
+                body: reply.body,
+                link: String::new(),
+                fetched_at: now,
+                expires_at: now,
+            };
+            if let Err(e) = self.inner.db.write(|tx| q::put_github_cache(tx, &put).db()) {
+                tracing::debug!(error = %e, "answer not cached");
+            }
+        }
+        Ok(answer)
+    }
+
     /// Runs a GraphQL query that only reads, as often as a read is tried;
     /// what GitHub could not give is null in the answer.
     pub(crate) fn graphql_read(
@@ -720,7 +874,7 @@ impl Client {
 
     /// The cached lists of issues and pull requests of the account.
     pub(crate) fn cached_lists(&self, limit: i64) -> Result<Vec<Vec<u8>>, AppError> {
-        let account = self.held(About::Main)?.account;
+        let (account, _) = self.tokens()?.account(&About::Main)?;
         self.inner
             .db
             .read(|c| q::list_github_cached_subjects(c, &format!("{account} GET "), limit).db())

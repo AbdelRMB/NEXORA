@@ -2,6 +2,7 @@
 //! images. Read only while the page is shown.
 
 use std::collections::HashSet;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,6 +30,7 @@ use crate::nav::{Page, ProjectTab, Route};
 use crate::projects::Projects;
 use crate::shell::Shell;
 use crate::startup::Services;
+use crate::views::instant;
 
 /// Between two readings of the engine.
 const EVERY: Duration = Duration::from_secs(4);
@@ -41,6 +43,7 @@ enum Part {
 }
 
 /// What the engine answered.
+#[derive(Clone)]
 struct Found {
     version: String,
     containers: Vec<Container>,
@@ -129,6 +132,9 @@ impl DockerView {
                 let (docker, projects) = (docker.clone(), projects.clone());
                 let found = cx.background_spawn(async move { read(&docker, &projects) }).await;
                 let shown = this.update(cx, |this, cx| {
+                    if let Ok(found) = &found {
+                        instant::remember("docker".into(), Rc::new(found.clone()), cx);
+                    }
                     this.found = Some(found);
                     cx.notify();
                 });
@@ -142,7 +148,7 @@ impl DockerView {
             docker: services.docker.clone(),
             projects: services.projects.clone(),
             shell,
-            found: None,
+            found: instant::recall::<Found>("docker", cx).map(|found| Ok((*found).clone())),
             part: Part::Containers,
             busy: HashSet::new(),
             logs: None,

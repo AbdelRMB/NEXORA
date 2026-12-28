@@ -133,10 +133,7 @@ impl GitHubService {
     /// `NOT_FOUND` (not a GitHub repository), `GITHUB_*`.
     pub fn runs(&self, project_id: &str, force: bool) -> Result<Vec<Run>, AppError> {
         let item = self.project(project_id)?;
-        let runs = self
-            .inner
-            .client
-            .runs(Priority::View, &item.owner, &item.name, force)?;
+        let runs = self.client.runs(Priority::View, &item.owner, &item.name, force)?;
         // Without a run of the branch among them, nothing is known.
         if let Some(state) = branch_state(&runs, &item.branch) {
             self.keep_ci(&item, Some(state), true);
@@ -151,7 +148,6 @@ impl GitHubService {
             return;
         }
         match self
-            .inner
             .client
             .branch_runs(p, &item.owner, &item.name, &item.branch, force)
         {
@@ -163,7 +159,7 @@ impl GitHubService {
     /// Keeps where the runs of the current branch of `item` stand; tells
     /// the views when it changed and `announce` is set.
     fn keep_ci(&self, item: &Repo, state: Option<RunState>, announce: bool) {
-        if state == item.ci || item.detached {
+        if state == item.ci || item.detached || self.client.is_kept() {
             return;
         }
         let ci = q::GithubCi {
@@ -208,7 +204,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn run(&self, project_id: &str, run: u64, force: bool) -> Result<RunDetail, AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c, p) = (&item.owner, &item.name, &self.inner.client, Priority::View);
+        let (owner, name, c, p) = (&item.owner, &item.name, &self.client, Priority::View);
         std::thread::scope(|s| {
             let jobs = s.spawn(|| c.jobs(p, owner, name, run, force));
             let run = c.run(p, owner, name, run, force)?;
@@ -227,7 +223,6 @@ impl GitHubService {
     pub fn job_log(&self, project_id: &str, job: u64) -> Result<LogView, AppError> {
         let item = self.project(project_id)?;
         let log = self
-            .inner
             .client
             .job_log(Priority::User, &item.owner, &item.name, job)?;
         let (lines, start_missing) = log_lines(&log.text);
@@ -245,7 +240,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_FORBIDDEN`, `GITHUB_*`.
     pub fn rerun(&self, project_id: &str, run: u64, failed_only: bool) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.rerun(&item.owner, &item.name, run, failed_only)
+        self.client.rerun(&item.owner, &item.name, run, failed_only)
     }
 
     /// Cancels a run.
@@ -255,7 +250,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_FORBIDDEN`, `GITHUB_*`.
     pub fn cancel_run(&self, project_id: &str, run: u64) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.cancel_run(&item.owner, &item.name, run)
+        self.client.cancel_run(&item.owner, &item.name, run)
     }
 
     /// The workflows and branches of a project's repository.
@@ -265,7 +260,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_*`.
     pub fn workflow_choices(&self, project_id: &str) -> Result<WorkflowChoices, AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c, p) = (&item.owner, &item.name, &self.inner.client, Priority::User);
+        let (owner, name, c, p) = (&item.owner, &item.name, &self.client, Priority::User);
         let (workflows, branches) = std::thread::scope(|s| {
             let branches = s.spawn(|| c.branches(p, owner, name));
             (c.workflows(p, owner, name, true), joined(branches))
@@ -302,8 +297,7 @@ impl GitHubService {
         branch: &str,
     ) -> Result<Option<Vec<WorkflowInput>>, AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
+        self.client
             .workflow_inputs(Priority::User, &item.owner, &item.name, workflow, branch)
     }
 
@@ -320,8 +314,7 @@ impl GitHubService {
         inputs: &BTreeMap<String, String>,
     ) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
+        self.client
             .dispatch(&item.owner, &item.name, workflow, branch, inputs)?;
         self.follow_push(project_id);
         Ok(())
@@ -334,9 +327,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `GITHUB_FORBIDDEN`, `GITHUB_*`.
     pub fn enable_workflow(&self, project_id: &str, workflow: u64, on: bool) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
-            .enable_workflow(&item.owner, &item.name, workflow, on)
+        self.client.enable_workflow(&item.owner, &item.name, workflow, on)
     }
 
     /// Follows the runs a push just made may start.
@@ -358,7 +349,6 @@ impl GitHubService {
             };
             let runs = self.project(&project).and_then(|item| {
                 let runs = self
-                    .inner
                     .client
                     .runs(Priority::Background, &item.owner, &item.name, true)?;
                 if let Some(state) = branch_state(&runs, &item.branch) {
@@ -401,9 +391,7 @@ impl GitHubService {
                 },
             )
             .first_delay(FOLLOW_EVERY)
-            .ready(move || {
-                !lock(&due.inner.watches).0.is_empty() && due.inner.client.online() && due.connected()
-            }),
+            .ready(move || !lock(&due.inner.watches).0.is_empty() && due.client.online() && due.connected()),
         );
     }
 }

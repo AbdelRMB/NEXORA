@@ -302,6 +302,17 @@ pub struct CoAuthor {
     pub email: String,
 }
 
+/// What [`GitHubService::kept`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeptAnswer<T> {
+    /// The answer.
+    pub value: T,
+    /// GitHub need not be asked: it was read a moment ago.
+    pub fresh: bool,
+    /// Nothing is missing from it.
+    pub whole: bool,
+}
+
 /// The collaborators of [`GitHubService`].
 #[derive(Clone, Debug)]
 pub struct Deps {
@@ -329,7 +340,6 @@ pub struct Deps {
 
 struct Inner {
     auth: Arc<Auth>,
-    client: Client,
     db: Arc<Db>,
     bus: Bus,
     clock: Arc<dyn Clock>,
@@ -354,6 +364,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 #[derive(Clone)]
 pub struct GitHubService {
     inner: Arc<Inner>,
+    client: Client,
 }
 
 impl std::fmt::Debug for GitHubService {
@@ -542,9 +553,9 @@ impl GitHubService {
         let client = Client::new(cfg);
         let auth = Auth::new(account, &client);
         Self {
+            client,
             inner: Arc::new(Inner {
                 auth,
-                client,
                 db: deps.db,
                 bus: deps.bus,
                 clock,
@@ -560,6 +571,22 @@ impl GitHubService {
                 watched: Mutex::default(),
             }),
         }
+    }
+
+    /// What `read` gives with the answers already on this computer, however
+    /// old, without asking GitHub; `None` when what it needs is not there.
+    pub fn kept<T>(&self, read: impl FnOnce(&Self) -> Result<T, AppError>) -> Option<KeptAnswer<T>> {
+        let (client, seen) = self.client.kept();
+        let service = Self {
+            inner: self.inner.clone(),
+            client,
+        };
+        let value = read(&service).ok()?;
+        Some(KeptAnswer {
+            value,
+            fresh: seen.is_fresh(),
+            whole: seen.is_whole(),
+        })
     }
 
     fn now(&self) -> i64 {
@@ -605,10 +632,10 @@ impl GitHubService {
     pub fn status(&self) -> Result<GitHubStatus, AppError> {
         let account = self.inner.auth.account()?;
         Ok(GitHubStatus {
-            rate: account.as_ref().map_or_default(|a| self.inner.client.rate(&a.id)),
+            rate: account.as_ref().map_or_default(|a| self.client.rate(&a.id)),
             account,
             device_flow: self.inner.auth.device_flow_available(),
-            online: self.inner.client.online(),
+            online: self.client.online(),
         })
     }
 
@@ -780,7 +807,7 @@ impl GitHubService {
     /// Reads the metadata of a repository and verifies the tracked branch
     /// against GitHub.
     fn refresh_one(&self, p: Priority, item: &Repo, force: bool) -> Result<(), AppError> {
-        let client = &self.inner.client;
+        let client = &self.client;
         client.repository(p, &item.owner, &item.name, force)?;
         self.read_ci(p, item, force);
         let Some(branch) = tracked_branch(item) else {
@@ -798,7 +825,7 @@ impl GitHubService {
     /// Compares the tracked branch with its commit on GitHub, and keeps the
     /// answer.
     fn verify(&self, p: Priority, item: &Repo, branch: &str, remote_sha: String) -> Result<(), AppError> {
-        let client = &self.inner.client;
+        let client = &self.client;
         let tracking = self
             .inner
             .git
@@ -872,7 +899,7 @@ impl GitHubService {
             .collect();
         let client = items
             .first()
-            .map_or_else(|| self.inner.client.clone(), |item| self.client_of(item));
+            .map_or_else(|| self.client.clone(), |item| self.client_of(item));
         let seen = client.overview(p, &asked).unwrap_or_else(|e| {
             tracing::debug!(error = %e, "repositories not read together");
             vec![None; items.len()]
@@ -944,7 +971,7 @@ impl GitHubService {
     ///
     /// `GITHUB_*`.
     pub fn user_repositories(&self, force: bool) -> Result<Vec<nexora_github::Repository>, AppError> {
-        self.inner.client.user_repositories(force)
+        self.client.user_repositories(force)
     }
 
     /// The organisations of the account.
@@ -953,7 +980,7 @@ impl GitHubService {
     ///
     /// `GITHUB_*`.
     pub fn organizations(&self) -> Result<Vec<nexora_github::Organization>, AppError> {
-        self.inner.client.organizations()
+        self.client.organizations()
     }
 
     /// The login of the main account, if any.
@@ -978,8 +1005,7 @@ impl GitHubService {
         force: bool,
     ) -> Result<Vec<nexora_github::PullRequest>, AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
+        self.client
             .pulls(Priority::View, &item.owner, &item.name, state, force)
     }
 
@@ -1002,7 +1028,7 @@ impl GitHubService {
         force: bool,
     ) -> Result<PullDetail, AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c, p) = (&item.owner, &item.name, &self.inner.client, Priority::View);
+        let (owner, name, c, p) = (&item.owner, &item.name, &self.client, Priority::View);
         let checks_of = |sha: &str| c.checks(p, owner, name, sha, force).unwrap_or_default();
         // Side by side: one after the other, the answers add up to seconds.
         std::thread::scope(|s| {
@@ -1062,7 +1088,6 @@ impl GitHubService {
         // The connected account makes the commit: never its own co-author.
         let me = self.account_of(&item)?.map_or_default(|a| a.login);
         Ok(self
-            .inner
             .client
             .collaborators(&item.owner, &item.name)?
             .into_iter()
@@ -1101,7 +1126,7 @@ impl GitHubService {
         out.no_reply = no_reply_email(acc.id.parse().unwrap_or(0), &acc.login);
         let client = item
             .as_ref()
-            .map_or_else(|| self.inner.client.clone(), |item| self.client_of(item));
+            .map_or_else(|| self.client.clone(), |item| self.client_of(item));
         match client.emails() {
             Ok(emails) => {
                 out.emails_read = true;
@@ -1163,7 +1188,7 @@ impl GitHubService {
             .ready(move || {
                 due.inner.extensions.enabled(ids::GITHUB)
                     && due.sync_interval().is_some()
-                    && due.inner.client.online()
+                    && due.client.online()
                     && due.connected()
             }),
         );
@@ -1192,11 +1217,11 @@ impl GitHubService {
             Task::new(
                 "github.probe",
                 || Duration::from_mins(1),
-                move |_| this.inner.client.probe(),
+                move |_| this.client.probe(),
             )
             .first_delay(Duration::from_mins(1))
             .ready(move || {
-                due.inner.extensions.enabled(ids::GITHUB) && !due.inner.client.online() && due.connected()
+                due.inner.extensions.enabled(ids::GITHUB) && !due.client.online() && due.connected()
             }),
         );
         let this = self.clone();
@@ -1204,7 +1229,7 @@ impl GitHubService {
             Task::new(
                 "github.cache",
                 || Duration::from_hours(24),
-                move |_| this.inner.client.purge_cache().map(drop),
+                move |_| this.client.purge_cache().map(drop),
             )
             .first_delay(Duration::from_mins(15)),
         );
@@ -1222,6 +1247,7 @@ impl GitHubService {
         );
         self.schedule_runs(scheduler);
         self.schedule_pulls(scheduler);
+        self.schedule_ahead(scheduler);
         self.follow_events();
     }
 
@@ -1346,6 +1372,8 @@ pub use discussions::DiscussionChange;
 #[path = "github_insights.rs"]
 mod insights;
 pub use insights::{CloseAlert, DeleteVersion, RepoPackages, RepoSecurity, RepoStats};
+#[path = "github_warm.rs"]
+mod warm;
 #[path = "github_wiki.rs"]
 mod wiki;
 pub use wiki::Wiki;

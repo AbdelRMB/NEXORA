@@ -192,7 +192,9 @@ impl IssueList {
 
     /// Reads the list again (from GitHub when `force`).
     pub fn load(&mut self, force: bool, cx: &mut Context<Self>) {
-        self.issues = Loading::Busy;
+        if !(force && matches!(self.issues, Loading::Ready(_))) {
+            self.issues = Loading::Busy;
+        }
         self.fetch(force, false, cx);
     }
 
@@ -201,13 +203,16 @@ impl IssueList {
         self.reading += 1;
         let reading = self.reading;
         let (github, project, state) = (self.github.clone(), self.project.clone(), self.state);
-        let task = cx.background_spawn(async move {
-            let login = github.login_of(&project).ok().flatten();
-            github.issues(&project, state, force).map(|l| (l, login))
-        });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            !force && !quiet,
+            cx,
+            move |github| {
+                let login = github.login_of(&project).ok().flatten();
+                github.issues(&project, state, force).map(|l| (l, login))
+            },
+            move |this, result, cx| {
                 if this.reading != reading {
                     return;
                 }
@@ -221,9 +226,8 @@ impl IssueList {
                     Err(e) => this.issues = Loading::Failed(e),
                 }
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 

@@ -191,39 +191,36 @@ impl ForgesView {
     fn load(&mut self, again: bool, cx: &mut Context<Self>) {
         let service = self.service.clone();
         let task = cx.background_spawn(async move { service.projects() });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
-                let shown = this.place();
-                let mut next = None;
-                if let Ok(list) = &result {
-                    let options = list.iter().enumerate().map(|(i, p)| {
-                        SelectOption::new(
-                            i.to_string(),
-                            Text::data(format!("{} · {}", p.name, p.place.path)),
-                        )
-                    });
-                    let options = options.collect();
-                    next = list
-                        .iter()
-                        .position(|p| Some(&p.place) == shown.as_ref())
-                        .or_else(|| (!list.is_empty()).then_some(0));
-                    this.chooser.update(cx, |s, cx| {
-                        s.set_options(options, cx);
-                        s.set_value(next.map(|i| i.to_string().into()), cx);
-                    });
-                }
-                this.projects = Some(result);
-                let same = shown.is_some() && shown == next.and_then(|i| this.at(i));
-                if same && !again {
-                    this.chosen = next;
-                    cx.notify();
-                } else {
-                    this.open(next, cx);
-                }
-            });
-        })
-        .detach();
+        let first = self.projects.is_none();
+        crate::views::instant::settle(self, task, first, cx, move |this, result, cx| {
+            let shown = this.place();
+            let mut next = None;
+            if let Ok(list) = &result {
+                let options = list.iter().enumerate().map(|(i, p)| {
+                    SelectOption::new(
+                        i.to_string(),
+                        Text::data(format!("{} · {}", p.name, p.place.path)),
+                    )
+                });
+                let options = options.collect();
+                next = list
+                    .iter()
+                    .position(|p| Some(&p.place) == shown.as_ref())
+                    .or_else(|| (!list.is_empty()).then_some(0));
+                this.chooser.update(cx, |s, cx| {
+                    s.set_options(options, cx);
+                    s.set_value(next.map(|i| i.to_string().into()), cx);
+                });
+            }
+            this.projects = Some(result);
+            let same = shown.is_some() && shown == next.and_then(|i| this.at(i));
+            if same && !again {
+                this.chosen = next;
+                cx.notify();
+            } else {
+                this.open(next, cx);
+            }
+        });
     }
 
     fn open(&mut self, project: Option<usize>, cx: &mut Context<Self>) {

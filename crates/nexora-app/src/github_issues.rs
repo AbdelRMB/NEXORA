@@ -188,8 +188,7 @@ impl GitHubService {
     /// `NOT_FOUND` (not a GitHub repository), `GITHUB_*`.
     pub fn issues(&self, project_id: &str, state: PullState, force: bool) -> Result<Vec<Issue>, AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
+        self.client
             .issues(Priority::View, &item.owner, &item.name, state, force)
     }
 
@@ -201,7 +200,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*` (for the issue).
     pub fn issue(&self, project_id: &str, number: u64, force: bool) -> Result<IssueDetail, AppError> {
         let item = self.project(project_id)?;
-        let (owner, name, c, p) = (&item.owner, &item.name, &self.inner.client, Priority::View);
+        let (owner, name, c, p) = (&item.owner, &item.name, &self.client, Priority::View);
         std::thread::scope(|s| {
             let comments = s.spawn(|| {
                 c.issue_comments(p, owner, name, number, force)
@@ -244,7 +243,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn create_issue(&self, project_id: &str, new: &NewIssue) -> Result<Issue, AppError> {
         let item = self.project(project_id)?;
-        self.inner.client.create_issue(&item.owner, &item.name, new)
+        self.client.create_issue(&item.owner, &item.name, new)
     }
 
     /// Changes the title or the description of an issue.
@@ -254,9 +253,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn edit_issue(&self, project_id: &str, number: u64, edit: &IssueEdit) -> Result<Issue, AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
-            .edit_issue(&item.owner, &item.name, number, edit)
+        self.client.edit_issue(&item.owner, &item.name, number, edit)
     }
 
     /// Closes an issue for `reason`, or reopens it (`None`).
@@ -271,8 +268,7 @@ impl GitHubService {
         reason: Option<CloseReason>,
     ) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
+        self.client
             .close_issue(&item.owner, &item.name, number, reason)
             .map(drop)
     }
@@ -289,9 +285,7 @@ impl GitHubService {
         lock: Option<Option<nexora_github::LockReason>>,
     ) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
-            .lock_issue(&item.owner, &item.name, number, lock)
+        self.client.lock_issue(&item.owner, &item.name, number, lock)
     }
 
     /// Pins an issue, or unpins it.
@@ -300,7 +294,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn pin_issue(&self, node: &str, pinned: bool) -> Result<(), AppError> {
-        self.inner.client.pin_issue(node, pinned)
+        self.client.pin_issue(node, pinned)
     }
 
     /// Moves an issue to `target` (`owner/name`); gives its new number.
@@ -312,7 +306,7 @@ impl GitHubService {
         let (owner, name) = target.trim().split_once('/').ok_or_else(|| {
             AppError::new(nexora_core::ErrorCode::InvalidArgument).param("field", "repository")
         })?;
-        self.inner.client.transfer_issue(node, owner.trim(), name.trim())
+        self.client.transfer_issue(node, owner.trim(), name.trim())
     }
 
     /// Deletes an issue for good.
@@ -321,7 +315,7 @@ impl GitHubService {
     ///
     /// `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn delete_issue(&self, node: &str) -> Result<(), AppError> {
-        self.inner.client.delete_issue(node)
+        self.client.delete_issue(node)
     }
 
     /// Makes the issue `child` of the same repository a sub-issue of
@@ -332,7 +326,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn add_sub_issue(&self, project_id: &str, number: u64, child: u64) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        let c = &self.inner.client;
+        let c = &self.client;
         let id = c.issue(Priority::User, &item.owner, &item.name, child, true)?.id;
         c.add_sub_issue(&item.owner, &item.name, number, id)
     }
@@ -344,8 +338,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn remove_sub_issue(&self, project_id: &str, number: u64, child: u64) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
+        self.client
             .remove_sub_issue(&item.owner, &item.name, number, child)
     }
 
@@ -356,8 +349,7 @@ impl GitHubService {
     /// `NOT_FOUND`, `INVALID_ARGUMENT`, `GITHUB_*`.
     pub fn set_issue_type(&self, project_id: &str, number: u64, kind: Option<&str>) -> Result<(), AppError> {
         let item = self.project(project_id)?;
-        self.inner
-            .client
+        self.client
             .set_issue_type(&item.owner, &item.name, number, kind)
             .map(drop)
     }

@@ -160,18 +160,20 @@ impl PullView {
         self.review.reading += 1;
         let reading = self.review.reading;
         let (github, project) = (self.github.clone(), self.project.clone());
-        let task = cx.background_spawn(async move { github.review_state(&project, number) });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            let _ = this.update(cx, |this, cx| {
+        crate::views::instant::github(
+            self,
+            &github,
+            self.review.state.is_none(),
+            cx,
+            move |github| github.review_state(&project, number),
+            move |this, result, cx| {
                 if this.review.reading != reading || this.review.number != Some(number) {
                     return;
                 }
                 this.review.state = Some(result.map_err(|e| Msg::error(&e)));
                 cx.notify();
-            });
-        })
-        .detach();
+            },
+        );
         cx.notify();
     }
 
