@@ -282,10 +282,13 @@ fn manifest(identity: &Identity, version: &str) -> String {
     let languages = DESCRIPTIONS
         .map(|(language, _)| format!("    <Resource Language=\"{language}\"/>\n"))
         .concat();
+    // A package is refused when it declares what Windows runs.
     let types = crate::opens::TYPES
         .iter()
+        .filter(|ext| !matches!(**ext, "bat" | "cmd"))
         .map(|ext| format!("              <uap:FileType>.{ext}</uap:FileType>\n"))
-        .collect::<String>();
+        .collect::<Vec<_>>()
+        .concat();
     let (name, publisher, publisher_name) = (
         escape(&identity.name),
         escape(&identity.publisher),
