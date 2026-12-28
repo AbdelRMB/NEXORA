@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [0.1.0-alpha.26] - 2026-12-28
+
 ### Ajouté
 
 - Éditeur : une page *Éditeur* dans la barre latérale ouvre n’importe quel fichier ou dossier de l’ordinateur, même hors d’un projet. Un fichier d’un projet s’ouvre dans ce projet.
